@@ -29,6 +29,14 @@ Le logiciel ne doit pas confondre des situations qui se ressemblent visuellement
 
 Les résultats devront employer des états tels que **défaut établi**, **incohérence probable**, **à vérifier** et **conforme au contrôle effectué**, plutôt qu'un verdict binaire artificiellement certain.
 
+### Principe transversal — aucun cas particulier codé en dur
+
+Le logiciel doit raisonner à partir de la sémantique des cotes, des références géométriques, du profil normatif et des données extraites — **pas à partir d'exemples figés**. Une valeur telle que `Ø12`, un type de pièce particulier, un nom de fonction SolidWorks, une vue ou un fichier d'essai ne doit jamais déclencher une règle spéciale dans le code. Les exemples du README, des tests et des plans d'essai illustrent le comportement attendu ; ils ne limitent ni ne définissent les seuls cas pris en charge.
+
+Pour détecter une répétition de cote, la règle générique compare le type de mesure et l'identité du repère physique résolue par l'extracteur, quelle que soit la valeur nominale. Si cette identité n'est pas établie, le résultat doit rester incertain plutôt que de recourir à une heuristique cachée fondée sur une valeur identique. Les comparaisons de tolérances doivent elles aussi utiliser les intervalles et le profil normatif configuré, sans seuils propres à un seul dessin.
+
+Les cas spécifiques à une entreprise ou à un client devront passer par des profils/configurations explicites, versionnés et documentés, jamais par des exceptions dissimulées dans le code. Les tests devront varier les valeurs, les repères, les types de caractéristiques et les cas négatifs afin d'éviter de surajuster le logiciel à un exemple unique.
+
 ## 4. Normes et source de vérité
 
 La cible exprimée est **ISO 2768-mK**. Le programme devra traiter séparément les parties dimensionnelles et géométriques de cette désignation, ainsi que leurs conditions d'application. Il faudra confirmer avant développement :
