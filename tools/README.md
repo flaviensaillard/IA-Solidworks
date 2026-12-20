@@ -33,7 +33,9 @@ Le fichier d'entrée est un paramètre ; aucun nom de pièce, de cote, de foncti
 - Une entité absente, une silhouette, un modèle/configuration indisponible ou une comparaison non prise en charge reste non résolue. La sonde n'utilise pas une valeur répétée pour conclure à un doublon.
 - Le JSON local peut contenir des noms de cotes, de configuration et des mesures de CAO. Ne pas le publier ni le transmettre à un service distant sans autorisation.
 
-Les tests unitaires sur objets COM simulés vérifient le parcours et les cas `face partagée malgré des valeurs différentes`, `faces distinctes de même rayon`, `comparaison non prise en charge`, `configuration différente ou absente`, `face non cylindrique` et `référence manquante`. Ils **ne remplacent pas** une exécution avec SOLIDWORKS 2023 SP5.0. Le bac à sable Linux ne dispose pas de SolidWorks/COM ; la sonde n'a donc pas encore été validée en direct sur le dessin fourni.
+Les tests unitaires sur objets COM simulés couvrent notamment les retours `PyIUnknown`, la conversion en interfaces typées, l'accès aux entités, les erreurs d'API et les cas `face partagée malgré des valeurs différentes`, `faces distinctes de même rayon`, `comparaison non prise en charge`, `configuration différente ou absente`, `face non cylindrique` et `référence manquante`. Ils **ne remplacent pas** une exécution avec SOLIDWORKS 2023 SP5.0.
+
+Une première exécution réelle sur le plan fourni a parcouru 31 dimensions en lecture seule, mais a retourné zéro entité attachée et zéro comparaison de face. Cette sortie ne prouve pas que les cotes sont détachées : elle est traitée comme non concluante. Une piste corrective est le typage explicite du retour de `GetAnnotation` en `IAnnotation`, ainsi que la conservation des erreurs que les appels prudents pouvaient masquer. Le correctif couvre ces deux points ; il reste à le vérifier en relançant le script à jour sur Windows. Consulter [`docs/VALIDATION-SOLIDWORKS-2023-SP5.md`](../docs/VALIDATION-SOLIDWORKS-2023-SP5.md) pour le contexte et le JSON initial consigné avec l'accord de l'utilisateur.
 
 Depuis la racine du dépôt, les tests sont lancés avec :
 

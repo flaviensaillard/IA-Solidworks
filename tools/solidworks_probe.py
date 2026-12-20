@@ -87,6 +87,14 @@ def _safe_method(obj: Any, name: str, *args: Any) -> Any:
         return None
 
 
+def _try_method(obj: Any, name: str, *args: Any) -> tuple[Any, str | None]:
+    """Call a method while preserving failures for evidence-critical reads."""
+    try:
+        return getattr(obj, name)(*args), None
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+
+
 def _safe_attribute(obj: Any, name: str) -> Any:
     try:
         return getattr(obj, name)
@@ -346,14 +354,41 @@ def extract_probe(
             elif view_kind == "model_view" and model_scope is None:
                 warnings.append(f"Chemin/configuration non résolu pour la vue {sheet_name}/{view_name}; aucune comparaison inter-vue ne sera faite.")
 
-            display = _safe_method(view, "GetFirstDisplayDimension5")
+            raw_display = _safe_method(view, "GetFirstDisplayDimension5")
+            display = None
+            if raw_display is not None:
+                try:
+                    display = typed(raw_display, "IDisplayDimension")
+                except Exception as exc:
+                    warnings.append(
+                        f"DisplayDimension illisible sur {sheet_name}/{view_name}: "
+                        f"{type(exc).__name__}: {str(exc)[:180]}"
+                    )
             per_view_count = 0
             while display is not None and per_view_count < _MAX_DISPLAY_DIMENSIONS_PER_VIEW:
                 per_view_count += 1
                 display_counter += 1
                 dimension_warnings: list[str] = []
-                annotation = _safe_method(display, "GetAnnotation")
-                dimension_object = _safe_method(display, "GetDimension2", 0)
+
+                raw_annotation, annotation_error = _try_method(display, "GetAnnotation")
+                annotation = None
+                if raw_annotation is not None:
+                    try:
+                        annotation = typed(raw_annotation, "IAnnotation")
+                    except Exception as exc:
+                        annotation_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+                if annotation_error:
+                    dimension_warnings.append(f"Lecture de IDisplayDimension.GetAnnotation impossible: {annotation_error}")
+
+                raw_dimension, dimension_error = _try_method(display, "GetDimension2", 0)
+                dimension_object = None
+                if raw_dimension is not None:
+                    try:
+                        dimension_object = typed(raw_dimension, "IDimension")
+                    except Exception as exc:
+                        dimension_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+                if dimension_error:
+                    dimension_warnings.append(f"Lecture de IDisplayDimension.GetDimension2 impossible: {dimension_error}")
                 if annotation is None or dimension_object is None:
                     dimension_warnings.append("Annotation ou IDimension indisponible pour cette display dimension.")
 
@@ -394,20 +429,42 @@ def extract_probe(
                     "driven_state": _safe_attribute(dimension_object, "DrivenState") if dimension_object is not None else None,
                     "display_text_parts": text_parts,
                     "attached_entities": [],
+                    "attachment_status": "annotation_unavailable" if annotation is None else "not_read",
                     "warnings": dimension_warnings,
                 }
 
-                raw_types = _safe_method(annotation, "GetAttachedEntityTypes") if annotation is not None else None
-                raw_entities = _safe_method(annotation, "GetAttachedEntities3") if annotation is not None else None
-                entity_types = _items(raw_types)
-                entities = _items(raw_entities)
-                if len(entity_types) != len(entities):
-                    dimension_warnings.append(
-                        "Le nombre de types retournés par GetAttachedEntityTypes ne correspond pas "
-                        "au nombre d'entités retournées par GetAttachedEntities3."
-                    )
-                if not entities:
-                    dimension_warnings.append("Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge.")
+                if annotation is not None:
+                    raw_types, types_error = _try_method(annotation, "GetAttachedEntityTypes")
+                    raw_entities, entities_error = _try_method(annotation, "GetAttachedEntities3")
+                    entity_types = _items(raw_types)
+                    entities = _items(raw_entities)
+                    if types_error:
+                        dimension_warnings.append(f"Lecture de GetAttachedEntityTypes impossible: {types_error}")
+                    if entities_error:
+                        dimension_warnings.append(f"Lecture de GetAttachedEntities3 impossible: {entities_error}")
+                    if types_error or entities_error:
+                        dimension_record["attachment_status"] = "read_error"
+                    elif raw_entities is None:
+                        dimension_record["attachment_status"] = "null_return"
+                        dimension_warnings.append(
+                            "GetAttachedEntities3 a retourné None; l'état du lien géométrique reste indéterminé."
+                        )
+                    elif not entities:
+                        dimension_record["attachment_status"] = "empty"
+                        dimension_warnings.append(
+                            "GetAttachedEntities3 a retourné un tableau vide; aucune entité géométrique n'est exposée pour cette annotation."
+                        )
+                    else:
+                        dimension_record["attachment_status"] = "entities_returned"
+
+                    if len(entity_types) != len(entities):
+                        dimension_warnings.append(
+                            "Le nombre de types retournés par GetAttachedEntityTypes ne correspond pas "
+                            "au nombre d'entités retournées par GetAttachedEntities3."
+                        )
+                else:
+                    entity_types = []
+                    entities = []
 
                 for entity_index, raw_entity in enumerate(entities):
                     type_code = None
@@ -496,7 +553,18 @@ def extract_probe(
                     dimension_record["attached_entities"].append(entity_record)
 
                 dimensions.append(dimension_record)
-                display = _safe_method(display, "GetNext5")
+                raw_next_display = _safe_method(display, "GetNext5")
+                if raw_next_display is None:
+                    display = None
+                else:
+                    try:
+                        display = typed(raw_next_display, "IDisplayDimension")
+                    except Exception as exc:
+                        warnings.append(
+                            f"DisplayDimension suivant illisible sur {sheet_name}/{view_name}: "
+                            f"{type(exc).__name__}: {str(exc)[:180]}"
+                        )
+                        display = None
 
             if per_view_count >= _MAX_DISPLAY_DIMENSIONS_PER_VIEW and display is not None:
                 warnings.append(f"Limite de sécurité atteinte sur {sheet_name}/{view_name}.")

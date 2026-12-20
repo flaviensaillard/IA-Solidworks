@@ -187,6 +187,55 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(unknown_pointer.requested_iid, FakePythonCom.IID_IDispatch)
         self.assertIs(model._oleobj_, dispatch_pointer)
 
+    def test_returned_annotation_is_typed_before_reading_its_entities(self) -> None:
+        surface = FakeSurface(cylindrical=True, radius_mm=4.05)
+        edge = FakeEdge(b"edge", FakeFace(b"bore", surface))
+        raw_annotation = object()
+        resolved_annotation = FakeAnnotation("D1", [1], [edge])
+        display = FakeDisplayDimension(raw_annotation, FakeDimension("D1@Sketch", 0.0081))
+        drawing = FakeDrawingDocument(
+            [[
+                FakeView("Sheet1"),
+                FakeView("View1", FakeModelDocument(), "Default", display),
+            ]]
+        )
+
+        typed_interfaces = []
+
+        def typed(obj, interface):
+            typed_interfaces.append(interface)
+            if interface == "IAnnotation" and obj is raw_annotation:
+                return resolved_annotation
+            return obj
+
+        result = extract_probe(drawing, typed=typed)
+
+        dimension = result["dimensions"][0]
+        self.assertIn("IDisplayDimension", typed_interfaces)
+        self.assertIn("IAnnotation", typed_interfaces)
+        self.assertIn("IDimension", typed_interfaces)
+        self.assertEqual(dimension["annotation_name"], "D1")
+        self.assertEqual(dimension["attachment_status"], "entities_returned")
+        self.assertEqual(dimension["attached_entities"][0]["type_name"], "edge")
+        self.assertTrue(dimension["attached_entities"][0]["adjacent_faces"][0]["is_cylindrical"])
+
+    def test_attachment_api_exception_is_not_reported_as_empty_array(self) -> None:
+        class BrokenAnnotation(FakeAnnotation):
+            def GetAttachedEntities3(self):
+                raise RuntimeError("simulated COM read error")
+
+        edge = FakeEdge(b"edge", FakeFace(b"bore", FakeSurface(cylindrical=True)))
+        annotation = BrokenAnnotation("D1", [1], [edge])
+        drawing = fake_drawing([("D1", edge, "Default")])
+        drawing.views_by_sheet[0][1].display.annotation = annotation
+
+        result = extract_probe(drawing, typed=lambda obj, _interface: obj)
+
+        dimension = result["dimensions"][0]
+        self.assertEqual(dimension["attachment_status"], "read_error")
+        self.assertTrue(any("simulated COM read error" in warning for warning in dimension["warnings"]))
+        self.assertFalse(any("tableau vide" in warning for warning in dimension["warnings"]))
+
     def test_same_persistent_cylindrical_face_is_reported_as_shared(self) -> None:
         surface = FakeSurface(cylindrical=True, radius_mm=3.7)
         left_edge = FakeEdge(b"left-edge", FakeFace(b"same-bore-wall", surface))

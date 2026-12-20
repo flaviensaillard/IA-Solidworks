@@ -2,7 +2,7 @@
 
 Assistant d'aide à la revue de plans mécaniques SolidWorks (`.SLDDRW`), destiné à relire un plan avant validation par un responsable de bureau d'études.
 
-> **État : prototype du moteur d'analyse.** Le noyau Python vérifie des digest JSON synthétiques. Une sonde diagnostique en lecture seule pour l'API COM SolidWorks est écrite, mais elle n'a pas encore été exécutée sur SolidWorks 2023. Le véritable extracteur, le résolveur des tables ISO et l'interface restent à implémenter et valider sur des plans réels.
+> **État : prototype du moteur d'analyse.** Le noyau Python vérifie des digest JSON synthétiques. La sonde en lecture seule a été exécutée une première fois sous SolidWorks 2023 SP5.0 : elle a parcouru 31 dimensions, mais n'a retourné aucun lien géométrique. Le diagnostic et le rapport autorisé sont consignés dans [la validation réelle](docs/VALIDATION-SOLIDWORKS-2023-SP5.md). Un correctif de typage COM attend une seconde exécution Windows ; le véritable extracteur, le résolveur des tables ISO et l'interface restent à implémenter.
 
 ## Objectif
 
@@ -16,6 +16,7 @@ L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur.
 - [Recherche GitHub et proposition de combinaison](docs/RECHERCHE-GITHUB.md)
 - [Plan de construction de l'agent](docs/PLAN-IMPLEMENTATION.md)
 - [Sonde SolidWorks en lecture seule](tools/README.md)
+- [Compte rendu de validation SolidWorks 2023 SP5.0](docs/VALIDATION-SOLIDWORKS-2023-SP5.md)
 
 ## Prototype actuel
 
