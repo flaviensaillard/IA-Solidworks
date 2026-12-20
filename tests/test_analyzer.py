@@ -26,7 +26,7 @@ def dimension(
     annotation_id: str,
     *,
     feature: str | None,
-    value: float = 12.0,
+    value: float = 21.3,
     kind: str = "diameter",
     individual: dict | None = None,
     role: str = "driving",
@@ -38,7 +38,7 @@ def dimension(
         "annotation_id": annotation_id,
         "sheet": "Sheet1",
         "view": "Front",
-        "displayed_text": "Ø12",
+        "displayed_text": f"Ø{value:g}" if kind == "diameter" else f"{value:g}",
         "measurement_kind": kind,
         "value": value,
         "unit": "mm",
@@ -68,8 +68,8 @@ class DuplicateDimensionTests(unittest.TestCase):
     def test_same_hole_and_same_diameter_is_reported_as_duplicate(self) -> None:
         result = analyze_digest(
             digest([
-                dimension("D1", feature="hole-1"),
-                dimension("D2", feature="hole-1"),
+                dimension("D1", feature="hole-1", value=7.6),
+                dimension("D2", feature="hole-1", value=7.6),
             ])
         )
         self.assertEqual([f["rule_id"] for f in result["findings"]], ["DIM-SAME-FEATURE-DUPLICATE"])
@@ -79,8 +79,8 @@ class DuplicateDimensionTests(unittest.TestCase):
     def test_different_holes_with_same_diameter_are_not_duplicates(self) -> None:
         result = analyze_digest(
             digest([
-                dimension("D1", feature="hole-1"),
-                dimension("D2", feature="hole-2"),
+                dimension("D1", feature="hole-1", value=8.2),
+                dimension("D2", feature="hole-2", value=8.2),
             ])
         )
         self.assertEqual(result["findings"], [])
@@ -88,8 +88,8 @@ class DuplicateDimensionTests(unittest.TestCase):
     def test_same_hole_with_different_nominal_values_is_a_conflict(self) -> None:
         result = analyze_digest(
             digest([
-                dimension("D1", feature="hole-1", value=12.0),
-                dimension("D2", feature="hole-1", value=12.2),
+                dimension("D1", feature="hole-1", value=16.4),
+                dimension("D2", feature="hole-1", value=16.6),
             ])
         )
         self.assertEqual(result["findings"][0]["rule_id"], "DIM-SAME-FEATURE-VALUE-CONFLICT")
@@ -98,8 +98,8 @@ class DuplicateDimensionTests(unittest.TestCase):
     def test_same_hole_with_different_tolerances_is_a_conflict(self) -> None:
         result = analyze_digest(
             digest([
-                dimension("D1", feature="hole-1", individual={"lower_deviation": -0.2, "upper_deviation": 0.2, "unit": "mm"}),
-                dimension("D2", feature="hole-1", individual={"lower_deviation": -0.5, "upper_deviation": 0.5, "unit": "mm"}),
+                dimension("D1", feature="hole-1", value=24.3, individual={"lower_deviation": -0.2, "upper_deviation": 0.2, "unit": "mm"}),
+                dimension("D2", feature="hole-1", value=24.3, individual={"lower_deviation": -0.5, "upper_deviation": 0.5, "unit": "mm"}),
             ])
         )
         self.assertEqual(result["findings"][0]["rule_id"], "DIM-SAME-FEATURE-TOLERANCE-CONFLICT")
@@ -107,8 +107,8 @@ class DuplicateDimensionTests(unittest.TestCase):
     def test_inferred_feature_reference_does_not_create_a_definitive_duplicate(self) -> None:
         result = analyze_digest(
             digest([
-                dimension("D1", feature="maybe-hole-1", confidence="inferred"),
-                dimension("D2", feature="maybe-hole-1", confidence="inferred"),
+                dimension("D1", feature="maybe-hole-1", value=9.7, confidence="inferred"),
+                dimension("D2", feature="maybe-hole-1", value=9.7, confidence="inferred"),
             ])
         )
         self.assertEqual(result["findings"], [])
@@ -117,8 +117,8 @@ class DuplicateDimensionTests(unittest.TestCase):
     def test_reference_dimensions_are_not_grouped_as_driving_dimensions(self) -> None:
         result = analyze_digest(
             digest([
-                dimension("D1", feature="hole-1", role="driving"),
-                dimension("D2", feature="hole-1", role="reference"),
+                dimension("D1", feature="hole-1", value=13.8, role="driving"),
+                dimension("D2", feature="hole-1", value=13.8, role="reference"),
             ])
         )
         self.assertEqual(result["findings"], [])
@@ -126,8 +126,8 @@ class DuplicateDimensionTests(unittest.TestCase):
     def test_pattern_count_is_part_of_the_semantic_key(self) -> None:
         result = analyze_digest(
             digest([
-                dimension("D1", feature="pattern-1", pattern_count=1),
-                dimension("D2", feature="pattern-1", pattern_count=4),
+                dimension("D1", feature="pattern-1", value=19.4, pattern_count=1),
+                dimension("D2", feature="pattern-1", value=19.4, pattern_count=4),
             ])
         )
         self.assertEqual(result["findings"], [])
@@ -140,6 +140,7 @@ class ToleranceComparisonTests(unittest.TestCase):
                 dimension(
                     "L1",
                     feature="edge-1",
+                    value=11.2,
                     kind="linear",
                     individual={"lower_deviation": -0.5, "upper_deviation": 0.5, "unit": "mm"},
                 )
@@ -156,6 +157,7 @@ class ToleranceComparisonTests(unittest.TestCase):
                 dimension(
                     "L1",
                     feature="edge-1",
+                    value=15.6,
                     kind="linear",
                     individual={"lower_deviation": -0.2, "upper_deviation": 0.2, "unit": "mm"},
                 )
@@ -171,6 +173,7 @@ class ToleranceComparisonTests(unittest.TestCase):
                 dimension(
                     "L1",
                     feature="edge-1",
+                    value=22.4,
                     kind="linear",
                     individual={"lower_deviation": -0.1, "upper_deviation": 0.1, "unit": "mm"},
                 )
@@ -187,6 +190,7 @@ class ToleranceComparisonTests(unittest.TestCase):
                 dimension(
                     "L1",
                     feature="edge-1",
+                    value=27.1,
                     kind="linear",
                     individual={"lower_deviation": -0.1, "upper_deviation": 0.5, "unit": "mm"},
                 )
@@ -198,6 +202,7 @@ class ToleranceComparisonTests(unittest.TestCase):
         item = dimension(
             "L1",
             feature="edge-1",
+            value=18.3,
             kind="linear",
             individual={"lower_deviation": -0.5, "upper_deviation": 0.5, "unit": "mm"},
         )

@@ -2,7 +2,7 @@
 
 **Version de travail : 20 décembre 2026.** Ce plan transforme l'objectif du projet en étapes vérifiables. L'interface finale reste ouverte jusqu'à ce que l'extraction SolidWorks soit validée.
 
-**Cible confirmée par l'utilisateur : SolidWorks 2023 SP5.0.** Un noyau d'analyse Python v0.1 fonctionne déjà sur des digest JSON synthétiques. Il n'y a pas encore d'extracteur SolidWorks réel ni de vérification sur des fichiers de l'utilisateur. Le bac à sable de développement actuel étant Linux, les appels COM/SolidWorks devront être testés sur son poste Windows.
+**Cible confirmée par l'utilisateur : SolidWorks 2023 SP5.0.** Un noyau d'analyse Python v0.1 fonctionne sur des digest JSON synthétiques. Une sonde diagnostique en lecture seule pour l'API COM est disponible dans `tools/solidworks_probe.py`, mais aucune extraction native n'a encore été validée sur SolidWorks. Le bac à sable de développement actuel étant Linux, l'exécution réelle doit encore être faite sur Windows.
 
 ## Architecture cible
 
@@ -40,7 +40,7 @@ Préparer quelques plans d'essai autorisés, avec modèle associé et résultat 
 
 ## Phase 1 — Prototype d'extraction SolidWorks
 
-Écrire un petit programme de test Windows/.NET qui ouvre le plan et, si nécessaire, son modèle lié en lecture seule via l'API SolidWorks. Utiliser un unique propriétaire de la session COM/STA et journaliser explicitement les données non accessibles.
+Établir une preuve de faisabilité Windows qui ouvre le plan et, si nécessaire, son modèle lié en lecture seule via l'API SolidWorks. Utiliser un unique propriétaire de la session COM/STA et journaliser explicitement les données non accessibles. Une première sonde Python/pywin32 existe (`tools/solidworks_probe.py`) pour vérifier l'accès aux annotations et références ; elle est expérimentale et ne remplace pas le futur extracteur de production.
 
 Prouver d'abord les éléments indispensables :
 
@@ -52,11 +52,15 @@ Prouver d'abord les éléments indispensables :
 
 **Test de sortie obligatoire :** l'extracteur doit distinguer une même caractéristique de diamètre cotée deux fois d'une caractéristique distincte cotée au même diamètre, si ce contrôle négatif est disponible. La valeur du diamètre n'est pas fixée. Si le lien géométrique n'est pas stable ou disponible, le résultat devra rester « doublon possible » avec la limite clairement affichée : l'IA ne devra pas inventer le lien.
 
-L'extracteur MIT de `dsh-slddrw-review` et les exemples CodeStack peuvent accélérer cette phase, après vérification des versions API et conservation des notices de licence en cas de reprise de code.
+**État de l'essai réel (20 décembre 2026) :** une lecture expérimentale non native du plan fourni a trouvé trois groupes de texte candidats `Ø8,1 F8`. Elle ne restitue pas les liens entre annotations et arêtes ; aucun doublon sémantique n'est donc confirmé. Le lecteur signale aussi des symboles GD&T, vues et arêtes non décodés. Il ne faut pas traiter cette lecture comme une validation complète.
+
+La sonde Python/pywin32 recueille les objets attachés via `IAnnotation.GetAttachedEntities3`, récupère les faces adjacentes des arêtes et compare les faces cylindriques par `IModelDocExtension.IsSamePersistentID`, dans le même modèle et la même configuration. Elle conserve explicitement les cas nuls/non pris en charge ; `different_persistent_faces` n'est pas une preuve de caractéristiques fonctionnelles distinctes. Cinq tests sur interfaces simulées passent, mais **la sonde n'a pas été exécutée avec SolidWorks 2023 SP5.0** dans cet environnement Linux. Il faut encore la lancer sur Windows et vérifier le résultat avec le modèle, sans enregistrer le dessin.
+
+L'extracteur de `dsh-slddrw-review` et les exemples CodeStack peuvent aider à approfondir l'API, après vérification des versions et conservation des notices de licence en cas de reprise de code.
 
 ## Phase 2 — Modèle de données et règles déterministes
 
-**Déjà commencé :** le schéma `DrawingDigest 0.1.0` et un noyau Python de comparaison existent. Le digest de démonstration est synthétique ; le noyau reçoit la référence générale déjà résolue et ne calcule pas encore les tables ISO. Seize tests unitaires vérifient actuellement les doublons sur un repère exact, les valeurs/tolérances contradictoires et les comparaisons plus permissive/égale/plus serrée.
+**Déjà commencé :** le schéma `DrawingDigest 0.1.0` et un noyau Python de comparaison existent. Le digest de démonstration est synthétique ; le noyau reçoit la référence générale déjà résolue et ne calcule pas encore les tables ISO. Vingt-trois tests unitaires couvrent les règles déterministes ainsi que sept cas simulés de la sonde (face partagée malgré des valeurs différentes, faces distinctes de même rayon, comparaison non prise en charge, configuration différente ou absente, face non cylindrique et référence nulle).
 
 Définir et stabiliser le `DrawingDigest` JSON versionné, indépendant du fournisseur IA. Chaque cote doit conserver au minimum : identifiant SolidWorks, feuille/vue, texte, valeur réelle, valeur affichée, type, tolérance, repère géométrique lié, statut d'extraction et éventuelle ambiguïté. Normaliser les unités et ne jamais perdre le texte d'origine.
 
@@ -103,12 +107,10 @@ Le premier rapport peut être JSON + Markdown ; le surlignage direct dans SolidW
 - Garder les fichiers d'essai confidentiels hors Git sauf autorisation explicite.
 - N'activer le mode distant qu'après validation de la minimisation des données.
 
-## Décisions à prendre pour lancer la Phase 1
+## Décisions restantes et prochaine action
 
-Les informations les plus utiles pour démarrer sont :
+Déjà confirmés : SolidWorks 2023 SP5.0 comme cible, une paire réelle `.SLDDRW`/`.SLDPRT` est fournie pour l'essai, et l'exécution locale est privilégiée. Les trois groupes de texte candidats repérés sur le plan ne constituent pas un doublon confirmé.
 
-1. version de SolidWorks ;
-2. présence habituelle des `.SLDPRT`/`.SLDASM` liés avec les plans ;
-3. un exemple d'essai (ou un dessin anonymisé) où une même caractéristique de diamètre est cotée deux fois, plus son modèle si possible ; la valeur est libre ;
-4. l'édition ou le profil ISO 2768 appliqué dans l'entreprise ;
-5. préférence initiale entre add-in SolidWorks et application locale — on peut commencer sans trancher en faisant l'extracteur de preuve.
+Pour terminer la Phase 1, il faut maintenant savoir si une machine Windows avec SolidWorks 2023 SP5.0 est accessible pour exécuter la sonde de `tools/README.md`. Si oui, produire le JSON local et partager uniquement les entrées de comparaison utiles ; ne pas publier le dump complet s'il contient des métadonnées confidentielles. Sinon, la validation native reste bloquée et les résultats doivent demeurer incertains.
+
+Restent à préciser pour les phases suivantes : l'édition/profil ISO 2768 effectivement appliqué et, après la preuve d'extraction, le choix entre add-in SolidWorks, application locale ou MCP.
