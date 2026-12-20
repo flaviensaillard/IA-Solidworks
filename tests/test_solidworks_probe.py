@@ -9,10 +9,21 @@ from tools.solidworks_probe import _typed_factory, extract_probe, main
 
 
 class FakeExtension:
+    def __init__(self) -> None:
+        self.corresponding_entity_calls = []
+        self.persist_reference_calls = []
+        self.identity_comparison_calls = []
+
+    def GetCorrespondingEntity2(self, entity):
+        self.corresponding_entity_calls.append(entity)
+        return getattr(entity, "corresponding_entity", entity)
+
     def GetPersistReference3(self, entity):
+        self.persist_reference_calls.append(entity)
         return entity.reference
 
     def IsSamePersistentID(self, left, right):
+        self.identity_comparison_calls.append((left, right))
         return 1 if bytes(left) == bytes(right) else 0
 
 
@@ -50,10 +61,17 @@ class FakeComponent:
 
 
 class FakeEdge:
-    def __init__(self, reference: bytes, *faces: FakeFace, component: FakeComponent | None = None) -> None:
+    def __init__(
+        self,
+        reference: bytes,
+        *faces: FakeFace,
+        component: FakeComponent | None = None,
+        corresponding_entity=None,
+    ) -> None:
         self.reference = reference
         self.faces = faces
         self.component = component
+        self.corresponding_entity = corresponding_entity or self
 
     def GetTwoAdjacentFaces2(self):
         return self.faces
@@ -837,15 +855,18 @@ class SolidWorksProbeTests(unittest.TestCase):
         comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
         self.assertEqual(comparison["records"][0]["classification"], "matched_visible_entity")
         self.assertEqual(comparison["candidate_not_returned_by_GetVisibleEntities2_count"], 0)
-        self.assertEqual(comparison["persistent_identity_comparison_count"], 1)
+        self.assertEqual(comparison["persistent_identity_comparison_count"], 2)
+        self.assertEqual(comparison["positive_control"]["status"], "passed")
 
-    def test_hlv_part_view_uses_single_component_when_entity_has_no_component(self) -> None:
+    def test_hlv_part_view_maps_both_edges_into_one_model_context_and_runs_positive_control(self) -> None:
         component = FakeComponent("Part-1")
-        source_edge = FakeEdge(b"same-edge")
-        visible_edge = FakeEdge(b"same-edge", component=component)
+        model_edge = FakeEdge(b"same-model-edge")
+        source_edge = FakeEdge(b"source-view-proxy", corresponding_entity=model_edge)
+        visible_edge = FakeEdge(b"visible-view-proxy", component=component, corresponding_entity=model_edge)
+        model = FakeModelDocument(path=r"C:\models\part.sldprt")
         model_view = FakeView(
             "ViewHLV",
-            FakeModelDocument(path=r"C:\models\part.sldprt"),
+            model,
             "Default",
             projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
             display_mode=1,
@@ -868,10 +889,112 @@ class SolidWorksProbeTests(unittest.TestCase):
         record = comparison["records"][0]
         self.assertNotIn("IEntity", typed_interfaces)
         self.assertEqual(comparison["referenced_model_kind"], "part")
+        self.assertEqual(comparison["identity_reference_context"], "referenced_part_model_extension")
+        self.assertEqual(comparison["entity_mapping_method"], "IModelDocExtension.GetCorrespondingEntity2")
+        self.assertEqual(comparison["source_model_entity_count"], 1)
+        self.assertEqual(comparison["visible_model_entity_count"], 1)
+        self.assertEqual(comparison["positive_control"]["status"], "passed")
+        self.assertEqual(comparison["persistent_identity_comparison_count"], 2)
         self.assertEqual(record["source_component_name"], None)
         self.assertEqual(record["component_mapping"], "single_referenced_part_fallback")
+        self.assertEqual(record["model_entity_mapping_status"], "mapped")
         self.assertEqual(record["classification"], "matched_visible_entity")
         self.assertEqual(model_view.visible_entity_calls, [(component, 1)])
+        self.assertEqual(model.Extension.corresponding_entity_calls, [visible_edge, source_edge])
+        self.assertEqual(model.Extension.persist_reference_calls, [model_edge, model_edge, model_edge])
+
+    def test_hlv_identity_control_failure_prevents_negative_candidates(self) -> None:
+        component = FakeComponent("Part-1")
+        source_edge = FakeEdge(b"source-edge")
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+        model = FakeModelDocument()
+        model.Extension = UnsupportedFakeExtension()
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        self.assertEqual(comparison["positive_control"]["status"], "unsupported")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+        self.assertEqual(comparison["records"][0]["classification"], "persistent_identity_control_unverified")
+
+    def test_hlv_all_negative_pairs_remain_unresolved_without_cross_list_positive(self) -> None:
+        component = FakeComponent("Part-1")
+        source_edge = FakeEdge(b"source-edge")
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+        model_view = FakeView(
+            "ViewHLV",
+            FakeModelDocument(path=r"C:\models\part.sldprt"),
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        record = comparison["records"][0]
+        self.assertEqual(comparison["positive_control"]["reference_api_check"]["status"], "passed")
+        self.assertEqual(comparison["positive_control"]["known_visible_edge_match"]["status"], "not_found")
+        self.assertEqual(comparison["positive_control"]["status"], "cross_list_match_not_found")
+        self.assertEqual(record["classification"], "persistent_identity_control_unverified")
+        self.assertFalse(record.get("candidate_not_returned_as_visible", False))
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_failed_model_mapping_stays_unresolved(self) -> None:
+        component = FakeComponent("Part-1")
+        source_edge = FakeEdge(b"source-view-proxy")
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        model = FakeModelDocument(path=r"C:\models\part.sldprt")
+        model.Extension = MissingSourceMappingExtension()
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        self.assertEqual(comparison["positive_control"]["reference_api_check"]["status"], "passed")
+        self.assertEqual(comparison["positive_control"]["known_visible_edge_match"]["status"], "not_found")
+        self.assertEqual(comparison["records"][0]["model_entity_mapping_status"], "not_found")
+        self.assertEqual(comparison["records"][0]["classification"], "source_model_entity_unavailable")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 
     def test_hlv_part_mapping_is_retained_when_source_reference_fails(self) -> None:
         component = FakeComponent("Part-1")
@@ -1067,7 +1190,8 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
         candidate = comparison["records"][0]
-        self.assertEqual(comparison["status"], "compared")
+        self.assertEqual(comparison["status"], "partial")
+        self.assertEqual(comparison["positive_control"]["status"], "no_mapped_visible_reference")
         self.assertEqual(candidate["classification"], "owner_component_not_listed_as_visible")
         self.assertEqual(candidate["visibility_evidence_source"], "IView.GetVisibleComponents")
         self.assertEqual(comparison["candidate_not_returned_by_GetVisibleEntities2_count"], 0)

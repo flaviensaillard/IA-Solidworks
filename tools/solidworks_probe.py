@@ -680,6 +680,25 @@ def _component2_name(raw_component: Any, typed: Callable[[Any, str], Any]) -> st
     return _text(_safe_attribute(component, "Name2")) or _text(_safe_method(component, "GetName2"))
 
 
+def _model_entity_for_view_edge(
+    edge: Any,
+    *,
+    model_extension: Any,
+    referenced_model_kind: str | None,
+    typed: Callable[[Any, str], Any],
+) -> tuple[Any, str | None]:
+    """Map a part-view proxy and type its corresponding model edge before persisting."""
+    if referenced_model_kind != "part":
+        return edge, None
+    raw_model_edge, mapping_error = _try_method(model_extension, "GetCorrespondingEntity2", edge)
+    if mapping_error or raw_model_edge is None:
+        return raw_model_edge, mapping_error
+    try:
+        return typed(raw_model_edge, "IEdge"), None
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+
+
 def _hlv_edge_visibility_comparison(
     view: Any,
     *,
@@ -698,10 +717,34 @@ def _hlv_edge_visibility_comparison(
     owners absent from GetVisibleComponents. Neither candidate state proves
     hidden-line rendering, and partially obscured segments cannot be classified.
     """
+    comparison_methods = ["IView.GetVisibleComponents", "IView.GetVisibleEntities2"]
+    if referenced_model_kind == "part":
+        comparison_methods.append("IModelDocExtension.GetCorrespondingEntity2")
+
+    identity_context = {
+        "part": "referenced_part_model_extension",
+        "assembly": "referenced_assembly_model_extension",
+    }.get(referenced_model_kind, "referenced_model_extension")
     evidence: dict[str, Any] = {
         "source_method": "IView.GetPolylines7",
-        "comparison_methods": ["IView.GetVisibleComponents", "IView.GetVisibleEntities2"],
+        "comparison_methods": comparison_methods,
+        "entity_mapping_method": "IModelDocExtension.GetCorrespondingEntity2" if referenced_model_kind == "part" else None,
         "identity_method": "IModelDocExtension.IsSamePersistentID",
+        "identity_reference_context": identity_context,
+        "positive_control": {
+            "status": "not_run",
+            "reference_source": "IView.GetVisibleEntities2 edge (known visible by API contract)",
+            "reference_api_check": {
+                "status": "not_run",
+                "method": "IModelDocExtension.GetPersistReference3 + IsSamePersistentID",
+                "check": "compare two separately acquired persistent references for the same mapped model edge in one model extension",
+            },
+            "known_visible_edge_match": {
+                "status": "not_run",
+                "method": "IModelDocExtension.IsSamePersistentID",
+                "check": "verify that a GetVisibleEntities2 edge also occurs among GetPolylines7 source entities in the same model context",
+            },
+        },
         "status": "not_run",
         "display_mode_code": display_mode_code,
         "referenced_model_kind": referenced_model_kind,
@@ -710,6 +753,9 @@ def _hlv_edge_visibility_comparison(
         "visible_component_source": None,
         "visible_component_count": 0,
         "visible_edge_count": 0,
+        "visible_edge_reference_count": 0,
+        "visible_model_entity_count": 0,
+        "source_model_entity_count": 0,
         "persistent_identity_comparison_count": 0,
         "persistent_identity_comparison_limit": _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW,
         "candidate_not_returned_as_visible_count": 0,
@@ -722,7 +768,9 @@ def _hlv_edge_visibility_comparison(
             "Une entité source absente de GetVisibleEntities2 est seulement une candidate non retournée comme entièrement visible; cela ne prouve pas que son trait soit effectivement rendu en HLV.",
             "GetVisibleEntities2 travaille au niveau des entités et ne sépare pas les portions visibles et masquées d'une même arête; les occultations partielles restent indéterminées.",
             "Les arêtes silhouette, références persistantes absentes et comparaisons non prises en charge restent non résolues.",
+            "Dans une vue de pièce, GetCorrespondingEntity2 peut ne retourner aucune entité topologique correspondante; ces cas restent non résolus.",
             f"Les comparaisons IsSamePersistentID sont plafonnées à {_MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW} appels par vue; les cas qui dépassent la limite restent non résolus.",
+            "Le contrôle positif valide d'abord la comparaison de deux références de la même arête visible, puis exige un appariement cross-liste avant de classer une absence de GetVisibleEntities2 pour son composant comme candidate.",
             "Une candidate dont le composant propriétaire n'apparaît pas dans GetVisibleComponents est distinguée d'une arête explicitement absente du résultat GetVisibleEntities2 de son composant.",
         ],
     }
@@ -923,7 +971,24 @@ def _hlv_edge_visibility_comparison(
                 )
                 continue
 
-            raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", edge)
+            model_edge, mapping_error = _model_entity_for_view_edge(
+                edge,
+                model_extension=model_extension,
+                referenced_model_kind=referenced_model_kind,
+                typed=typed,
+            )
+            if mapping_error or model_edge is None:
+                component_record["references_complete"] = False
+                partial = True
+                issue = mapping_error or "GetCorrespondingEntity2 a retourné None"
+                evidence["warnings"].append(
+                    f"Correspondance vers l'arête du modèle impossible pour {component_record['component_key']}: {issue}"
+                )
+                continue
+            if referenced_model_kind == "part":
+                evidence["visible_model_entity_count"] += 1
+
+            raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", model_edge)
             fingerprint = _persist_fingerprint(raw_reference)
             if reference_error or raw_reference is None or fingerprint is None:
                 component_record["references_complete"] = False
@@ -934,7 +999,12 @@ def _hlv_edge_visibility_comparison(
                 )
                 continue
             component_record["persistent_references"].append(
-                {"fingerprint": fingerprint, "reference": raw_reference}
+                {
+                    "fingerprint": fingerprint,
+                    "reference": raw_reference,
+                    "model_entity": model_edge,
+                    "visible_edge_index": edge_index,
+                }
             )
             visible_reference_count += 1
 
@@ -949,6 +1019,70 @@ def _hlv_edge_visibility_comparison(
     classification_counts: dict[str, int] = {}
     candidate_count = 0
     identity_comparison_count = 0
+
+    positive_control = evidence["positive_control"]
+    reference_api_check = positive_control["reference_api_check"]
+    visible_edge_match = positive_control["known_visible_edge_match"]
+    first_visible_reference = next(
+        (
+            (component_record, reference_record)
+            for component_record in components
+            for reference_record in component_record["persistent_references"]
+        ),
+        None,
+    )
+    if first_visible_reference is None:
+        reference_api_check["status"] = "no_mapped_visible_reference"
+        positive_control["status"] = "no_mapped_visible_reference"
+    else:
+        control_component, reference_record = first_visible_reference
+        positive_control["component_name"] = control_component["component_name"]
+        positive_control["visible_edge_index"] = reference_record["visible_edge_index"]
+        second_reference, second_reference_error = _try_method(
+            model_extension,
+            "GetPersistReference3",
+            reference_record["model_entity"],
+        )
+        second_fingerprint = _persist_fingerprint(second_reference)
+        if second_reference_error or second_reference is None or second_fingerprint is None:
+            reference_api_check["status"] = "reference_read_error"
+            reference_api_check["error"] = second_reference_error or "seconde référence persistante indisponible"
+        else:
+            reference_api_check["second_reference_fingerprint_sha256"] = second_fingerprint
+            if identity_comparison_count >= _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW:
+                reference_api_check["status"] = "comparison_budget_exhausted"
+            else:
+                raw_control_identity, control_identity_error = _try_method(
+                    model_extension,
+                    "IsSamePersistentID",
+                    reference_record["reference"],
+                    second_reference,
+                )
+                identity_comparison_count += 1
+                if control_identity_error:
+                    reference_api_check["status"] = "comparison_error"
+                    reference_api_check["error"] = control_identity_error
+                else:
+                    control_identity_code = _integer_code(raw_control_identity)
+                    reference_api_check["identity_result_code"] = control_identity_code
+                    if control_identity_code == _SW_OBJECT_SAME:
+                        reference_api_check["status"] = "passed"
+                        positive_control["status"] = "known_visible_edge_match_pending"
+                    elif control_identity_code == _SW_OBJECT_NOT_SAME:
+                        reference_api_check["status"] = "failed"
+                    elif control_identity_code == _SW_OBJECT_UNSUPPORTED:
+                        reference_api_check["status"] = "unsupported"
+                    else:
+                        reference_api_check["status"] = "unexpected_result"
+
+        if reference_api_check["status"] != "passed":
+            positive_control["status"] = reference_api_check["status"]
+
+    if reference_api_check["status"] != "passed":
+        partial = True
+        evidence["warnings"].append(
+            "Le contrôle des références persistantes n'a pas réussi; aucune non-correspondance ne sera classée comme candidate."
+        )
     for index, polyline in enumerate(polylines):
         record: dict[str, Any] = {
             "polyline_index": index,
@@ -957,6 +1091,8 @@ def _hlv_edge_visibility_comparison(
             "source_entity_available": index < len(source_entities) and source_entities[index] is not None,
             "source_component_name": None,
             "component_mapping": None,
+            "model_entity_mapping_status": "not_attempted",
+            "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
         }
@@ -1001,7 +1137,26 @@ def _hlv_edge_visibility_comparison(
             owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
             record["source_component_name"] = owner_name
 
-        raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", edge)
+        model_edge, mapping_error = _model_entity_for_view_edge(
+            edge,
+            model_extension=model_extension,
+            referenced_model_kind=referenced_model_kind,
+            typed=typed,
+        )
+        if referenced_model_kind == "part":
+            record["model_entity_mapping_status"] = "error" if mapping_error else ("mapped" if model_edge is not None else "not_found")
+            if mapping_error or model_edge is None:
+                record["classification"] = "source_model_entity_unavailable"
+                record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
+                partial = True
+                evidence["records"].append(record)
+                classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+                continue
+            evidence["source_model_entity_count"] += 1
+        else:
+            record["model_entity_mapping_status"] = "not_required"
+
+        raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", model_edge)
         source_fingerprint = _persist_fingerprint(raw_reference)
         if reference_error or raw_reference is None or source_fingerprint is None:
             record["classification"] = "source_reference_unavailable"
@@ -1045,11 +1200,15 @@ def _hlv_edge_visibility_comparison(
 
         record["component_query_status"] = component_record["query_status"]
         record["visibility_evidence_source"] = "IView.GetVisibleEntities2"
+        record["identity_control_status"] = reference_api_check["status"]
         if component_record["query_status"] not in ("returned", "empty"):
             record["classification"] = "visible_entity_query_incomplete"
             partial = True
         elif not component_record["references_complete"]:
             record["classification"] = "visible_entity_reference_inventory_incomplete"
+            partial = True
+        elif reference_api_check["status"] != "passed":
+            record["classification"] = "persistent_identity_control_unverified"
             partial = True
         else:
             visible_references = component_record["persistent_references"]
@@ -1087,6 +1246,11 @@ def _hlv_edge_visibility_comparison(
                 identity_code = _integer_code(raw_identity)
                 if identity_code == _SW_OBJECT_SAME:
                     is_same = True
+                    if visible_edge_match["status"] != "passed":
+                        visible_edge_match["status"] = "passed"
+                        visible_edge_match["polyline_index"] = index
+                        visible_edge_match["component_name"] = component_record["component_name"]
+                        visible_edge_match["visible_edge_index"] = reference_record["visible_edge_index"]
                     break
                 if identity_code == _SW_OBJECT_NOT_SAME:
                     continue
@@ -1113,6 +1277,31 @@ def _hlv_edge_visibility_comparison(
 
         evidence["records"].append(record)
         classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+
+    if reference_api_check["status"] == "passed":
+        if visible_edge_match["status"] == "passed":
+            positive_control["status"] = "passed"
+        else:
+            visible_edge_match["status"] = "not_found"
+            positive_control["status"] = "cross_list_match_not_found"
+            partial = True
+            evidence["warnings"].append(
+                "Aucune arête connue visible n'a été appariée à GetPolylines7; les non-correspondances restent non résolues."
+            )
+            provisional_candidates = classification_counts.pop("not_returned_by_GetVisibleEntities2", 0)
+            if provisional_candidates:
+                classification_counts["persistent_identity_control_unverified"] = (
+                    classification_counts.get("persistent_identity_control_unverified", 0) + provisional_candidates
+                )
+                candidate_count -= provisional_candidates
+                evidence["candidate_not_returned_by_GetVisibleEntities2_count"] = 0
+                for record in evidence["records"]:
+                    if record["classification"] == "not_returned_by_GetVisibleEntities2":
+                        record["classification"] = "persistent_identity_control_unverified"
+                        record.pop("candidate_not_returned_as_visible", None)
+    for record in evidence["records"]:
+        if record.get("identity_control_status") is not None:
+            record["identity_control_status"] = positive_control["status"]
 
     evidence["persistent_identity_comparison_count"] = identity_comparison_count
     if any(

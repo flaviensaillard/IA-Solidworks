@@ -2,7 +2,9 @@
 
 **Version de travail : 20 décembre 2026.** Ce plan transforme l'objectif du projet en étapes vérifiables. L'interface finale reste ouverte jusqu'à ce que l'extraction SolidWorks soit validée.
 
-**Cible confirmée par l'utilisateur : SolidWorks 2023 SP5.0.** Un noyau d'analyse Python v0.1 fonctionne sur des digest JSON synthétiques. Quatre exécutions natives de la sonde en lecture seule ont été réalisées sous Windows : la version corrigée a trouvé 30 attachements sur 31 dimensions et 10 faces cylindriques candidates ; les options de polylignes v3 et les collecteurs étendus v4 ont renvoyé 98 polylignes sur cinq vues, toutes de style/police `Visible`, sans capturer de trait pointillé. Le BE confirme que `RD19` et `RD4` cotent le même alésage dans deux vues et constituent la redondance recherchée ; les axes extraits coïncident. Les 44 comparaisons concluent à des faces persistantes différentes, sans contredire ce lien fonctionnel. Voir [le compte rendu](VALIDATION-SOLIDWORKS-2023-SP5.md).
+**Cible confirmée par l'utilisateur : SolidWorks 2023 SP5.0.** Un noyau d'analyse Python v0.1 fonctionne sur des digest JSON synthétiques. Les exécutions natives antérieures ont trouvé 30 attachements sur 31 dimensions et 98 polylignes sur cinq vues, toutes de style/police `Visible`, sans capturer de trait pointillé. Le BE confirme que `RD19` et `RD4` cotent le même alésage dans deux vues et constituent la redondance recherchée ; les axes extraits coïncident. Les 44 comparaisons concluent à des faces persistantes différentes, sans contredire ce lien fonctionnel. Voir [le compte rendu](VALIDATION-SOLIDWORKS-2023-SP5.md).
+
+Après le dernier rapport natif (commit `23ac7e0`), le code local mappe désormais, en vue de pièce, les entités sources et visibles vers le même modèle par `GetCorrespondingEntity2`. Il valide aussi un contrôle positif croisé avant toute candidate de non-correspondance ; la suite de 47 tests automatisés (31 cas de sonde simulés) passe, mais ce code n'a pas encore été vérifié sous SolidWorks. La prochaine action native est une seule exécution ciblée `--view-edge-visibility-only`, décrite dans le compte rendu ; il ne faut pas relancer la sonde v4 générale.
 
 ## Architecture cible
 
@@ -60,7 +62,7 @@ L'extracteur de `dsh-slddrw-review` et les exemples CodeStack peuvent aider à a
 
 ## Phase 2 — Modèle de données et règles déterministes
 
-**Déjà commencé :** le schéma `DrawingDigest 0.1.0` et un noyau Python de comparaison existent. Le digest de démonstration est synthétique ; le noyau reçoit la référence générale déjà résolue et ne calcule pas encore les tables ISO. Quarante et un tests unitaires couvrent 16 cas des règles déterministes et 25 cas simulés de la sonde, dont le typage des retours COM `PyIUnknown`, la lecture des entités, la distinction entre retour vide et erreur d'API, l'extraction optionnelle des sources de traits, ainsi que le mode CLI et les cas prudents du comparateur HLV ciblé.
+**Déjà commencé :** le schéma `DrawingDigest 0.1.0` et un noyau Python de comparaison existent. Le digest de démonstration est synthétique ; le noyau reçoit la référence générale déjà résolue et ne calcule pas encore les tables ISO. Quarante-sept tests unitaires couvrent 16 cas des règles déterministes et 31 cas simulés de la sonde, dont le typage des retours COM `PyIUnknown`, la lecture des entités, la distinction entre retour vide et erreur d'API, l'extraction optionnelle des sources de traits, ainsi que le mapping de références et le contrôle positif croisé du comparateur HLV ciblé.
 
 Définir et stabiliser le `DrawingDigest` JSON versionné, indépendant du fournisseur IA. Chaque cote doit conserver au minimum : identifiant SolidWorks, feuille/vue, texte, valeur réelle, valeur affichée, type, tolérance, repère géométrique lié, statut d'extraction et éventuelle ambiguïté. Normaliser les unités et ne jamais perdre le texte d'origine.
 
