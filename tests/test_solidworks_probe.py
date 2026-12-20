@@ -74,9 +74,7 @@ class FakeEdge:
         self.component = component
         self.corresponding_entity = corresponding_entity or self
         self.entity_type_code = entity_type_code
-
-    def GetType(self):
-        return self.entity_type_code
+        self.component_get_calls = 0
 
     def GetTwoAdjacentFaces2(self):
         return self.faces
@@ -86,7 +84,11 @@ class FakeEntity:
     def __init__(self, edge: FakeEdge) -> None:
         self.edge = edge
 
+    def GetType(self):
+        return self.edge.entity_type_code
+
     def GetComponent(self):
+        self.edge.component_get_calls += 1
         return self.edge.component
 
 
@@ -892,7 +894,8 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
         record = comparison["records"][0]
-        self.assertNotIn("IEntity", typed_interfaces)
+        self.assertIn("IEntity", typed_interfaces)  # Needed for IEntity.GetType.
+        self.assertEqual(source_edge.component_get_calls, 0)  # No GetComponent fallback for part views.
         self.assertEqual(comparison["referenced_model_kind"], "part")
         self.assertEqual(comparison["identity_reference_context"], "referenced_part_model_extension")
         self.assertEqual(comparison["entity_mapping_method"], "IModelDocExtension.GetCorrespondingEntity2")
@@ -999,6 +1002,7 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(comparison["positive_control"]["known_visible_edge_match"]["status"], "not_found")
         self.assertEqual(comparison["records"][0]["source_entity_type_code"], 46)
         self.assertEqual(comparison["records"][0]["source_entity_type_name"], "silhouette_edge")
+        self.assertNotIn("source_entity_type_read_error", comparison["records"][0])
         self.assertEqual(comparison["records"][0]["model_entity_mapping_status"], "not_found")
         self.assertEqual(comparison["records"][0]["model_entity_mapping_error"], "GetCorrespondingEntity2 a retourné None")
         self.assertEqual(comparison["records"][0]["classification"], "source_model_entity_unavailable")

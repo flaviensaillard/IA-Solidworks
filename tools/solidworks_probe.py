@@ -1139,7 +1139,14 @@ def _hlv_edge_visibility_comparison(
             owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
             record["source_component_name"] = owner_name
 
-        raw_entity_type, entity_type_error = _try_method(edge, "GetType")
+        # GetType is an IEntity method; generated IEdge wrappers do not expose it.
+        try:
+            source_ientity = typed(raw_entity, "IEntity")
+        except Exception as exc:
+            raw_entity_type = None
+            entity_type_error = f"IEntity: {type(exc).__name__}: {str(exc)[:180]}"
+        else:
+            raw_entity_type, entity_type_error = _try_method(source_ientity, "GetType")
         entity_type_code = _integer_code(raw_entity_type)
         record["source_entity_type_code"] = entity_type_code
         record["source_entity_type_name"] = _entity_type_name(entity_type_code)
