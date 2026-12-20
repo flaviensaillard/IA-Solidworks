@@ -262,6 +262,52 @@ def _dispatch_type_info_evidence(obj: Any) -> dict[str, Any]:
     return evidence
 
 
+def _silhouette_view_evidence(source_entity: Any, source_view: Any, typed: Callable[[Any, str], Any]) -> dict[str, Any]:
+    """Read ISilhouetteEdge.GetView and compare its view name with the source view."""
+    evidence: dict[str, Any] = {
+        "status": "not_attempted",
+        "view_name": None,
+        "view_name_matches_source": None,
+    }
+    try:
+        silhouette_edge = typed(source_entity, "ISilhouetteEdge")
+    except Exception as exc:
+        evidence["status"] = "interface_error"
+        evidence["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        return evidence
+
+    raw_owner_view, owner_view_error = _try_method(silhouette_edge, "GetView")
+    if owner_view_error:
+        evidence["status"] = "get_view_error"
+        evidence["error"] = owner_view_error
+        return evidence
+    if raw_owner_view is None:
+        evidence["status"] = "get_view_none"
+        return evidence
+
+    try:
+        owner_view = typed(raw_owner_view, "IView")
+    except Exception as exc:
+        evidence["status"] = "view_interface_error"
+        evidence["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        return evidence
+
+    raw_owner_name, name_error = _try_method(owner_view, "GetName2")
+    if name_error:
+        evidence["status"] = "view_name_error"
+        evidence["error"] = name_error
+        return evidence
+    owner_name = _text(raw_owner_name)
+    source_name = _text(_safe_method(source_view, "GetName2"))
+    evidence["view_name"] = owner_name
+    if owner_name is None or source_name is None:
+        evidence["status"] = "view_name_unavailable"
+        return evidence
+    evidence["view_name_matches_source"] = owner_name == source_name
+    evidence["status"] = "view_name_matches_source" if owner_name == source_name else "view_name_differs_from_source"
+    return evidence
+
+
 def _referenced_model(view: Any, typed: Callable[[Any, str], Any]) -> tuple[Any, Any]:
     """Return (model document, view that supplied it), following section parents."""
     current = view
@@ -1151,6 +1197,9 @@ def _hlv_edge_visibility_comparison(
             "source_dispatch_typeinfo_status": "not_attempted",
             "source_dispatch_typeinfo_count": None,
             "source_dispatch_typeinfo_name": None,
+            "source_silhouette_view_probe_status": "not_attempted",
+            "source_silhouette_view_name": None,
+            "source_silhouette_view_name_matches_source": None,
             "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
@@ -1233,6 +1282,12 @@ def _hlv_edge_visibility_comparison(
                 record["source_dispatch_typeinfo_name"] = type_info_evidence["name"]
                 if "error" in type_info_evidence:
                     record["source_dispatch_typeinfo_error"] = type_info_evidence["error"]
+                silhouette_evidence = _silhouette_view_evidence(raw_entity, view, typed)
+                record["source_silhouette_view_probe_status"] = silhouette_evidence["status"]
+                record["source_silhouette_view_name"] = silhouette_evidence["view_name"]
+                record["source_silhouette_view_name_matches_source"] = silhouette_evidence["view_name_matches_source"]
+                if "error" in silhouette_evidence:
+                    record["source_silhouette_view_probe_error"] = silhouette_evidence["error"]
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
                 partial = True

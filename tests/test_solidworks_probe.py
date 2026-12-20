@@ -68,16 +68,23 @@ class FakeEdge:
         component: FakeComponent | None = None,
         corresponding_entity=None,
         entity_type_code: int = 1,
+        silhouette_view=None,
     ) -> None:
         self.reference = reference
         self.faces = faces
         self.component = component
         self.corresponding_entity = corresponding_entity or self
         self.entity_type_code = entity_type_code
+        self.silhouette_view = silhouette_view
+        self.silhouette_view_reads = 0
         self.component_get_calls = 0
 
     def GetTwoAdjacentFaces2(self):
         return self.faces
+
+    def GetView(self):
+        self.silhouette_view_reads += 1
+        return self.silhouette_view
 
 
 class FakeTypeInfo:
@@ -86,17 +93,20 @@ class FakeTypeInfo:
 
 
 class FakeDispatch:
+    def __init__(self, type_info_count: int = 1) -> None:
+        self.type_info_count = type_info_count
+
     def GetTypeInfoCount(self):
-        return 1
+        return self.type_info_count
 
     def GetTypeInfo(self):
         return FakeTypeInfo()
 
 
 class FakeEntity:
-    def __init__(self, edge: FakeEdge) -> None:
+    def __init__(self, edge: FakeEdge, *, type_info_count: int = 1) -> None:
         self.edge = edge
-        self._oleobj_ = FakeDispatch()
+        self._oleobj_ = FakeDispatch(type_info_count)
 
     def GetType(self):
         return self.edge.entity_type_code
@@ -909,6 +919,7 @@ class SolidWorksProbeTests(unittest.TestCase):
         comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
         record = comparison["records"][0]
         self.assertIn("IEntity", typed_interfaces)  # Needed for IEntity.GetType.
+        self.assertNotIn("ISilhouetteEdge", typed_interfaces)  # Only unmapped sources get this extra probe.
         self.assertEqual(source_edge.component_get_calls, 0)  # No GetComponent fallback for part views.
         self.assertEqual(comparison["referenced_model_kind"], "part")
         self.assertEqual(comparison["identity_reference_context"], "referenced_part_model_extension")
@@ -1025,6 +1036,56 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(comparison["records"][0]["source_adjacent_face_query_status"], "empty")
         self.assertEqual(comparison["records"][0]["source_adjacent_face_count"], 0)
         self.assertEqual(comparison["records"][0]["classification"], "source_model_entity_unavailable")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+        self.assertEqual(comparison["records"][0]["source_silhouette_view_probe_status"], "get_view_none")
+
+    def test_hlv_unmapped_source_probes_typed_silhouette_view_without_reclassification(self) -> None:
+        component = FakeComponent("Part-1")
+        source_edge = FakeEdge(b"source-view-proxy", entity_type_code=46)
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        model = FakeModelDocument()
+        model.Extension = MissingSourceMappingExtension()
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+        source_edge.silhouette_view = model_view
+        typed_interfaces = []
+
+        def typed(obj, interface: str):
+            typed_interfaces.append(interface)
+            return FakeEntity(obj, type_info_count=0) if interface == "IEntity" else obj
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=typed,
+            view_edge_visibility_only=True,
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        record = comparison["records"][0]
+        self.assertTrue(record["source_entity_available"])
+        self.assertEqual(record["source_dispatch_typeinfo_status"], "no_type_info")
+        self.assertEqual(record["source_dispatch_typeinfo_count"], 0)
+        self.assertIn("ISilhouetteEdge", typed_interfaces)
+        self.assertEqual(source_edge.silhouette_view_reads, 1)
+        self.assertEqual(record["source_silhouette_view_probe_status"], "view_name_matches_source")
+        self.assertEqual(record["source_silhouette_view_name"], "ViewHLV")
+        self.assertTrue(record["source_silhouette_view_name_matches_source"])
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 
     def test_hlv_unmapped_source_records_adjacent_faces_without_reclassification(self) -> None:
