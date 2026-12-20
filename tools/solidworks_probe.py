@@ -47,8 +47,13 @@ _TEXT_PARTS = {
 _MAX_DISPLAY_DIMENSIONS_PER_VIEW = 10_000
 _MAX_VIEW_POLYLINES_PER_VIEW = 50_000
 _MAX_VIEW_SKETCH_ENTITIES_PER_VIEW = 50_000
+_MAX_VIEW_COMPONENTS_PER_VIEW = 10_000
+_MAX_VISIBLE_EDGES_PER_VIEW = 50_000
+_MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW = 250_000
 _MAX_VIEW_CENTER_ANNOTATIONS = 50_000
 _MAX_DISPLAYDATA_LINES_PER_ANNOTATION = 10_000
+_SW_VIEW_ENTITY_EDGE = 1
+_SW_DISPLAY_MODE_HLV = 1
 _SW_LINE_STYLE_NAMES = {
     0: "swLineCONTINUOUS",
     1: "swLineHIDDEN",
@@ -665,6 +670,444 @@ def _hidden_edge_evidence(view: Any, *, model_extension: Any, typed: Callable[[A
     return evidence
 
 
+def _component2_name(raw_component: Any, typed: Callable[[Any, str], Any]) -> str | None:
+    if raw_component is None:
+        return None
+    try:
+        component = typed(raw_component, "IComponent2")
+    except Exception:
+        return None
+    return _text(_safe_attribute(component, "Name2")) or _text(_safe_method(component, "GetName2"))
+
+
+def _hlv_edge_visibility_comparison(
+    view: Any,
+    *,
+    source_entities: list[Any],
+    polylines: list[dict[str, Any]],
+    display_mode_code: int | None,
+    model_extension: Any,
+    typed: Callable[[Any, str], Any],
+    source_truncated: bool = False,
+    unavailable_status: str | None = None,
+) -> dict[str, Any]:
+    """Compare GetPolylines7 source edges with edges returned as visible in HLV.
+
+    The result distinguishes source edges absent from GetVisibleEntities2 from
+    owners absent from GetVisibleComponents. Neither candidate state proves
+    hidden-line rendering, and partially obscured segments cannot be classified.
+    """
+    evidence: dict[str, Any] = {
+        "source_method": "IView.GetPolylines7",
+        "comparison_methods": ["IView.GetVisibleComponents", "IView.GetVisibleEntities2"],
+        "identity_method": "IModelDocExtension.IsSamePersistentID",
+        "status": "not_run",
+        "display_mode_code": display_mode_code,
+        "source_polyline_count": len(polylines),
+        "source_entity_count": len(source_entities),
+        "visible_component_source": None,
+        "visible_component_count": 0,
+        "visible_edge_count": 0,
+        "persistent_identity_comparison_count": 0,
+        "persistent_identity_comparison_limit": _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW,
+        "candidate_not_returned_as_visible_count": 0,
+        "candidate_not_returned_by_GetVisibleEntities2_count": 0,
+        "owner_component_not_listed_as_visible_count": 0,
+        "classification_counts": {},
+        "records": [],
+        "warnings": [],
+        "limitations": [
+            "Une entité source absente de GetVisibleEntities2 est seulement une candidate non retournée comme entièrement visible; cela ne prouve pas que son trait soit effectivement rendu en HLV.",
+            "GetVisibleEntities2 travaille au niveau des entités et ne sépare pas les portions visibles et masquées d'une même arête; les occultations partielles restent indéterminées.",
+            "Les arêtes silhouette, références persistantes absentes et comparaisons non prises en charge restent non résolues.",
+            f"Les comparaisons IsSamePersistentID sont plafonnées à {_MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW} appels par vue; les cas qui dépassent la limite restent non résolus.",
+            "Une candidate dont le composant propriétaire n'apparaît pas dans GetVisibleComponents est distinguée d'une arête explicitement absente du résultat GetVisibleEntities2 de son composant.",
+        ],
+    }
+
+    if display_mode_code is None:
+        evidence["status"] = "display_mode_unknown"
+        return evidence
+    if display_mode_code != _SW_DISPLAY_MODE_HLV:
+        evidence["status"] = "skipped_not_hlv"
+        return evidence
+    if unavailable_status is not None:
+        evidence["status"] = unavailable_status
+        return evidence
+    if not polylines:
+        evidence["status"] = "no_polylines"
+        return evidence
+    if model_extension is None:
+        evidence["status"] = "model_extension_unavailable"
+        evidence["warnings"].append("IModelDocExtension indisponible; les références persistantes ne peuvent pas être comparées.")
+        return evidence
+
+    source_mapping_complete = not source_truncated and len(source_entities) == len(polylines)
+    partial = not source_mapping_complete
+    if source_truncated:
+        evidence["warnings"].append("La liste de polylignes source est tronquée.")
+    if len(source_entities) != len(polylines):
+        evidence["warnings"].append(
+            "Le nombre d'entités source de GetPolylines7 diffère du nombre de polylignes décodées."
+        )
+    if not source_mapping_complete:
+        for index, polyline in enumerate(polylines):
+            record = {
+                "polyline_index": index,
+                "line_style_code": polyline.get("line_style_code"),
+                "line_font_name": polyline.get("line_font_name"),
+                "source_entity_available": index < len(source_entities) and source_entities[index] is not None,
+                "source_component_name": None,
+                "visibility_evidence_source": None,
+                "classification": "source_polyline_entity_mapping_incomplete",
+            }
+            evidence["records"].append(record)
+        evidence["classification_counts"] = {
+            "source_polyline_entity_mapping_incomplete": len(polylines)
+        } if polylines else {}
+        evidence["status"] = "partial"
+        return evidence
+
+    raw_components, component_error = _try_method(view, "GetVisibleComponents")
+    component_source = "IView.GetVisibleComponents"
+    component_items = _items(raw_components) if component_error is None and raw_components is not None else []
+    component_inventory_complete = component_error is None and raw_components is not None and bool(component_items)
+    if component_error:
+        partial = True
+        evidence["warnings"].append(f"Lecture de GetVisibleComponents impossible: {component_error}")
+    elif raw_components is None:
+        partial = True
+        evidence["warnings"].append("GetVisibleComponents a retourné None; tentative de repli sur RootDrawingComponent.")
+    elif not component_items:
+        partial = True
+        evidence["warnings"].append("GetVisibleComponents a retourné un tableau vide; tentative de repli sur RootDrawingComponent.")
+
+    components: list[dict[str, Any]] = []
+    for index, raw_component in enumerate(component_items[:_MAX_VIEW_COMPONENTS_PER_VIEW]):
+        if raw_component is None:
+            partial = True
+            component_inventory_complete = False
+            evidence["warnings"].append(f"GetVisibleComponents: composant nul à l'index {index}.")
+            continue
+        try:
+            component = typed(raw_component, "IComponent2")
+        except Exception as exc:
+            partial = True
+            component_inventory_complete = False
+            evidence["warnings"].append(
+                f"GetVisibleComponents: composant illisible à l'index {index}: {type(exc).__name__}."
+            )
+            continue
+        component_name = _text(_safe_attribute(component, "Name2")) or _text(_safe_method(component, "GetName2"))
+        if component_name is None:
+            partial = True
+            component_inventory_complete = False
+            evidence["warnings"].append(f"Nom indisponible pour le composant visible {index}.")
+        components.append(
+            {
+                "component": component,
+                "component_name": component_name,
+                "component_key": component_name or f"component-index-{index}",
+                "query_status": "not_read",
+                "edge_count": 0,
+                "references_complete": True,
+                "persistent_references": [],
+            }
+        )
+
+    if len(component_items) > _MAX_VIEW_COMPONENTS_PER_VIEW:
+        partial = True
+        component_inventory_complete = False
+        evidence["warnings"].append(
+            f"Limite de {_MAX_VIEW_COMPONENTS_PER_VIEW} composants visibles atteinte; éléments restants ignorés."
+        )
+
+    if not components:
+        raw_root, root_error = _try_attribute(view, "RootDrawingComponent")
+        if root_error:
+            partial = True
+            evidence["warnings"].append(f"Lecture de RootDrawingComponent impossible: {root_error}")
+        elif raw_root is not None:
+            try:
+                root = typed(raw_root, "IDrawingComponent")
+                raw_component, component_read_error = _try_attribute(root, "Component")
+                if component_read_error:
+                    partial = True
+                    evidence["warnings"].append(f"Lecture de RootDrawingComponent.Component impossible: {component_read_error}")
+                elif raw_component is not None:
+                    component = typed(raw_component, "IComponent2")
+                    component_name = _text(_safe_attribute(component, "Name2")) or _text(_safe_method(component, "GetName2"))
+                    components.append(
+                        {
+                            "component": component,
+                            "component_name": component_name,
+                            "component_key": component_name or "root-component",
+                            "query_status": "not_read",
+                            "edge_count": 0,
+                            "references_complete": True,
+                            "persistent_references": [],
+                        }
+                    )
+                    component_source = "IView.RootDrawingComponent.Component (fallback)"
+                    component_inventory_complete = False
+            except Exception as exc:
+                partial = True
+                evidence["warnings"].append(
+                    f"RootDrawingComponent.Component illisible: {type(exc).__name__}: {str(exc)[:180]}"
+                )
+
+    evidence["visible_component_source"] = component_source
+    evidence["visible_component_count"] = len(components)
+    if not components:
+        evidence["status"] = "visible_components_unavailable"
+        if not evidence["warnings"]:
+            evidence["warnings"].append("Aucun composant du modèle n'a pu être obtenu pour appeler GetVisibleEntities2.")
+        return evidence
+
+    visible_edge_count = 0
+    visible_reference_count = 0
+    processed_visible_edges = 0
+    for component_record in components:
+        raw_visible_edges, visible_error = _try_method(
+            view,
+            "GetVisibleEntities2",
+            component_record["component"],
+            _SW_VIEW_ENTITY_EDGE,
+        )
+        if visible_error:
+            component_record["query_status"] = "read_error"
+            component_record["references_complete"] = False
+            partial = True
+            evidence["warnings"].append(
+                f"GetVisibleEntities2 impossible pour {component_record['component_name'] or component_record['component_key']}: {visible_error}"
+            )
+            continue
+        if raw_visible_edges is None:
+            component_record["query_status"] = "null_return"
+            component_record["references_complete"] = False
+            partial = True
+            evidence["warnings"].append(
+                f"GetVisibleEntities2 a retourné None pour {component_record['component_name'] or component_record['component_key']}."
+            )
+            continue
+
+        visible_items = _items(raw_visible_edges)
+        component_record["edge_count"] = len(visible_items)
+        visible_edge_count += len(visible_items)
+        component_record["query_status"] = "empty" if not visible_items else "returned"
+        for edge_index, raw_edge in enumerate(visible_items):
+            if processed_visible_edges >= _MAX_VISIBLE_EDGES_PER_VIEW:
+                component_record["references_complete"] = False
+                partial = True
+                evidence["warnings"].append(
+                    f"Limite de {_MAX_VISIBLE_EDGES_PER_VIEW} arêtes visibles atteinte; arêtes restantes ignorées."
+                )
+                break
+            processed_visible_edges += 1
+            if raw_edge is None:
+                component_record["references_complete"] = False
+                partial = True
+                evidence["warnings"].append(
+                    f"GetVisibleEntities2: arête nulle à l'index {edge_index} pour {component_record['component_key']}."
+                )
+                continue
+            try:
+                edge = typed(raw_edge, "IEdge")
+            except Exception as exc:
+                component_record["references_complete"] = False
+                partial = True
+                evidence["warnings"].append(
+                    f"GetVisibleEntities2: arête illisible à l'index {edge_index}: {type(exc).__name__}."
+                )
+                continue
+
+            raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", edge)
+            fingerprint = _persist_fingerprint(raw_reference)
+            if reference_error or raw_reference is None or fingerprint is None:
+                component_record["references_complete"] = False
+                partial = True
+                issue = reference_error or "référence persistante indisponible"
+                evidence["warnings"].append(
+                    f"Référence d'une arête visible illisible pour {component_record['component_key']}: {issue}"
+                )
+                continue
+            component_record["persistent_references"].append(
+                {"fingerprint": fingerprint, "reference": raw_reference}
+            )
+            visible_reference_count += 1
+
+    evidence["visible_edge_count"] = visible_edge_count
+    evidence["visible_edge_reference_count"] = visible_reference_count
+
+    component_names: dict[str, list[dict[str, Any]]] = {}
+    for component_record in components:
+        if component_record["component_name"]:
+            component_names.setdefault(component_record["component_name"], []).append(component_record)
+
+    classification_counts: dict[str, int] = {}
+    candidate_count = 0
+    identity_comparison_count = 0
+    for index, polyline in enumerate(polylines):
+        record: dict[str, Any] = {
+            "polyline_index": index,
+            "line_style_code": polyline.get("line_style_code"),
+            "line_font_name": polyline.get("line_font_name"),
+            "source_entity_available": index < len(source_entities) and source_entities[index] is not None,
+            "source_component_name": None,
+            "visibility_evidence_source": None,
+            "classification": "unresolved",
+        }
+        raw_entity = source_entities[index] if index < len(source_entities) else None
+        if raw_entity is None:
+            record["classification"] = "source_entity_unavailable"
+            partial = True
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+
+        try:
+            edge = typed(raw_entity, "IEdge")
+        except Exception as exc:
+            record["classification"] = "source_not_model_edge_or_silhouette"
+            record["read_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            partial = True
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+
+        raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", edge)
+        source_fingerprint = _persist_fingerprint(raw_reference)
+        if reference_error or raw_reference is None or source_fingerprint is None:
+            record["classification"] = "source_reference_unavailable"
+            record["reference_error"] = reference_error or "référence persistante indisponible"
+            partial = True
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+
+        raw_owner, owner_error = _try_method(edge, "GetComponent")
+        if owner_error:
+            record["owner_component_read_error"] = owner_error
+            partial = True
+        owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
+        record["source_component_name"] = owner_name
+        if owner_name is None:
+            record["classification"] = "source_component_unresolved"
+            partial = True
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+
+        matching_components = component_names.get(owner_name, [])
+        if len(matching_components) == 1:
+            component_record = matching_components[0]
+        elif len(matching_components) > 1:
+            record["classification"] = "source_component_ambiguous"
+            partial = True
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+        elif component_inventory_complete:
+            record["classification"] = "owner_component_not_listed_as_visible"
+            record["visibility_evidence_source"] = "IView.GetVisibleComponents"
+            record["candidate_not_returned_as_visible"] = True
+            candidate_count += 1
+            evidence["owner_component_not_listed_as_visible_count"] += 1
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+        else:
+            record["classification"] = "source_component_not_in_query_scope"
+            partial = True
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+
+        record["component_query_status"] = component_record["query_status"]
+        record["visibility_evidence_source"] = "IView.GetVisibleEntities2"
+        if component_record["query_status"] not in ("returned", "empty"):
+            record["classification"] = "visible_entity_query_incomplete"
+            partial = True
+        elif not component_record["references_complete"]:
+            record["classification"] = "visible_entity_reference_inventory_incomplete"
+            partial = True
+        else:
+            visible_references = component_record["persistent_references"]
+            # A matching hash is only an ordering hint; every candidate identity
+            # is decided through IsSamePersistentID, never raw bytes alone.
+            same_fingerprint = [
+                reference_record
+                for reference_record in visible_references
+                if reference_record["fingerprint"] == source_fingerprint
+            ]
+            other_fingerprints = [
+                reference_record
+                for reference_record in visible_references
+                if reference_record["fingerprint"] != source_fingerprint
+            ]
+            identity_error = None
+            identity_unresolved = False
+            identity_comparison_limit_reached = False
+            is_same = False
+            for reference_record in same_fingerprint + other_fingerprints:
+                if identity_comparison_count >= _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW:
+                    identity_comparison_limit_reached = True
+                    break
+                raw_identity, compare_error = _try_method(
+                    model_extension,
+                    "IsSamePersistentID",
+                    raw_reference,
+                    reference_record["reference"],
+                )
+                identity_comparison_count += 1
+                if compare_error:
+                    identity_error = identity_error or compare_error
+                    identity_unresolved = True
+                    continue
+                identity_code = _integer_code(raw_identity)
+                if identity_code == _SW_OBJECT_SAME:
+                    is_same = True
+                    break
+                if identity_code == _SW_OBJECT_NOT_SAME:
+                    continue
+                if identity_code == _SW_OBJECT_UNSUPPORTED:
+                    identity_error = identity_error or "IsSamePersistentID a indiqué une comparaison non prise en charge."
+                else:
+                    identity_error = identity_error or f"IsSamePersistentID a renvoyé un code inattendu: {identity_code!r}"
+                identity_unresolved = True
+
+            if is_same:
+                record["classification"] = "matched_visible_entity"
+            elif identity_comparison_limit_reached:
+                record["classification"] = "persistent_identity_comparison_limit_reached"
+                partial = True
+            elif identity_unresolved:
+                record["classification"] = "persistent_identity_unresolved"
+                record["identity_error"] = identity_error
+                partial = True
+            else:
+                record["classification"] = "not_returned_by_GetVisibleEntities2"
+                record["candidate_not_returned_as_visible"] = True
+                candidate_count += 1
+                evidence["candidate_not_returned_by_GetVisibleEntities2_count"] += 1
+
+        evidence["records"].append(record)
+        classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+
+    evidence["persistent_identity_comparison_count"] = identity_comparison_count
+    if any(
+        record["classification"] == "persistent_identity_comparison_limit_reached"
+        for record in evidence["records"]
+    ):
+        evidence["warnings"].append(
+            f"Plafond de {_MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW} appels IsSamePersistentID atteint; certaines identités restent non résolues."
+        )
+    evidence["candidate_not_returned_as_visible_count"] = candidate_count
+    evidence["classification_counts"] = classification_counts
+    evidence["status"] = "partial" if partial else "compared"
+    return evidence
+
+
 def _display_data_annotation(raw_annotation: Any, *, typed: Callable[[Any, str], Any]) -> dict[str, Any]:
     """Read an annotation's displayed line records, retaining raw API coordinates."""
     record: dict[str, Any] = {
@@ -856,8 +1299,11 @@ def _view_line_evidence(
     view_name: str,
     model_scope: str | None,
     configuration: str | None,
+    compare_visible_edges: bool = False,
+    edge_comparison_only: bool = False,
 ) -> dict[str, Any]:
     """Read distinct line sources without changing the drawing view."""
+    display_mode_code = _integer_code(_safe_method(view, "GetDisplayMode2"))
     evidence: dict[str, Any] = {
         "sheet": sheet,
         "view": view_name,
@@ -865,64 +1311,82 @@ def _view_line_evidence(
         "configuration": configuration,
         "coordinate_space": "drawing_view",
         "coordinate_space_scope": "polylines and view_sketch_lines/view_sketch_arcs; annotation display lines retain their separate frame",
-        "display_mode_code": _integer_code(_safe_method(view, "GetDisplayMode2")),
+        "display_mode_code": display_mode_code,
         "view_to_sheet_transform": _view_to_sheet_transform(view),
         "model_to_view_transform": _model_to_view_transform(view),
         "polyline_status": "not_read",
         "polyline_count": 0,
         "source_entity_count": 0,
+        "edge_comparison_only": edge_comparison_only,
         "line_style_index_counts": {},
         "line_font_name_counts": {},
         "line_font_lookup_error_count": 0,
         "polylines": [],
         "warnings": [],
     }
-    evidence["hidden_edges"] = _hidden_edge_evidence(
-        view, model_extension=model_extension, typed=typed
-    )
-    evidence["centerlines"] = _annotation_collection_evidence(
-        view,
-        collection_method="GetCenterLines",
-        item_interface="ICenterLine",
-        typed=typed,
-    )
-    evidence["center_marks"] = _annotation_collection_evidence(
-        view,
-        collection_method="GetCenterMarks",
-        item_interface="ICenterMark",
-        typed=typed,
-    )
-    evidence["view_sketch_lines"] = _flat_view_geometry_evidence(
-        view,
-        kind="line",
-        method_name="GetLines4",
-        method_args=(1,),
-        count_method="GetLineCount2",
-        count_args=(1,),
-    )
-    evidence["view_sketch_arcs"] = _flat_view_geometry_evidence(
-        view,
-        kind="arc",
-        method_name="GetArcs4",
-        method_args=(),
-        count_method="GetArcCount",
-        count_args=(),
-    )
+
+    def comparison_not_run(status: str) -> None:
+        if compare_visible_edges:
+            evidence["edge_visibility_comparison"] = _hlv_edge_visibility_comparison(
+                view,
+                source_entities=[],
+                polylines=[],
+                display_mode_code=display_mode_code,
+                model_extension=model_extension,
+                typed=typed,
+                unavailable_status=status,
+            )
+
+    if not edge_comparison_only:
+        evidence["hidden_edges"] = _hidden_edge_evidence(
+            view, model_extension=model_extension, typed=typed
+        )
+        evidence["centerlines"] = _annotation_collection_evidence(
+            view,
+            collection_method="GetCenterLines",
+            item_interface="ICenterLine",
+            typed=typed,
+        )
+        evidence["center_marks"] = _annotation_collection_evidence(
+            view,
+            collection_method="GetCenterMarks",
+            item_interface="ICenterMark",
+            typed=typed,
+        )
+        evidence["view_sketch_lines"] = _flat_view_geometry_evidence(
+            view,
+            kind="line",
+            method_name="GetLines4",
+            method_args=(1,),
+            count_method="GetLineCount2",
+            count_args=(1,),
+        )
+        evidence["view_sketch_arcs"] = _flat_view_geometry_evidence(
+            view,
+            kind="arc",
+            method_name="GetArcs4",
+            method_args=(),
+            count_method="GetArcCount",
+            count_args=(),
+        )
 
     raw_result, read_error = _try_method(view, "GetPolylines7", 1)
     if read_error:
         evidence["polyline_status"] = "read_error"
         evidence["warnings"].append(f"Lecture de IView.GetPolylines7 impossible: {read_error}")
+        comparison_not_run("polylines_read_error")
         return evidence
     if raw_result is None:
         evidence["polyline_status"] = "null_return"
         evidence["warnings"].append("IView.GetPolylines7 a retourné None.")
+        comparison_not_run("polylines_null_return")
         return evidence
 
     raw_entities, raw_data, split_error = _split_view_polyline_result(raw_result)
     if split_error:
         evidence["polyline_status"] = "unexpected_return"
         evidence["warnings"].append(split_error)
+        comparison_not_run("polyline_return_unexpected")
         return evidence
 
     entities = _items(raw_entities)
@@ -997,6 +1461,17 @@ def _view_line_evidence(
         evidence["polyline_status"] = "partial"
     else:
         evidence["polyline_status"] = "returned"
+
+    if compare_visible_edges:
+        evidence["edge_visibility_comparison"] = _hlv_edge_visibility_comparison(
+            view,
+            source_entities=entities,
+            polylines=evidence["polylines"],
+            display_mode_code=display_mode_code,
+            model_extension=model_extension,
+            typed=typed,
+            source_truncated=truncated,
+        )
     return evidence
 
 
@@ -1007,13 +1482,29 @@ def extract_probe(
     drawing_name: str | None = None,
     solidworks_revision: str | None = None,
     include_view_lines: bool = False,
+    include_dimensions: bool = True,
+    compare_visible_edges: bool = False,
+    view_edge_visibility_only: bool = False,
 ) -> dict[str, Any]:
-    """Extract read-only dimension/attachment evidence from an open drawing.
+    """Extract read-only drawing evidence from an open drawing.
 
-    ``typed`` converts a COM object to a named SOLIDWORKS interface. It is
-    injectable so the traversal and the conservative identity comparisons can
-    be tested without Windows or SOLIDWORKS.
+    ``include_dimensions=False`` keeps only per-view evidence. Set
+    ``view_edge_visibility_only=True`` to enable the narrow geometry comparison
+    without dimension, HiddenEdges, centerline, center-mark, or view-sketch
+    collection. ``compare_visible_edges=True`` adds a getter-only, HLV-only
+    comparison of GetPolylines7 source edges with GetVisibleEntities2 results.
+    The comparison is exploratory and does not prove that missing entities
+    render as hidden lines. ``typed`` converts COM objects to named SolidWorks
+    interfaces and is injectable so the traversal can be tested without
+    Windows or SolidWorks.
     """
+    if view_edge_visibility_only:
+        include_view_lines = True
+        include_dimensions = False
+        compare_visible_edges = True
+    elif compare_visible_edges:
+        include_view_lines = True
+
     drawing = typed(drawing_document, "IDrawingDoc")
     warnings: list[str] = []
     dimensions: list[dict[str, Any]] = []
@@ -1081,8 +1572,13 @@ def extract_probe(
                         view_name=view_name,
                         model_scope=model_scope,
                         configuration=configuration,
+                        compare_visible_edges=compare_visible_edges,
+                        edge_comparison_only=view_edge_visibility_only,
                     )
                 )
+
+            if not include_dimensions:
+                continue
 
             raw_display = _safe_method(view, "GetFirstDisplayDimension5")
             display = None
@@ -1343,29 +1839,45 @@ def extract_probe(
                 }
             )
 
+    limitations = [
+        "Ce diagnostic ne conclut pas à lui seul qu'une annotation est un doublon.",
+        "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
+        "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
+        "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
+        "L'évidence des polylignes, lorsqu'elle est demandée, décrit les lignes projetées exposées par l'API dans le mode d'affichage courant; leur présence, leur absence ou leur style ne prouve pas seul l'identité d'une caractéristique.",
+        "GetPolylines7 peut ne rien renvoyer selon le mode d'affichage et l'état de génération des vues; la sonde ne change pas le mode et ne force pas ViewZoomtofit2.",
+        "IView.HiddenEdges est lu exclusivement par son getter et reste distinct de la géométrie des arêtes occultées rendues en HLR/HLV; une liste vide ou nulle ne prouve pas l'absence de traits cachés.",
+        "GetCenterLines/GetCenterMarks et leurs lignes IDisplayData, ainsi que GetLines4/GetArcs4, sont rapportés dans des catégories séparées; les derniers ne renvoient que les segments esquissés par l'utilisateur dans la vue.",
+        "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues.",
+    ]
+    if compare_visible_edges:
+        limitations.append(
+            "La comparaison GetPolylines7/GetVisibleEntities2 signale seulement des candidates non retournées comme entièrement visibles; elle ne prouve pas que ces segments sont rendus en HLV et ne localise pas les occultations partielles."
+        )
+    if not include_dimensions:
+        limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")
+
     return {
         "probe_schema_version": "0.1.0",
-        "probe_kind": "solidworks_drawing_attachment_diagnostic",
+        "probe_kind": (
+            "solidworks_drawing_view_edge_visibility_diagnostic"
+            if compare_visible_edges and not include_dimensions
+            else "solidworks_drawing_attachment_diagnostic"
+        ),
+        "probe_scope": "view_geometry_only" if not include_dimensions else "dimensions_and_attachments",
         "read_only": True,
         "drawing_file_name": drawing_name,
         "solidworks_revision": solidworks_revision,
         "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+        "dimensions_requested": include_dimensions,
         "dimensions": dimensions,
         "cylindrical_face_comparisons": comparisons,
         "view_line_evidence_requested": include_view_lines,
+        "view_edge_visibility_comparison_requested": compare_visible_edges,
+        "view_edge_visibility_only": view_edge_visibility_only,
         "view_line_evidence": view_line_records,
         "warnings": warnings,
-        "limitations": [
-            "Ce diagnostic ne conclut pas à lui seul qu'une annotation est un doublon.",
-            "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
-            "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
-            "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
-            "L'évidence des polylignes, lorsqu'elle est demandée, décrit les lignes projetées exposées par l'API dans le mode d'affichage courant; leur présence, leur absence ou leur style ne prouve pas seul l'identité d'une caractéristique.",
-            "GetPolylines7 peut ne rien renvoyer selon le mode d'affichage et l'état de génération des vues; la sonde ne change pas le mode et ne force pas ViewZoomtofit2.",
-            "IView.HiddenEdges est lu exclusivement par son getter et reste distinct de la géométrie des arêtes occultées rendues en HLR/HLV; une liste vide ou nulle ne prouve pas l'absence de traits cachés.",
-            "GetCenterLines/GetCenterMarks et leurs lignes IDisplayData, ainsi que GetLines4/GetArcs4, sont rapportés dans des catégories séparées; les derniers ne renvoient que les segments esquissés par l'utilisateur dans la vue.",
-            "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues.",
-        ],
+        "limitations": limitations,
     }
 
 
@@ -1382,7 +1894,12 @@ def _typed_factory(module: Any, pythoncom: Any) -> Callable[[Any, str], Any]:
 
 
 def run_probe(
-    drawing_path: str | os.PathLike[str], *, include_view_lines: bool = False
+    drawing_path: str | os.PathLike[str],
+    *,
+    include_view_lines: bool = False,
+    include_dimensions: bool = True,
+    compare_visible_edges: bool = False,
+    view_edge_visibility_only: bool = False,
 ) -> dict[str, Any]:
     """Open a drawing read-only in SOLIDWORKS 2023 and return diagnostic JSON data."""
     path = Path(drawing_path).expanduser().resolve()
@@ -1444,6 +1961,9 @@ def run_probe(
             drawing_name=path.name,
             solidworks_revision=revision,
             include_view_lines=include_view_lines,
+            include_dimensions=include_dimensions,
+            compare_visible_edges=compare_visible_edges,
+            view_edge_visibility_only=view_edge_visibility_only,
         )
         output["drawing_path_scope_sha256"] = hashlib.sha256(
             ntpath.normcase(ntpath.normpath(str(path))).encode("utf-8", errors="replace")
@@ -1471,7 +1991,7 @@ def run_probe(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Sonde en lecture seule des dimensions et entités attachées d'un plan SolidWorks 2023."
+        description="Sonde en lecture seule des dimensions ou de la géométrie d'un plan SolidWorks 2023."
     )
     parser.add_argument("drawing", help="chemin du fichier .SLDDRW")
     parser.add_argument("--out", type=Path, help="écrire le diagnostic JSON dans ce fichier (sinon stdout)")
@@ -1480,10 +2000,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="extraire en lecture seule les sources de lignes distinctes de chaque vue modèle (polylignes, arêtes cachées, axes et esquisses)",
     )
+    parser.add_argument(
+        "--view-edge-visibility-only",
+        action="store_true",
+        help="comparer uniquement en HLV les arêtes GetPolylines7 à GetVisibleEntities2, sans dimensions ni autres collecteurs de lignes (candidates seulement)",
+    )
     args = parser.parse_args(argv)
 
     try:
-        result = run_probe(args.drawing, include_view_lines=args.include_view_lines)
+        view_only = args.view_edge_visibility_only
+        result = run_probe(
+            args.drawing,
+            include_view_lines=args.include_view_lines,
+            view_edge_visibility_only=view_only,
+        )
     except ProbeError as exc:
         print(f"Erreur: {exc}", file=sys.stderr)
         return 2

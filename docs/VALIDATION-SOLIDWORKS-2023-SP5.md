@@ -1,6 +1,6 @@
 # Validation de la sonde — SolidWorks 2023 SP5.0
 
-**État : le rapport v3 est la dernière extraction native exploitable.** Le BE confirme que `RD19` et `RD4` cotent le même alésage, et l'utilisateur a confirmé la légende : traits mixtes fins bleus = axes ; pointillés noirs fins = arêtes cachées. Le rapport v3 contient 98 polylignes de style/police `Visible`, mais ne permet pas de conclure à l'absence des pointillés. La sonde a été étendue pour lire séparément les arêtes cachées, annotations d'axe/repère et lignes/arcs d'esquisse, sans écriture. Le JSON reçu sous le nom `solidworks-probe-v4-line-sources.json` est toutefois strictement identique au JSON v3 (SHA-256 `bb3e2181c01a2f975df3ca4fb1f33441fef3b8f09dc0de98ca3de05c5b9c7727`) : il ne contient aucun des nouveaux champs de source. Il ne constitue donc pas une exécution native de l'extraction étendue.
+**État : le rapport v4 étendu est la dernière exécution native.** Le BE confirme que `RD19` et `RD4` cotent le même alésage, et l'utilisateur a confirmé la légende : traits mixtes fins bleus = axes ; pointillés noirs fins = arêtes cachées. Le v4 rapporte les cinq vues et sépare les polylignes, les getters d'arêtes, les annotations de centerline/center mark et les esquisses de vue. Il retourne cinq annotations `ICenterLine`, mais `IView.HiddenEdges` renvoie `None` dans toutes les vues et les polylignes restent `Visible`. **Le rapport v4 ne permet toujours pas de conclure à l'absence des pointillés noirs.** L'extraction est en lecture seule ; SolidWorks indique toutefois que le dessin était déjà ouvert (`opened_by_probe: false`, `opened_readonly_by_probe: false`).
 
 **Essais :** 20 décembre 2026, plan `24-019-5298.SLDDRW` et pièce référencée `24-019-5298.SLDPRT`.
 
@@ -9,10 +9,11 @@
 L'utilisateur, technicien de bureau d'études et chargé du développement du projet, déclare disposer des autorisations nécessaires et donne son accord explicite pour analyser les fichiers fournis et consigner les résultats avec le projet. Il confirme aussi que `RD19` et `RD4` désignent le même alésage dans deux vues différentes et constituent la cotation redondante qu'il souhaitait voir détecter. Cette confirmation est une déclaration du BE, pas une vérification indépendante de notre part.
 
 - Version SolidWorks rapportée par l'API : `31.5.0` ; la cible du poste est SolidWorks 2023 SP5.0.
-- Les rapports initial et v2 indiquent `read_only: true`, `opened_by_probe: true` et `opened_readonly_by_probe: true`. Le rapport v3 indique `read_only: true`, mais `opened_by_probe: false` et `opened_readonly_by_probe: false` : il a réutilisé le dessin déjà ouvert et ne prétend pas l'avoir ouvert lui-même en lecture seule.
+- Les rapports initial et v2 indiquent `read_only: true`, `opened_by_probe: true` et `opened_readonly_by_probe: true`. Les rapports v3 et v4 indiquent `read_only: true`, mais `opened_by_probe: false` et `opened_readonly_by_probe: false` : ils ont réutilisé le dessin déjà ouvert et ne prétendent pas l'avoir ouvert eux-mêmes en lecture seule.
 - Rapport initial (avant correction du typage COM) : [`reports/solidworks-probe-24-019-5298-2026-12-20-initial.json`](../reports/solidworks-probe-24-019-5298-2026-12-20-initial.json), SHA-256 `10898cbe290074f11528a25c1afc69db6d2cb3ca15ebdf0c309e8a4ce51747af`.
 - Rapport après correction : [`reports/solidworks-probe-24-019-5298-2026-12-20-v2.json`](../reports/solidworks-probe-24-019-5298-2026-12-20-v2.json), SHA-256 `7bcf68c417c09fb6734183b5f3bef4fe47ca690b40cb798473c5702233fefc45`.
 - Rapport avec polylignes : [`reports/solidworks-probe-24-019-5298-2026-12-20-v3-lines.json`](../reports/solidworks-probe-24-019-5298-2026-12-20-v3-lines.json), SHA-256 `bb3e2181c01a2f975df3ca4fb1f33441fef3b8f09dc0de98ca3de05c5b9c7727`.
+- Rapport étendu natif : [`reports/solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json`](../reports/solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json), SHA-256 `d2a43a9ebd657f38494f89fb580f6f4421f6fed24e4eedd7a8afc9b003d46e34`.
 
 ## Première exécution — diagnostic de l'ancienne version
 
@@ -62,7 +63,7 @@ Les 98 enregistrements v3 ont tous `line_style_code: 0`. Pour chacun, la sonde a
 - `IView.GetCenterLines` et `IView.GetCenterMarks`, en suivant chaque objet vers `IAnnotation.GetDisplayData` puis `IDisplayData.GetLineCount`/`GetLineAtIndex3`, pour garder séparément les styles, couleurs et segments des axes/repères ;
 - `IView.GetLines4` et `IView.GetArcs4`, qui ne renvoient que la géométrie esquissée par l'utilisateur dans la vue, avec codes/noms de style et d'épaisseur, couleur, calque et coordonnées en espace de vue.
 
-Ces nouvelles lectures sont unit-testées sur interfaces simulées, mais aucun rapport natif v4 n'est encore disponible. Elles ne sélectionnent rien, ne changent pas les modes, et ne forcent pas `ViewZoomtofit2`.
+Ces chemins sont couverts par les tests simulés et leur première exécution native est consignée dans la section v4 ci-dessous. Ils ne sélectionnent rien, ne changent pas les modes et ne forcent pas `ViewZoomtofit2`.
 
 Commande utilisée sous Windows avec SolidWorks 2023 pour produire le rapport v3 :
 
@@ -70,15 +71,46 @@ Commande utilisée sous Windows avec SolidWorks 2023 pour produire le rapport v3
 py -3.11 .\tools\solidworks_probe.py ".\24-019-5298.SLDDRW" --include-view-lines --out "$env:TEMP\solidworks-probe-v3-lines.json"
 ```
 
-### Commande de l'extraction étendue (à exécuter sous SolidWorks)
+### Quatrième exécution — sources de traits séparées (rapport v4)
 
-La commande conserve l'extraction des polylignes et ajoute les getters d'arêtes, annotations d'axe/repère et esquisses pour toutes les vues modèle. Elle ne sélectionne pas de vue, ne change pas le mode et ne force aucun recalcul d'affichage. Le nom ci-dessous est celui d'un nouveau rapport à produire ; aucun résultat v4 n'est encore disponible.
+Le clone Windows a récupéré le commit `c8292a6` puis exécuté la sonde étendue sous SolidWorks `31.5.0` (2023 SP5.0). Le rapport v4 couvre les cinq vues, contient 31 dimensions et 44 comparaisons cylindriques, et n'a aucun avertissement au niveau supérieur. Les 98 polylignes restent identiques en nombre et toutes ont `line_font_name: "Visible"` ; deux n'ont pas d'entité source disponible (une en vue 1, une en coupe A-A). Les vues 1 et la coupe A-A sont en mode 2 (HLR), les vues 2 à 4 en mode 1 (HLV).
 
-Le fichier joint après la tentative de cette commande pèse 248086 octets et a exactement le même SHA-256 que le JSON v3 archivé. Ses cinq objets `view_line_evidence` n'ont que le schéma pré-extension : il n'y a ni `hidden_edges`, ni `centerlines`, ni `center_marks`, ni `view_sketch_lines`/`view_sketch_arcs`. Le nom de fichier v4 ne correspond donc pas à son contenu. La cause reste indéterminée (copie de sonde antérieure dans le clone Windows ou ancien rapport joint) ; vérifier que le script Windows contient bien les nouveaux collecteurs avant de relancer.
+La nouvelle extraction rapporte ces résultats par vue :
+
+| Vue | Mode | Polylignes `Visible` | `HiddenEdges` | `GetCenterLines` (annotations / segments) | `GetCenterMarks` | `GetLines4` (lignes) | `GetArcs4` (arcs) |
+|---|---|---:|---|---|---|---:|---:|
+| Vue de mise en plan1 | HLR | 28 | `null_return` | 1 / 1 | `null_return` | 0 (`empty`) | 0 (`empty`) |
+| Vue de mise en plan2 | HLV | 10 | `null_return` | `null_return` | `null_return` | 0 (`empty`) | 0 (`empty`) |
+| Vue de mise en plan3 | HLV | 19 | `null_return` | 1 / 1 | `null_return` | 0 (`empty`) | 0 (`empty`) |
+| Vue de mise en plan4 | HLV | 21 | `null_return` | 1 / 1 | `null_return` | 0 (`empty`) | 0 (`empty`) |
+| Vue en coupe A-A | HLR | 20 | `null_return` | 2 / 2 | `null_return` | 0 (`empty`) | 0 (`empty`) |
+
+`IView.HiddenEdges` a retourné `None` dans les cinq vues, donc aucune référence d'arête n'a été énumérée. Le statut `null_return` n'est pas un constat d'absence d'arêtes cachées : cette propriété n'est pas assimilée à l'ensemble des arêtes que SolidWorks rend en HLV. `GetCenterMarks` a également retourné `None` partout ; ce retour ne permet pas à lui seul de conclure que le dessin n'a aucun center mark. En revanche, `GetLineCount2(1)` et `GetArcCount()` ont tous deux rapporté 0 dans chaque vue, et `GetLines4`/`GetArcs4` ont retourné des tableaux vides : ces méthodes n'ont exposé aucune ligne ni aucun arc esquissé par l'utilisateur dans les vues.
+
+`GetCenterLines` a exposé cinq annotations au total : une dans chacune des vues 1, 3 et 4, et deux dans la coupe A-A ; il a retourné `None` en vue 2. Les cinq objets ont `annotation_type_code: 15` ([`swAnnotationType_e.swCenterLine`](https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swAnnotationType_e.html)) et chacun fournit un segment via `GetLineAtIndex3`. Pour ces cinq segments, `line_type_code: 6` correspond à [`swLineTypes_e.swLF_CENTER`](https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swLineTypes_e.html), `line_style_code: 0` à [`swLineStyles_e.swLineCONTINUOUS`](https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swLineStyles_e.html), et `line_weight_code: 0` à [`swLineWeights_e.swLW_THIN`](https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swLineWeights_e.html). Ne pas comparer directement ces codes à ceux de `GetPolylines7` : son `LineStyle: 0` a été résolu par `GetLineFontName` en `Visible` et n'est pas cette énumération. Le `colorref: -1` est une couleur par défaut, pas un RGB bleu explicite. Ainsi, l'API identifie bien des annotations de centerline, compatibles avec la catégorie d'axes de la légende confirmée, mais ces champs ne démontrent pas à eux seuls le rendu bleu et mixte fin observé sur le plan. Les noms renvoyés (`Objet de détail...`) ne servent pas d'identifiants métier.
+
+Le format des segments d'annotation est cohérent avec l'API : les cinq appels retournent chacun les 10 valeurs documentées (couleur, type, style, épaisseur, points XYZ début/fin). Le rapport conserve les coordonnées brutes en mètres et leur conversion en millimètres ; sur les 30 composantes XYZ de début/fin, `mm = 1000 × m` concorde à l'arrondi de six décimales. Empiriquement, les XY bruts se comportent comme des coordonnées feuille : avec `view_to_sheet_transform` (échelle 1), soustraire l'origine de la vue redonne des XY locaux plausibles, par exemple `[152.760359, 197.217704] - [117.760359, 233.217704] = [35, -36]` en vue 1. La page API décrit la forme des 10 valeurs mais ne précise pas explicitement leur repère ; cette lecture de repère reste donc une inférence propre à ce rapport, et la sonde conserve les coordonnées brutes sans les transformer. Les `GetLines4`/`GetArcs4` étant vides, leur format et leurs unités ne sont pas observés sur ce dessin.
+
+Les 11 avertissements des sources imbriquées correspondent aux retours `None` (cinq `HiddenEdges`, cinq `GetCenterMarks`, un `GetCenterLines` en vue 2) ; les avertissements globaux et ceux des polylignes sont à zéro. `read_only: true` décrit le comportement de la sonde, mais le dessin était déjà ouvert (`opened_by_probe: false`, `opened_readonly_by_probe: false`). La sonde n'a ni écrit dans `HiddenEdges`, ni changé les modes, ni enregistré le dessin.
+
+- Rapport natif v4 archivé : [`reports/solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json`](../reports/solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json), 264059 octets, SHA-256 `d2a43a9ebd657f38494f89fb580f6f4421f6fed24e4eedd7a8afc9b003d46e34`.
+- Commande exécutée depuis le clone Windows :
 
 ```powershell
-py -3.11 .\tools\solidworks_probe.py ".\24-019-5298.SLDDRW" --include-view-lines --out "$env:TEMP\solidworks-probe-v4-line-sources.json"
+py -3.11 .\tools\solidworks_probe.py ".\24-019-5298.SLDDRW" --include-view-lines --out "$env:TEMP\solidworks-probe-v4-line-sources-extended.json"
 ```
+
+**Conclusion v4 :** la source centerline est désormais observée et les esquisses de lignes/arcs ne sont pas retournées par leurs getters. En revanche, les pointillés noirs d'arêtes cachées ne sont toujours pas extraits : `HiddenEdges` renvoie `None` et les 98 polylignes restent `Visible`, y compris en HLV. Cela ne prouve toujours pas que les arêtes cachées sont absentes du dessin.
+
+### Vérification documentaire — `GetPolylines7` en HLV
+
+La documentation officielle 2023 confirme les codes de mode utilisés par le rapport : `swDisplayMode_e.swHIDDEN_GREYED = 1` signifie HLV et `swDisplayMode_e.swHIDDEN = 2` signifie HLR ([énumération](https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SolidWorks.Interop.swconst.swDisplayMode_e.html)). La page détaillée de [`IView.GetPolylines7`](https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IView~GetPolylines7.html) indique que l'appel ne renvoie pas de valeur en modes Shaded, Shaded with Edges, Draft Quality ou Fast HLR/HLV, et recommande les modes Wireframe, HLR ou HLV. Or le v4 renvoie des polylignes pour les trois vues en mode `1` ; son résultat n'est donc pas un simple échec de getter lié à un mode non pris en charge.
+
+Il reste une ambiguïté de portée dans l'aide : le guide *Drawing Views and Model Entities* dit que `GetPolylines7` retourne les polylignes visibles, partiellement obscurcies et complètement obscurcies, tandis que la page détaillée dit que la méthode retourne les données de toutes les arêtes solides **visibles** de la vue. Le guide précise aussi que les polylignes ne sont pas nécessairement liées à la topologie du modèle. La page détaillée documente le style de ligne (`LineStyle`/`LineFont`) et l'association à des arêtes ou arêtes silhouette, mais ne garantit pas explicitement que chaque polyligne d'arête cachée effectivement rendue en HLV sera incluse ni qu'elle sera étiquetée `Hidden`. Le v4 montre bien le comportement observé sur ce plan : 10, 19 et 21 polylignes dans les vues HLV, toutes résolues en police `Visible`.
+
+[`IView.GetVisibleEntities2`](https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IView~GetVisibleEntities2.html) ne constitue pas un getter d'arêtes occultées : la documentation le limite aux entités qui ne sont pas complètement obscurcies par d'autres entités de la vue. Une comparaison en lecture seule entre ses arêtes et les entités associées aux polylignes peut produire des candidates non retournées comme visibles ; elle ne classifiera pas les portions partiellement masquées et ne prouvera pas, à elle seule, que le moteur HLV a rendu ces segments. **Cette piste n'est pas une méthode validée pour extraire les pointillés réellement rendus.** Un mode de sonde exploratoire `--view-edge-visibility-only` a depuis été préparé : il compare `GetPolylines7` à `GetVisibleEntities2` uniquement en HLV et consigne séparément les candidats et états non résolus. Ce n'est pas une extraction confirmée. Ne pas relancer la sonde v4 générale. Pour l'essai ciblé, garder uniquement les appels getter ; ne pas écrire dans `HiddenEdges`, changer le mode, forcer `ViewZoomtofit2` ou enregistrer le dessin.
+
+Le type passé à `GetVisibleEntities2` est [`swViewEntityType_e.swViewEntityType_Edge`](https://help.solidworks.com/2023/english/api/swconst/SolidWorks.Interop.swconst~SolidWorks.Interop.swconst.swViewEntityType_e.html), code `1`. Le guide *Drawing Views and Model Entities* indique que `GetVisibleComponents` et `GetVisibleEntities2` renvoient des composants/entités non complètement obscurcis. Le JSON distingue donc `not_returned_by_GetVisibleEntities2` des candidates dont le composant propriétaire n'apparaît pas dans `GetVisibleComponents`; les références/composants ambigus restent non résolus. Cette distinction évite de présenter l'absence dans une liste de composants comme une comparaison d'arête confirmée.
 
 ### Corroboration des projections circulaires
 
@@ -94,7 +126,7 @@ Les axes de `RD19` et de `RD4` (chemins complets ci-dessus) sont tous deux `[22,
 
 Le rapport v3 contient aussi `Feuille1/Vue de mise en plan1/RD4`, avec une valeur système `0.067` et sans face cylindrique candidate. Ne pas confondre cette annotation avec `Feuille1/Vue de mise en plan3/RD4` (`Ø 8.1`) : le nom seul n'est pas unique.
 
-Le code d'extraction dédiée des arêtes/annotations/esquisses est en place et testé hors SolidWorks ; il reste à exécuter sur le plan pour déterminer quelle source fournit les traits de la légende. Lire `IView.HiddenEdges` uniquement, sans écriture ; cette propriété n'est pas assimilée à l'ensemble des arêtes cachées montrées en HLV. Ne pas changer les modes d'affichage. Jusqu'à l'analyse du nouveau rapport, aucune conclusion graphique sur la coaxialité ne doit être tirée du v3.
+Le rapport v4 a effectivement observé les centerlines, mais n'a exposé aucune référence par `IView.HiddenEdges`, aucun center mark non nul et aucune ligne/arc d'esquisse par les getters examinés. La vérification documentaire de `GetPolylines7` et `GetVisibleEntities2` ne fournit pas une lecture certifiée des pointillés réellement rendus en HLV ; les résultats actuels ne permettent donc pas de conclure à leur présence ni à leur absence. Un mode ciblé et strictement en lecture seule est maintenant implémenté, mais n'a pas encore été exécuté avec SolidWorks : seul `--view-edge-visibility-only` est prévu pour le prochain essai, jamais la sonde v4 générale. Ses candidates ne seront pas présentées comme des arêtes cachées confirmées.
 
 ## Interprétation et limites
 
@@ -106,4 +138,4 @@ Le cas de validation à conserver pour le futur rapprochement est donc :
 2. ne pas fusionner `RD3` à cause de sa seule valeur `Ø 8.1`, puisque son axe extrait est distinct ;
 3. garder `RD2` en coupe prudent tant que sa sémantique et son rattachement physique ne sont pas éclaircis.
 
-La règle de détection doit s'appuyer sur un lien de caractéristique physique démontré ou validé, pas uniquement sur une valeur, une empreinte répétée ou un axe/rayon similaire. Les 34 tests automatisés actuels (16 règles déterministes et 18 cas de sonde simulés) passent ; ils ne remplacent ni l'exécution native de l'extraction étendue ni la validation d'ingénierie.
+La règle de détection doit s'appuyer sur un lien de caractéristique physique démontré ou validé, pas uniquement sur une valeur, une empreinte répétée ou un axe/rayon similaire. Les 41 tests automatisés actuels (16 règles déterministes et 25 cas de sonde simulés) passent ; ils ne remplacent pas l'exécution native du nouveau comparateur, l'examen des pointillés ni la validation d'ingénierie.
