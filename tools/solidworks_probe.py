@@ -686,6 +686,7 @@ def _hlv_edge_visibility_comparison(
     source_entities: list[Any],
     polylines: list[dict[str, Any]],
     display_mode_code: int | None,
+    referenced_model_kind: str | None,
     model_extension: Any,
     typed: Callable[[Any, str], Any],
     source_truncated: bool = False,
@@ -703,6 +704,7 @@ def _hlv_edge_visibility_comparison(
         "identity_method": "IModelDocExtension.IsSamePersistentID",
         "status": "not_run",
         "display_mode_code": display_mode_code,
+        "referenced_model_kind": referenced_model_kind,
         "source_polyline_count": len(polylines),
         "source_entity_count": len(source_entities),
         "visible_component_source": None,
@@ -954,6 +956,7 @@ def _hlv_edge_visibility_comparison(
             "line_font_name": polyline.get("line_font_name"),
             "source_entity_available": index < len(source_entities) and source_entities[index] is not None,
             "source_component_name": None,
+            "component_mapping": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
         }
@@ -975,6 +978,19 @@ def _hlv_edge_visibility_comparison(
             classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
             continue
 
+        try:
+            entity = typed(raw_entity, "IEntity")
+        except Exception as exc:
+            record["owner_component_read_error"] = f"IEntity: {type(exc).__name__}: {str(exc)[:180]}"
+            entity = None
+            partial = True
+        raw_owner, owner_error = _try_method(entity, "GetComponent") if entity is not None else (None, None)
+        if owner_error:
+            record["owner_component_read_error"] = owner_error
+            partial = True
+        owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
+        record["source_component_name"] = owner_name
+
         raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", edge)
         source_fingerprint = _persist_fingerprint(raw_reference)
         if reference_error or raw_reference is None or source_fingerprint is None:
@@ -985,24 +1001,22 @@ def _hlv_edge_visibility_comparison(
             classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
             continue
 
-        raw_owner, owner_error = _try_method(edge, "GetComponent")
-        if owner_error:
-            record["owner_component_read_error"] = owner_error
-            partial = True
-        owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
-        record["source_component_name"] = owner_name
-        if owner_name is None:
-            record["classification"] = "source_component_unresolved"
-            partial = True
-            evidence["records"].append(record)
-            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
-            continue
-
-        matching_components = component_names.get(owner_name, [])
+        matching_components = component_names.get(owner_name, []) if owner_name is not None else []
         if len(matching_components) == 1:
             component_record = matching_components[0]
         elif len(matching_components) > 1:
             record["classification"] = "source_component_ambiguous"
+            partial = True
+            evidence["records"].append(record)
+            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+            continue
+        elif owner_name is None and referenced_model_kind == "part" and len(components) == 1:
+            # IEntity.GetComponent is documented for assembly entities; in a
+            # part drawing view the sole referenced part is the safe owner.
+            component_record = components[0]
+            record["component_mapping"] = "single_referenced_part_fallback"
+        elif owner_name is None:
+            record["classification"] = "source_component_unresolved"
             partial = True
             evidence["records"].append(record)
             classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
@@ -1299,6 +1313,7 @@ def _view_line_evidence(
     view_name: str,
     model_scope: str | None,
     configuration: str | None,
+    referenced_model_kind: str | None,
     compare_visible_edges: bool = False,
     edge_comparison_only: bool = False,
 ) -> dict[str, Any]:
@@ -1309,6 +1324,7 @@ def _view_line_evidence(
         "view": view_name,
         "model_scope": model_scope,
         "configuration": configuration,
+        "referenced_model_kind": referenced_model_kind,
         "coordinate_space": "drawing_view",
         "coordinate_space_scope": "polylines and view_sketch_lines/view_sketch_arcs; annotation display lines retain their separate frame",
         "display_mode_code": display_mode_code,
@@ -1332,6 +1348,7 @@ def _view_line_evidence(
                 source_entities=[],
                 polylines=[],
                 display_mode_code=display_mode_code,
+                referenced_model_kind=referenced_model_kind,
                 model_extension=model_extension,
                 typed=typed,
                 unavailable_status=status,
@@ -1468,6 +1485,7 @@ def _view_line_evidence(
             source_entities=entities,
             polylines=evidence["polylines"],
             display_mode_code=display_mode_code,
+            referenced_model_kind=referenced_model_kind,
             model_extension=model_extension,
             typed=typed,
             source_truncated=truncated,
@@ -1555,6 +1573,8 @@ def extract_probe(
                     except Exception:
                         model_extension = None
             model_scope = _model_scope(model_path, configuration)
+            referenced_extension = ntpath.splitext(model_path or "")[1].lower()
+            referenced_model_kind = {".sldprt": "part", ".sldasm": "assembly"}.get(referenced_extension)
             model_file_name = ntpath.basename(model_path) if model_path else None
             if view_kind == "model_view" and model_document is None:
                 warnings.append(f"Modèle référencé indisponible pour la vue {sheet_name}/{view_name}.")
@@ -1572,6 +1592,7 @@ def extract_probe(
                         view_name=view_name,
                         model_scope=model_scope,
                         configuration=configuration,
+                        referenced_model_kind=referenced_model_kind,
                         compare_visible_edges=compare_visible_edges,
                         edge_comparison_only=view_edge_visibility_only,
                     )

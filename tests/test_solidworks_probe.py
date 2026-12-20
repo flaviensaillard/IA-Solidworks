@@ -58,8 +58,17 @@ class FakeEdge:
     def GetTwoAdjacentFaces2(self):
         return self.faces
 
+
+class FakeEntity:
+    def __init__(self, edge: FakeEdge) -> None:
+        self.edge = edge
+
     def GetComponent(self):
-        return self.component
+        return self.edge.component
+
+
+def fake_typed(obj, interface: str):
+    return FakeEntity(obj) if interface == "IEntity" else obj
 
 
 class FakeAnnotation:
@@ -821,7 +830,7 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         result = extract_probe(
             FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
-            typed=lambda obj, _interface: obj,
+            typed=fake_typed,
             view_edge_visibility_only=True,
         )
 
@@ -829,6 +838,59 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(comparison["records"][0]["classification"], "matched_visible_entity")
         self.assertEqual(comparison["candidate_not_returned_by_GetVisibleEntities2_count"], 0)
         self.assertEqual(comparison["persistent_identity_comparison_count"], 1)
+
+    def test_hlv_part_view_uses_single_component_when_entity_has_no_component(self) -> None:
+        component = FakeComponent("Part-1")
+        source_edge = FakeEdge(b"same-edge")
+        visible_edge = FakeEdge(b"same-edge", component=component)
+        model_view = FakeView(
+            "ViewHLV",
+            FakeModelDocument(path=r"C:\models\part.sldprt"),
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        record = comparison["records"][0]
+        self.assertEqual(comparison["referenced_model_kind"], "part")
+        self.assertEqual(record["source_component_name"], None)
+        self.assertEqual(record["component_mapping"], "single_referenced_part_fallback")
+        self.assertEqual(record["classification"], "matched_visible_entity")
+        self.assertEqual(model_view.visible_entity_calls, [(component, 1)])
+
+    def test_hlv_assembly_view_does_not_fallback_when_entity_has_no_component(self) -> None:
+        component = FakeComponent("Part-1")
+        source_edge = FakeEdge(b"source-edge")
+        visible_edge = FakeEdge(b"source-edge", component=component)
+        model_view = FakeView(
+            "ViewHLV",
+            FakeModelDocument(path=r"C:\models\assembly.sldasm"),
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+        )
+
+        record = result["view_line_evidence"][0]["edge_visibility_comparison"]["records"][0]
+        self.assertEqual(record["source_component_name"], None)
+        self.assertIsNone(record["component_mapping"])
+        self.assertEqual(record["classification"], "source_component_unresolved")
 
     def test_hlv_comparison_leaves_comparison_budget_overflow_unresolved(self) -> None:
         component = FakeComponent("Part-1")
@@ -850,7 +912,7 @@ class SolidWorksProbeTests(unittest.TestCase):
         with patch("tools.solidworks_probe._MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW", 1):
             result = extract_probe(
                 FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
-                typed=lambda obj, _interface: obj,
+                typed=fake_typed,
                 view_edge_visibility_only=True,
             )
 
@@ -902,7 +964,7 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         result = extract_probe(
             drawing,
-            typed=lambda obj, _interface: obj,
+            typed=fake_typed,
             view_edge_visibility_only=True,
         )
 
@@ -956,7 +1018,7 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         result = extract_probe(
             FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
-            typed=lambda obj, _interface: obj,
+            typed=fake_typed,
             view_edge_visibility_only=True,
         )
 
