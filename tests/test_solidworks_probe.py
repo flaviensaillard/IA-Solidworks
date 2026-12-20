@@ -110,11 +110,29 @@ class FakeModelDocument:
 
 
 class FakeView:
-    def __init__(self, name: str, model=None, configuration: str | None = None, display=None) -> None:
+    def __init__(
+        self,
+        name: str,
+        model=None,
+        configuration: str | None = None,
+        display=None,
+        *,
+        projected_polylines=None,
+        display_mode: int = 1,
+        xform=(0.1, 0.2, 2.0),
+        view_xform=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
+        polyline_error: Exception | None = None,
+    ) -> None:
         self.name = name
         self.ReferencedDocument = model
         self.ReferencedConfiguration = configuration
         self.display = display
+        self.projected_polylines = projected_polylines
+        self.display_mode = display_mode
+        self.xform = xform
+        self.view_xform = view_xform
+        self.polyline_error = polyline_error
+        self.polyline_options = []
 
     def GetName2(self):
         return self.name
@@ -125,13 +143,37 @@ class FakeView:
     def GetFirstDisplayDimension5(self):
         return self.display
 
+    def GetDisplayMode2(self):
+        return self.display_mode
+
+    def GetXform(self):
+        return self.xform
+
+    def GetViewXform(self):
+        return self.view_xform
+
+    def GetPolylines7(self, crosshatch_option: int):
+        self.polyline_options.append(crosshatch_option)
+        if self.polyline_error is not None:
+            raise self.polyline_error
+        return self.projected_polylines
+
 
 class FakeDrawingDocument:
     def __init__(self, views_by_sheet: list[list[FakeView]]) -> None:
         self.views_by_sheet = views_by_sheet
+        self.line_font_calls: list[tuple[str, int]] = []
 
     def GetViews(self):
         return tuple(tuple(views) for views in self.views_by_sheet)
+
+    def GetLineFontName(self, index: int):
+        self.line_font_calls.append(("GetLineFontName", index))
+        return {0: "Visible", 1: "Hidden"}.get(index)
+
+    def GetLineFontName2(self, index: int):
+        self.line_font_calls.append(("GetLineFontName2", index))
+        return {0: "Visible", 1: "Hidden"}.get(index)
 
 
 class FakeDispatchPointer:
@@ -358,6 +400,160 @@ class SolidWorksProbeTests(unittest.TestCase):
         evidence = result["dimensions"][0]["attached_entities"][0]["adjacent_faces"][0]
         self.assertFalse(evidence["is_cylindrical"])
         self.assertEqual(result["cylindrical_face_comparisons"], [])
+
+    def test_optional_view_line_evidence_extracts_dashed_polylines_and_transform(self) -> None:
+        def polyline(style: int, start: tuple[float, float, float], end: tuple[float, float, float]) -> list[float]:
+            return [0, 0, -1, style, -1, 0, 0, 0, 2, *start, *end]
+
+        source_edge = FakeEdge(b"view-edge")
+        line_data = polyline(1, (0.01, 0.02, 0.0), (0.03, 0.02, 0.0))
+        line_data.extend(polyline(0, (0.01, 0.03, 0.0), (0.03, 0.03, 0.0)))
+        model = FakeModelDocument()
+        sheet_view = FakeView("Sheet1")
+        model_view = FakeView(
+            "View1",
+            model,
+            "Default",
+            projected_polylines=((source_edge, None), tuple(line_data)),
+            display_mode=1,
+            xform=(0.1, 0.2, 2.0),
+        )
+        drawing = FakeDrawingDocument([[sheet_view, model_view]])
+
+        result = extract_probe(drawing, typed=lambda obj, _interface: obj, include_view_lines=True)
+
+        self.assertTrue(result["view_line_evidence_requested"])
+        self.assertEqual(len(result["view_line_evidence"]), 1)
+        evidence = result["view_line_evidence"][0]
+        self.assertEqual(evidence["polyline_status"], "returned")
+        self.assertEqual(evidence["display_mode_code"], 1)
+        self.assertEqual(evidence["polyline_count"], 2)
+        self.assertEqual(evidence["line_style_index_counts"], {"0": 1, "1": 1})
+        self.assertEqual(evidence["line_font_name_counts"], {"Hidden": 1, "Visible": 1})
+        self.assertEqual(evidence["line_font_lookup_error_count"], 0)
+        self.assertEqual(drawing.line_font_calls, [("GetLineFontName", 1), ("GetLineFontName", 0)])
+        self.assertEqual(evidence["view_to_sheet_transform"]["origin_sheet_mm"], [100.0, 200.0])
+        self.assertEqual(evidence["view_to_sheet_transform"]["scale"], 2.0)
+        self.assertEqual(
+            evidence["model_to_view_transform"]["rotation_3x3"],
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        )
+        self.assertEqual(evidence["model_to_view_transform"]["translation_mm"], [0.0, 0.0, 0.0])
+        self.assertEqual(evidence["model_to_view_transform"]["scale"], 1.0)
+        self.assertEqual(len(evidence["polylines"]), 2)
+        dashed = next(line for line in evidence["polylines"] if line["line_font_name"] == "Hidden")
+        self.assertEqual(dashed["points_view_mm"], [[10.0, 20.0, 0.0], [30.0, 20.0, 0.0]])
+        self.assertEqual(dashed["line_font_name_api"], "GetLineFontName")
+        self.assertTrue(dashed["source_entity_available"])
+        self.assertEqual(model_view.polyline_options, [1])
+        self.assertEqual(sheet_view.polyline_options, [])
+
+    def test_unresolved_line_font_name_is_preserved_without_guessing(self) -> None:
+        line_data = (0, 0, -1, 99, -1, 0, 0, 0, 2, 0.01, 0.02, 0.0, 0.03, 0.02, 0.0)
+        model_view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            projected_polylines=((FakeEdge(b"view-edge"),), tuple(line_data)),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=lambda obj, _interface: obj,
+            include_view_lines=True,
+        )
+
+        line = result["view_line_evidence"][0]["polylines"][0]
+        self.assertIsNone(line["line_font_name"])
+        self.assertEqual(line["line_font_name_api"], "GetLineFontName")
+        self.assertEqual(line["line_font_lookup_status"], "name_unresolved")
+        self.assertEqual(line["line_font_lookup_index"], 99)
+
+    def test_manually_overridden_line_font_uses_line_font_index_lookup(self) -> None:
+        line_data = (1, 0, -1, -1, 1, 2, 0, 0, 2, 0.01, 0.02, 0.0, 0.03, 0.02, 0.0)
+        source_edge = FakeEdge(b"view-edge")
+        model_view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            projected_polylines=((source_edge,), tuple(line_data)),
+        )
+        drawing = FakeDrawingDocument([[FakeView("Sheet1"), model_view]])
+
+        result = extract_probe(
+            drawing,
+            typed=lambda obj, _interface: obj,
+            include_view_lines=True,
+        )
+
+        line = result["view_line_evidence"][0]["polylines"][0]
+        self.assertEqual(line["line_style_code"], -1)
+        self.assertEqual(line["line_font_code"], 1)
+        self.assertEqual(line["line_font_lookup_index"], 1)
+        self.assertEqual(line["line_font_name_api"], "GetLineFontName2")
+        self.assertEqual(line["line_font_name"], "Hidden")
+        self.assertEqual(drawing.line_font_calls, [("GetLineFontName2", 1)])
+
+    def test_view_line_evidence_accepts_numeric_out_array_first(self) -> None:
+        line_data = (0, 0, -1, 1, -1, 0, 0, 0, 2, 0.01, 0.02, 0.0, 0.03, 0.02, 0.0)
+        source_edge = FakeEdge(b"view-edge")
+        model = FakeModelDocument()
+        model_view = FakeView(
+            "View1",
+            model,
+            "Default",
+            projected_polylines=(line_data, (source_edge,)),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=lambda obj, _interface: obj,
+            include_view_lines=True,
+        )
+
+        evidence = result["view_line_evidence"][0]
+        self.assertEqual(evidence["polyline_status"], "returned")
+        self.assertEqual(evidence["polyline_count"], 1)
+        self.assertTrue(evidence["polylines"][0]["source_entity_available"])
+
+    def test_view_line_evidence_is_opt_in_and_malformed_data_is_reported(self) -> None:
+        model = FakeModelDocument()
+        model_view = FakeView(
+            "View1",
+            model,
+            "Default",
+            projected_polylines=((FakeEdge(b"view-edge"),), (0, 0, -1, 1)),
+        )
+        drawing = FakeDrawingDocument([[FakeView("Sheet1"), model_view]])
+
+        default_result = extract_probe(drawing, typed=lambda obj, _interface: obj)
+        self.assertFalse(default_result["view_line_evidence_requested"])
+        self.assertEqual(default_result["view_line_evidence"], [])
+        self.assertEqual(model_view.polyline_options, [])
+
+        result = extract_probe(drawing, typed=lambda obj, _interface: obj, include_view_lines=True)
+        evidence = result["view_line_evidence"][0]
+        self.assertEqual(evidence["polyline_status"], "partial")
+        self.assertEqual(evidence["polylines"], [])
+        self.assertTrue(any("tronqué" in warning for warning in evidence["warnings"]))
+        self.assertEqual(model_view.polyline_options, [1])
+
+    def test_view_line_api_failure_is_localized_to_view_evidence(self) -> None:
+        model = FakeModelDocument()
+        model_view = FakeView(
+            "View1",
+            model,
+            "Default",
+            polyline_error=RuntimeError("simulated GetPolylines7 failure"),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=lambda obj, _interface: obj,
+            include_view_lines=True,
+        )
+
+        evidence = result["view_line_evidence"][0]
+        self.assertEqual(evidence["polyline_status"], "read_error")
+        self.assertTrue(any("simulated GetPolylines7 failure" in warning for warning in evidence["warnings"]))
+        self.assertTrue(result["read_only"])
 
 
 if __name__ == "__main__":

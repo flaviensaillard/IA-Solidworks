@@ -2,7 +2,7 @@
 
 Assistant d'aide à la revue de plans mécaniques SolidWorks (`.SLDDRW`), destiné à relire un plan avant validation par un responsable de bureau d'études.
 
-> **État : prototype du moteur d'analyse.** Le noyau Python vérifie des digest JSON synthétiques. La sonde en lecture seule a maintenant extrait 31 dimensions, 30 attachements et 10 faces cylindriques sous SolidWorks 2023 SP5.0. Aucune face persistante commune n'a été confirmée ; `RD19` et `RD4` restent un candidat à valider car leurs axes/rayons correspondent, mais leurs faces persistantes diffèrent. Les rapports autorisés et l'analyse sont consignés dans [la validation réelle](docs/VALIDATION-SOLIDWORKS-2023-SP5.md). Le lien vers la caractéristique physique reste à valider avant le véritable extracteur, les règles ISO et l'interface.
+> **État : prototype du moteur d'analyse.** Le noyau Python vérifie des digest JSON synthétiques. Sous SolidWorks 2023 SP5.0, la sonde en lecture seule a extrait 31 dimensions, 30 attachements et 10 faces cylindriques. Le BE confirme que `RD19` et `RD4` cotent le même alésage dans deux vues et constituent la redondance recherchée ; leurs axes extraits concordent même si leurs faces persistantes diffèrent. `RD3` est un cas négatif de même diamètre mais d'axe distinct. L'option `--include-view-lines` peut maintenant extraire les polylignes projetées et leur style pour examiner les traits cachés ; son essai réel reste à faire sur Windows. Voir [le compte rendu](docs/VALIDATION-SOLIDWORKS-2023-SP5.md).
 
 ## Objectif
 

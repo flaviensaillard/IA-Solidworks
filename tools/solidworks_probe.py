@@ -2,10 +2,11 @@
 
 This is a diagnostic tool, not the production extractor. It reports what the
 SOLIDWORKS API returns for display dimensions, attached entities, and
-cylindrical faces adjacent to attached edges. It never edits or saves a CAD
-document. Persistent-reference IDs are compared through
-IModelDocExtension.IsSamePersistentID; their byte representation is not used
-as a feature key.
+cylindrical faces adjacent to attached edges. With ``--include-view-lines`` it
+also captures projected polylines and line-font names from drawing views. It
+never edits or saves a CAD document. Persistent-reference IDs are compared
+through IModelDocExtension.IsSamePersistentID; their byte representation is
+not used as a feature key.
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ _TEXT_PARTS = {
     "callout_below": 4,
 }
 _MAX_DISPLAY_DIMENSIONS_PER_VIEW = 10_000
+_MAX_VIEW_POLYLINES_PER_VIEW = 50_000
 
 
 class ProbeError(RuntimeError):
@@ -286,12 +288,273 @@ def _dimension_value(dimension: Any) -> float | None:
     return _first_number(value)
 
 
+def _integer_code(value: Any) -> int | None:
+    number = _finite_float(value)
+    if number is None:
+        return None
+    rounded = round(number)
+    return int(rounded) if abs(number - rounded) <= 1e-9 else None
+
+
+def _split_view_polyline_result(value: Any) -> tuple[Any, Any, str | None]:
+    """Split GetPolylines7's returned entities and its polyline-data out value."""
+    if not isinstance(value, (tuple, list)) or len(value) < 2:
+        return None, None, "GetPolylines7 n'a pas renvoyé les tableaux d'entités et de lignes attendus."
+
+    first, second = value[0], value[1]
+    first_values = _items(first)
+    second_values = _items(second)
+    first_numeric = bool(first_values) and all(_finite_float(item) is not None for item in first_values)
+    second_numeric = bool(second_values) and all(_finite_float(item) is not None for item in second_values)
+
+    # The documented COM order is (model edges/silhouettes, polyline doubles).
+    # Some wrappers expose the numeric SAFEARRAY first, so detect that shape too.
+    if first_numeric and not second_numeric:
+        return second, first, None
+    return first, second, None
+
+
+def _parse_view_polyline_data(raw_data: Any) -> tuple[list[dict[str, Any]], list[str], bool]:
+    """Decode the documented GetPolylines7 variable-length records.
+
+    Each record is [type, geometry-data-size, geometry-data, color, line-style,
+    line-font, line-weight, layer-id, layer-override, point-count, XYZ points].
+    SolidWorks reports lengths in metres; emitted coordinates are millimetres.
+    """
+    raw_values = _items(raw_data)
+    values: list[float] = []
+    for index, raw_value in enumerate(raw_values):
+        number = _finite_float(raw_value)
+        if number is None:
+            return [], [f"GetPolylines7: valeur non numérique à l'index {index}."], False
+        values.append(number)
+
+    polylines: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    offset = 0
+    truncated = False
+    while offset < len(values):
+        remaining_count = len(values) - offset
+        if remaining_count < 9:
+            if all(abs(values[index]) <= 1e-12 for index in range(offset, len(values))):
+                break
+            warnings.append(f"GetPolylines7: enregistrement tronqué à l'offset {offset}.")
+            break
+
+        geometry_type = _integer_code(values[offset])
+        geometry_data_size = _integer_code(values[offset + 1])
+        if geometry_type is None or geometry_data_size is None or not 0 <= geometry_data_size <= 64:
+            warnings.append(f"GetPolylines7: en-tête invalide à l'offset {offset}.")
+            break
+
+        point_count_offset = offset + 8 + geometry_data_size
+        if point_count_offset >= len(values):
+            warnings.append(f"GetPolylines7: nombre de points absent à l'offset {offset}.")
+            break
+        point_count = _integer_code(values[point_count_offset])
+        if point_count is None or point_count < 0:
+            warnings.append(f"GetPolylines7: nombre de points invalide à l'offset {offset}.")
+            break
+        if point_count == 0 and not any(abs(values[index]) > 1e-12 for index in range(offset, len(values))):
+            break
+
+        record_size = 9 + geometry_data_size + 3 * point_count
+        record_end = offset + record_size
+        if record_end > len(values):
+            warnings.append(f"GetPolylines7: coordonnées incomplètes à l'offset {offset}.")
+            break
+
+        metadata_offset = offset + 2 + geometry_data_size
+        line_style = _integer_code(values[metadata_offset + 1])
+        line_font = _integer_code(values[metadata_offset + 2])
+        line_weight = _finite_float(values[metadata_offset + 3])
+        points_offset = point_count_offset + 1
+        points = [
+            [round(values[index] * 1000, 6) for index in range(point_index, point_index + 3)]
+            for point_index in range(points_offset, record_end, 3)
+        ]
+        polylines.append(
+            {
+                "polyline_index": len(polylines),
+                "geometry_type_code": geometry_type,
+                "geometry_type": {0: "polyline", 1: "arc_or_circle"}.get(geometry_type, "other_or_unknown"),
+                "line_color": _integer_code(values[metadata_offset]),
+                "line_style_code": line_style,
+                "line_font_code": line_font,
+                "line_weight": line_weight,
+                "layer_id": _integer_code(values[metadata_offset + 4]),
+                "layer_override": _integer_code(values[metadata_offset + 5]),
+                "point_count": point_count,
+                "points_view_mm": points,
+            }
+        )
+        offset = record_end
+        if len(polylines) >= _MAX_VIEW_POLYLINES_PER_VIEW and offset < len(values):
+            warnings.append(
+                f"GetPolylines7: limite de {_MAX_VIEW_POLYLINES_PER_VIEW} lignes atteinte; données restantes ignorées."
+            )
+            truncated = True
+            break
+
+    return polylines, warnings, truncated
+
+
+def _view_to_sheet_transform(view: Any) -> dict[str, Any] | None:
+    """Read the view-origin/scale transform used to place view-space XY on sheet."""
+    raw_transform = _safe_method(view, "GetXform")
+    values = [_finite_float(item) for item in _items(raw_transform)]
+    if len(values) < 3 or any(item is None for item in values[:3]):
+        return None
+    return {
+        "origin_sheet_mm": [round(float(values[0]) * 1000, 6), round(float(values[1]) * 1000, 6)],
+        "scale": round(float(values[2]), 9),
+        "xy_mapping": "sheet_xy_mm = origin_sheet_mm + points_view_mm_xy * scale",
+    }
+
+
+def _model_to_view_transform(view: Any) -> dict[str, Any] | None:
+    """Capture the documented 3x3 rotation, translation, and scale tuple."""
+    raw_transform = _safe_method(view, "GetViewXform")
+    values = [_finite_float(item) for item in _items(raw_transform)]
+    if len(values) < 13 or any(item is None for item in values[:13]):
+        return None
+    return {
+        "rotation_3x3": [
+            [round(float(values[row * 3 + column]), 12) for column in range(3)]
+            for row in range(3)
+        ],
+        "translation_mm": [round(float(values[index]) * 1000, 6) for index in range(9, 12)],
+        "scale": round(float(values[12]), 12),
+    }
+
+
+def _view_line_evidence(
+    view: Any,
+    *,
+    drawing: Any,
+    sheet: str,
+    view_name: str,
+    model_scope: str | None,
+    configuration: str | None,
+) -> dict[str, Any]:
+    """Read displayed model polylines without changing the drawing view."""
+    evidence: dict[str, Any] = {
+        "sheet": sheet,
+        "view": view_name,
+        "model_scope": model_scope,
+        "configuration": configuration,
+        "coordinate_space": "drawing_view",
+        "display_mode_code": _integer_code(_safe_method(view, "GetDisplayMode2")),
+        "view_to_sheet_transform": _view_to_sheet_transform(view),
+        "model_to_view_transform": _model_to_view_transform(view),
+        "polyline_status": "not_read",
+        "polyline_count": 0,
+        "source_entity_count": 0,
+        "line_style_index_counts": {},
+        "line_font_name_counts": {},
+        "line_font_lookup_error_count": 0,
+        "polylines": [],
+        "warnings": [],
+    }
+
+    raw_result, read_error = _try_method(view, "GetPolylines7", 1)
+    if read_error:
+        evidence["polyline_status"] = "read_error"
+        evidence["warnings"].append(f"Lecture de IView.GetPolylines7 impossible: {read_error}")
+        return evidence
+    if raw_result is None:
+        evidence["polyline_status"] = "null_return"
+        evidence["warnings"].append("IView.GetPolylines7 a retourné None.")
+        return evidence
+
+    raw_entities, raw_data, split_error = _split_view_polyline_result(raw_result)
+    if split_error:
+        evidence["polyline_status"] = "unexpected_return"
+        evidence["warnings"].append(split_error)
+        return evidence
+
+    entities = _items(raw_entities)
+    evidence["source_entity_count"] = len(entities)
+    polylines, parse_warnings, truncated = _parse_view_polyline_data(raw_data)
+    evidence["polyline_count"] = len(polylines)
+    evidence["warnings"].extend(parse_warnings)
+    if entities and len(entities) != len(polylines):
+        evidence["warnings"].append(
+            "Le nombre d'entités retournées par GetPolylines7 diffère du nombre de polylignes décodées."
+        )
+
+    style_counts: dict[str, int] = {}
+    font_name_counts: dict[str, int] = {}
+    font_lookup_cache: dict[tuple[str, int], tuple[str | None, str | None]] = {}
+    font_lookup_errors: set[tuple[str, int]] = set()
+    for line in polylines:
+        style_code = line["line_style_code"]
+        style_key = "unknown" if style_code is None else str(style_code)
+        style_counts[style_key] = style_counts.get(style_key, 0) + 1
+
+        # SOLIDWORKS documents different lookup methods for these cases:
+        # LineStyle (except -1) -> obsolete GetLineFontName; when LineStyle
+        # is -1, LineFont -> GetLineFontName2. Neither value is swLineStyles_e.
+        if style_code == -1:
+            font_index = line["line_font_code"]
+            font_name_api = "GetLineFontName2"
+        else:
+            font_index = style_code
+            font_name_api = "GetLineFontName"
+
+        font_name = None
+        lookup_error = None
+        if font_index is not None:
+            cache_key = (font_name_api, font_index)
+            if cache_key not in font_lookup_cache:
+                raw_font_name, lookup_error = _try_method(drawing, font_name_api, font_index)
+                font_lookup_cache[cache_key] = (_text(raw_font_name), lookup_error)
+            font_name, lookup_error = font_lookup_cache[cache_key]
+            if lookup_error:
+                font_lookup_errors.add(cache_key)
+
+        font_key = font_name or f"unresolved:{font_index}"
+        font_name_counts[font_key] = font_name_counts.get(font_key, 0) + 1
+
+        line_record = dict(line)
+        line_record["line_font_lookup_index"] = font_index
+        line_record["line_font_name_api"] = font_name_api if font_index is not None else None
+        line_record["line_font_name"] = font_name
+        if font_name:
+            lookup_status = "resolved"
+        elif lookup_error:
+            lookup_status = "read_error"
+        else:
+            lookup_status = "name_unresolved" if font_index is not None else "index_unavailable"
+        line_record["line_font_lookup_status"] = lookup_status
+        source_entity = entities[line["polyline_index"]] if line["polyline_index"] < len(entities) else None
+        line_record["source_entity_available"] = source_entity is not None
+        evidence["polylines"].append(line_record)
+
+    evidence["line_style_index_counts"] = style_counts
+    evidence["line_font_name_counts"] = font_name_counts
+    evidence["line_font_lookup_error_count"] = len(font_lookup_errors)
+    if not polylines and not entities:
+        evidence["polyline_status"] = "empty"
+        evidence["warnings"].append(
+            "Aucune polyligne renvoyée; le mode d'affichage ou l'état de génération de la vue peut limiter les données exposées."
+        )
+    elif truncated:
+        evidence["polyline_status"] = "truncated"
+    elif parse_warnings or (entities and len(entities) != len(polylines)):
+        evidence["polyline_status"] = "partial"
+    else:
+        evidence["polyline_status"] = "returned"
+    return evidence
+
+
 def extract_probe(
     drawing_document: Any,
     *,
     typed: Callable[[Any, str], Any],
     drawing_name: str | None = None,
     solidworks_revision: str | None = None,
+    include_view_lines: bool = False,
 ) -> dict[str, Any]:
     """Extract read-only dimension/attachment evidence from an open drawing.
 
@@ -303,6 +566,7 @@ def extract_probe(
     warnings: list[str] = []
     dimensions: list[dict[str, Any]] = []
     face_records: list[dict[str, Any]] = []
+    view_line_records: list[dict[str, Any]] = []
     seen_annotation_ids: set[str] = set()
     display_counter = 0
 
@@ -353,6 +617,18 @@ def extract_probe(
                 warnings.append(f"Modèle référencé indisponible pour la vue {sheet_name}/{view_name}.")
             elif view_kind == "model_view" and model_scope is None:
                 warnings.append(f"Chemin/configuration non résolu pour la vue {sheet_name}/{view_name}; aucune comparaison inter-vue ne sera faite.")
+
+            if include_view_lines and view_kind == "model_view":
+                view_line_records.append(
+                    _view_line_evidence(
+                        view,
+                        drawing=drawing,
+                        sheet=sheet_name,
+                        view_name=view_name,
+                        model_scope=model_scope,
+                        configuration=configuration,
+                    )
+                )
 
             raw_display = _safe_method(view, "GetFirstDisplayDimension5")
             display = None
@@ -622,12 +898,16 @@ def extract_probe(
         "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
         "dimensions": dimensions,
         "cylindrical_face_comparisons": comparisons,
+        "view_line_evidence_requested": include_view_lines,
+        "view_line_evidence": view_line_records,
         "warnings": warnings,
         "limitations": [
             "Ce diagnostic ne conclut pas à lui seul qu'une annotation est un doublon.",
             "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
             "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
             "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
+            "L'évidence des polylignes, lorsqu'elle est demandée, décrit les lignes projetées exposées par l'API dans le mode d'affichage courant; leur présence, leur absence ou leur style ne prouve pas seul l'identité d'une caractéristique.",
+            "GetPolylines7 peut ne rien renvoyer selon le mode d'affichage et l'état de génération des vues; la sonde ne change pas le mode et ne force pas ViewZoomtofit2.",
             "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues.",
         ],
     }
@@ -645,7 +925,9 @@ def _typed_factory(module: Any, pythoncom: Any) -> Callable[[Any, str], Any]:
     return typed
 
 
-def run_probe(drawing_path: str | os.PathLike[str]) -> dict[str, Any]:
+def run_probe(
+    drawing_path: str | os.PathLike[str], *, include_view_lines: bool = False
+) -> dict[str, Any]:
     """Open a drawing read-only in SOLIDWORKS 2023 and return diagnostic JSON data."""
     path = Path(drawing_path).expanduser().resolve()
     if not path.is_file():
@@ -705,6 +987,7 @@ def run_probe(drawing_path: str | os.PathLike[str]) -> dict[str, Any]:
             typed=typed,
             drawing_name=path.name,
             solidworks_revision=revision,
+            include_view_lines=include_view_lines,
         )
         output["drawing_path_scope_sha256"] = hashlib.sha256(
             ntpath.normcase(ntpath.normpath(str(path))).encode("utf-8", errors="replace")
@@ -736,10 +1019,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("drawing", help="chemin du fichier .SLDDRW")
     parser.add_argument("--out", type=Path, help="écrire le diagnostic JSON dans ce fichier (sinon stdout)")
+    parser.add_argument(
+        "--include-view-lines",
+        action="store_true",
+        help="extraire en lecture seule les polylignes projetées et leurs styles de chaque vue modèle",
+    )
     args = parser.parse_args(argv)
 
     try:
-        result = run_probe(args.drawing)
+        result = run_probe(args.drawing, include_view_lines=args.include_view_lines)
     except ProbeError as exc:
         print(f"Erreur: {exc}", file=sys.stderr)
         return 2
