@@ -852,6 +852,49 @@ class SolidWorksProbeTests(unittest.TestCase):
             visible_components=(component,),
             visible_entities_by_component={"Part-1": (visible_edge,)},
         )
+        typed_interfaces = []
+
+        def typed(obj, interface: str):
+            typed_interfaces.append(interface)
+            return FakeEntity(obj) if interface == "IEntity" else obj
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=typed,
+            view_edge_visibility_only=True,
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        record = comparison["records"][0]
+        self.assertNotIn("IEntity", typed_interfaces)
+        self.assertEqual(comparison["referenced_model_kind"], "part")
+        self.assertEqual(record["source_component_name"], None)
+        self.assertEqual(record["component_mapping"], "single_referenced_part_fallback")
+        self.assertEqual(record["classification"], "matched_visible_entity")
+        self.assertEqual(model_view.visible_entity_calls, [(component, 1)])
+
+    def test_hlv_part_mapping_is_retained_when_source_reference_fails(self) -> None:
+        component = FakeComponent("Part-1")
+        source_edge = FakeEdge(b"source-edge")
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+
+        class SourceReferenceFailure(FakeExtension):
+            def GetPersistReference3(self, entity):
+                if entity is source_edge:
+                    raise RuntimeError("simulated source reference failure")
+                return super().GetPersistReference3(entity)
+
+        model = FakeModelDocument()
+        model.Extension = SourceReferenceFailure()
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
 
         result = extract_probe(
             FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
@@ -861,11 +904,11 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
         record = comparison["records"][0]
-        self.assertEqual(comparison["referenced_model_kind"], "part")
-        self.assertEqual(record["source_component_name"], None)
+        self.assertEqual(comparison["status"], "partial")
+        self.assertEqual(record["classification"], "source_reference_unavailable")
         self.assertEqual(record["component_mapping"], "single_referenced_part_fallback")
-        self.assertEqual(record["classification"], "matched_visible_entity")
-        self.assertEqual(model_view.visible_entity_calls, [(component, 1)])
+        self.assertNotIn("owner_component_read_error", record)
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 
     def test_hlv_assembly_view_does_not_fallback_when_entity_has_no_component(self) -> None:
         component = FakeComponent("Part-1")
@@ -1008,7 +1051,7 @@ class SolidWorksProbeTests(unittest.TestCase):
         source_edge = FakeEdge(b"source-edge", component=source_component)
         model_view = FakeView(
             "ViewHLV",
-            FakeModelDocument(),
+            FakeModelDocument(path=r"C:\models\assembly.sldasm"),
             "Default",
             projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
             display_mode=1,

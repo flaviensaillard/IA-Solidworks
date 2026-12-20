@@ -978,18 +978,28 @@ def _hlv_edge_visibility_comparison(
             classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
             continue
 
-        try:
-            entity = typed(raw_entity, "IEntity")
-        except Exception as exc:
-            record["owner_component_read_error"] = f"IEntity: {type(exc).__name__}: {str(exc)[:180]}"
-            entity = None
-            partial = True
-        raw_owner, owner_error = _try_method(entity, "GetComponent") if entity is not None else (None, None)
-        if owner_error:
-            record["owner_component_read_error"] = owner_error
-            partial = True
-        owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
-        record["source_component_name"] = owner_name
+        owner_name = None
+        component_record = None
+        if referenced_model_kind == "part":
+            # IEntity.GetComponent is documented for assembly entities. A part
+            # view is mapped only when its visible-component inventory has one
+            # unambiguous entry; no GetComponent call is needed or attempted.
+            if len(components) == 1:
+                component_record = components[0]
+                record["component_mapping"] = "single_referenced_part_fallback"
+        else:
+            try:
+                entity = typed(raw_entity, "IEntity")
+            except Exception as exc:
+                record["owner_component_read_error"] = f"IEntity: {type(exc).__name__}: {str(exc)[:180]}"
+                entity = None
+                partial = True
+            raw_owner, owner_error = _try_method(entity, "GetComponent") if entity is not None else (None, None)
+            if owner_error:
+                record["owner_component_read_error"] = owner_error
+                partial = True
+            owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
+            record["source_component_name"] = owner_name
 
         raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", edge)
         source_fingerprint = _persist_fingerprint(raw_reference)
@@ -1001,41 +1011,37 @@ def _hlv_edge_visibility_comparison(
             classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
             continue
 
-        matching_components = component_names.get(owner_name, []) if owner_name is not None else []
-        if len(matching_components) == 1:
-            component_record = matching_components[0]
-        elif len(matching_components) > 1:
-            record["classification"] = "source_component_ambiguous"
-            partial = True
-            evidence["records"].append(record)
-            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
-            continue
-        elif owner_name is None and referenced_model_kind == "part" and len(components) == 1:
-            # IEntity.GetComponent is documented for assembly entities; in a
-            # part drawing view the sole referenced part is the safe owner.
-            component_record = components[0]
-            record["component_mapping"] = "single_referenced_part_fallback"
-        elif owner_name is None:
-            record["classification"] = "source_component_unresolved"
-            partial = True
-            evidence["records"].append(record)
-            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
-            continue
-        elif component_inventory_complete:
-            record["classification"] = "owner_component_not_listed_as_visible"
-            record["visibility_evidence_source"] = "IView.GetVisibleComponents"
-            record["candidate_not_returned_as_visible"] = True
-            candidate_count += 1
-            evidence["owner_component_not_listed_as_visible_count"] += 1
-            evidence["records"].append(record)
-            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
-            continue
-        else:
-            record["classification"] = "source_component_not_in_query_scope"
-            partial = True
-            evidence["records"].append(record)
-            classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
-            continue
+        if component_record is None:
+            matching_components = component_names.get(owner_name, []) if owner_name is not None else []
+            if len(matching_components) == 1:
+                component_record = matching_components[0]
+            elif len(matching_components) > 1:
+                record["classification"] = "source_component_ambiguous"
+                partial = True
+                evidence["records"].append(record)
+                classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+                continue
+            elif owner_name is None:
+                record["classification"] = "source_component_unresolved"
+                partial = True
+                evidence["records"].append(record)
+                classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+                continue
+            elif component_inventory_complete:
+                record["classification"] = "owner_component_not_listed_as_visible"
+                record["visibility_evidence_source"] = "IView.GetVisibleComponents"
+                record["candidate_not_returned_as_visible"] = True
+                candidate_count += 1
+                evidence["owner_component_not_listed_as_visible_count"] += 1
+                evidence["records"].append(record)
+                classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+                continue
+            else:
+                record["classification"] = "source_component_not_in_query_scope"
+                partial = True
+                evidence["records"].append(record)
+                classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+                continue
 
         record["component_query_status"] = component_record["query_status"]
         record["visibility_evidence_source"] = "IView.GetVisibleEntities2"
