@@ -1094,6 +1094,8 @@ def _hlv_edge_visibility_comparison(
             "source_component_name": None,
             "component_mapping": None,
             "model_entity_mapping_status": "not_attempted",
+            "source_adjacent_face_query_status": "not_attempted",
+            "source_adjacent_face_count": None,
             "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
@@ -1161,6 +1163,14 @@ def _hlv_edge_visibility_comparison(
         if referenced_model_kind == "part":
             record["model_entity_mapping_status"] = "error" if mapping_error else ("mapped" if model_edge is not None else "not_found")
             if mapping_error or model_edge is None:
+                raw_adjacent_faces, adjacent_faces_error = _try_method(edge, "GetTwoAdjacentFaces2")
+                if adjacent_faces_error:
+                    record["source_adjacent_face_query_status"] = "error"
+                    record["source_adjacent_face_query_error"] = adjacent_faces_error
+                else:
+                    adjacent_faces = [face for face in _items(raw_adjacent_faces) if face is not None]
+                    record["source_adjacent_face_count"] = len(adjacent_faces)
+                    record["source_adjacent_face_query_status"] = "returned" if adjacent_faces else "empty"
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
                 partial = True

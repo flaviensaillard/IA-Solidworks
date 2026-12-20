@@ -1005,7 +1005,48 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertNotIn("source_entity_type_read_error", comparison["records"][0])
         self.assertEqual(comparison["records"][0]["model_entity_mapping_status"], "not_found")
         self.assertEqual(comparison["records"][0]["model_entity_mapping_error"], "GetCorrespondingEntity2 a retourné None")
+        self.assertEqual(comparison["records"][0]["source_adjacent_face_query_status"], "empty")
+        self.assertEqual(comparison["records"][0]["source_adjacent_face_count"], 0)
         self.assertEqual(comparison["records"][0]["classification"], "source_model_entity_unavailable")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_unmapped_source_records_adjacent_faces_without_reclassification(self) -> None:
+        component = FakeComponent("Part-1")
+        adjacent_face = FakeFace(b"adjacent-face", FakeSurface(cylindrical=True))
+        source_edge = FakeEdge(b"source-proxy", adjacent_face, entity_type_code=1)
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        model = FakeModelDocument(path=r"C:\models\part.sldprt")
+        model.Extension = MissingSourceMappingExtension()
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        record = comparison["records"][0]
+        self.assertEqual(record["source_adjacent_face_query_status"], "returned")
+        self.assertEqual(record["source_adjacent_face_count"], 1)
+        self.assertEqual(record["model_entity_mapping_status"], "not_found")
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 
     def test_hlv_part_mapping_is_retained_when_source_reference_fails(self) -> None:
