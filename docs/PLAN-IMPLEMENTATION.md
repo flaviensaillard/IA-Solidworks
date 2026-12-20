@@ -34,7 +34,7 @@ Confirmer les paramètres qui conditionnent les règles et les appels SolidWorks
 - disponibilité des fichiers modèle référencés par les `.SLDDRW` ;
 - politique de confidentialité souhaitée pour un appel éventuel à Gemini.
 
-Préparer quelques plans d'essai autorisés, avec modèle associé et résultat attendu. Les cas essentiels sont : même trou Ø12 coté deux fois, deux trous distincts Ø12, motif de trous, tolérances générale/individuelle plus large/égale/plus serrée, cote remplacée manuellement et annotation devenue orpheline.
+Préparer quelques plans d'essai autorisés, avec modèle associé et résultat attendu. Les cas essentiels sont : une même caractéristique de diamètre cotée deux fois (la valeur est libre), une caractéristique distincte cotée au même diamètre si possible, une indication de motif, des tolérances générale/individuelle plus large/égale/plus serrée, une cote remplacée manuellement et une annotation devenue orpheline.
 
 **Sortie de phase :** une liste de cas de test décrits par un ingénieur, avec les défauts attendus et les cas qui doivent rester « à vérifier ».
 
@@ -50,7 +50,7 @@ Prouver d'abord les éléments indispensables :
 - lien d'une cote à son entité ou caractéristique physique dans le modèle, si l'API le fournit ;
 - identité persistante ou empreinte géométrique permettant de reconnaître le même trou depuis plusieurs vues.
 
-**Test de sortie obligatoire :** l'extracteur doit distinguer le même trou Ø12 annoté deux fois de deux trous différents de Ø12. Si le lien géométrique n'est pas stable ou disponible, le résultat devra rester « doublon possible » avec la limite clairement affichée : l'IA ne devra pas inventer le lien.
+**Test de sortie obligatoire :** l'extracteur doit distinguer une même caractéristique de diamètre cotée deux fois d'une caractéristique distincte cotée au même diamètre, si ce contrôle négatif est disponible. La valeur du diamètre n'est pas fixée. Si le lien géométrique n'est pas stable ou disponible, le résultat devra rester « doublon possible » avec la limite clairement affichée : l'IA ne devra pas inventer le lien.
 
 L'extracteur MIT de `dsh-slddrw-review` et les exemples CodeStack peuvent accélérer cette phase, après vérification des versions API et conservation des notices de licence en cas de reprise de code.
 
@@ -64,7 +64,7 @@ Créer un moteur de règles où chaque règle a un identifiant, son édition/sou
 
 Premiers contrôles déterministes proposés :
 
-1. **Même caractéristique cotée plusieurs fois** : regrouper par identité du trou/repère physique, puis comparer le type de cotation, la valeur et l'information tolérancée. Ne pas signaler deux trous de même diamètre comme doublon. Traiter séparément les indications de motifs (`4× Ø12`, par exemple).
+1. **Même caractéristique cotée plusieurs fois** : regrouper par identité du repère physique, puis comparer le type de cotation, la valeur et l'information tolérancée. Ne pas signaler deux caractéristiques distinctes de même diamètre comme doublon. Traiter séparément les indications de motifs (par exemple `4× Ød`).
 2. **Tolérance individuelle contre tolérance générale** : identifier le profil du plan et la dimension à laquelle il s'applique ; calculer la plage autorisée selon le type et la valeur nominale ; comparer les intervalles, pas simplement les chaînes de texte.
    - Si la tolérance individuelle est **plus large** que la générale, signaler qu'elle rend la cote plus permissive et demander confirmation. Exemple de la table linéaire ISO 2768-1:1989 : à 12 mm, classe `m` = `±0,2 mm` ; `12 ±0,5` élargit donc la plage autorisée si ce profil et ce domaine s'appliquent. Suggestion : supprimer l'annotation individuelle si l'élargissement n'était pas voulu.
    - Si les plages sont **égales**, signaler une annotation probablement redondante avec la tolérance générale, sans présumer qu'elle est accidentelle.
@@ -109,6 +109,6 @@ Les informations les plus utiles pour démarrer sont :
 
 1. version de SolidWorks ;
 2. présence habituelle des `.SLDPRT`/`.SLDASM` liés avec les plans ;
-3. un exemple d'essai (ou un dessin anonymisé) montrant le même trou Ø12 coté deux fois, plus son modèle si possible ;
+3. un exemple d'essai (ou un dessin anonymisé) où une même caractéristique de diamètre est cotée deux fois, plus son modèle si possible ; la valeur est libre ;
 4. l'édition ou le profil ISO 2768 appliqué dans l'entreprise ;
 5. préférence initiale entre add-in SolidWorks et application locale — on peut commencer sans trancher en faisant l'extracteur de preuve.
