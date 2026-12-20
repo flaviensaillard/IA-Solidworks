@@ -47,12 +47,26 @@ class FakeSurface:
 
 
 class FakeFace:
-    def __init__(self, reference: bytes, surface: FakeSurface) -> None:
+    def __init__(self, reference: bytes, surface: FakeSurface, corresponding_entity=None) -> None:
         self.reference = reference
         self.surface = surface
+        self.corresponding_entity = corresponding_entity if corresponding_entity is not None else self
 
     def GetSurface(self):
         return self.surface
+
+
+class FakeCurve:
+    def __init__(self, identity_code: int = 2, identity_error: Exception | None = None) -> None:
+        self.identity_code = identity_code
+        self.identity_error = identity_error
+        self.identity_reads = 0
+
+    def Identity(self):
+        self.identity_reads += 1
+        if self.identity_error is not None:
+            raise self.identity_error
+        return self.identity_code
 
 
 class FakeComponent:
@@ -69,6 +83,10 @@ class FakeEdge:
         corresponding_entity=None,
         entity_type_code: int = 1,
         silhouette_view=None,
+        silhouette_face=None,
+        silhouette_curve=None,
+        silhouette_face_error: Exception | None = None,
+        silhouette_curve_error: Exception | None = None,
     ) -> None:
         self.reference = reference
         self.faces = faces
@@ -76,7 +94,13 @@ class FakeEdge:
         self.corresponding_entity = corresponding_entity or self
         self.entity_type_code = entity_type_code
         self.silhouette_view = silhouette_view
+        self.silhouette_face = silhouette_face
+        self.silhouette_curve = silhouette_curve
+        self.silhouette_face_error = silhouette_face_error
+        self.silhouette_curve_error = silhouette_curve_error
         self.silhouette_view_reads = 0
+        self.silhouette_face_reads = 0
+        self.silhouette_curve_reads = 0
         self.component_get_calls = 0
 
     def GetTwoAdjacentFaces2(self):
@@ -85,6 +109,18 @@ class FakeEdge:
     def GetView(self):
         self.silhouette_view_reads += 1
         return self.silhouette_view
+
+    def GetFace(self):
+        self.silhouette_face_reads += 1
+        if self.silhouette_face_error is not None:
+            raise self.silhouette_face_error
+        return self.silhouette_face
+
+    def GetCurve(self):
+        self.silhouette_curve_reads += 1
+        if self.silhouette_curve_error is not None:
+            raise self.silhouette_curve_error
+        return self.silhouette_curve
 
 
 class FakeTypeInfo:
@@ -442,6 +478,28 @@ def fake_drawing(attachments: list[tuple[str, FakeEdge | None, str]], *, values:
 
 
 class SolidWorksProbeTests(unittest.TestCase):
+    def _unmapped_silhouette_comparison(self, source_edge: FakeEdge, model_extension: FakeExtension):
+        component = FakeComponent("Part-1")
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+        model = FakeModelDocument()
+        model.Extension = model_extension
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+        )
+        source_edge.silhouette_view = model_view
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+        )
+        return result["view_line_evidence"][0]["edge_visibility_comparison"], model
+
     def test_generated_wrapper_queries_idispatch_from_pyiunknown(self) -> None:
         dispatch_pointer = FakeDispatchPointer()
         unknown_pointer = FakeUnknownPointer(dispatch_pointer)
@@ -1038,10 +1096,23 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(comparison["records"][0]["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
         self.assertEqual(comparison["records"][0]["source_silhouette_view_probe_status"], "get_view_none")
+        self.assertEqual(comparison["records"][0]["source_silhouette_face_probe_status"], "not_attempted_view_unverified")
+        self.assertEqual(comparison["records"][0]["source_silhouette_face_model_mapping_status"], "not_attempted_view_unverified")
+        self.assertEqual(comparison["records"][0]["source_silhouette_curve_probe_status"], "not_attempted_view_unverified")
+        self.assertEqual(source_edge.silhouette_face_reads, 0)
+        self.assertEqual(source_edge.silhouette_curve_reads, 0)
 
-    def test_hlv_unmapped_source_probes_typed_silhouette_view_without_reclassification(self) -> None:
+    def test_hlv_unmapped_source_probes_silhouette_face_and_curve_without_reclassification(self) -> None:
         component = FakeComponent("Part-1")
-        source_edge = FakeEdge(b"source-view-proxy", entity_type_code=46)
+        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True))
+        source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
+        source_curve = FakeCurve(identity_code=5)
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=source_curve,
+        )
         visible_edge = FakeEdge(b"visible-edge", component=component)
 
         class MissingSourceMappingExtension(FakeExtension):
@@ -1085,6 +1156,126 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(record["source_silhouette_view_probe_status"], "view_name_matches_source")
         self.assertEqual(record["source_silhouette_view_name"], "ViewHLV")
         self.assertTrue(record["source_silhouette_view_name_matches_source"])
+        self.assertEqual(record["source_silhouette_face_probe_status"], "returned")
+        self.assertEqual(record["source_silhouette_face_model_mapping_status"], "mapped")
+        self.assertEqual(record["source_silhouette_curve_probe_status"], "returned")
+        self.assertEqual(record["source_silhouette_curve_identity_status"], "returned")
+        self.assertEqual(record["source_silhouette_curve_identity_code"], 5)
+        self.assertEqual(source_edge.silhouette_face_reads, 1)
+        self.assertEqual(source_edge.silhouette_curve_reads, 1)
+        self.assertEqual(source_curve.identity_reads, 1)
+        self.assertIn(source_face, model.Extension.corresponding_entity_calls)
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_unmapped_source_records_none_silhouette_face_and_curve(self) -> None:
+        source_edge = FakeEdge(b"source-view-proxy", entity_type_code=46)
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        comparison, _model = self._unmapped_silhouette_comparison(
+            source_edge,
+            MissingSourceMappingExtension(),
+        )
+        record = comparison["records"][0]
+
+        self.assertEqual(record["source_silhouette_face_probe_status"], "none")
+        self.assertEqual(record["source_silhouette_face_model_mapping_status"], "not_attempted")
+        self.assertEqual(record["source_silhouette_curve_probe_status"], "none")
+        self.assertEqual(record["source_silhouette_curve_identity_status"], "not_attempted")
+        self.assertEqual(source_edge.silhouette_face_reads, 1)
+        self.assertEqual(source_edge.silhouette_curve_reads, 1)
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_unmapped_source_records_none_face_mapping(self) -> None:
+        source_face = FakeFace(b"silhouette-face", FakeSurface(cylindrical=True))
+        source_edge = FakeEdge(b"source-view-proxy", entity_type_code=46, silhouette_face=source_face)
+
+        class MissingSourceAndFaceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge or entity is source_face:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        extension = MissingSourceAndFaceMappingExtension()
+        comparison, _model = self._unmapped_silhouette_comparison(source_edge, extension)
+        record = comparison["records"][0]
+
+        self.assertEqual(record["source_silhouette_face_probe_status"], "returned")
+        self.assertEqual(record["source_silhouette_face_model_mapping_status"], "not_found")
+        self.assertEqual(record["source_silhouette_curve_probe_status"], "none")
+        self.assertIn(source_face, extension.corresponding_entity_calls)
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_unmapped_source_records_silhouette_api_errors(self) -> None:
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face_error=RuntimeError("simulated GetFace failure"),
+            silhouette_curve_error=RuntimeError("simulated GetCurve failure"),
+        )
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        comparison, _model = self._unmapped_silhouette_comparison(
+            source_edge,
+            MissingSourceMappingExtension(),
+        )
+        record = comparison["records"][0]
+
+        self.assertEqual(record["source_silhouette_face_probe_status"], "error")
+        self.assertIn("simulated GetFace failure", record["source_silhouette_face_probe_error"])
+        self.assertEqual(record["source_silhouette_curve_probe_status"], "error")
+        self.assertIn("simulated GetCurve failure", record["source_silhouette_curve_probe_error"])
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+        self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_unmapped_source_records_face_mapping_and_curve_identity_errors(self) -> None:
+        source_face = FakeFace(b"silhouette-face", FakeSurface(cylindrical=True))
+        source_curve = FakeCurve(identity_error=RuntimeError("simulated Identity failure"))
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=source_curve,
+        )
+
+        class FailingFaceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                if entity is source_face:
+                    self.corresponding_entity_calls.append(entity)
+                    raise RuntimeError("simulated face mapping failure")
+                return super().GetCorrespondingEntity2(entity)
+
+        comparison, _model = self._unmapped_silhouette_comparison(
+            source_edge,
+            FailingFaceMappingExtension(),
+        )
+        record = comparison["records"][0]
+
+        self.assertEqual(record["source_silhouette_face_probe_status"], "returned")
+        self.assertEqual(record["source_silhouette_face_model_mapping_status"], "error")
+        self.assertIn("simulated face mapping failure", record["source_silhouette_face_model_mapping_error"])
+        self.assertEqual(record["source_silhouette_curve_probe_status"], "returned")
+        self.assertEqual(record["source_silhouette_curve_identity_status"], "error")
+        self.assertIn("simulated Identity failure", record["source_silhouette_curve_identity_error"])
+        self.assertEqual(record["source_silhouette_curve_identity_code"], None)
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 

@@ -308,6 +308,93 @@ def _silhouette_view_evidence(source_entity: Any, source_view: Any, typed: Calla
     return evidence
 
 
+def _silhouette_face_curve_evidence(
+    source_entity: Any,
+    model_extension: Any,
+    typed: Callable[[Any, str], Any],
+) -> dict[str, Any]:
+    """Read the silhouette's associated face and curve, without reclassifying it."""
+    evidence: dict[str, Any] = {
+        "face_probe_status": "not_attempted",
+        "face_model_mapping_status": "not_attempted",
+        "curve_probe_status": "not_attempted",
+        "curve_identity_status": "not_attempted",
+        "curve_identity_code": None,
+    }
+    try:
+        silhouette_edge = typed(source_entity, "ISilhouetteEdge")
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {str(exc)[:180]}"
+        evidence["face_probe_status"] = "interface_error"
+        evidence["face_probe_error"] = error
+        evidence["curve_probe_status"] = "interface_error"
+        evidence["curve_probe_error"] = error
+        return evidence
+
+    raw_face, face_error = _try_method(silhouette_edge, "GetFace")
+    if face_error:
+        evidence["face_probe_status"] = "error"
+        evidence["face_probe_error"] = face_error
+    elif raw_face is None:
+        evidence["face_probe_status"] = "none"
+    else:
+        try:
+            face = typed(raw_face, "IFace2")
+        except Exception as exc:
+            evidence["face_probe_status"] = "interface_error"
+            evidence["face_probe_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        else:
+            evidence["face_probe_status"] = "returned"
+            if model_extension is None:
+                evidence["face_model_mapping_status"] = "model_extension_unavailable"
+            else:
+                raw_model_face, mapping_error = _try_method(
+                    model_extension,
+                    "GetCorrespondingEntity2",
+                    face,
+                )
+                if mapping_error:
+                    evidence["face_model_mapping_status"] = "error"
+                    evidence["face_model_mapping_error"] = mapping_error
+                elif raw_model_face is None:
+                    evidence["face_model_mapping_status"] = "not_found"
+                else:
+                    try:
+                        typed(raw_model_face, "IFace2")
+                    except Exception as exc:
+                        evidence["face_model_mapping_status"] = "returned_interface_error"
+                        evidence["face_model_mapping_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+                    else:
+                        evidence["face_model_mapping_status"] = "mapped"
+
+    raw_curve, curve_error = _try_method(silhouette_edge, "GetCurve")
+    if curve_error:
+        evidence["curve_probe_status"] = "error"
+        evidence["curve_probe_error"] = curve_error
+    elif raw_curve is None:
+        evidence["curve_probe_status"] = "none"
+    else:
+        try:
+            curve = typed(raw_curve, "ICurve")
+        except Exception as exc:
+            evidence["curve_probe_status"] = "interface_error"
+            evidence["curve_probe_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        else:
+            evidence["curve_probe_status"] = "returned"
+            raw_identity, identity_error = _try_method(curve, "Identity")
+            if identity_error:
+                evidence["curve_identity_status"] = "error"
+                evidence["curve_identity_error"] = identity_error
+            else:
+                identity_code = _integer_code(raw_identity)
+                if identity_code is None:
+                    evidence["curve_identity_status"] = "invalid_result"
+                else:
+                    evidence["curve_identity_status"] = "returned"
+                    evidence["curve_identity_code"] = identity_code
+    return evidence
+
+
 def _referenced_model(view: Any, typed: Callable[[Any, str], Any]) -> tuple[Any, Any]:
     """Return (model document, view that supplied it), following section parents."""
     current = view
@@ -1200,6 +1287,11 @@ def _hlv_edge_visibility_comparison(
             "source_silhouette_view_probe_status": "not_attempted",
             "source_silhouette_view_name": None,
             "source_silhouette_view_name_matches_source": None,
+            "source_silhouette_face_probe_status": "not_attempted",
+            "source_silhouette_face_model_mapping_status": "not_attempted",
+            "source_silhouette_curve_probe_status": "not_attempted",
+            "source_silhouette_curve_identity_status": "not_attempted",
+            "source_silhouette_curve_identity_code": None,
             "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
@@ -1288,6 +1380,26 @@ def _hlv_edge_visibility_comparison(
                 record["source_silhouette_view_name_matches_source"] = silhouette_evidence["view_name_matches_source"]
                 if "error" in silhouette_evidence:
                     record["source_silhouette_view_probe_error"] = silhouette_evidence["error"]
+                if silhouette_evidence["status"] == "view_name_matches_source":
+                    face_curve_evidence = _silhouette_face_curve_evidence(raw_entity, model_extension, typed)
+                    record["source_silhouette_face_probe_status"] = face_curve_evidence["face_probe_status"]
+                    record["source_silhouette_face_model_mapping_status"] = face_curve_evidence["face_model_mapping_status"]
+                    record["source_silhouette_curve_probe_status"] = face_curve_evidence["curve_probe_status"]
+                    record["source_silhouette_curve_identity_status"] = face_curve_evidence["curve_identity_status"]
+                    record["source_silhouette_curve_identity_code"] = face_curve_evidence["curve_identity_code"]
+                    for evidence_key, record_key in (
+                        ("face_probe_error", "source_silhouette_face_probe_error"),
+                        ("face_model_mapping_error", "source_silhouette_face_model_mapping_error"),
+                        ("curve_probe_error", "source_silhouette_curve_probe_error"),
+                        ("curve_identity_error", "source_silhouette_curve_identity_error"),
+                    ):
+                        if evidence_key in face_curve_evidence:
+                            record[record_key] = face_curve_evidence[evidence_key]
+                else:
+                    record["source_silhouette_face_probe_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_face_model_mapping_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_probe_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_identity_status"] = "not_attempted_view_unverified"
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
                 partial = True
