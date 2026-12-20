@@ -1,6 +1,6 @@
 # Validation de la sonde — SolidWorks 2023 SP5.0
 
-**État : troisième exécution native terminée.** Le BE confirme que `RD19` et `RD4` cotent le même alésage. Le rapport v3 contient 98 polylignes de style/police `Visible`, sans traits pointillés/`Hidden` exposés ; des cercles projetés concordent avec les axes de `RD19`/`RD4`, mais les pointillés demandés ne sont pas validés par cette extraction.
+**État : le rapport v3 est la dernière extraction native exploitable.** Le BE confirme que `RD19` et `RD4` cotent le même alésage, et l'utilisateur a confirmé la légende : traits mixtes fins bleus = axes ; pointillés noirs fins = arêtes cachées. Le rapport v3 contient 98 polylignes de style/police `Visible`, mais ne permet pas de conclure à l'absence des pointillés. La sonde a été étendue pour lire séparément les arêtes cachées, annotations d'axe/repère et lignes/arcs d'esquisse, sans écriture. Le JSON reçu sous le nom `solidworks-probe-v4-line-sources.json` est toutefois strictement identique au JSON v3 (SHA-256 `bb3e2181c01a2f975df3ca4fb1f33441fef3b8f09dc0de98ca3de05c5b9c7727`) : il ne contient aucun des nouveaux champs de source. Il ne constitue donc pas une exécution native de l'extraction étendue.
 
 **Essais :** 20 décembre 2026, plan `24-019-5298.SLDDRW` et pièce référencée `24-019-5298.SLDPRT`.
 
@@ -56,10 +56,28 @@ Le rapport v3 a été produit sous SolidWorks 2023 SP5.0 avec `--include-view-li
 
 Les codes sont définis par [`swDisplayMode_e`](https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swDisplayMode_e.html) ; l'exemple SolidWorks 2023 de [`GetDisplayMode2`](https://help.solidworks.com/2023/english/api/sldworksapi/get_number_of_polylines_in_shaded_mode_drawing_view_example_vb.htm) donne les valeurs 1 (`swHIDDEN_GREYED`) et 2 (`swHIDDEN`). Trois vues sont donc en HLV, mais le JSON ne contient malgré tout aucun nom de police `Hidden` ni aucun code autre que `0`. **Conclusion limitée : les traits pointillés ne sont pas présents dans les polylignes retournées par cette exécution ; cela ne prouve pas qu'ils sont absents du dessin.** `GetPolylines7` collecte la géométrie projetée du modèle, pas nécessairement les traits d'esquisse/axes ajoutés à la vue. L'aide signale aussi des limites selon le mode et l'état de génération. La sonde ne force pas l'affichage des traits cachés, ne modifie pas le mode et n'appelle pas `ViewZoomtofit2`.
 
+Les 98 enregistrements v3 ont tous `line_style_code: 0`. Pour chacun, la sonde a résolu le champ `LineStyle` par `GetLineFontName` et SolidWorks a renvoyé le nom de police `Visible` : c'est l'origine de cette valeur dans le JSON. Dans `GetPolylines7`, ce champ API n'est pas l'énumération `swLineStyles_e`; `Visible` décrit donc uniquement le résultat de résolution de ces polylignes, pas toutes les sources de traits du dessin ni une preuve que les pointillés sont absents. L'extraction v3 ne parcourait pas les annotations de centreline/repère ni les lignes/arcs esquissés par l'utilisateur dans les vues. Pour vérifier les catégories confirmées sans les confondre, la nouvelle version de `--include-view-lines` enregistre séparément :
+
+- le getter `IView.HiddenEdges` et les références d'arêtes disponibles, sans jamais écrire dans cette propriété. L'API décrit une liste d'arêtes de la vue ; elle doit rester distincte des arêtes occultées rendues en HLR/HLV, et son absence ne prouve pas l'absence de pointillés ;
+- `IView.GetCenterLines` et `IView.GetCenterMarks`, en suivant chaque objet vers `IAnnotation.GetDisplayData` puis `IDisplayData.GetLineCount`/`GetLineAtIndex3`, pour garder séparément les styles, couleurs et segments des axes/repères ;
+- `IView.GetLines4` et `IView.GetArcs4`, qui ne renvoient que la géométrie esquissée par l'utilisateur dans la vue, avec codes/noms de style et d'épaisseur, couleur, calque et coordonnées en espace de vue.
+
+Ces nouvelles lectures sont unit-testées sur interfaces simulées, mais aucun rapport natif v4 n'est encore disponible. Elles ne sélectionnent rien, ne changent pas les modes, et ne forcent pas `ViewZoomtofit2`.
+
 Commande utilisée sous Windows avec SolidWorks 2023 pour produire le rapport v3 :
 
 ```powershell
 py -3.11 .\tools\solidworks_probe.py ".\24-019-5298.SLDDRW" --include-view-lines --out "$env:TEMP\solidworks-probe-v3-lines.json"
+```
+
+### Commande de l'extraction étendue (à exécuter sous SolidWorks)
+
+La commande conserve l'extraction des polylignes et ajoute les getters d'arêtes, annotations d'axe/repère et esquisses pour toutes les vues modèle. Elle ne sélectionne pas de vue, ne change pas le mode et ne force aucun recalcul d'affichage. Le nom ci-dessous est celui d'un nouveau rapport à produire ; aucun résultat v4 n'est encore disponible.
+
+Le fichier joint après la tentative de cette commande pèse 248086 octets et a exactement le même SHA-256 que le JSON v3 archivé. Ses cinq objets `view_line_evidence` n'ont que le schéma pré-extension : il n'y a ni `hidden_edges`, ni `centerlines`, ni `center_marks`, ni `view_sketch_lines`/`view_sketch_arcs`. Le nom de fichier v4 ne correspond donc pas à son contenu. La cause reste indéterminée (copie de sonde antérieure dans le clone Windows ou ancien rapport joint) ; vérifier que le script Windows contient bien les nouveaux collecteurs avant de relancer.
+
+```powershell
+py -3.11 .\tools\solidworks_probe.py ".\24-019-5298.SLDDRW" --include-view-lines --out "$env:TEMP\solidworks-probe-v4-line-sources.json"
 ```
 
 ### Corroboration des projections circulaires
@@ -76,7 +94,7 @@ Les axes de `RD19` et de `RD4` (chemins complets ci-dessus) sont tous deux `[22,
 
 Le rapport v3 contient aussi `Feuille1/Vue de mise en plan1/RD4`, avec une valeur système `0.067` et sans face cylindrique candidate. Ne pas confondre cette annotation avec `Feuille1/Vue de mise en plan3/RD4` (`Ø 8.1`) : le nom seul n'est pas unique.
 
-Pour poursuivre l'examen des pointillés, il faut identifier s'ils sont des arêtes BREP cachées ou des segments d'esquisse/axes ajoutés à la vue. Une lecture dédiée de l'esquisse de vue ou des arêtes cachées pourrait être nécessaire ; conserver la lecture seule et ne pas changer le mode d'affichage. Cette vérification reste à faire avant toute conclusion graphique sur la coaxialité.
+Le code d'extraction dédiée des arêtes/annotations/esquisses est en place et testé hors SolidWorks ; il reste à exécuter sur le plan pour déterminer quelle source fournit les traits de la légende. Lire `IView.HiddenEdges` uniquement, sans écriture ; cette propriété n'est pas assimilée à l'ensemble des arêtes cachées montrées en HLV. Ne pas changer les modes d'affichage. Jusqu'à l'analyse du nouveau rapport, aucune conclusion graphique sur la coaxialité ne doit être tirée du v3.
 
 ## Interprétation et limites
 
@@ -88,4 +106,4 @@ Le cas de validation à conserver pour le futur rapprochement est donc :
 2. ne pas fusionner `RD3` à cause de sa seule valeur `Ø 8.1`, puisque son axe extrait est distinct ;
 3. garder `RD2` en coupe prudent tant que sa sémantique et son rattachement physique ne sont pas éclaircis.
 
-La règle de détection doit s'appuyer sur un lien de caractéristique physique démontré ou validé, pas uniquement sur une valeur, une empreinte répétée ou un axe/rayon similaire. Les 32 tests automatisés actuels (16 règles déterministes et 16 cas de sonde simulés) passent ; ils ne remplacent ni l'examen complémentaire des arêtes cachées/segments d'esquisse manquants dans v3 ni la validation d'ingénierie.
+La règle de détection doit s'appuyer sur un lien de caractéristique physique démontré ou validé, pas uniquement sur une valeur, une empreinte répétée ou un axe/rayon similaire. Les 34 tests automatisés actuels (16 règles déterministes et 18 cas de sonde simulés) passent ; ils ne remplacent ni l'exécution native de l'extraction étendue ni la validation d'ingénierie.

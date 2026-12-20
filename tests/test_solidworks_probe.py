@@ -109,6 +109,49 @@ class FakeModelDocument:
         return self.path
 
 
+class FakeDisplayData:
+    def __init__(self, lines: list[tuple[float, ...]]) -> None:
+        self.lines = lines
+
+    def GetLineCount(self):
+        return len(self.lines)
+
+    def GetLineAtIndex3(self, index: int):
+        return self.lines[index]
+
+
+class FakeAxisAnnotation:
+    def __init__(self, name: str, display_data: FakeDisplayData, type_code: int = 7) -> None:
+        self.name = name
+        self.display_data = display_data
+        self.type_code = type_code
+
+    def GetName(self):
+        return self.name
+
+    def GetType(self):
+        return self.type_code
+
+    def GetDisplayData(self):
+        return self.display_data
+
+
+class FakeCenterLine:
+    def __init__(self, annotation: FakeAxisAnnotation) -> None:
+        self.annotation = annotation
+
+    def GetAnnotation(self):
+        return self.annotation
+
+
+class FakeCenterMark:
+    def __init__(self, annotation: FakeAxisAnnotation) -> None:
+        self.annotation = annotation
+
+    def GetAnnotation(self):
+        return self.annotation
+
+
 class FakeView:
     def __init__(
         self,
@@ -122,6 +165,20 @@ class FakeView:
         xform=(0.1, 0.2, 2.0),
         view_xform=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
         polyline_error: Exception | None = None,
+        hidden_edges=(),
+        hidden_edges_error: Exception | None = None,
+        centerlines=(),
+        centerline_error: Exception | None = None,
+        center_marks=(),
+        center_marks_error: Exception | None = None,
+        sketch_line_data=(),
+        sketch_line_count: int | None = None,
+        sketch_line_error: Exception | None = None,
+        line_count_error: Exception | None = None,
+        sketch_arc_data=(),
+        sketch_arc_count: int | None = None,
+        sketch_arc_error: Exception | None = None,
+        arc_count_error: Exception | None = None,
     ) -> None:
         self.name = name
         self.ReferencedDocument = model
@@ -133,6 +190,36 @@ class FakeView:
         self.view_xform = view_xform
         self.polyline_error = polyline_error
         self.polyline_options = []
+        self._hidden_edges = hidden_edges
+        self._hidden_edges_error = hidden_edges_error
+        self.hidden_edge_reads = 0
+        self.hidden_edge_writes = 0
+        self.centerlines = centerlines
+        self.centerline_error = centerline_error
+        self.center_marks = center_marks
+        self.center_marks_error = center_marks_error
+        self.sketch_line_data = sketch_line_data
+        self.sketch_line_count = sketch_line_count
+        self.sketch_line_error = sketch_line_error
+        self.line_count_error = line_count_error
+        self.sketch_arc_data = sketch_arc_data
+        self.sketch_arc_count = sketch_arc_count
+        self.sketch_arc_error = sketch_arc_error
+        self.arc_count_error = arc_count_error
+        self.line_options = []
+        self.arc_reads = 0
+
+    @property
+    def HiddenEdges(self):
+        self.hidden_edge_reads += 1
+        if self._hidden_edges_error is not None:
+            raise self._hidden_edges_error
+        return self._hidden_edges
+
+    @HiddenEdges.setter
+    def HiddenEdges(self, _value):
+        self.hidden_edge_writes += 1
+        raise AssertionError("HiddenEdges must only be read by the probe")
 
     def GetName2(self):
         return self.name
@@ -151,6 +238,43 @@ class FakeView:
 
     def GetViewXform(self):
         return self.view_xform
+
+    def GetCenterLines(self):
+        if self.centerline_error is not None:
+            raise self.centerline_error
+        return self.centerlines
+
+    def GetCenterMarks(self):
+        if self.center_marks_error is not None:
+            raise self.center_marks_error
+        return self.center_marks
+
+    def GetLineCount2(self, crosshatch_option: int):
+        self.line_options.append(crosshatch_option)
+        if self.line_count_error is not None:
+            raise self.line_count_error
+        if self.sketch_line_count is not None:
+            return self.sketch_line_count
+        return len(self.sketch_line_data or ()) // 12
+
+    def GetLines4(self, crosshatch_option: int):
+        self.line_options.append(crosshatch_option)
+        if self.sketch_line_error is not None:
+            raise self.sketch_line_error
+        return self.sketch_line_data
+
+    def GetArcCount(self):
+        if self.arc_count_error is not None:
+            raise self.arc_count_error
+        if self.sketch_arc_count is not None:
+            return self.sketch_arc_count
+        return len(self.sketch_arc_data or ()) // 16
+
+    def GetArcs4(self):
+        self.arc_reads += 1
+        if self.sketch_arc_error is not None:
+            raise self.sketch_arc_error
+        return self.sketch_arc_data
 
     def GetPolylines7(self, crosshatch_option: int):
         self.polyline_options.append(crosshatch_option)
@@ -444,9 +568,108 @@ class SolidWorksProbeTests(unittest.TestCase):
         dashed = next(line for line in evidence["polylines"] if line["line_font_name"] == "Hidden")
         self.assertEqual(dashed["points_view_mm"], [[10.0, 20.0, 0.0], [30.0, 20.0, 0.0]])
         self.assertEqual(dashed["line_font_name_api"], "GetLineFontName")
+        self.assertNotIn("line_style_name", dashed)
         self.assertTrue(dashed["source_entity_available"])
         self.assertEqual(model_view.polyline_options, [1])
         self.assertEqual(sheet_view.polyline_options, [])
+
+    def test_view_line_evidence_keeps_hidden_edges_axes_and_view_sketch_separate(self) -> None:
+        hidden_edge = FakeEdge(b"explicit-hidden-edge")
+        centerline = FakeCenterLine(
+            FakeAxisAnnotation(
+                "Centerline1",
+                FakeDisplayData([(16711680, 3, 4, 1, 0.001, 0.002, 0.0, 0.031, 0.002, 0.0)]),
+            )
+        )
+        center_mark = FakeCenterMark(
+            FakeAxisAnnotation(
+                "CenterMark1",
+                FakeDisplayData([(255, 3, 4, 1, 0.01, 0.02, 0.0, 0.011, 0.02, 0.0)]),
+            )
+        )
+        view_line_data = (
+            0, 3, 6, 1, 0, 3,
+            0.001, 0.002, 0.0, 0.031, 0.002, 0.0,
+        )
+        view_arc_data = (
+            16711680, 3, 5, 1, 0, 1,
+            0.01, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 1,
+        )
+        model = FakeModelDocument()
+        sheet_view = FakeView("Sheet1")
+        model_view = FakeView(
+            "View1",
+            model,
+            "Default",
+            hidden_edges=(hidden_edge,),
+            centerlines=(centerline,),
+            center_marks=(center_mark,),
+            sketch_line_data=view_line_data,
+            sketch_arc_data=view_arc_data,
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[sheet_view, model_view]]),
+            typed=lambda obj, _interface: obj,
+            include_view_lines=True,
+        )
+
+        evidence = result["view_line_evidence"][0]
+        self.assertEqual(evidence["hidden_edges"]["status"], "returned")
+        self.assertEqual(evidence["hidden_edges"]["access"], "getter_only")
+        self.assertEqual(evidence["hidden_edges"]["edge_count"], 1)
+        self.assertTrue(evidence["hidden_edges"]["edges"][0]["persistent_reference_available"])
+        self.assertEqual(evidence["centerlines"]["annotation_count"], 1)
+        axis = evidence["centerlines"]["annotations"][0]
+        self.assertEqual(axis["annotation_name"], "Centerline1")
+        self.assertEqual(axis["display_data_status"], "returned")
+        self.assertEqual(axis["lines"][0]["color_rgb"], [0, 0, 255])
+        self.assertEqual(axis["lines"][0]["line_style_name"], "swLineCENTER")
+        self.assertEqual(axis["lines"][0]["line_weight_name"], "swLW_NORMAL")
+        self.assertEqual(axis["lines"][0]["start_point_mm"], [1.0, 2.0, 0.0])
+        self.assertEqual(evidence["center_marks"]["annotation_count"], 1)
+
+        sketched_line = evidence["view_sketch_lines"]["records"][0]
+        self.assertEqual(evidence["view_sketch_lines"]["status"], "returned")
+        self.assertEqual(sketched_line["line_style_index"], 6)
+        self.assertEqual(sketched_line["line_style_name"], "swLineCHAINTHICK")
+        self.assertTrue(sketched_line["color_is_default"])
+        self.assertEqual(sketched_line["start_point_view_mm"], [1.0, 2.0, 0.0])
+        sketched_arc = evidence["view_sketch_arcs"]["records"][0]
+        self.assertEqual(evidence["view_sketch_arcs"]["status"], "returned")
+        self.assertEqual(sketched_arc["color_rgb"], [0, 0, 255])
+        self.assertEqual(sketched_arc["center_point_view_mm"], [0.0, 0.0, 0.0])
+        self.assertEqual(sketched_arc["rotation_direction_code"], 1)
+
+        self.assertEqual(model_view.hidden_edge_reads, 1)
+        self.assertEqual(model_view.hidden_edge_writes, 0)
+        self.assertEqual(sheet_view.hidden_edge_reads, 0)
+        self.assertEqual(model_view.line_options, [1, 1])
+        self.assertEqual(model_view.arc_reads, 1)
+
+    def test_view_sketch_count_mismatch_and_hidden_edge_getter_error_are_reported(self) -> None:
+        model_view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            hidden_edges_error=RuntimeError("simulated HiddenEdges getter failure"),
+            sketch_line_data=(0, 3, 6, 1, 0, 0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 99),
+            sketch_line_count=2,
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=lambda obj, _interface: obj,
+            include_view_lines=True,
+        )
+
+        evidence = result["view_line_evidence"][0]
+        self.assertEqual(evidence["hidden_edges"]["status"], "read_error")
+        self.assertTrue(any("simulated HiddenEdges getter failure" in item for item in evidence["hidden_edges"]["warnings"]))
+        self.assertEqual(evidence["view_sketch_lines"]["status"], "partial")
+        self.assertEqual(evidence["view_sketch_lines"]["reported_count"], 2)
+        self.assertEqual(evidence["view_sketch_lines"]["record_count"], 1)
+        self.assertEqual(evidence["view_sketch_lines"]["records"][0]["start_point_view_mm"], [0.0, 0.0, 0.0])
+        self.assertEqual(model_view.hidden_edge_writes, 0)
 
     def test_unresolved_line_font_name_is_preserved_without_guessing(self) -> None:
         line_data = (0, 0, -1, 99, -1, 0, 0, 0, 2, 0.01, 0.02, 0.0, 0.03, 0.02, 0.0)
@@ -528,6 +751,9 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertFalse(default_result["view_line_evidence_requested"])
         self.assertEqual(default_result["view_line_evidence"], [])
         self.assertEqual(model_view.polyline_options, [])
+        self.assertEqual(model_view.hidden_edge_reads, 0)
+        self.assertEqual(model_view.line_options, [])
+        self.assertEqual(model_view.arc_reads, 0)
 
         result = extract_probe(drawing, typed=lambda obj, _interface: obj, include_view_lines=True)
         evidence = result["view_line_evidence"][0]

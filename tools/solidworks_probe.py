@@ -3,10 +3,12 @@
 This is a diagnostic tool, not the production extractor. It reports what the
 SOLIDWORKS API returns for display dimensions, attached entities, and
 cylindrical faces adjacent to attached edges. With ``--include-view-lines`` it
-also captures projected polylines and line-font names from drawing views. It
-never edits or saves a CAD document. Persistent-reference IDs are compared
-through IModelDocExtension.IsSamePersistentID; their byte representation is
-not used as a feature key.
+also captures projected polylines, the getter-only ``IView.HiddenEdges``
+result, centerline/centermark display geometry, and user-sketched view lines
+and arcs as separate sources. It never edits or saves a CAD document.
+Persistent-reference IDs are compared through
+IModelDocExtension.IsSamePersistentID; their byte representation is not
+used as a feature key.
 """
 
 from __future__ import annotations
@@ -44,6 +46,33 @@ _TEXT_PARTS = {
 }
 _MAX_DISPLAY_DIMENSIONS_PER_VIEW = 10_000
 _MAX_VIEW_POLYLINES_PER_VIEW = 50_000
+_MAX_VIEW_SKETCH_ENTITIES_PER_VIEW = 50_000
+_MAX_VIEW_CENTER_ANNOTATIONS = 50_000
+_MAX_DISPLAYDATA_LINES_PER_ANNOTATION = 10_000
+_SW_LINE_STYLE_NAMES = {
+    0: "swLineCONTINUOUS",
+    1: "swLineHIDDEN",
+    2: "swLinePHANTOM",
+    3: "swLineCHAIN",
+    4: "swLineCENTER",
+    5: "swLineSTITCH",
+    6: "swLineCHAINTHICK",
+    7: "swLineDEFAULT",
+}
+_SW_LINE_WEIGHT_NAMES = {
+    -1: "swLW_NONE",
+    0: "swLW_THIN",
+    1: "swLW_NORMAL",
+    2: "swLW_THICK",
+    3: "swLW_THICK2",
+    4: "swLW_THICK3",
+    5: "swLW_THICK4",
+    6: "swLW_THICK5",
+    7: "swLW_THICK6",
+    8: "swLW_NUMBER",
+    9: "swLW_LAYER",
+    10: "swLW_CUSTOM",
+}
 
 
 class ProbeError(RuntimeError):
@@ -102,6 +131,14 @@ def _safe_attribute(obj: Any, name: str) -> Any:
         return getattr(obj, name)
     except Exception:
         return None
+
+
+def _try_attribute(obj: Any, name: str) -> tuple[Any, str | None]:
+    """Read a COM property while preserving getter failures for the report."""
+    try:
+        return getattr(obj, name), None
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {str(exc)[:180]}"
 
 
 def _text(value: Any) -> str | None:
@@ -428,22 +465,406 @@ def _model_to_view_transform(view: Any) -> dict[str, Any] | None:
     }
 
 
+def _colorref_fields(value: Any) -> dict[str, Any]:
+    """Preserve COLORREF and decode explicit RGB without guessing defaults."""
+    colorref = _integer_code(value)
+    if colorref is None:
+        return {"colorref": None, "color_rgb": None, "color_is_default": None}
+    if colorref in (0, -1):
+        return {"colorref": colorref, "color_rgb": None, "color_is_default": True}
+    color = colorref & 0xFFFFFF
+    return {
+        "colorref": colorref,
+        "color_rgb": [color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF],
+        "color_is_default": False,
+    }
+
+
+def _point_mm(values: list[Any]) -> list[float | None]:
+    return [
+        None if (number := _finite_float(value)) is None else round(number * 1000, 6)
+        for value in values
+    ]
+
+
+def _view_geometry_style(values: list[Any]) -> dict[str, Any]:
+    color = _colorref_fields(values[0] if values else None)
+    line_style = _integer_code(values[2] if len(values) > 2 else None)
+    line_weight = _integer_code(values[3] if len(values) > 3 else None)
+    return {
+        **color,
+        "line_type_code": _integer_code(values[1] if len(values) > 1 else None),
+        "line_style_index": line_style,
+        "line_style_name": _SW_LINE_STYLE_NAMES.get(line_style),
+        "line_weight_code": line_weight,
+        "line_weight_name": _SW_LINE_WEIGHT_NAMES.get(line_weight),
+        "layer_id": _integer_code(values[4] if len(values) > 4 else None),
+        "layer_override": _integer_code(values[5] if len(values) > 5 else None),
+    }
+
+
+def _view_geometry_record(values: list[float | None], *, kind: str, index: int) -> dict[str, Any]:
+    record: dict[str, Any] = {"index": index, **_view_geometry_style(values[:6])}
+    record["start_point_view_mm"] = _point_mm(values[6:9])
+    record["end_point_view_mm"] = _point_mm(values[9:12])
+    if kind == "arc":
+        record["center_point_view_mm"] = _point_mm(values[12:15])
+        record["rotation_direction_code"] = _integer_code(values[15] if len(values) > 15 else None)
+    return record
+
+
+def _flat_view_geometry_evidence(
+    view: Any,
+    *,
+    kind: str,
+    method_name: str,
+    method_args: tuple[Any, ...],
+    count_method: str,
+    count_args: tuple[Any, ...],
+) -> dict[str, Any]:
+    """Decode the fixed-width records returned by GetLines4 or GetArcs4."""
+    stride = 12 if kind == "line" else 16
+    evidence: dict[str, Any] = {
+        "source_method": method_name,
+        "status": "not_read",
+        "reported_count": None,
+        "record_count": 0,
+        "coordinate_space": "drawing_view",
+        "coordinate_units": "millimeters",
+        "records": [],
+        "warnings": [],
+    }
+
+    raw_count, count_error = _try_method(view, count_method, *count_args)
+    if count_error:
+        evidence["warnings"].append(f"Lecture de {count_method} impossible: {count_error}")
+    else:
+        reported_count = _integer_code(raw_count)
+        if reported_count is None or reported_count < 0:
+            evidence["warnings"].append(f"{count_method} a renvoyé un compte invalide.")
+        else:
+            evidence["reported_count"] = reported_count
+
+    raw_data, read_error = _try_method(view, method_name, *method_args)
+    if read_error:
+        evidence["status"] = "read_error"
+        evidence["warnings"].append(f"Lecture de {method_name} impossible: {read_error}")
+        return evidence
+    if raw_data is None:
+        if evidence["reported_count"] == 0:
+            evidence["status"] = "empty"
+        else:
+            evidence["status"] = "null_return"
+            evidence["warnings"].append(f"{method_name} a retourné None.")
+        return evidence
+
+    raw_values = _items(raw_data)
+    if not raw_values:
+        if evidence["reported_count"] not in (None, 0):
+            evidence["status"] = "partial"
+            evidence["warnings"].append(
+                f"{count_method} annonce {evidence['reported_count']} éléments, mais {method_name} n'a retourné aucune donnée."
+            )
+        else:
+            evidence["status"] = "empty"
+        return evidence
+
+    full_record_count, trailing_count = divmod(len(raw_values), stride)
+    values = [_finite_float(value) for value in raw_values]
+    if trailing_count:
+        evidence["warnings"].append(
+            f"{method_name}: {trailing_count} valeur(s) surnuméraire(s) ne forment pas un enregistrement {kind} complet."
+        )
+    if evidence["reported_count"] is not None and evidence["reported_count"] != full_record_count:
+        evidence["warnings"].append(
+            f"{count_method} annonce {evidence['reported_count']} éléments, mais les données contiennent {full_record_count} enregistrements complets."
+        )
+
+    decoded_count = min(full_record_count, _MAX_VIEW_SKETCH_ENTITIES_PER_VIEW)
+    for index in range(decoded_count):
+        start = index * stride
+        record_values = values[start : start + stride]
+        if any(value is None for value in record_values):
+            evidence["warnings"].append(f"{method_name}: valeur non numérique dans l'enregistrement {index}.")
+        evidence["records"].append(_view_geometry_record(record_values, kind=kind, index=index))
+    evidence["record_count"] = len(evidence["records"])
+    if decoded_count < full_record_count:
+        evidence["warnings"].append(
+            f"{method_name}: limite de {_MAX_VIEW_SKETCH_ENTITIES_PER_VIEW} enregistrements atteinte; données restantes ignorées."
+        )
+    evidence["status"] = "partial" if evidence["warnings"] and (
+        trailing_count or decoded_count != full_record_count or any(value is None for value in values)
+        or (evidence["reported_count"] is not None and evidence["reported_count"] != full_record_count)
+    ) else "returned"
+    return evidence
+
+
+def _hidden_edge_evidence(view: Any, *, model_extension: Any, typed: Callable[[Any, str], Any]) -> dict[str, Any]:
+    """Read IView.HiddenEdges through its getter only; never assign the property."""
+    evidence: dict[str, Any] = {
+        "source_property": "IView.HiddenEdges",
+        "access": "getter_only",
+        "status": "not_read",
+        "edge_count": 0,
+        "edges": [],
+        "warnings": [],
+    }
+    raw_edges, read_error = _try_attribute(view, "HiddenEdges")
+    if read_error:
+        evidence["status"] = "read_error"
+        evidence["warnings"].append(f"Lecture du getter IView.HiddenEdges impossible: {read_error}")
+        return evidence
+    if raw_edges is None:
+        evidence["status"] = "null_return"
+        evidence["warnings"].append("Le getter IView.HiddenEdges a retourné None.")
+        return evidence
+
+    items = _items(raw_edges)
+    if not items:
+        evidence["status"] = "empty"
+        return evidence
+
+    partial = False
+    evidence["edge_count"] = len(items)
+    for index, raw_edge in enumerate(items[:_MAX_VIEW_SKETCH_ENTITIES_PER_VIEW]):
+        record: dict[str, Any] = {"index": index, "is_null": raw_edge is None}
+        if raw_edge is None:
+            partial = True
+            evidence["warnings"].append(f"IView.HiddenEdges: entrée nulle à l'index {index}.")
+            evidence["edges"].append(record)
+            continue
+        try:
+            edge = typed(raw_edge, "IEdge")
+        except Exception as exc:
+            partial = True
+            record["read_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            evidence["warnings"].append(f"IView.HiddenEdges: arête illisible à l'index {index}.")
+            evidence["edges"].append(record)
+            continue
+
+        record["edge_interface_available"] = True
+        raw_reference = None
+        if model_extension is not None:
+            raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", edge)
+            if reference_error:
+                record["persistent_reference_read_error"] = reference_error
+            record["persistent_reference_available"] = raw_reference is not None
+            fingerprint = _persist_fingerprint(raw_reference)
+            if fingerprint is not None:
+                record["reference_fingerprint_sha256"] = fingerprint
+        else:
+            record["persistent_reference_available"] = False
+        evidence["edges"].append(record)
+
+    if len(items) > _MAX_VIEW_SKETCH_ENTITIES_PER_VIEW:
+        partial = True
+        evidence["warnings"].append(
+            f"IView.HiddenEdges: limite de {_MAX_VIEW_SKETCH_ENTITIES_PER_VIEW} arêtes atteinte; entrées restantes ignorées."
+        )
+    evidence["status"] = "partial" if partial else "returned"
+    return evidence
+
+
+def _display_data_annotation(raw_annotation: Any, *, typed: Callable[[Any, str], Any]) -> dict[str, Any]:
+    """Read an annotation's displayed line records, retaining raw API coordinates."""
+    record: dict[str, Any] = {
+        "annotation_name": None,
+        "annotation_type_code": None,
+        "display_data_status": "not_read",
+        "reported_line_count": None,
+        "line_count": 0,
+        "coordinate_space": "IDisplayData.GetLineAtIndex3 (frame not normalized to view or sheet)",
+        "coordinate_units": "API system lengths; raw meter values and millimeters are both retained",
+        "lines": [],
+        "warnings": [],
+    }
+    try:
+        annotation = typed(raw_annotation, "IAnnotation")
+    except Exception as exc:
+        record["display_data_status"] = "annotation_error"
+        record["warnings"].append(f"IAnnotation illisible: {type(exc).__name__}: {str(exc)[:180]}")
+        return record
+
+    record["annotation_name"] = _text(_safe_method(annotation, "GetName"))
+    record["annotation_type_code"] = _integer_code(_safe_method(annotation, "GetType"))
+    raw_display_data, display_error = _try_method(annotation, "GetDisplayData")
+    if display_error:
+        record["display_data_status"] = "read_error"
+        record["warnings"].append(f"Lecture de IAnnotation.GetDisplayData impossible: {display_error}")
+        return record
+    if raw_display_data is None:
+        record["display_data_status"] = "null_return"
+        record["warnings"].append("IAnnotation.GetDisplayData a retourné None.")
+        return record
+    try:
+        display_data = typed(raw_display_data, "IDisplayData")
+    except Exception as exc:
+        record["display_data_status"] = "display_data_error"
+        record["warnings"].append(f"IDisplayData illisible: {type(exc).__name__}: {str(exc)[:180]}")
+        return record
+
+    raw_count, count_error = _try_method(display_data, "GetLineCount")
+    if count_error:
+        record["display_data_status"] = "count_read_error"
+        record["warnings"].append(f"Lecture de IDisplayData.GetLineCount impossible: {count_error}")
+        return record
+    line_count = _integer_code(raw_count)
+    if line_count is None or line_count < 0:
+        record["display_data_status"] = "count_invalid"
+        record["warnings"].append("IDisplayData.GetLineCount a renvoyé un compte invalide.")
+        return record
+    record["reported_line_count"] = line_count
+    if line_count == 0:
+        record["display_data_status"] = "empty"
+        return record
+
+    partial = False
+    for index in range(min(line_count, _MAX_DISPLAYDATA_LINES_PER_ANNOTATION)):
+        raw_line, line_error = _try_method(display_data, "GetLineAtIndex3", index)
+        line: dict[str, Any] = {"index": index}
+        if line_error:
+            partial = True
+            line["read_error"] = line_error
+            record["warnings"].append(f"GetLineAtIndex3({index}) impossible: {line_error}")
+            record["lines"].append(line)
+            continue
+
+        line_values = [_finite_float(value) for value in _items(raw_line)]
+        if len(line_values) < 10:
+            partial = True
+            record["warnings"].append(
+                f"GetLineAtIndex3({index}) a retourné {len(line_values)} valeur(s), 10 attendues."
+            )
+        elif len(line_values) > 10:
+            partial = True
+            record["warnings"].append(
+                f"GetLineAtIndex3({index}) a retourné {len(line_values)} valeur(s), 10 attendues."
+            )
+        if any(value is None for value in line_values[:10]):
+            partial = True
+            record["warnings"].append(f"GetLineAtIndex3({index}) contient une valeur non numérique.")
+        fields = line_values[:10] + [None] * max(0, 10 - len(line_values))
+        line.update(_colorref_fields(fields[0]))
+        line["line_type_code"] = _integer_code(fields[1])
+        line_style_code = _integer_code(fields[2])
+        line_weight_code = _integer_code(fields[3])
+        line["line_style_code"] = line_style_code
+        line["line_style_name"] = _SW_LINE_STYLE_NAMES.get(line_style_code)
+        line["line_weight_code"] = line_weight_code
+        line["line_weight_name"] = _SW_LINE_WEIGHT_NAMES.get(line_weight_code)
+        line["start_point_m"] = [None if value is None else round(value, 12) for value in fields[4:7]]
+        line["end_point_m"] = [None if value is None else round(value, 12) for value in fields[7:10]]
+        line["start_point_mm"] = _point_mm(fields[4:7])
+        line["end_point_mm"] = _point_mm(fields[7:10])
+        record["lines"].append(line)
+
+    record["line_count"] = len(record["lines"])
+    if line_count > _MAX_DISPLAYDATA_LINES_PER_ANNOTATION:
+        partial = True
+        record["warnings"].append(
+            f"Limite de {_MAX_DISPLAYDATA_LINES_PER_ANNOTATION} segments par annotation atteinte; segments restants ignorés."
+        )
+    record["display_data_status"] = "partial" if partial else "returned"
+    return record
+
+
+def _annotation_collection_evidence(
+    view: Any,
+    *,
+    collection_method: str,
+    item_interface: str,
+    typed: Callable[[Any, str], Any],
+) -> dict[str, Any]:
+    """Read centerline/center-mark annotation collections without selection edits."""
+    evidence: dict[str, Any] = {
+        "source_method": collection_method,
+        "item_interface": item_interface,
+        "status": "not_read",
+        "annotation_count": 0,
+        "annotations": [],
+        "warnings": [],
+    }
+    raw_items, read_error = _try_method(view, collection_method)
+    if read_error:
+        evidence["status"] = "read_error"
+        evidence["warnings"].append(f"Lecture de {collection_method} impossible: {read_error}")
+        return evidence
+    if raw_items is None:
+        evidence["status"] = "null_return"
+        evidence["warnings"].append(f"{collection_method} a retourné None.")
+        return evidence
+
+    items = _items(raw_items)
+    if not items:
+        evidence["status"] = "empty"
+        return evidence
+
+    evidence["annotation_count"] = len(items)
+    partial = False
+    for index, raw_item in enumerate(items[:_MAX_VIEW_CENTER_ANNOTATIONS]):
+        annotation_record: dict[str, Any] = {"index": index}
+        if raw_item is None:
+            partial = True
+            annotation_record["read_error"] = "Objet d'annotation nul."
+            evidence["warnings"].append(f"{collection_method}: annotation nulle à l'index {index}.")
+            evidence["annotations"].append(annotation_record)
+            continue
+        try:
+            item = typed(raw_item, item_interface)
+        except Exception as exc:
+            partial = True
+            annotation_record["read_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            evidence["warnings"].append(f"{item_interface} illisible à l'index {index}.")
+            evidence["annotations"].append(annotation_record)
+            continue
+
+        raw_annotation, annotation_error = _try_method(item, "GetAnnotation")
+        if annotation_error:
+            partial = True
+            annotation_record["read_error"] = annotation_error
+            evidence["warnings"].append(f"{item_interface}.GetAnnotation impossible à l'index {index}: {annotation_error}")
+        elif raw_annotation is None:
+            partial = True
+            annotation_record["read_error"] = "GetAnnotation a retourné None."
+            evidence["warnings"].append(f"{item_interface}.GetAnnotation a retourné None à l'index {index}.")
+        else:
+            annotation_record.update(_display_data_annotation(raw_annotation, typed=typed))
+            if annotation_record.get("display_data_status") not in ("returned", "empty"):
+                partial = True
+            if annotation_record.get("warnings"):
+                evidence["warnings"].extend(
+                    f"{item_interface} {index}: {warning}" for warning in annotation_record["warnings"]
+                )
+        evidence["annotations"].append(annotation_record)
+
+    if len(items) > _MAX_VIEW_CENTER_ANNOTATIONS:
+        partial = True
+        evidence["warnings"].append(
+            f"Limite de {_MAX_VIEW_CENTER_ANNOTATIONS} annotations atteinte; annotations restantes ignorées."
+        )
+    evidence["status"] = "partial" if partial else "returned"
+    return evidence
+
+
 def _view_line_evidence(
     view: Any,
     *,
     drawing: Any,
+    typed: Callable[[Any, str], Any],
+    model_extension: Any,
     sheet: str,
     view_name: str,
     model_scope: str | None,
     configuration: str | None,
 ) -> dict[str, Any]:
-    """Read displayed model polylines without changing the drawing view."""
+    """Read distinct line sources without changing the drawing view."""
     evidence: dict[str, Any] = {
         "sheet": sheet,
         "view": view_name,
         "model_scope": model_scope,
         "configuration": configuration,
         "coordinate_space": "drawing_view",
+        "coordinate_space_scope": "polylines and view_sketch_lines/view_sketch_arcs; annotation display lines retain their separate frame",
         "display_mode_code": _integer_code(_safe_method(view, "GetDisplayMode2")),
         "view_to_sheet_transform": _view_to_sheet_transform(view),
         "model_to_view_transform": _model_to_view_transform(view),
@@ -456,6 +877,37 @@ def _view_line_evidence(
         "polylines": [],
         "warnings": [],
     }
+    evidence["hidden_edges"] = _hidden_edge_evidence(
+        view, model_extension=model_extension, typed=typed
+    )
+    evidence["centerlines"] = _annotation_collection_evidence(
+        view,
+        collection_method="GetCenterLines",
+        item_interface="ICenterLine",
+        typed=typed,
+    )
+    evidence["center_marks"] = _annotation_collection_evidence(
+        view,
+        collection_method="GetCenterMarks",
+        item_interface="ICenterMark",
+        typed=typed,
+    )
+    evidence["view_sketch_lines"] = _flat_view_geometry_evidence(
+        view,
+        kind="line",
+        method_name="GetLines4",
+        method_args=(1,),
+        count_method="GetLineCount2",
+        count_args=(1,),
+    )
+    evidence["view_sketch_arcs"] = _flat_view_geometry_evidence(
+        view,
+        kind="arc",
+        method_name="GetArcs4",
+        method_args=(),
+        count_method="GetArcCount",
+        count_args=(),
+    )
 
     raw_result, read_error = _try_method(view, "GetPolylines7", 1)
     if read_error:
@@ -623,6 +1075,8 @@ def extract_probe(
                     _view_line_evidence(
                         view,
                         drawing=drawing,
+                        typed=typed,
+                        model_extension=model_extension,
                         sheet=sheet_name,
                         view_name=view_name,
                         model_scope=model_scope,
@@ -908,6 +1362,8 @@ def extract_probe(
             "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
             "L'évidence des polylignes, lorsqu'elle est demandée, décrit les lignes projetées exposées par l'API dans le mode d'affichage courant; leur présence, leur absence ou leur style ne prouve pas seul l'identité d'une caractéristique.",
             "GetPolylines7 peut ne rien renvoyer selon le mode d'affichage et l'état de génération des vues; la sonde ne change pas le mode et ne force pas ViewZoomtofit2.",
+            "IView.HiddenEdges est lu exclusivement par son getter et reste distinct de la géométrie des arêtes occultées rendues en HLR/HLV; une liste vide ou nulle ne prouve pas l'absence de traits cachés.",
+            "GetCenterLines/GetCenterMarks et leurs lignes IDisplayData, ainsi que GetLines4/GetArcs4, sont rapportés dans des catégories séparées; les derniers ne renvoient que les segments esquissés par l'utilisateur dans la vue.",
             "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues.",
         ],
     }
@@ -1022,7 +1478,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--include-view-lines",
         action="store_true",
-        help="extraire en lecture seule les polylignes projetées et leurs styles de chaque vue modèle",
+        help="extraire en lecture seule les sources de lignes distinctes de chaque vue modèle (polylignes, arêtes cachées, axes et esquisses)",
     )
     args = parser.parse_args(argv)
 
