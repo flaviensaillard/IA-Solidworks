@@ -1089,6 +1089,8 @@ def _hlv_edge_visibility_comparison(
             "line_style_code": polyline.get("line_style_code"),
             "line_font_name": polyline.get("line_font_name"),
             "source_entity_available": index < len(source_entities) and source_entities[index] is not None,
+            "source_entity_type_code": None,
+            "source_entity_type_name": None,
             "source_component_name": None,
             "component_mapping": None,
             "model_entity_mapping_status": "not_attempted",
@@ -1137,6 +1139,12 @@ def _hlv_edge_visibility_comparison(
             owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
             record["source_component_name"] = owner_name
 
+        raw_entity_type, entity_type_error = _try_method(edge, "GetType")
+        entity_type_code = _integer_code(raw_entity_type)
+        record["source_entity_type_code"] = entity_type_code
+        record["source_entity_type_name"] = _entity_type_name(entity_type_code)
+        if entity_type_error:
+            record["source_entity_type_read_error"] = entity_type_error
         model_edge, mapping_error = _model_entity_for_view_edge(
             edge,
             model_extension=model_extension,

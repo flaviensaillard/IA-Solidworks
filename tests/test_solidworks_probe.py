@@ -67,11 +67,16 @@ class FakeEdge:
         *faces: FakeFace,
         component: FakeComponent | None = None,
         corresponding_entity=None,
+        entity_type_code: int = 1,
     ) -> None:
         self.reference = reference
         self.faces = faces
         self.component = component
         self.corresponding_entity = corresponding_entity or self
+        self.entity_type_code = entity_type_code
+
+    def GetType(self):
+        return self.entity_type_code
 
     def GetTwoAdjacentFaces2(self):
         return self.faces
@@ -961,7 +966,7 @@ class SolidWorksProbeTests(unittest.TestCase):
 
     def test_hlv_failed_model_mapping_stays_unresolved(self) -> None:
         component = FakeComponent("Part-1")
-        source_edge = FakeEdge(b"source-view-proxy")
+        source_edge = FakeEdge(b"source-view-proxy", entity_type_code=46)
         visible_edge = FakeEdge(b"visible-edge", component=component)
 
         class MissingSourceMappingExtension(FakeExtension):
@@ -992,7 +997,10 @@ class SolidWorksProbeTests(unittest.TestCase):
         comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
         self.assertEqual(comparison["positive_control"]["reference_api_check"]["status"], "passed")
         self.assertEqual(comparison["positive_control"]["known_visible_edge_match"]["status"], "not_found")
+        self.assertEqual(comparison["records"][0]["source_entity_type_code"], 46)
+        self.assertEqual(comparison["records"][0]["source_entity_type_name"], "silhouette_edge")
         self.assertEqual(comparison["records"][0]["model_entity_mapping_status"], "not_found")
+        self.assertEqual(comparison["records"][0]["model_entity_mapping_error"], "GetCorrespondingEntity2 a retourné None")
         self.assertEqual(comparison["records"][0]["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 
