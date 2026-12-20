@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from tools.solidworks_probe import extract_probe
+from tools.solidworks_probe import _typed_factory, extract_probe
 
 
 class FakeExtension:
@@ -134,6 +134,34 @@ class FakeDrawingDocument:
         return tuple(tuple(views) for views in self.views_by_sheet)
 
 
+class FakeDispatchPointer:
+    def InvokeTypes(self, *_args):
+        return None
+
+
+class FakeUnknownPointer:
+    def __init__(self, dispatch_pointer):
+        self.dispatch_pointer = dispatch_pointer
+        self.requested_iid = None
+
+    def QueryInterface(self, iid):
+        self.requested_iid = iid
+        return self.dispatch_pointer
+
+
+class FakeGeneratedInterface:
+    def __init__(self, ole_object):
+        self._oleobj_ = ole_object
+
+
+class FakeTypeLibrary:
+    IModelDoc2 = FakeGeneratedInterface
+
+
+class FakePythonCom:
+    IID_IDispatch = "IID_IDispatch"
+
+
 def fake_drawing(attachments: list[tuple[str, FakeEdge | None, str]], *, values: list[float] | None = None):
     """Build one view per annotation; each attachment tuple is name, edge, configuration."""
     model = FakeModelDocument()
@@ -149,6 +177,16 @@ def fake_drawing(attachments: list[tuple[str, FakeEdge | None, str]], *, values:
 
 
 class SolidWorksProbeTests(unittest.TestCase):
+    def test_generated_wrapper_queries_idispatch_from_pyiunknown(self) -> None:
+        dispatch_pointer = FakeDispatchPointer()
+        unknown_pointer = FakeUnknownPointer(dispatch_pointer)
+        typed = _typed_factory(FakeTypeLibrary(), FakePythonCom)
+
+        model = typed(unknown_pointer, "IModelDoc2")
+
+        self.assertEqual(unknown_pointer.requested_iid, FakePythonCom.IID_IDispatch)
+        self.assertIs(model._oleobj_, dispatch_pointer)
+
     def test_same_persistent_cylindrical_face_is_reported_as_shared(self) -> None:
         surface = FakeSurface(cylindrical=True, radius_mm=3.7)
         left_edge = FakeEdge(b"left-edge", FakeFace(b"same-bore-wall", surface))

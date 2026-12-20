@@ -48,6 +48,24 @@ class ProbeError(RuntimeError):
     """A clear, user-facing failure while connecting to or reading SOLIDWORKS."""
 
 
+def _as_idispatch(obj: Any, pythoncom: Any) -> Any:
+    """Return a PyIDispatch pointer, querying it when COM supplied PyIUnknown."""
+    ole_object = getattr(obj, "_oleobj_", obj)
+    if hasattr(ole_object, "InvokeTypes"):
+        return ole_object
+
+    query_interface = getattr(ole_object, "QueryInterface", None)
+    if not callable(query_interface):
+        raise ProbeError("L'objet SolidWorks ne fournit pas d'interface COM IDispatch.")
+    try:
+        return query_interface(pythoncom.IID_IDispatch)
+    except Exception as exc:
+        raise ProbeError(
+            "Impossible d'obtenir l'interface COM IDispatch de l'objet SolidWorks : "
+            f"{type(exc).__name__}: {str(exc)[:200]}"
+        ) from exc
+
+
 def _items(value: Any) -> list[Any]:
     """Normalize a COM SAFEARRAY/tuple/list without splitting scalar values."""
     if value is None:
@@ -547,15 +565,14 @@ def extract_probe(
     }
 
 
-def _typed_factory(module: Any) -> Callable[[Any, str], Any]:
+def _typed_factory(module: Any, pythoncom: Any) -> Callable[[Any, str], Any]:
     def typed(obj: Any, interface: str) -> Any:
         if obj is None:
             return None
         interface_type = getattr(module, interface, None)
         if interface_type is None:
             raise ProbeError(f"Interface SolidWorks introuvable dans la bibliothèque de types: {interface}")
-        ole_object = getattr(obj, "_oleobj_", obj)
-        return interface_type(ole_object)
+        return interface_type(_as_idispatch(obj, pythoncom))
 
     return typed
 
@@ -593,7 +610,10 @@ def run_probe(drawing_path: str | os.PathLike[str]) -> dict[str, Any]:
 
         try:
             module = gencache.EnsureModule(*_SLDWORKS_TLB)
-            sw = module.ISldWorks(getattr(raw_sw, "_oleobj_", raw_sw))
+            sw = module.ISldWorks(_as_idispatch(raw_sw, pythoncom))
+            typed = _typed_factory(module, pythoncom)
+        except ProbeError:
+            raise
         except Exception as exc:
             raise ProbeError(
                 "Impossible de charger la bibliothèque COM SolidWorks 2023 (type library 31.0). "
@@ -602,19 +622,19 @@ def run_probe(drawing_path: str | os.PathLike[str]) -> dict[str, Any]:
 
         existing = _safe_method(sw, "GetOpenDocumentByName", str(path))
         if existing is not None:
-            document = _typed_factory(module)(existing, "IModelDoc2")
+            document = typed(existing, "IModelDoc2")
         else:
             opened_result = sw.OpenDoc6(str(path), _DOC_DRAWING, _OPEN_SILENT_READONLY, "", 0, 0)
             raw_document = opened_result[0] if isinstance(opened_result, tuple) else opened_result
             if raw_document is None:
                 raise ProbeError("SOLIDWORKS n'a pas pu ouvrir la mise en plan en lecture seule.")
-            document = _typed_factory(module)(raw_document, "IModelDoc2")
+            document = typed(raw_document, "IModelDoc2")
             opened_by_probe = True
 
         revision = _text(_safe_method(sw, "RevisionNumber"))
         output = extract_probe(
             document,
-            typed=_typed_factory(module),
+            typed=typed,
             drawing_name=path.name,
             solidworks_revision=revision,
         )
