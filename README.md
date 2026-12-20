@@ -14,6 +14,7 @@ L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur.
 
 - [Objectif produit et périmètre](docs/OBJECTIF.md)
 - [Recherche GitHub et proposition de combinaison](docs/RECHERCHE-GITHUB.md)
+- [Plan de construction de l'agent](docs/PLAN-IMPLEMENTATION.md)
 
 ## Principes envisagés
 
