@@ -2,7 +2,7 @@
 
 **Version de travail : 20 décembre 2026.** Ce plan transforme l'objectif du projet en étapes vérifiables. L'interface finale reste ouverte jusqu'à ce que l'extraction SolidWorks soit validée.
 
-**Cible confirmée par l'utilisateur : SolidWorks 2023 SP5.0.** Un noyau d'analyse Python v0.1 fonctionne sur des digest JSON synthétiques. La sonde en lecture seule de `tools/solidworks_probe.py` a été lancée sur Windows : elle a ouvert le plan en lecture seule et parcouru 31 dimensions. Sa première sortie ne contient toutefois aucune entité attachée ni comparaison de faces ; un correctif de conversion des interfaces COM a été préparé et doit être vérifié par une seconde exécution réelle. Voir [le compte rendu](VALIDATION-SOLIDWORKS-2023-SP5.md).
+**Cible confirmée par l'utilisateur : SolidWorks 2023 SP5.0.** Un noyau d'analyse Python v0.1 fonctionne sur des digest JSON synthétiques. La sonde en lecture seule a été exécutée deux fois sous Windows : après correction COM, elle a trouvé 30 attachements sur 31 dimensions et 10 faces cylindriques candidates. Les 44 comparaisons concluent à des faces persistantes différentes ; l'identité de caractéristique `RD19`/`RD4` reste à valider malgré des axes/rayons concordants. Voir [le compte rendu](VALIDATION-SOLIDWORKS-2023-SP5.md).
 
 ## Architecture cible
 
@@ -28,7 +28,7 @@ L'agent ne recevra pas un accès COM arbitraire. Il aura des fonctions bornées 
 
 Confirmer les paramètres qui conditionnent les règles et les appels SolidWorks :
 
-- année/service pack confirmé : SolidWorks 2023 SP5.0 ; poste Windows disponible et utilisé pour la première exécution de la sonde ;
+- année/service pack confirmé : SolidWorks 2023 SP5.0 ; poste Windows disponible et utilisé pour deux exécutions de la sonde ;
 - modèle de lancement envisagé : add-in, application compagnon locale ou MCP ; ce choix peut attendre le résultat de la preuve technique ;
 - édition normative configurée sur les plans, règles internes et sources autorisées ;
 - disponibilité des fichiers modèle référencés par les `.SLDDRW` ;
@@ -54,7 +54,7 @@ Prouver d'abord les éléments indispensables :
 
 **État de l'essai réel (20 décembre 2026) :** une lecture expérimentale non native du plan fourni a trouvé trois groupes de texte candidats `Ø8,1 F8`. Elle ne restitue pas les liens entre annotations et arêtes ; aucun doublon sémantique n'est donc confirmé. Le lecteur signale aussi des symboles GD&T, vues et arêtes non décodés. Il ne faut pas traiter cette lecture comme une validation complète.
 
-La sonde Python/pywin32 est conçue pour recueillir les objets attachés via `IAnnotation.GetAttachedEntities3`, récupérer les faces adjacentes des arêtes et comparer les faces cylindriques par `IModelDocExtension.IsSamePersistentID`, dans le même modèle et la même configuration. La première exécution réelle sous SolidWorks 2023 SP5.0 a ouvert le plan en lecture seule et parcouru 31 dimensions, mais a retourné zéro entité attachée et zéro comparaison. Le rapport révèle aussi des champs d'annotation et de position absents. Le problème est traité comme une lecture COM non concluante, et non comme une preuve que les cotes sont détachées ; le correctif de typage explicite doit être relancé sur Windows. `different_persistent_faces` ne sera pas interprété comme preuve de caractéristiques fonctionnelles distinctes. Le compte rendu et le JSON autorisé sont dans `docs/VALIDATION-SOLIDWORKS-2023-SP5.md` et `reports/`.
+La sonde Python/pywin32 recueille les objets attachés via `IAnnotation.GetAttachedEntities3`, récupère les faces adjacentes et compare les faces cylindriques avec `IModelDocExtension.IsSamePersistentID`, dans le même modèle/configuration. Après une première exécution COM non concluante, la version corrigée a été exécutée sur SolidWorks 2023 SP5.0 : 30 dimensions sur 31 exposent des entités, et 10 faces cylindriques candidates ont été relevées. Les 44 comparaisons entre annotations donnent `different_persistent_faces`, aucune `same_persistent_face`. En particulier, `RD19` et `RD4` ont le même axe/rayon extraits mais des identifiants de face différents : même caractéristique possible, doublon non prouvé. `RD3` et la cote en coupe `RD2` ont des axes distincts. Les arêtes silhouette, un retour `None`, ainsi que les types `24`, `39` et `103` demeurent à traiter ou non résolus. Les empreintes d'octets observées ne sont pas discriminantes et ne sont pas des clés. Voir les deux rapports autorisés et l'analyse dans `docs/VALIDATION-SOLIDWORKS-2023-SP5.md` et `reports/`.
 
 L'extracteur de `dsh-slddrw-review` et les exemples CodeStack peuvent aider à approfondir l'API, après vérification des versions et conservation des notices de licence en cas de reprise de code.
 
@@ -109,8 +109,8 @@ Le premier rapport peut être JSON + Markdown ; le surlignage direct dans SolidW
 
 ## Décisions restantes et prochaine action
 
-Déjà confirmés : SolidWorks 2023 SP5.0 comme cible, une paire réelle `.SLDDRW`/`.SLDPRT` autorisée pour l'essai, et l'exécution locale est privilégiée. La première exécution a confirmé trois textes `Ø 8.1` dans des dimensions affichées, mais faute de lien géométrique elle ne permet pas de conclure à un doublon.
+Déjà confirmés : SolidWorks 2023 SP5.0 comme cible, une paire réelle `.SLDDRW`/`.SLDPRT` autorisée pour les essais, et l'exécution locale est privilégiée. La seconde sortie confirme des cotes répétées `Ø 8.1`, mais ne confirme aucun doublon par face persistante commune.
 
-Pour terminer la Phase 1, l'utilisateur doit mettre à jour son clone Windows avec le correctif de typage COM et relancer la sonde comme indiqué dans `docs/VALIDATION-SOLIDWORKS-2023-SP5.md`. Il faut vérifier les `attachment_status`, les entités et les comparaisons de faces ; si elles restent absentes, conserver le statut « non résolu » et poursuivre le diagnostic API. L'autorisation de consigner le rapport fourni a été confirmée par l'utilisateur.
+La prochaine vérification BE porte sur `RD19` (Vue de mise en plan1) et `RD4` (Vue de mise en plan3) : les deux axes/rayons extraits concordent, alors que `IsSamePersistentID` retourne `different_persistent_faces`. L'ingénieur doit confirmer si ces annotations ciblent le même alésage physique ou deux portions/faces coaxiales distinctes. Selon ce constat, enrichir l'extraction avec l'étendue/topologie de face ou sa feature propriétaire, sans conclure par la seule valeur ni par l'axe/rayon. L'autorisation de consigner les deux rapports a été confirmée par l'utilisateur.
 
 Restent à préciser pour les phases suivantes : l'édition/profil ISO 2768 effectivement appliqué et, après la preuve d'extraction, le choix entre add-in SolidWorks, application locale ou MCP.

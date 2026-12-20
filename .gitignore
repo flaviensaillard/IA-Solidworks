@@ -7,11 +7,13 @@ venv/
 .pytest_cache/
 .mypy_cache/
 
-# Local configuration and reports; one user-authorized validation report is versioned below
+# Local configuration and reports; explicitly user-authorized validation reports are versioned below
 .env
 .env.*
 reports/*
 !reports/solidworks-probe-24-019-5298-2026-12-20-initial.json
+!reports/solidworks-probe-24-019-5298-2026-12-20-v2.json
+!reports/solidworks-probe-24-019-5298-2026-12-20-v2.json
 
 # Confidential SolidWorks source files — never commit customer drawings/models by default
 *.slddrw
