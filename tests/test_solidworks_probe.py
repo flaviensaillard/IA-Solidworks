@@ -80,9 +80,23 @@ class FakeEdge:
         return self.faces
 
 
+class FakeTypeInfo:
+    def GetDocumentation(self, _member_id: int):
+        return ("FakeIEdge", "", 0, "")
+
+
+class FakeDispatch:
+    def GetTypeInfoCount(self):
+        return 1
+
+    def GetTypeInfo(self):
+        return FakeTypeInfo()
+
+
 class FakeEntity:
     def __init__(self, edge: FakeEdge) -> None:
         self.edge = edge
+        self._oleobj_ = FakeDispatch()
 
     def GetType(self):
         return self.edge.entity_type_code
@@ -1003,6 +1017,9 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(comparison["records"][0]["source_entity_type_code"], 46)
         self.assertEqual(comparison["records"][0]["source_entity_type_name"], "silhouette_edge")
         self.assertNotIn("source_entity_type_read_error", comparison["records"][0])
+        self.assertEqual(comparison["records"][0]["source_dispatch_typeinfo_status"], "read")
+        self.assertEqual(comparison["records"][0]["source_dispatch_typeinfo_count"], 1)
+        self.assertEqual(comparison["records"][0]["source_dispatch_typeinfo_name"], "FakeIEdge")
         self.assertEqual(comparison["records"][0]["model_entity_mapping_status"], "not_found")
         self.assertEqual(comparison["records"][0]["model_entity_mapping_error"], "GetCorrespondingEntity2 a retourné None")
         self.assertEqual(comparison["records"][0]["source_adjacent_face_query_status"], "empty")

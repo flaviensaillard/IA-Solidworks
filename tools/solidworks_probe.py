@@ -210,6 +210,58 @@ def _entity_type_name(type_code: int | None) -> str:
     }.get(type_code, "other_or_unknown")
 
 
+def _dispatch_type_info_evidence(obj: Any) -> dict[str, Any]:
+    """Read IDispatch type-info metadata without invoking entity-specific methods."""
+    evidence: dict[str, Any] = {
+        "status": "not_attempted",
+        "type_info_count": None,
+        "name": None,
+    }
+    ole_object = _safe_attribute(obj, "_oleobj_")
+    if ole_object is None:
+        evidence["status"] = "dispatch_unavailable"
+        evidence["error"] = "L'objet typé n'expose pas _oleobj_."
+        return evidence
+
+    count, count_error = _try_method(ole_object, "GetTypeInfoCount")
+    if count_error:
+        evidence["status"] = "count_error"
+        evidence["error"] = count_error
+        return evidence
+    count = _integer_code(count)
+    evidence["type_info_count"] = count
+    if count is None:
+        evidence["status"] = "invalid_count"
+        evidence["error"] = "GetTypeInfoCount n'a pas retourné un entier."
+        return evidence
+    if count <= 0:
+        evidence["status"] = "no_type_info"
+        return evidence
+
+    # PyIDispatch.GetTypeInfo defaults to the user locale and type-info index 0.
+    type_info, type_info_error = _try_method(ole_object, "GetTypeInfo")
+    if type_info_error or type_info is None:
+        evidence["status"] = "type_info_error"
+        evidence["error"] = type_info_error or "GetTypeInfo a retourné None."
+        return evidence
+    documentation, documentation_error = _try_method(type_info, "GetDocumentation", -1)
+    if documentation_error or documentation is None:
+        evidence["status"] = "documentation_error"
+        evidence["error"] = documentation_error or "GetDocumentation a retourné None."
+        return evidence
+
+    if isinstance(documentation, (tuple, list)) and documentation:
+        name = _text(documentation[0])
+    else:
+        name = _text(documentation)
+    if name is None:
+        evidence["status"] = "name_unavailable"
+        return evidence
+    evidence["status"] = "read"
+    evidence["name"] = name[:120]
+    return evidence
+
+
 def _referenced_model(view: Any, typed: Callable[[Any, str], Any]) -> tuple[Any, Any]:
     """Return (model document, view that supplied it), following section parents."""
     current = view
@@ -1096,6 +1148,9 @@ def _hlv_edge_visibility_comparison(
             "model_entity_mapping_status": "not_attempted",
             "source_adjacent_face_query_status": "not_attempted",
             "source_adjacent_face_count": None,
+            "source_dispatch_typeinfo_status": "not_attempted",
+            "source_dispatch_typeinfo_count": None,
+            "source_dispatch_typeinfo_name": None,
             "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
@@ -1142,6 +1197,7 @@ def _hlv_edge_visibility_comparison(
             record["source_component_name"] = owner_name
 
         # GetType is an IEntity method; generated IEdge wrappers do not expose it.
+        source_ientity = None
         try:
             source_ientity = typed(raw_entity, "IEntity")
         except Exception as exc:
@@ -1171,6 +1227,12 @@ def _hlv_edge_visibility_comparison(
                     adjacent_faces = [face for face in _items(raw_adjacent_faces) if face is not None]
                     record["source_adjacent_face_count"] = len(adjacent_faces)
                     record["source_adjacent_face_query_status"] = "returned" if adjacent_faces else "empty"
+                type_info_evidence = _dispatch_type_info_evidence(source_ientity)
+                record["source_dispatch_typeinfo_status"] = type_info_evidence["status"]
+                record["source_dispatch_typeinfo_count"] = type_info_evidence["type_info_count"]
+                record["source_dispatch_typeinfo_name"] = type_info_evidence["name"]
+                if "error" in type_info_evidence:
+                    record["source_dispatch_typeinfo_error"] = type_info_evidence["error"]
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
                 partial = True
