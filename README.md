@@ -2,7 +2,7 @@
 
 Assistant d'aide à la revue de plans mécaniques SolidWorks (`.SLDDRW`), destiné à relire un plan avant validation par un responsable de bureau d'études.
 
-> **État : cadrage et recherche.** Aucun extracteur SolidWorks ni moteur de règles n'est encore implémenté dans ce dépôt.
+> **État : prototype du moteur d'analyse.** Le noyau Python vérifie maintenant des digest JSON synthétiques. L'extracteur SolidWorks, le résolveur des tables ISO et l'interface ne sont pas encore implémentés ni validés sur un plan réel.
 
 ## Objectif
 
@@ -15,6 +15,21 @@ L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur.
 - [Objectif produit et périmètre](docs/OBJECTIF.md)
 - [Recherche GitHub et proposition de combinaison](docs/RECHERCHE-GITHUB.md)
 - [Plan de construction de l'agent](docs/PLAN-IMPLEMENTATION.md)
+
+## Prototype actuel
+
+Le noyau analyse un `DrawingDigest` JSON, sans SolidWorks ni dépendance externe. Il sait repérer une cote répétée seulement si deux annotations ont le même repère physique marqué exact, comparer une tolérance individuelle avec une référence générale déjà résolue, et signaler la couverture/les données manquantes.
+
+L'exemple `examples/digest-synthetic.json` est **entièrement synthétique** : les valeurs normatives qui y figurent ne sont pas calculées par le programme et ne constituent pas un référentiel ISO validé.
+
+Pour exécuter les tests et l'exemple depuis le dépôt :
+
+```sh
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m solidworks_review examples/digest-synthetic.json
+```
+
+Sous PowerShell, définir d'abord `$env:PYTHONPATH = 'src'`.
 
 ## Principes envisagés
 

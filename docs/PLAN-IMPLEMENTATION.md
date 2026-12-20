@@ -2,17 +2,19 @@
 
 **Version de travail : 20 décembre 2026.** Ce plan transforme l'objectif du projet en étapes vérifiables. L'interface finale reste ouverte jusqu'à ce que l'extraction SolidWorks soit validée.
 
+**Cible confirmée par l'utilisateur : SolidWorks 2023 SP5.0.** Un noyau d'analyse Python v0.1 fonctionne déjà sur des digest JSON synthétiques. Il n'y a pas encore d'extracteur SolidWorks réel ni de vérification sur des fichiers de l'utilisateur. Le bac à sable de développement actuel étant Linux, les appels COM/SolidWorks devront être testés sur son poste Windows.
+
 ## Architecture cible
 
 ```text
-SolidWorks sous Windows
+SolidWorks 2023 SP5.0 sous Windows
     │
     ▼
 Extracteur .NET/C# sur l'API COM, un seul thread STA, lecture seule
     │
     ▼
 DrawingDigest JSON versionné
-    ├── Moteur de règles déterministes, versionné et testé
+    ├── Noyau Python de règles déterministes, versionné et testé
     └── Orchestrateur IA en lecture seule
            Ollama local par défaut ; Gemini seulement sur activation explicite
     │
@@ -26,7 +28,7 @@ L'agent ne recevra pas un accès COM arbitraire. Il aura des fonctions bornées 
 
 Confirmer les paramètres qui conditionnent les règles et les appels SolidWorks :
 
-- année/service pack de SolidWorks et poste Windows de développement ;
+- année/service pack confirmé : SolidWorks 2023 SP5.0 ; le poste Windows de développement reste à vérifier ;
 - modèle de lancement envisagé : add-in, application compagnon locale ou MCP ; ce choix peut attendre le résultat de la preuve technique ;
 - édition normative configurée sur les plans, règles internes et sources autorisées ;
 - disponibilité des fichiers modèle référencés par les `.SLDDRW` ;
@@ -54,7 +56,9 @@ L'extracteur MIT de `dsh-slddrw-review` et les exemples CodeStack peuvent accél
 
 ## Phase 2 — Modèle de données et règles déterministes
 
-Définir un `DrawingDigest` JSON versionné, indépendant du fournisseur IA. Chaque cote doit conserver au minimum : identifiant SolidWorks, feuille/vue, texte, valeur réelle, valeur affichée, type, tolérance, repère géométrique lié, statut d'extraction et éventuelle ambiguïté. Normaliser les unités et ne jamais perdre le texte d'origine.
+**Déjà commencé :** le schéma `DrawingDigest 0.1.0` et un noyau Python de comparaison existent. Le digest de démonstration est synthétique ; le noyau reçoit la référence générale déjà résolue et ne calcule pas encore les tables ISO. Seize tests unitaires vérifient actuellement les doublons sur un repère exact, les valeurs/tolérances contradictoires et les comparaisons plus permissive/égale/plus serrée.
+
+Définir et stabiliser le `DrawingDigest` JSON versionné, indépendant du fournisseur IA. Chaque cote doit conserver au minimum : identifiant SolidWorks, feuille/vue, texte, valeur réelle, valeur affichée, type, tolérance, repère géométrique lié, statut d'extraction et éventuelle ambiguïté. Normaliser les unités et ne jamais perdre le texte d'origine.
 
 Créer un moteur de règles où chaque règle a un identifiant, son édition/source, son périmètre, ses données requises, son résultat, sa preuve, sa gravité et son niveau de confiance.
 

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ia-solidworks:drawing-digest:0.1.0",
+  "title": "DrawingDigest 0.1.0",
+  "description": "Contrat d'echange entre l'extracteur SolidWorks et le moteur de revue. Les references geometriques doivent etre explicites ou marquees comme incertaines.",
+  "type": "object",
+  "required": ["schema_version", "drawing", "dimensions"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "origin": {"type": "string", "enum": ["solidworks_extractor", "synthetic_fixture"]},
+    "drawing": {
+      "type": "object",
+      "required": ["file_name", "solidworks_version", "standard_note"],
+      "properties": {
+        "file_name": {"type": "string", "minLength": 1},
+        "solidworks_version": {"type": ["string", "null"]},
+        "standard_note": {"type": ["string", "null"]},
+        "units": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/dimension"}
+    },
+    "extraction_errors": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "toleranceBounds": {
+      "type": "object",
+      "required": ["lower_deviation", "upper_deviation", "unit"],
+      "properties": {
+        "lower_deviation": {"type": "number"},
+        "upper_deviation": {"type": "number"},
+        "unit": {"enum": ["mm", "deg"]}
+      },
+      "additionalProperties": true
+    },
+    "generalToleranceReference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["status", "lower_deviation", "upper_deviation", "unit", "standard", "class", "rule_ref"],
+          "properties": {
+            "status": {"const": "resolved"},
+            "lower_deviation": {"type": "number"},
+            "upper_deviation": {"type": "number"},
+            "unit": {"enum": ["mm", "deg"]},
+            "standard": {"type": "string", "minLength": 1},
+            "class": {"type": "string", "minLength": 1},
+            "rule_ref": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": {"enum": ["not_applicable", "unresolved"]},
+            "reason": {"type": "string"}
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "dimension": {
+      "type": "object",
+      "required": ["annotation_id", "measurement_kind", "value", "unit"],
+      "properties": {
+        "annotation_id": {"type": "string", "minLength": 1},
+        "sheet": {"type": ["string", "null"]},
+        "view": {"type": ["string", "null"]},
+        "displayed_text": {"type": ["string", "null"]},
+        "measurement_kind": {
+          "enum": ["linear", "diameter", "radius", "angle", "depth", "thread", "hole_callout", "other"]
+        },
+        "value": {"type": "number"},
+        "unit": {"enum": ["mm", "deg"]},
+        "role": {"enum": ["driving", "reference", "unknown"]},
+        "pattern_count": {"type": "integer", "minimum": 1},
+        "physical_feature_ref": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["id", "confidence"],
+              "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "confidence": {"enum": ["exact", "inferred"]}
+              },
+              "additionalProperties": true
+            }
+          ]
+        },
+        "individual_tolerance": {
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/toleranceBounds"}
+          ]
+        },
+        "general_tolerance_reference": {"$ref": "#/$defs/generalToleranceReference"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

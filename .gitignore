@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Local configuration and reports
+.env
+.env.*
+reports/
+
+# Confidential SolidWorks source files — never commit customer drawings/models by default
+*.slddrw
+*.sldprt
+*.sldasm
+*.SLDDRW
+*.SLDPRT
+*.SLDASM

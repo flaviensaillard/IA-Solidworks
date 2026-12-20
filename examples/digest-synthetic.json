@@ -1,0 +1,105 @@
+{
+  "schema_version": "0.1.0",
+  "origin": "synthetic_fixture",
+  "drawing": {
+    "file_name": "exemple-synthetique.slddrw",
+    "solidworks_version": null,
+    "standard_note": "ISO 2768-mK",
+    "units": "mm"
+  },
+  "dimensions": [
+    {
+      "annotation_id": "D1",
+      "sheet": "Feuille1",
+      "view": "Vue de face",
+      "displayed_text": "Ø12",
+      "measurement_kind": "diameter",
+      "value": 12.0,
+      "unit": "mm",
+      "role": "driving",
+      "pattern_count": 1,
+      "physical_feature_ref": {"id": "pieceA/trou-001", "confidence": "exact"},
+      "individual_tolerance": null,
+      "general_tolerance_reference": {
+        "status": "resolved",
+        "lower_deviation": -0.2,
+        "upper_deviation": 0.2,
+        "unit": "mm",
+        "standard": "ISO 2768-1:1989",
+        "class": "m",
+        "rule_ref": "fixture-only: cote lineaire 6–30 mm"
+      }
+    },
+    {
+      "annotation_id": "D2",
+      "sheet": "Feuille1",
+      "view": "Vue de dessus",
+      "displayed_text": "Ø12",
+      "measurement_kind": "diameter",
+      "value": 12.0,
+      "unit": "mm",
+      "role": "driving",
+      "pattern_count": 1,
+      "physical_feature_ref": {"id": "pieceA/trou-001", "confidence": "exact"},
+      "individual_tolerance": null,
+      "general_tolerance_reference": {
+        "status": "resolved",
+        "lower_deviation": -0.2,
+        "upper_deviation": 0.2,
+        "unit": "mm",
+        "standard": "ISO 2768-1:1989",
+        "class": "m",
+        "rule_ref": "fixture-only: cote lineaire 6–30 mm"
+      }
+    },
+    {
+      "annotation_id": "D3",
+      "sheet": "Feuille1",
+      "view": "Vue de face",
+      "displayed_text": "Ø12",
+      "measurement_kind": "diameter",
+      "value": 12.0,
+      "unit": "mm",
+      "role": "driving",
+      "pattern_count": 1,
+      "physical_feature_ref": {"id": "pieceA/trou-002", "confidence": "exact"},
+      "individual_tolerance": null,
+      "general_tolerance_reference": {
+        "status": "resolved",
+        "lower_deviation": -0.2,
+        "upper_deviation": 0.2,
+        "unit": "mm",
+        "standard": "ISO 2768-1:1989",
+        "class": "m",
+        "rule_ref": "fixture-only: cote lineaire 6–30 mm"
+      }
+    },
+    {
+      "annotation_id": "D4",
+      "sheet": "Feuille1",
+      "view": "Vue de droite",
+      "displayed_text": "12 ±0,5",
+      "measurement_kind": "linear",
+      "value": 12.0,
+      "unit": "mm",
+      "role": "driving",
+      "pattern_count": 1,
+      "physical_feature_ref": {"id": "pieceA/longueur-001", "confidence": "exact"},
+      "individual_tolerance": {
+        "lower_deviation": -0.5,
+        "upper_deviation": 0.5,
+        "unit": "mm"
+      },
+      "general_tolerance_reference": {
+        "status": "resolved",
+        "lower_deviation": -0.2,
+        "upper_deviation": 0.2,
+        "unit": "mm",
+        "standard": "ISO 2768-1:1989",
+        "class": "m",
+        "rule_ref": "fixture-only: cote lineaire 6–30 mm"
+      }
+    }
+  ],
+  "extraction_errors": []
+}
