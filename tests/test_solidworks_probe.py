@@ -324,13 +324,41 @@ def fake_typed(obj, interface: str):
 
 
 class FakeAnnotation:
-    def __init__(self, name: str, attached_types: list[int], attached_entities: list[object | None]) -> None:
+    def __init__(
+        self,
+        name: str,
+        attached_types: list[int],
+        attached_entities: list[object | None],
+        *,
+        specific_annotation=None,
+        specific_annotation_error: Exception | None = None,
+        annotation_type_code: int = 1,
+    ) -> None:
         self.name = name
         self.attached_types = attached_types
         self.attached_entities = attached_entities
+        self.specific_annotation = specific_annotation
+        self.specific_annotation_error = specific_annotation_error
+        self.annotation_type_code = annotation_type_code
+        self.specific_annotation_reads = 0
+        self.visibility_reads = 0
 
     def GetName(self):
         return self.name
+
+    def GetType(self):
+        return self.annotation_type_code
+
+    def GetSpecificAnnotation(self):
+        self.specific_annotation_reads += 1
+        if self.specific_annotation_error is not None:
+            raise self.specific_annotation_error
+        return self.specific_annotation
+
+    @property
+    def Visible(self):
+        self.visibility_reads += 1
+        raise AssertionError("Annotation visibility is not exposed without a validated getter")
 
     def GetPosition(self):
         return (0.1, 0.2, 0.0)
@@ -403,6 +431,9 @@ class FakeDisplayDimension:
         diametric: bool | None = True,
         is_reference_dim: bool = False,
         show_parenthesis: bool = False,
+        text_values: dict[int, str | None] | None = None,
+        hole_callout=None,
+        hole_callout_error: Exception | None = None,
     ) -> None:
         self.annotation = annotation
         self.model_dimension = model_dimension
@@ -412,6 +443,10 @@ class FakeDisplayDimension:
         self.is_reference_dim = is_reference_dim
         self.show_parenthesis = show_parenthesis
         self.show_parenthesis_reads = 0
+        self.text_values = text_values or {}
+        self.hole_callout = hole_callout
+        self.hole_callout_error = hole_callout_error
+        self.hole_callout_reads = 0
         self.text_calls: list[int] = []
 
     def GetAnnotation(self):
@@ -433,7 +468,13 @@ class FakeDisplayDimension:
 
     def GetText(self, part: int):
         self.text_calls.append(part)
-        return None
+        return self.text_values.get(part)
+
+    def GetHoleCallout(self):
+        self.hole_callout_reads += 1
+        if self.hole_callout_error is not None:
+            raise self.hole_callout_error
+        return self.hole_callout
 
     def GetNext5(self):
         return self.next_display
@@ -520,11 +561,22 @@ class FakeNote:
             raise self.next_error
         return self.next_note
 
+    def GetNext3(self):
+        if self.next_error is not None:
+            raise self.next_error
+        return self.next_note
+
 
 class FakeTitleBlock:
-    def __init__(self, notes=(), notes_error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        notes=(),
+        notes_error: Exception | None = None,
+        first_note_error: Exception | None = None,
+    ) -> None:
         self.notes = tuple(notes)
         self.notes_error = notes_error
+        self.first_note_error = first_note_error
         self.get_notes_calls = 0
 
     def GetNotes(self):
@@ -533,10 +585,20 @@ class FakeTitleBlock:
             raise self.notes_error
         return self.notes
 
+    def GetFirstNote(self):
+        if self.first_note_error is not None:
+            raise self.first_note_error
+        return self.notes[0] if self.notes else None
+
 
 class FakeSheet:
     def __init__(self, title_block: FakeTitleBlock | None = None) -> None:
         self.TitleBlock = title_block
+        self.get_title_block_calls = 0
+
+    def GetTitleBlock(self):
+        self.get_title_block_calls += 1
+        return self.TitleBlock
 
 
 class FakeView:
@@ -550,6 +612,10 @@ class FakeView:
         notes=(),
         notes_error: Exception | None = None,
         first_note_error: Exception | None = None,
+        annotations=(),
+        annotations_error: Exception | None = None,
+        first_annotation=None,
+        first_annotation_error: Exception | None = None,
         projected_polylines=None,
         display_mode: int = 1,
         xform=(0.1, 0.2, 2.0),
@@ -584,6 +650,11 @@ class FakeView:
         self.notes_error = notes_error
         self.first_note_error = first_note_error
         self.note_reads = 0
+        self.annotations = tuple(annotations) if annotations is not None else None
+        self.annotations_error = annotations_error
+        self.first_annotation = first_annotation
+        self.first_annotation_error = first_annotation_error
+        self.annotation_reads = 0
         self.projected_polylines = projected_polylines
         self.visible_components = visible_components
         self.visible_entities_by_component = visible_entities_by_component or {}
@@ -648,6 +719,19 @@ class FakeView:
         if self.first_note_error is not None:
             raise self.first_note_error
         return self.notes[0] if self.notes else None
+
+    def GetAnnotations(self):
+        self.annotation_reads += 1
+        if self.annotations_error is not None:
+            raise self.annotations_error
+        return self.annotations
+
+    def GetFirstAnnotation3(self):
+        if self.first_annotation_error is not None:
+            raise self.first_annotation_error
+        if self.first_annotation is not None:
+            return self.first_annotation
+        return self.annotations[0] if self.annotations else None
 
     def GetDisplayMode2(self):
         return self.display_mode
@@ -835,6 +919,206 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(drawing.sheet_lookups, ["Sheet1"])
         self.assertEqual(title_block.get_notes_calls, 1)
         self.assertEqual(result["note_view_evidence"][0]["status"], "returned")
+
+    def test_callout_text_sources_and_literal_indicators_are_preserved_without_numeric_limits(self) -> None:
+        annotation_note = FakeNote("callout-note", "M5 x 0.8 - 6H <HOLE-DEPTH> 10")
+        annotation = FakeAnnotation(
+            "D1",
+            [0],
+            [None],
+            specific_annotation=annotation_note,
+        )
+        tolerance = FakeTolerance(7, 0.0, 0.0, minimum_status=1, maximum_status=1)
+        dimension = FakeDimension("D1@Sketch", 0.005, parameter_type=0, tolerance=tolerance)
+        display = FakeDisplayDimension(
+            annotation,
+            dimension,
+            display_type=2,
+            diametric=False,
+            text_values={1: "", 2: "", 3: "2×<MOD-DIAM> 4 H7 FIT", 4: ""},
+            hole_callout="M5 x 0.8 - 6H <HOLE-DEPTH> 10",
+        )
+        view = FakeView("View1", FakeModelDocument(), "Default", display)
+        constants = type("FakeSwconst", (), {"swTolFIT": 7, "swTolMETRIC": 7})()
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=fake_typed,
+            constants=constants,
+        )
+
+        raw = result["dimensions"][0]
+        callout = raw["callout_text_evidence"]
+        characterization = callout["text_characterization"]
+        self.assertEqual(raw["system_value"], 0.005)
+        self.assertEqual(raw["display_text_parts"]["callout_above"], "2×<MOD-DIAM> 4 H7 FIT")
+        self.assertEqual(callout["api_evidence"]["status"], "text_returned")
+        self.assertEqual(
+            characterization["thread_designation_matches"][0]["text"],
+            "M5",
+        )
+        self.assertEqual(characterization["h7_designation_matches"][0]["text"], "H7")
+        self.assertEqual(characterization["fit_text_matches"][0]["text"], "FIT")
+        self.assertTrue(characterization["depth_marker_matches"])
+        self.assertEqual(characterization["multiplicity_marker_matches"][0]["text"], "2×")
+        self.assertIn("<HOLE-DEPTH>", [item["text"] for item in characterization["hole_markup_matches"]])
+        self.assertEqual(characterization["fit_tolerance_type_code"], 7)
+        self.assertEqual(characterization["fit_tolerance_type_names"], ["swTolFIT", "swTolMETRIC"])
+        self.assertFalse(characterization["numeric_limits_inferred"])
+        self.assertFalse(raw["dimension_tolerance_evidence"]["minimum"]["valid"])
+        self.assertFalse(raw["dimension_tolerance_evidence"]["maximum"]["valid"])
+        self.assertEqual(display.text_calls, [1, 2, 3, 4])
+        self.assertEqual(display.hole_callout_reads, 1)
+
+    def test_optional_callout_api_errors_and_absent_values_are_explicit(self) -> None:
+        annotation = FakeAnnotation(
+            "D1",
+            [0],
+            [None],
+            specific_annotation_error=RuntimeError("specific annotation unavailable"),
+        )
+        dimension = FakeDimension("D1@Sketch", 0.005, parameter_type=0)
+        display = FakeDisplayDimension(
+            annotation,
+            dimension,
+            display_type=2,
+            diametric=False,
+            hole_callout_error=RuntimeError("hole callout failed"),
+        )
+        result = extract_probe(
+            FakeDrawingDocument(
+                [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+            ),
+            typed=fake_typed,
+        )
+
+        callout = result["dimensions"][0]["callout_text_evidence"]
+        self.assertEqual(callout["api_evidence"]["status"], "partial")
+        self.assertEqual(
+            [source["read_status"] for source in callout["api_evidence"]["sources"]],
+            ["error", "error"],
+        )
+        self.assertTrue(all("error" in source for source in callout["api_evidence"]["sources"]))
+        self.assertEqual(callout["text_characterization"]["status"], "partial")
+        self.assertEqual(callout["text_characterization"]["text_sources"], [])
+        self.assertFalse(callout["text_characterization"]["numeric_limits_inferred"])
+        self.assertEqual(result["dimensions"][0]["dimension_tolerance_evidence"]["status"], "null_return")
+        self.assertIsNone(result["dimensions"][0]["dimension_tolerance_evidence"]["minimum"])
+
+        absent = FakeDisplayDimension(
+            FakeAnnotation("D2", [0], [None]),
+            FakeDimension("D2@Sketch", 0.005, parameter_type=0),
+            display_type=2,
+            diametric=False,
+        )
+        absent_result = extract_probe(
+            FakeDrawingDocument(
+                [[FakeView("Sheet1"), FakeView("View2", FakeModelDocument(), "Default", absent)]]
+            ),
+            typed=fake_typed,
+        )
+        absent_callout = absent_result["dimensions"][0]["callout_text_evidence"]
+        self.assertEqual(absent_callout["api_evidence"]["status"], "no_callout_returned")
+        self.assertEqual(absent_callout["text_characterization"]["status"], "no_text_returned")
+
+    def test_title_block_linked_fallback_and_view_annotation_text_keep_execution_note(self) -> None:
+        execution_note = FakeNote("execution-note", "Non-valable pour exécution")
+        extra_note = FakeNote("cartouche-note", "Repère de cartouche", next_note=execution_note)
+        title_block = FakeTitleBlock(
+            (extra_note, execution_note),
+            notes_error=RuntimeError("GetNotes unavailable"),
+        )
+        model = FakeModelDocument()
+        dimension_annotation = FakeAnnotation("D1", [0], [None])
+        sheet_view = FakeView("Sheet1", notes=(execution_note,), annotations=(execution_note,))
+        model_view = FakeView(
+            "View1",
+            model,
+            "Default",
+            annotations=(extra_note, dimension_annotation),
+        )
+        drawing = FakeDrawingDocument([[sheet_view, model_view]])
+        drawing.sheets["Sheet1"].TitleBlock = title_block
+
+        result = extract_probe(drawing, typed=fake_typed)
+
+        self.assertIn("Non-valable pour exécution", [note["text"] for note in result["notes"]])
+        title_record = result["note_view_evidence"][0]
+        self.assertEqual(title_record["status"], "fallback_returned")
+        self.assertEqual(title_record["extracted_note_count"], 2)
+        self.assertEqual(result["note_scan_status"], "partial")
+        self.assertEqual(result["annotation_scan_status"], "returned")
+        sheet_annotations = result["annotation_view_evidence"][0]["annotations"]
+        self.assertEqual(sheet_annotations[0]["specific_annotation_read_status"], "method_unavailable")
+        self.assertEqual(sheet_annotations[0]["text_reads"][0]["text"], "Non-valable pour exécution")
+        view_annotations = next(
+            item["annotations"] for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        self.assertEqual(len(view_annotations), 2)
+        self.assertEqual(dimension_annotation.visibility_reads, 0)
+        self.assertNotIn("visibility", view_annotations[1])
+
+    def test_title_block_method_fallback_reads_notes_when_title_block_property_is_empty(self) -> None:
+        title_note = FakeNote("title-fallback", "Note de cartouche via getter alternatif")
+        title_block = FakeTitleBlock((title_note,))
+        drawing = FakeDrawingDocument([[FakeView("Sheet1")]])
+        sheet = drawing.sheets["Sheet1"]
+        sheet.TitleBlock = None
+        sheet.GetTitleBlock = lambda: title_block
+
+        result = extract_probe(drawing, typed=fake_typed)
+
+        self.assertIn("Note de cartouche via getter alternatif", [note["text"] for note in result["notes"]])
+        self.assertEqual(result["note_view_evidence"][0]["title_block_accessor"], "ISheet.GetTitleBlock")
+        self.assertEqual(result["note_view_evidence"][0]["status"], "returned")
+
+    def test_view_annotation_linked_list_fallback_reads_all_notes_without_positions(self) -> None:
+        second = FakeNote("second-annotation", "Deuxième note")
+        first = FakeNote("first-annotation", "Première note", next_note=second)
+        model_view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            notes=(first, second),
+            annotations=None,
+            first_annotation=first,
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+        )
+
+        evidence = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        self.assertEqual(evidence["method"], "IView.GetFirstAnnotation3 -> IAnnotation.GetNext3")
+        self.assertEqual(evidence["extracted_annotation_count"], 2)
+        self.assertEqual(
+            [item["text_reads"][0]["text"] for item in evidence["annotations"]],
+            ["Première note", "Deuxième note"],
+        )
+        self.assertFalse(any("position" in item for item in evidence["annotations"]))
+
+    def test_view_annotation_collection_errors_are_localized_as_partial(self) -> None:
+        model_view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            annotations_error=RuntimeError("GetAnnotations failed"),
+            first_annotation_error=RuntimeError("GetFirstAnnotation3 failed"),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+        )
+
+        evidence = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        self.assertEqual(evidence["status"], "partial")
+        self.assertEqual(result["annotation_scan_status"], "partial")
+        self.assertTrue(any("GetAnnotations failed" in warning for warning in evidence["warnings"]))
+        self.assertTrue(any("GetFirstAnnotation3 failed" in warning for warning in evidence["warnings"]))
 
     def test_dimension_position_provenance_and_view_context_do_not_assume_pdf_coordinates(self) -> None:
         annotation = FakeAnnotation("D1", [0], [None])

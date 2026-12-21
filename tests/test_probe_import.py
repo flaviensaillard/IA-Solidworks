@@ -155,10 +155,28 @@ class SolidWorksProbeImportTests(unittest.TestCase):
             "transformation_applied": False,
             "coordinate_frame_status": "not_determined_by_probe",
         }
+        source["annotations_requested"] = True
+        source["annotation_scan_status"] = "returned"
+        source["annotation_view_evidence"] = [
+            {
+                "sheet": "Feuille1",
+                "view": "Vue A",
+                "status": "returned",
+                "annotations": [
+                    {
+                        "annotation_name": "Note 1",
+                        "specific_annotation_text": "Non-valable pour exécution",
+                    }
+                ],
+            }
+        ]
 
         digest = import_solidworks_probe_report(source)
 
         self.assertEqual(digest["source_report"]["view_context_evidence"], source["view_context_evidence"])
+        self.assertEqual(digest["source_report"]["annotations_requested"], True)
+        self.assertEqual(digest["source_report"]["annotation_scan_status"], "returned")
+        self.assertEqual(digest["source_report"]["annotation_view_evidence"], source["annotation_view_evidence"])
         self.assertEqual(digest["dimensions"][0]["source_evidence"]["view_context_id"], "S001/V001")
         self.assertEqual(
             digest["dimensions"][0]["source_evidence"]["position_evidence"],
@@ -950,6 +968,180 @@ class SolidWorksProbeImportTests(unittest.TestCase):
             dimension["source_evidence"]["dimension_tolerance_evidence"]["type_names"],
             ["swTolFIT", "swTolMETRIC"],
         )
+
+    def test_thread_h7_and_invalid_fit_callouts_never_use_linear_general_tolerance(self) -> None:
+        def source_with_profile() -> dict:
+            report = read_native_report()
+            report["notes_requested"] = True
+            report["note_scan_status"] = "returned"
+            report["notes"] = [
+                {
+                    "note_id": "N00001",
+                    "sheet": "Feuille1",
+                    "view": None,
+                    "view_kind": "title_block",
+                    "name": "ToleranceNote",
+                    "text": "ISO 2768-mK:1989",
+                    "source_method": "ISheet.TitleBlock.GetNotes -> INote.GetText",
+                    "status": "returned",
+                    "warnings": [],
+                }
+            ]
+            report["note_view_evidence"] = [{"sheet": "Feuille1", "status": "returned"}]
+            return report
+
+        thread_report = source_with_profile()
+        thread_raw = thread_report["dimensions"][0]
+        thread_raw.update(
+            {
+                "system_value": 0.005,
+                "model_dimension_type_code": 0,
+                "dimension_type_code": 2,
+                "diametric": False,
+                "display_text_parts": {"prefix": None, "suffix": None, "callout_above": None, "callout_below": None},
+                "dimension_tolerance_evidence": {
+                    "status": "returned",
+                    "type_code": 0,
+                    "type_names": ["swTolNONE"],
+                    "minimum": {"read_status": "returned", "validity_code": 1, "system_value": None, "valid": False},
+                    "maximum": {"read_status": "returned", "validity_code": 1, "system_value": None, "valid": False},
+                },
+                "callout_text_evidence": {
+                    "api_evidence": {
+                        "status": "text_returned",
+                        "sources": [
+                            {
+                                "source": "IDisplayDimension.GetHoleCallout",
+                                "read_status": "returned_text",
+                                "text": "M5",
+                            }
+                        ],
+                    },
+                    "text_characterization": {
+                        "status": "returned",
+                        "text_sources": [
+                            {"source": "IDisplayDimension.GetHoleCallout", "text": "M5"}
+                        ],
+                        "thread_designation_matches": [{"text": "M5"}],
+                        "numeric_limits_inferred": False,
+                    },
+                },
+            }
+        )
+        thread = import_solidworks_probe_report(thread_report)["dimensions"][0]
+        self.assertEqual(thread["measurement_kind"], "thread")
+        self.assertEqual(thread["value"], 5.0)
+        self.assertIsNone(thread["individual_tolerance"])
+        self.assertEqual(thread["general_tolerance_reference"]["status"], "not_applicable")
+        self.assertEqual(
+            thread["source_evidence"]["callout_text_evidence"],
+            thread_raw["callout_text_evidence"],
+        )
+
+        h7_report = source_with_profile()
+        h7_raw = h7_report["dimensions"][0]
+        h7_raw.update(
+            {
+                "model_dimension_type_code": 0,
+                "dimension_type_code": 2,
+                "diametric": False,
+                "display_text_parts": {},
+                "dimension_tolerance_evidence": {"status": "returned", "type_code": 0, "type_names": ["swTolNONE"]},
+                "callout_text_evidence": {
+                    "api_evidence": {"status": "text_returned", "sources": []},
+                    "text_characterization": {
+                        "status": "returned",
+                        "text_sources": [{"source": "IDisplayDimension.GetHoleCallout", "text": "Ø12 H7"}],
+                        "h7_designation_matches": [{"text": "H7"}],
+                        "numeric_limits_inferred": False,
+                    },
+                },
+            }
+        )
+        h7 = import_solidworks_probe_report(h7_report)["dimensions"][0]
+        self.assertEqual(h7["measurement_kind"], "other")
+        self.assertEqual(h7["general_tolerance_reference"]["status"], "not_applicable")
+
+        unresolved_callout_report = source_with_profile()
+        unresolved_callout_raw = unresolved_callout_report["dimensions"][0]
+        unresolved_callout_raw.update(
+            {
+                "model_dimension_type_code": 0,
+                "dimension_type_code": 2,
+                "diametric": False,
+                "display_text_parts": {},
+                "dimension_tolerance_evidence": {"status": "returned", "type_code": 0},
+                "callout_text_evidence": {
+                    "api_evidence": {
+                        "status": "object_returned",
+                        "sources": [
+                            {
+                                "source": "IDisplayDimension.GetHoleCallout",
+                                "read_status": "returned_object",
+                            }
+                        ],
+                    },
+                    "text_characterization": {
+                        "status": "no_text_returned",
+                        "text_sources": [],
+                        "numeric_limits_inferred": False,
+                    },
+                },
+            }
+        )
+        unresolved_callout = import_solidworks_probe_report(unresolved_callout_report)["dimensions"][0]
+        self.assertEqual(unresolved_callout["measurement_kind"], "hole_callout")
+        self.assertEqual(unresolved_callout["general_tolerance_reference"]["status"], "not_applicable")
+
+        fit_report = source_with_profile()
+        fit_raw = fit_report["dimensions"][0]
+        fit_raw.update(
+            {
+                "model_dimension_type_code": 0,
+                "dimension_type_code": 2,
+                "diametric": False,
+                "display_text_parts": {},
+                "dimension_tolerance_evidence": {
+                    "status": "returned",
+                    "type_code": 7,
+                    "type_names": ["swTolFIT", "swTolMETRIC"],
+                    "bounds_value_semantics": "signed_deviation_from_nominal",
+                    "minimum": {
+                        "read_status": "returned",
+                        "validity_code": 1,
+                        "system_value": -0.0001,
+                        "value_semantics": "signed_deviation_from_nominal",
+                        "valid": False,
+                    },
+                    "maximum": {
+                        "read_status": "returned",
+                        "validity_code": 1,
+                        "system_value": 0.0001,
+                        "value_semantics": "signed_deviation_from_nominal",
+                        "valid": False,
+                    },
+                },
+                "callout_text_evidence": {
+                    "api_evidence": {"status": "no_callout_returned", "sources": []},
+                    "text_characterization": {
+                        "status": "no_text_returned",
+                        "text_sources": [],
+                        "fit_tolerance_type_code": 7,
+                        "fit_tolerance_type_names": ["swTolFIT", "swTolMETRIC"],
+                        "numeric_limits_inferred": False,
+                    },
+                },
+            }
+        )
+        fit = import_solidworks_probe_report(fit_report)["dimensions"][0]
+        self.assertEqual(fit["measurement_kind"], "other")
+        self.assertIsNone(fit["individual_tolerance"])
+        self.assertEqual(fit["general_tolerance_reference"]["status"], "not_applicable")
+        fit_evidence = fit["source_evidence"]["dimension_tolerance_evidence"]
+        self.assertFalse(fit_evidence["minimum"]["valid"])
+        self.assertEqual(fit_evidence["minimum"]["system_value"], -0.0001)
+        self.assertFalse(fit_evidence["maximum"]["valid"])
+        self.assertEqual(fit_evidence["maximum"]["system_value"], 0.0001)
 
     def test_invalid_tolerance_bound_is_not_promoted_to_digest(self) -> None:
         source = read_native_report()

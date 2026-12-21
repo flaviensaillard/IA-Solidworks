@@ -19,6 +19,7 @@ import json
 import math
 import ntpath
 import os
+import re
 import statistics
 import struct
 import sys
@@ -27,7 +28,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.3.0"
+PROBE_VERSION = "0.4.0"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -49,6 +50,23 @@ _TEXT_PARTS = {
     "callout_above": 3,
     "callout_below": 4,
 }
+# These patterns only identify literal evidence already returned by SolidWorks;
+# they do not parse nominal values, tolerance limits, or feature identities.
+_THREAD_CALLOUT_PATTERN = re.compile(r"(?<![A-Z0-9])M\s*\d+(?:[.,]\d+)?", re.IGNORECASE)
+_H7_CALLOUT_PATTERN = re.compile(r"(?<![A-Z0-9])H\s*7(?![A-Z0-9])", re.IGNORECASE)
+_FIT_CALLOUT_PATTERN = re.compile(r"(?<![A-Z0-9])FIT(?![A-Z0-9])", re.IGNORECASE)
+_DEPTH_CALLOUT_PATTERN = re.compile(r"<HOLE-DEPTH>|\b(?:DEPTH|PROFONDEUR)\b", re.IGNORECASE)
+_MULTIPLICITY_CALLOUT_PATTERN = re.compile(
+    r"(?<![A-Z0-9])\d+\s*(?:x|×)\s*(?=(?:<MOD-DIAM>|<HOLE-|[Ø∅]|\d|M))",
+    re.IGNORECASE,
+)
+_HOLE_MARKUP_PATTERN = re.compile(r"<(?:HOLE-[A-Z0-9-]+|MOD-DIAM)>", re.IGNORECASE)
+_CALLOUT_TEXT_METHODS = (
+    "GetCalloutString",
+    "GetHoleCalloutString",
+    "GetText",
+)
+_CALLOUT_TEXT_PROPERTIES = ("CalloutString", "HoleCalloutString")
 # swTolType_e includes the alias code 7 for both FIT and METRIC; retain every
 # matching generated constant rather than choosing one by declaration order.
 # https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swTolType_e.html?format=P&value=
@@ -69,6 +87,7 @@ _TOLERANCE_TYPE_CONSTANT_NAMES = (
 )
 _MAX_DISPLAY_DIMENSIONS_PER_VIEW = 10_000
 _MAX_NOTES_PER_VIEW = 5_000
+_MAX_ANNOTATIONS_PER_VIEW = 10_000
 _MAX_VIEW_POLYLINES_PER_VIEW = 50_000
 _MAX_VIEW_SKETCH_ENTITIES_PER_VIEW = 50_000
 _MAX_VIEW_COMPONENTS_PER_VIEW = 10_000
@@ -4193,6 +4212,484 @@ def _note_record(
     return record
 
 
+def _api_member_missing(error: str | None) -> bool:
+    if error is None:
+        return False
+    lowered = error.lower()
+    return (
+        error.startswith("AttributeError:")
+        or "member not found" in lowered
+        or "unknown name" in lowered
+        or "does not support this property or method" in lowered
+        or "not a member" in lowered
+    )
+
+
+def _text_read_record(obj: Any, member: str, *, source: str, is_property: bool = False) -> dict[str, Any]:
+    raw_value, error = (
+        _try_attribute(obj, member) if is_property else _try_method(obj, member)
+    )
+    record: dict[str, Any] = {
+        "source": f"{source}.{member}",
+        "read_status": (
+            "method_unavailable" if error and _api_member_missing(error)
+            else "error" if error
+            else "null_return" if raw_value is None
+            else "returned"
+        ),
+    }
+    if error and not _api_member_missing(error):
+        record["error"] = error
+    elif isinstance(raw_value, str):
+        record["text"] = raw_value
+    elif isinstance(raw_value, (tuple, list)):
+        text_values = [item for item in raw_value if isinstance(item, str)]
+        if text_values:
+            record["text_values"] = text_values
+        else:
+            record["read_status"] = "non_text_return"
+    elif raw_value is not None:
+        record["read_status"] = "non_text_return"
+    return record
+
+
+def _callout_api_source(obj: Any, method: str, *, source: str) -> dict[str, Any]:
+    """Read optional callout APIs without assuming a specific COM return interface."""
+    raw_value, error = _try_method(obj, method)
+    record: dict[str, Any] = {
+        "source": f"{source}.{method}",
+        "read_status": (
+            "method_unavailable" if error and _api_member_missing(error)
+            else "error" if error
+            else "null_return" if raw_value is None
+            else "returned_text" if isinstance(raw_value, str)
+            else "returned_object"
+        ),
+    }
+    if error:
+        if not _api_member_missing(error):
+            record["error"] = error
+        return record
+    if isinstance(raw_value, str):
+        record["text"] = raw_value
+        return record
+    if raw_value is None:
+        return record
+    if isinstance(raw_value, (tuple, list)):
+        text_values = [item for item in raw_value if isinstance(item, str)]
+        if text_values:
+            record["text_values"] = text_values
+            record["read_status"] = "returned_text"
+        else:
+            record["returned_type"] = type(raw_value).__name__
+            record["read_status"] = "returned_value"
+        return record
+    if isinstance(raw_value, (int, float, bool)):
+        if isinstance(raw_value, float) and not math.isfinite(raw_value):
+            record["read_status"] = "invalid_scalar"
+            return record
+        record["returned_scalar"] = raw_value
+        record["read_status"] = "returned_scalar"
+        return record
+    record["returned_type"] = type(raw_value).__name__
+    text_reads = [
+        _text_read_record(raw_value, member, source=record["source"])
+        for member in _CALLOUT_TEXT_METHODS
+    ]
+    text_reads.extend(
+        _text_read_record(raw_value, member, source=record["source"], is_property=True)
+        for member in _CALLOUT_TEXT_PROPERTIES
+    )
+    record["text_reads"] = text_reads
+    if any(
+        read.get("read_status") == "returned"
+        and (isinstance(read.get("text"), str) or read.get("text_values"))
+        for read in text_reads
+    ):
+        record["read_status"] = "returned_text"
+    return record
+
+
+def _dimension_callout_api_evidence(
+    display: Any,
+    annotation: Any,
+) -> tuple[dict[str, Any], list[str]]:
+    """Retain optional hole-callout and type-specific annotation API results."""
+    sources = [
+        _callout_api_source(display, "GetHoleCallout", source="IDisplayDimension"),
+        _callout_api_source(annotation, "GetSpecificAnnotation", source="IAnnotation"),
+    ]
+    warnings = [
+        f"Lecture de {source['source']} impossible: {source['error']}"
+        for source in sources
+        if source.get("read_status") == "error" and isinstance(source.get("error"), str)
+    ]
+    text_returned = any(
+        source.get("read_status") == "returned_text"
+        or isinstance(source.get("text"), str)
+        or source.get("text_values")
+        or any(
+            read.get("read_status") == "returned"
+            and (isinstance(read.get("text"), str) or read.get("text_values"))
+            for read in source.get("text_reads", [])
+        )
+        for source in sources
+    )
+    nested_read_error = any(
+        read.get("read_status") == "error"
+        for source in sources
+        for read in source.get("text_reads", [])
+        if isinstance(read, dict)
+    )
+    if text_returned:
+        status = "text_returned"
+    elif any(source.get("read_status") == "error" for source in sources) or nested_read_error:
+        status = "partial"
+    elif any(source.get("read_status") == "returned_object" for source in sources):
+        status = "object_returned"
+    elif all(source.get("read_status") == "method_unavailable" for source in sources):
+        status = "method_unavailable"
+    else:
+        status = "no_callout_returned"
+    return {"status": status, "sources": sources}, warnings
+
+
+def _callout_text_characterization(
+    display_text_parts: dict[str, str | None],
+    display_text_part_evidence: dict[str, dict[str, Any]],
+    callout_api_evidence: dict[str, Any],
+    tolerance_evidence: dict[str, Any],
+) -> dict[str, Any]:
+    text_sources: list[dict[str, Any]] = []
+    for part_name in _TEXT_PARTS:
+        part_evidence = display_text_part_evidence.get(part_name, {})
+        text = part_evidence.get("text")
+        if not isinstance(text, str):
+            text = display_text_parts.get(part_name)
+        if isinstance(text, str):
+            text_sources.append(
+                {
+                    "source": "IDisplayDimension.GetText",
+                    "fragment": part_name,
+                    "read_status": part_evidence.get("read_status", "returned"),
+                    "text": text,
+                }
+            )
+
+    for api_source in callout_api_evidence.get("sources", []):
+        if not isinstance(api_source, dict):
+            continue
+        direct_text = api_source.get("text")
+        if isinstance(direct_text, str):
+            text_sources.append(
+                {
+                    "source": api_source.get("source"),
+                    "read_status": "returned",
+                    "text": direct_text,
+                }
+            )
+        for text_index, text_value in enumerate(api_source.get("text_values", [])):
+            if isinstance(text_value, str):
+                text_sources.append(
+                    {
+                        "source": api_source.get("source"),
+                        "text_index": text_index,
+                        "read_status": "returned",
+                        "text": text_value,
+                    }
+                )
+        for text_read in api_source.get("text_reads", []):
+            if not isinstance(text_read, dict):
+                continue
+            text = text_read.get("text")
+            if isinstance(text, str):
+                text_sources.append(
+                    {
+                        "source": text_read.get("source"),
+                        "read_status": text_read.get("read_status"),
+                        "text": text,
+                    }
+                )
+            for text_index, text_value in enumerate(text_read.get("text_values", [])):
+                if isinstance(text_value, str):
+                    text_sources.append(
+                        {
+                            "source": text_read.get("source"),
+                            "text_index": text_index,
+                            "read_status": text_read.get("read_status"),
+                            "text": text_value,
+                        }
+                    )
+
+    def matches(pattern: re.Pattern[str]) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        for source in text_sources:
+            text = source.get("text")
+            if not isinstance(text, str):
+                continue
+            for match in pattern.finditer(text):
+                found.append(
+                    {
+                        "source": source.get("source"),
+                        **({"fragment": source["fragment"]} if "fragment" in source else {}),
+                        "text": match.group(0),
+                    }
+                )
+        return found
+
+    raw_type_names = tolerance_evidence.get("type_names", [])
+    fit_type_names = (
+        [
+            name
+            for name in raw_type_names
+            if isinstance(name, str) and ("FIT" in name.upper() or name.upper() == "SWTOLMETRIC")
+        ]
+        if isinstance(raw_type_names, list)
+        else []
+    )
+    has_nonempty_text = any(source["text"].strip() for source in text_sources)
+    read_error = any(
+        item.get("read_status") == "error"
+        for item in display_text_part_evidence.values()
+        if isinstance(item, dict)
+    ) or callout_api_evidence.get("status") == "partial"
+    return {
+        "status": (
+            "returned" if has_nonempty_text
+            else "returned_empty" if text_sources
+            else "partial" if read_error
+            else "no_text_returned"
+        ),
+        "text_sources": text_sources,
+        "thread_designation_matches": matches(_THREAD_CALLOUT_PATTERN),
+        "h7_designation_matches": matches(_H7_CALLOUT_PATTERN),
+        "fit_text_matches": matches(_FIT_CALLOUT_PATTERN),
+        "depth_marker_matches": matches(_DEPTH_CALLOUT_PATTERN),
+        "multiplicity_marker_matches": matches(_MULTIPLICITY_CALLOUT_PATTERN),
+        "hole_markup_matches": matches(_HOLE_MARKUP_PATTERN),
+        "fit_tolerance_type_code": tolerance_evidence.get("type_code"),
+        "fit_tolerance_type_names": fit_type_names,
+        "numeric_limits_inferred": False,
+    }
+
+
+def _view_annotation_record(
+    raw_annotation: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    index: int,
+) -> tuple[dict[str, Any], list[str]]:
+    record: dict[str, Any] = {
+        "index": index,
+        "annotation_name": None,
+        "annotation_type_code": None,
+        "specific_annotation_read_status": "not_read",
+        "text_reads": [],
+        "warnings": [],
+    }
+    warnings: list[str] = []
+    try:
+        annotation = typed(raw_annotation, "IAnnotation")
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {str(exc)[:180]}"
+        record["status"] = "interface_error"
+        record["error"] = error
+        record["warnings"].append(f"IAnnotation illisible: {error}")
+        return record, [record["warnings"][-1]]
+
+    record["annotation_name"] = _text(_safe_method(annotation, "GetName"))
+    record["annotation_type_code"] = _integer_code(_safe_method(annotation, "GetType"))
+    for member in ("GetText", "GetCalloutString", "GetCalloutText"):
+        record["text_reads"].append(
+            _text_read_record(annotation, member, source="IAnnotation")
+        )
+
+    specific, specific_error = _try_method(annotation, "GetSpecificAnnotation")
+    if specific_error:
+        record["specific_annotation_read_status"] = (
+            "method_unavailable" if _api_member_missing(specific_error) else "error"
+        )
+        if not _api_member_missing(specific_error):
+            record["specific_annotation_error"] = specific_error
+            warnings.append(f"Lecture de IAnnotation.GetSpecificAnnotation impossible: {specific_error}")
+    elif specific is None:
+        record["specific_annotation_read_status"] = "null_return"
+    elif isinstance(specific, str):
+        record["specific_annotation_read_status"] = "returned_text"
+        record["specific_annotation_text"] = specific
+    else:
+        record["specific_annotation_read_status"] = "returned_object"
+        record["specific_annotation_type"] = type(specific).__name__
+        record["text_reads"].extend(
+            _text_read_record(
+                specific,
+                member,
+                source="IAnnotation.GetSpecificAnnotation",
+            )
+            for member in _CALLOUT_TEXT_METHODS
+        )
+        record["text_reads"].extend(
+            _text_read_record(
+                specific,
+                member,
+                source="IAnnotation.GetSpecificAnnotation",
+                is_property=True,
+            )
+            for member in _CALLOUT_TEXT_PROPERTIES
+        )
+
+    has_text = isinstance(record.get("specific_annotation_text"), str) or any(
+        read.get("read_status") == "returned"
+        and (isinstance(read.get("text"), str) or read.get("text_values"))
+        for read in record["text_reads"]
+    )
+    record["status"] = "returned_text" if has_text else (
+        "partial" if warnings else "returned"
+    )
+    record["warnings"] = warnings.copy()
+    return record, warnings
+
+
+def _view_annotation_evidence(
+    view_object: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    sheet: str,
+    view: str,
+    view_kind: str,
+) -> tuple[dict[str, Any], list[str]]:
+    """Probe optional view annotation collections without selecting or editing objects."""
+    evidence: dict[str, Any] = {
+        "sheet": sheet,
+        "view": view,
+        "view_kind": view_kind,
+        "method": None,
+        "status": "not_read",
+        "reported_annotation_count": None,
+        "extracted_annotation_count": 0,
+        "truncated": False,
+        "annotations": [],
+        "warnings": [],
+    }
+    warnings: list[str] = []
+    raw_items, collection_error = _try_method(view_object, "GetAnnotations")
+    if collection_error:
+        evidence["get_annotations_read_status"] = (
+            "method_unavailable" if _api_member_missing(collection_error) else "error"
+        )
+        if not _api_member_missing(collection_error):
+            evidence["get_annotations_error"] = collection_error
+            warnings.append(f"Lecture de IView.GetAnnotations impossible sur {sheet}/{view}: {collection_error}")
+    elif raw_items is not None:
+        evidence["get_annotations_read_status"] = "returned"
+        items = _items(raw_items)
+        if items:
+            evidence["method"] = "IView.GetAnnotations"
+            evidence["reported_annotation_count"] = len(items)
+        else:
+            evidence["get_annotations_read_status"] = "empty"
+            raw_items = None
+    else:
+        evidence["get_annotations_read_status"] = "null_return"
+
+    if raw_items is None:
+        linked_method = None
+        raw_first = None
+        first_error = None
+        for candidate in ("GetFirstAnnotation3", "GetFirstAnnotation2", "GetFirstAnnotation"):
+            candidate_value, candidate_error = _try_method(view_object, candidate)
+            if candidate_error is None:
+                linked_method = candidate
+                raw_first = candidate_value
+                break
+            if not _api_member_missing(candidate_error):
+                first_error = candidate_error
+                linked_method = candidate
+                break
+        if linked_method is None:
+            evidence["status"] = (
+                "partial" if warnings else "method_unavailable"
+            )
+            evidence["warnings"] = warnings.copy()
+            return evidence, warnings
+        evidence["method"] = f"IView.{linked_method} -> IAnnotation.GetNext3"
+        if first_error:
+            evidence["status"] = "partial"
+            evidence["first_annotation_error"] = first_error
+            warnings.append(
+                f"Lecture de IView.{linked_method} impossible sur {sheet}/{view}: {first_error}"
+            )
+            evidence["warnings"] = warnings.copy()
+            return evidence, warnings
+        if raw_first is None:
+            evidence["status"] = "partial" if warnings else "empty"
+            evidence["reported_annotation_count"] = 0
+            evidence["warnings"] = warnings.copy()
+            return evidence, warnings
+        items = []
+        current = raw_first
+        visited: set[int] = set()
+        while current is not None and len(items) < _MAX_ANNOTATIONS_PER_VIEW:
+            if id(current) in visited:
+                warnings.append(f"Cycle détecté dans les annotations de {sheet}/{view}; parcours interrompu.")
+                break
+            visited.add(id(current))
+            items.append(current)
+            next_value = None
+            next_error = None
+            for next_method in ("GetNext3", "GetNext2", "GetNext"):
+                next_value, next_error = _try_method(current, next_method)
+                if next_error is None:
+                    break
+                if not _api_member_missing(next_error):
+                    break
+            if next_error:
+                warnings.append(
+                    f"Lecture de IAnnotation.GetNext impossible sur {sheet}/{view}: {next_error}"
+                )
+                break
+            current = next_value
+        if current is not None and len(items) >= _MAX_ANNOTATIONS_PER_VIEW:
+            evidence["truncated"] = True
+            warnings.append(
+                f"Limite de {_MAX_ANNOTATIONS_PER_VIEW} annotations atteinte sur {sheet}/{view}."
+            )
+        evidence["reported_annotation_count"] = None if evidence["truncated"] else len(items)
+    else:
+        items = _items(raw_items)
+        evidence["method"] = "IView.GetAnnotations"
+        evidence["reported_annotation_count"] = len(items)
+
+    if len(items) > _MAX_ANNOTATIONS_PER_VIEW:
+        evidence["truncated"] = True
+        warnings.append(
+            f"Limite de {_MAX_ANNOTATIONS_PER_VIEW} annotations atteinte sur {sheet}/{view}."
+        )
+    records: list[dict[str, Any]] = []
+    for index, raw_annotation in enumerate(items[:_MAX_ANNOTATIONS_PER_VIEW]):
+        if raw_annotation is None:
+            record = {
+                "index": index,
+                "status": "null_annotation",
+                "warnings": ["Annotation nulle retournée par l'API."],
+            }
+            records.append(record)
+            warnings.append(f"Annotation nulle à l'index {index} sur {sheet}/{view}.")
+            continue
+        record, record_warnings = _view_annotation_record(
+            raw_annotation,
+            typed=typed,
+            index=index,
+        )
+        records.append(record)
+        warnings.extend(f"Annotation {index} sur {sheet}/{view}: {warning}" for warning in record_warnings)
+    evidence["annotations"] = records
+    evidence["extracted_annotation_count"] = len(records)
+    evidence["status"] = "partial" if warnings or evidence["truncated"] else "returned"
+    evidence["warnings"] = warnings.copy()
+    return evidence, warnings
+
+
 def _view_note_evidence(
     view_object: Any,
     *,
@@ -4313,12 +4810,12 @@ def _sheet_title_block_note_evidence(
     first_note_index: int,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
     """Read title-block notes without activating or editing the drawing sheet."""
-    method = "IDrawingDoc.Sheet -> ISheet.TitleBlock.GetNotes"
     evidence: dict[str, Any] = {
         "sheet": sheet,
         "view": None,
         "view_kind": "title_block",
-        "method": method,
+        "method": "IDrawingDoc.Sheet -> ISheet.TitleBlock.GetNotes",
+        "title_block_accessor": "ISheet.TitleBlock",
         "status": "not_read",
         "reported_note_count": None,
         "extracted_note_count": 0,
@@ -4345,15 +4842,37 @@ def _sheet_title_block_note_evidence(
         return [], evidence, warnings
 
     raw_title_block, title_block_error = _try_attribute(sheet_object, "TitleBlock")
+    accessor_errors = []
     if title_block_error:
-        evidence["status"] = "title_block_read_error"
-        evidence["error"] = title_block_error
-        warnings.append(f"Lecture de ISheet.TitleBlock impossible sur {sheet}: {title_block_error}")
-        evidence["warnings"] = warnings.copy()
-        return [], evidence, warnings
+        accessor_errors.append(title_block_error)
+        evidence["title_block_property_error"] = title_block_error
+    if raw_title_block is None or title_block_error:
+        fallback_title_block, fallback_error = _try_method(sheet_object, "GetTitleBlock")
+        evidence["title_block_method_read_status"] = (
+            "method_unavailable" if fallback_error and _api_member_missing(fallback_error)
+            else "error" if fallback_error
+            else "null_return" if fallback_title_block is None
+            else "returned"
+        )
+        if fallback_error and not _api_member_missing(fallback_error):
+            evidence["title_block_method_error"] = fallback_error
+        if fallback_error is None and fallback_title_block is not None:
+            raw_title_block = fallback_title_block
+            evidence["title_block_accessor"] = "ISheet.GetTitleBlock"
+            evidence["method"] = "IDrawingDoc.Sheet -> ISheet.GetTitleBlock -> ITitleBlock.GetNotes"
+        elif fallback_error and not _api_member_missing(fallback_error):
+            accessor_errors.append(fallback_error)
     if raw_title_block is None:
-        evidence["status"] = "no_title_block"
-        evidence["reported_note_count"] = 0
+        if accessor_errors:
+            evidence["status"] = "title_block_read_error"
+            evidence["error"] = "; ".join(accessor_errors)
+            warnings.append(
+                f"Accès au bloc-titre de {sheet} impossible: {evidence['error']}"
+            )
+        else:
+            evidence["status"] = "no_title_block"
+            evidence["reported_note_count"] = 0
+        evidence["warnings"] = warnings.copy()
         return [], evidence, warnings
     try:
         title_block = typed(raw_title_block, "ITitleBlock")
@@ -4366,26 +4885,90 @@ def _sheet_title_block_note_evidence(
         return [], evidence, warnings
 
     raw_notes, notes_error = _try_method(title_block, "GetNotes")
-    if notes_error:
-        evidence["status"] = "read_error"
-        evidence["error"] = notes_error
-        warnings.append(f"Lecture de ITitleBlock.GetNotes impossible sur {sheet}: {notes_error}")
-        evidence["warnings"] = warnings.copy()
-        return [], evidence, warnings
-    if raw_notes is None:
-        evidence["status"] = "null_return"
-        warnings.append(
-            f"ITitleBlock.GetNotes a retourné None sur {sheet}; l'absence de note de bloc-titre n'est pas confirmée."
+    using_linked_fallback = notes_error is not None or raw_notes is None
+    if using_linked_fallback:
+        evidence["get_notes_read_status"] = (
+            "error" if notes_error else "null_return"
         )
+        if notes_error:
+            evidence["get_notes_error"] = notes_error
+            if not _api_member_missing(notes_error):
+                warnings.append(f"Lecture de ITitleBlock.GetNotes impossible sur {sheet}: {notes_error}")
+        else:
+            warnings.append(
+                f"ITitleBlock.GetNotes a retourné None sur {sheet}; essai du parcours lié des notes."
+            )
+        evidence["method"] = (
+            f"IDrawingDoc.Sheet -> {evidence['title_block_accessor']}.GetFirstNote -> INote.GetNext"
+        )
+        evidence["fallback_method"] = "ITitleBlock.GetFirstNote -> INote.GetNext"
+        raw_note, first_error = _try_method(title_block, "GetFirstNote")
+        if first_error:
+            evidence["status"] = (
+                "fallback_unavailable" if _api_member_missing(first_error) else "read_error"
+            )
+            if not _api_member_missing(first_error):
+                evidence["fallback_error"] = first_error
+                warnings.append(f"Parcours alternatif des notes du bloc-titre impossible sur {sheet}: {first_error}")
+            evidence["warnings"] = warnings.copy()
+            return [], evidence, warnings
+        if raw_note is None:
+            evidence["status"] = "fallback_empty"
+            evidence["reported_note_count"] = 0
+            evidence["warnings"] = warnings.copy()
+            return [], evidence, warnings
+
+        records: list[dict[str, Any]] = []
+        current = raw_note
+        visited: set[int] = set()
+        while current is not None and len(records) < _MAX_NOTES_PER_VIEW:
+            if id(current) in visited:
+                evidence["status"] = "partial"
+                warnings.append(f"Cycle détecté dans les notes du bloc-titre de {sheet}; parcours interrompu.")
+                break
+            visited.add(id(current))
+            note_index = first_note_index + len(records)
+            record = _note_record(
+                current,
+                typed=typed,
+                note_id=f"N{note_index:05d}",
+                sheet=sheet,
+                view=None,
+                view_kind="title_block",
+                source_method="ITitleBlock.GetFirstNote -> INote.GetNext/GetText",
+            )
+            records.append(record)
+            warnings.extend(f"{record['note_id']}: {warning}" for warning in record["warnings"])
+            try:
+                note = typed(current, "INote")
+            except Exception as exc:
+                evidence["status"] = "partial"
+                warnings.append(f"INote illisible dans le bloc-titre de {sheet}: {type(exc).__name__}.")
+                break
+            next_note, next_error = _try_method(note, "GetNext")
+            if next_error:
+                evidence["status"] = "partial"
+                warnings.append(f"Lecture de INote.GetNext impossible dans le bloc-titre de {sheet}: {next_error}")
+                break
+            current = next_note
+        if current is not None and len(records) >= _MAX_NOTES_PER_VIEW:
+            evidence["status"] = "truncated"
+            evidence["truncated"] = True
+            warnings.append(f"Limite de {_MAX_NOTES_PER_VIEW} notes atteinte dans le bloc-titre de {sheet}.")
+        evidence["extracted_note_count"] = len(records)
+        evidence["reported_note_count"] = len(records) if not evidence["truncated"] else None
+        if evidence["status"] not in {"partial", "truncated"}:
+            evidence["status"] = "fallback_returned"
         evidence["warnings"] = warnings.copy()
-        return [], evidence, warnings
+        return records, evidence, warnings
 
     raw_items = _items(raw_notes)
+    evidence["get_notes_read_status"] = "returned"
     evidence["reported_note_count"] = len(raw_items)
     if len(raw_items) > _MAX_NOTES_PER_VIEW:
         evidence["truncated"] = True
         warnings.append(f"Limite de {_MAX_NOTES_PER_VIEW} notes atteinte dans le bloc-titre de {sheet}.")
-    records: list[dict[str, Any]] = []
+    records = []
     for offset, raw_note in enumerate(raw_items[:_MAX_NOTES_PER_VIEW]):
         note_index = first_note_index + offset
         record = _note_record(
@@ -4395,7 +4978,7 @@ def _sheet_title_block_note_evidence(
             sheet=sheet,
             view=None,
             view_kind="title_block",
-            source_method="ISheet.TitleBlock.GetNotes -> INote.GetText",
+            source_method=f"{evidence['title_block_accessor']}.GetNotes -> INote.GetText",
         )
         records.append(record)
         warnings.extend(f"{record['note_id']}: {warning}" for warning in record["warnings"])
@@ -4835,6 +5418,9 @@ def extract_probe(
     notes: list[dict[str, Any]] = []
     note_view_evidence: list[dict[str, Any]] = []
     note_scan_partial = False
+    annotation_view_evidence: list[dict[str, Any]] = []
+    annotation_scan_partial = False
+    annotation_scan_available = False
     face_records: list[dict[str, Any]] = []
     view_line_records: list[dict[str, Any]] = []
     view_context_records: list[dict[str, Any]] = []
@@ -4879,6 +5465,9 @@ def extract_probe(
                 "read_error",
                 "title_block_read_error",
                 "interface_error",
+                "fallback_empty",
+                "fallback_returned",
+                "fallback_unavailable",
                 "truncated",
             }:
                 note_scan_partial = True
@@ -4921,6 +5510,20 @@ def extract_probe(
                     "truncated",
                 }:
                     note_scan_partial = True
+
+                view_annotations, annotation_warnings = _view_annotation_evidence(
+                    view,
+                    typed=typed,
+                    sheet=sheet_name,
+                    view=view_name,
+                    view_kind=view_kind,
+                )
+                annotation_view_evidence.append(view_annotations)
+                warnings.extend(annotation_warnings)
+                if view_annotations["status"] == "partial":
+                    annotation_scan_partial = True
+                if view_annotations["status"] != "method_unavailable":
+                    annotation_scan_available = True
 
             model_document, config_view = _referenced_model(view, typed)
             model_path = None
@@ -5088,6 +5691,20 @@ def extract_probe(
                     constants=constants,
                 )
                 dimension_warnings.extend(tolerance_warnings)
+                callout_api_evidence, callout_warnings = _dimension_callout_api_evidence(
+                    display,
+                    annotation,
+                )
+                dimension_warnings.extend(callout_warnings)
+                callout_text_evidence = {
+                    "api_evidence": callout_api_evidence,
+                    "text_characterization": _callout_text_characterization(
+                        text_parts,
+                        text_part_evidence,
+                        callout_api_evidence,
+                        tolerance_evidence,
+                    ),
+                }
                 reference_dimension_evidence = _dimension_reference_evidence(
                     display,
                     dimension_object,
@@ -5115,6 +5732,7 @@ def extract_probe(
                     "reference_dimension_evidence": reference_dimension_evidence,
                     "display_text_parts": text_parts,
                     "display_text_part_evidence": text_part_evidence,
+                    "callout_text_evidence": callout_text_evidence,
                     "attached_entities": [],
                     "attachment_status": "annotation_unavailable" if annotation is None else "not_read",
                     "warnings": dimension_warnings,
@@ -5315,7 +5933,13 @@ def extract_probe(
     ]
     if include_dimensions:
         limitations.append(
-            "Les notes de vues et les notes accessibles du bloc-titre sont conservées comme texte brut; aucune note n'est interprétée comme profil ISO, exigence ou tolérance générale."
+            "Les fragments GetText restent distincts; les observations callout API et les indicateurs (filetage, H7, FIT, profondeur, multiplicité) ne reconstruisent pas un affichage complet, ne calculent aucune limite et ne remplacent pas une validation SolidWorks native."
+        )
+        limitations.append(
+            "Les notes de vues et les notes accessibles du bloc-titre sont conservées comme texte brut; aucune note n'est filtrée ou interprétée comme profil ISO, exigence ou tolérance générale. Aucun état de visibilité ou d'export n'est exposé sans getter fiable validé."
+        )
+        limitations.append(
+            "Le parcours IView.GetAnnotations/GetFirstAnnotation* est optionnel et rapporte uniquement les membres effectivement disponibles; il n'applique aucune transformation de position ni ne modifie le dessin."
         )
     if compare_visible_edges:
         limitations.append(
@@ -5349,6 +5973,17 @@ def extract_probe(
         "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
         "dimensions_requested": include_dimensions,
         "dimensions": dimensions,
+        "annotations_requested": include_dimensions,
+        "annotation_scan_status": (
+            "not_requested"
+            if not include_dimensions
+            else "partial"
+            if annotation_scan_partial
+            else "returned"
+            if annotation_scan_available
+            else "unavailable"
+        ),
+        "annotation_view_evidence": annotation_view_evidence,
         "notes_requested": include_dimensions,
         "note_scan_status": (
             "not_requested" if not include_dimensions else "partial" if note_scan_partial else "returned"

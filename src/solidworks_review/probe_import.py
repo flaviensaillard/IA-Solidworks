@@ -56,6 +56,7 @@ _DRIVING_STATE = 2
 # https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDisplayDimension~Diametric.html
 
 _THREAD_DESIGNATION = re.compile(r"(?<![A-Z0-9])M\s*\d+(?:[.,]\d+)?", re.IGNORECASE)
+_FIT_HOLE_DESIGNATION = re.compile(r"(?<![A-Z0-9])(?:H\s*7|FIT)(?![A-Z0-9])", re.IGNORECASE)
 _CHAMFER_WORDS = re.compile(r"\b(?:CHAMFER(?:ED)?|CHANFREIN(?:S)?)\b", re.IGNORECASE)
 _CHAMFER_CALLOUT = re.compile(
     r"(?<![A-Z0-9])\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:°|<MOD-DEG>|DEG(?:REES?)?)",
@@ -112,6 +113,44 @@ def _optional_bool(value: Any) -> bool | None:
     return None
 
 
+def _callout_text_sources(record: dict[str, Any]) -> tuple[list[str], bool]:
+    """Read only explicit text and GetHoleCallout availability from optional evidence."""
+    evidence = record.get("callout_text_evidence")
+    if evidence is None:
+        return [], False
+    context = record.get("annotation_id", "<sans identifiant>")
+    if not isinstance(evidence, dict):
+        raise SolidWorksProbeImportError(f"{context}: callout_text_evidence doit être un objet ou absent")
+    characterization = evidence.get("text_characterization", {})
+    if not isinstance(characterization, dict):
+        raise SolidWorksProbeImportError(f"{context}: callout_text_evidence.text_characterization doit être un objet")
+    raw_text_sources = characterization.get("text_sources", [])
+    if not isinstance(raw_text_sources, list):
+        raise SolidWorksProbeImportError(f"{context}: callout_text_evidence.text_sources doit être une liste")
+    text_sources: list[str] = []
+    for index, source in enumerate(raw_text_sources):
+        if not isinstance(source, dict):
+            raise SolidWorksProbeImportError(f"{context}: text_sources[{index}] doit être un objet")
+        text = source.get("text")
+        if text is not None and not isinstance(text, str):
+            raise SolidWorksProbeImportError(f"{context}: text_sources[{index}].text doit être une chaîne ou null")
+        if isinstance(text, str):
+            text_sources.append(text)
+
+    api_evidence = evidence.get("api_evidence", {})
+    if not isinstance(api_evidence, dict):
+        raise SolidWorksProbeImportError(f"{context}: callout_text_evidence.api_evidence doit être un objet")
+    api_sources = api_evidence.get("sources", [])
+    if not isinstance(api_sources, list) or any(not isinstance(item, dict) for item in api_sources):
+        raise SolidWorksProbeImportError(f"{context}: callout_text_evidence.api_evidence.sources doit être une liste d'objets")
+    has_hole_callout_object = any(
+        item.get("source") == "IDisplayDimension.GetHoleCallout"
+        and item.get("read_status") in {"returned_text", "returned_object"}
+        for item in api_sources
+    )
+    return text_sources, has_hole_callout_object
+
+
 def _measurement_kind(
     record: dict[str, Any],
     *,
@@ -119,9 +158,22 @@ def _measurement_kind(
     display_type: int | None,
     text_parts: dict[str, str | None],
 ) -> str:
-    combined_text = " ".join(value for value in text_parts.values() if value)
+    optional_callout_text, has_hole_callout_object = _callout_text_sources(record)
+    combined_text = " ".join(
+        [value for value in text_parts.values() if value]
+        + [value for value in optional_callout_text if value]
+    )
     has_callout = any(text_parts.get(part) for part in ("callout_above", "callout_below"))
     has_hole_marker = "<HOLE-" in combined_text.upper()
+    tolerance_evidence = record.get("dimension_tolerance_evidence")
+    tolerance_type_code = (
+        tolerance_evidence.get("type_code") if isinstance(tolerance_evidence, dict) else None
+    )
+    has_fit_tolerance_type = (
+        isinstance(tolerance_type_code, int)
+        and not isinstance(tolerance_type_code, bool)
+        and tolerance_type_code == 7
+    )
     explicit_kind = record.get("measurement_kind")
     if isinstance(explicit_kind, str) and explicit_kind.strip().lower() == "chamfer":
         return "chamfer"
@@ -139,7 +191,11 @@ def _measurement_kind(
         return "angle"
     if _THREAD_DESIGNATION.search(combined_text):
         return "thread"
-    if has_hole_marker or has_callout:
+    if has_fit_tolerance_type or _FIT_HOLE_DESIGNATION.search(combined_text):
+        # FIT/METRIC is an aliased SolidWorks tolerance code and H7/FIT text
+        # is a fit designation, not evidence for the general linear table.
+        return "other"
+    if has_hole_marker or has_callout or has_hole_callout_object:
         return "hole_callout"
 
     diametric = _optional_bool(record.get("diametric"))
@@ -555,6 +611,7 @@ def _source_evidence(
         "driven_state",
         "display_text_parts",
         "display_text_part_evidence",
+        "callout_text_evidence",
         "dimension_tolerance_evidence",
         "reference_dimension_evidence",
         "attachment_status",
@@ -638,6 +695,30 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         not isinstance(item, dict) for item in view_context_evidence
     ):
         raise SolidWorksProbeImportError("view_context_evidence doit être une liste d'objets")
+    annotations_requested = report.get("annotations_requested")
+    if annotations_requested is not None and not isinstance(annotations_requested, bool):
+        raise SolidWorksProbeImportError("annotations_requested doit être un booléen ou null")
+    annotation_scan_status = report.get("annotation_scan_status")
+    if annotation_scan_status is not None and (
+        not isinstance(annotation_scan_status, str)
+        or annotation_scan_status not in {"not_requested", "unavailable", "partial", "returned"}
+    ):
+        raise SolidWorksProbeImportError("annotation_scan_status n'est pas reconnu")
+    annotation_view_evidence = report.get("annotation_view_evidence", [])
+    if not isinstance(annotation_view_evidence, list) or any(
+        not isinstance(item, dict) for item in annotation_view_evidence
+    ):
+        raise SolidWorksProbeImportError("annotation_view_evidence doit être une liste d'objets")
+    if annotations_requested is False or annotation_scan_status == "not_requested":
+        source_warnings.append("Le parcours complémentaire des annotations n'a pas été demandé dans le rapport source.")
+    elif annotation_scan_status == "unavailable":
+        source_warnings.append(
+            "Aucune collection complémentaire d'annotations n'a été exposée par les interfaces API essayées; vérifier annotation_view_evidence."
+        )
+    elif annotation_scan_status == "partial":
+        source_warnings.append(
+            "Le parcours complémentaire des annotations est partiel; vérifier annotation_view_evidence dans source_report."
+        )
     if notes_requested is False or note_scan_status == "not_requested":
         source_warnings.append("Le parcours des notes n'a pas été demandé dans le rapport source.")
     elif note_scan_status == "partial":
@@ -761,6 +842,12 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "note_view_evidence": note_view_evidence,
         "limitations": source_limitations,
     }
+    if "annotations_requested" in report:
+        source_report["annotations_requested"] = annotations_requested
+    if "annotation_scan_status" in report:
+        source_report["annotation_scan_status"] = annotation_scan_status
+    if "annotation_view_evidence" in report:
+        source_report["annotation_view_evidence"] = annotation_view_evidence
     if "view_context_evidence" in report:
         source_report["view_context_evidence"] = view_context_evidence
     if extractor_version is not None:
