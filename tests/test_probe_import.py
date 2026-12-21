@@ -240,14 +240,54 @@ class SolidWorksProbeImportTests(unittest.TestCase):
                 if not is_reference:
                     self.assertEqual(result["tolerance_notation"], "±0.2 mm")
 
-    def test_conflicting_reference_api_signals_leave_role_unresolved(self) -> None:
+    def test_show_parenthesis_distinguishes_basic_dimension_from_cad_reference_flags(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension.update(
+            {
+                "system_value": 0.135,
+                "model_dimension_type_code": 0,
+                "dimension_type_code": 2,
+                "driven_state": 1,
+                "dimension_tolerance_evidence": {
+                    "status": "returned",
+                    "type_code": 1,
+                    "type_read_status": "returned",
+                },
+                "reference_dimension_evidence": {
+                    "display_dimension_is_reference": {"read_status": "returned", "value": True},
+                    "dimension_is_reference": {"read_status": "returned", "value": True},
+                    "show_parenthesis": {"read_status": "returned", "value": False},
+                },
+                "display_text_parts": {"prefix": "", "suffix": ""},
+                "display_text_part_evidence": {
+                    "prefix": {"read_status": "returned", "text": ""},
+                    "suffix": {"read_status": "returned", "text": ""},
+                },
+            }
+        )
+        digest = import_solidworks_probe_report(source)
+        dimension = digest["dimensions"][0]
+        self.assertEqual(dimension["role"], "driving")
+        self.assertEqual(dimension["role_evidence"]["status"], "explicit_non_reference")
+        digest["drawing"]["standard_note"] = "ISO 2768 mK"
+        result = resolve_general_tolerances(digest)["dimensions"][0]["general_tolerance_reference"]
+        self.assertEqual(result["status"], "not_applicable")
+        self.assertIn("dimension de base", result["reason"])
+
+    def test_parenthesis_text_conflicting_with_show_flag_leaves_role_unresolved(self) -> None:
         source = read_native_report()
         raw_dimension = source["dimensions"][0]
         raw_dimension["driven_state"] = 1
         raw_dimension["reference_dimension_evidence"] = {
             "display_dimension_is_reference": {"read_status": "returned", "value": False},
-            "dimension_is_reference": {"read_status": "returned", "value": True},
+            "dimension_is_reference": {"read_status": "returned", "value": False},
             "show_parenthesis": {"read_status": "returned", "value": False},
+        }
+        raw_dimension["display_text_parts"] = {"prefix": "(", "suffix": ")"}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "returned", "text": "("},
+            "suffix": {"read_status": "returned", "text": ")"},
         }
         dimension = import_solidworks_probe_report(source)["dimensions"][0]
         self.assertEqual(dimension["role"], "unknown")

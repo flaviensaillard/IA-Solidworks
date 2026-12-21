@@ -232,35 +232,17 @@ def _role(
         "show_parenthesis": show_parenthesis,
     }
 
-    direct_flags = [
-        value for value in (display_reference, dimension_reference) if value is not None
-    ]
-    all_flags = [*direct_flags]
+    # The native validation showed IsReferenceDim/IsReference=True even for
+    # user-confirmed non-informational/basic dimensions. Use the actual display
+    # parentheses flag to determine drawing intent; retain the two API flags as
+    # evidence, but do not let them override that visual signal.
     if show_parenthesis is not None:
-        all_flags.append(show_parenthesis)
-    if marker["status"] == "detected":
-        all_flags.append(True)
-    if len(set(all_flags)) > 1:
-        return "unknown", {
-            **evidence_base,
-            "status": "conflict",
-            "method": "conflicting_reference_signals",
-        }
-
-    if direct_flags:
-        is_reference = direct_flags[0]
-        method = (
-            "idisplaydimension_is_reference_dim"
-            if display_reference is not None
-            else "idimension_is_reference"
-        )
-        return ("reference" if is_reference else "driving"), {
-            **evidence_base,
-            "status": "detected" if is_reference else "explicit_non_reference",
-            "method": method,
-        }
-
-    if show_parenthesis is not None:
+        if marker["status"] == "detected" and not show_parenthesis:
+            return "unknown", {
+                **evidence_base,
+                "status": "conflict",
+                "method": "conflicting_reference_signals",
+            }
         return ("reference" if show_parenthesis else "driving"), {
             **evidence_base,
             "status": "detected" if show_parenthesis else "explicit_non_reference",

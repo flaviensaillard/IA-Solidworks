@@ -2502,11 +2502,12 @@ def _boolean_api_evidence(
 
 
 def _dimension_reference_evidence(display: Any, dimension: Any) -> dict[str, Any]:
-    """Read semantic reference and parenthesis indicators without changing them.
+    """Read reference and parenthesis indicators without changing them.
 
-    IsReferenceDim and IsReference answer the reference-dimension question
-    directly. ShowParenthesis is captured separately as visible-format evidence;
-    it is accessed through its getter only.
+    IsReferenceDim and IsReference are retained as SolidWorks semantic flags;
+    ShowParenthesis is captured as the visible-format signal and is accessed
+    through its getter only. Native drawing validation is required to decide
+    which signal matches the drawing's informational-dimension convention.
 
     https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDisplayDimension~IsReferenceDim.html
     https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDimension~IsReference.html
