@@ -41,7 +41,7 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Mise à jour directe depuis PowerShell
 
-Cette commande télécharge l'extracteur et le lanceur du lot depuis la branche de travail directement depuis GitHub; elle ne suppose ni archive ZIP ni dépôt déjà cloné. Elle installe les deux fichiers sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak` de chaque fichier existant, vérifie la version de l'extracteur et la cohérence du lanceur avant remplacement, puis affiche la version installée.
+Cette commande télécharge l'extracteur et le lanceur du lot depuis la branche de travail directement depuis GitHub; elle ne suppose ni archive ZIP ni dépôt déjà cloné. Le nom de branche est laissé brut dans `ref` : encoder son `/` peut le faire réencoder par PowerShell et provoquer un 404 GitHub. Elle installe les deux fichiers sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak` de chaque fichier existant, vérifie la version de l'extracteur et la cohérence du lanceur avant remplacement, puis affiche la version installée.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -51,12 +51,11 @@ $directory = Join-Path $env:USERPROFILE 'IA-Solidworks\tools'
 $probePath = Join-Path $directory 'solidworks_probe.py'
 $batchPath = Join-Path $directory 'Invoke-SolidWorksProbeLast19.ps1'
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
-$encodedRef = [uri]::EscapeDataString($ref)
 $tempPaths = @()
 
 function Get-RepositoryFile {
     param([string]$RepositoryPath, [string]$Destination)
-    $uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/$RepositoryPath?ref=$encodedRef"
+    $uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/$RepositoryPath?ref=$ref"
     $response = Invoke-RestMethod -Uri $uri -Headers @{
         Accept = 'application/vnd.github+json'
         'User-Agent' = 'IA-Solidworks-probe-updater'
