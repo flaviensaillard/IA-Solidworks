@@ -27,7 +27,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.2.0"
+PROBE_VERSION = "0.3.0"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -3044,6 +3044,46 @@ def _model_to_view_transform(view: Any) -> dict[str, Any] | None:
     }
 
 
+def _view_context_record(
+    *,
+    context_id: str,
+    sheet_index: int,
+    view_index: int,
+    sheet: str,
+    view_name: str,
+    view_kind: str,
+    view_to_sheet_transform: dict[str, Any] | None,
+    model_to_view_transform: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Keep actual view transforms separate from raw annotation positions."""
+    return {
+        "view_context_id": context_id,
+        "sheet_index": sheet_index,
+        "view_index": view_index,
+        "sheet": sheet,
+        "view": view_name,
+        "view_kind": view_kind,
+        "view_to_sheet_transform_evidence": {
+            "method": "IView.GetXform",
+            "read_status": "returned" if view_to_sheet_transform is not None else "unavailable_or_unusable",
+            "data": view_to_sheet_transform,
+        },
+        "model_to_view_transform_evidence": {
+            "method": "IView.GetViewXform",
+            "read_status": (
+                "not_applicable_sheet_view"
+                if view_kind == "sheet"
+                else "returned" if model_to_view_transform is not None else "unavailable_or_unusable"
+            ),
+            "data": model_to_view_transform,
+        },
+        "limitations": [
+            "Les transformations de vue ne sont pas appliquées à IAnnotation.GetPosition par la sonde.",
+            "La présence d'une transformation ne démontre pas à elle seule le repère de la position d'annotation ni son alignement avec une page PDF.",
+        ],
+    }
+
+
 def _colorref_fields(value: Any) -> dict[str, Any]:
     """Preserve COLORREF and decode explicit RGB without guessing defaults."""
     colorref = _integer_code(value)
@@ -4797,6 +4837,7 @@ def extract_probe(
     note_scan_partial = False
     face_records: list[dict[str, Any]] = []
     view_line_records: list[dict[str, Any]] = []
+    view_context_records: list[dict[str, Any]] = []
     seen_annotation_ids: set[str] = set()
     display_counter = 0
 
@@ -4855,6 +4896,7 @@ def extract_probe(
                 continue
             view_name = _text(_safe_method(view, "GetName2")) or f"view-{view_index}"
             view_kind = "sheet" if view_index == 0 else "model_view"
+            view_context_id = f"S{sheet_index:03d}/V{view_index:03d}"
 
             if include_dimensions:
                 view_notes, view_note_record, view_note_warnings = _view_note_evidence(
@@ -4901,23 +4943,44 @@ def extract_probe(
             elif view_kind == "model_view" and model_scope is None:
                 warnings.append(f"Chemin/configuration non résolu pour la vue {sheet_name}/{view_name}; aucune comparaison inter-vue ne sera faite.")
 
+            view_line_record = None
             if include_view_lines and view_kind == "model_view":
-                view_line_records.append(
-                    _view_line_evidence(
-                        view,
-                        drawing=drawing,
-                        typed=typed,
-                        model_extension=model_extension,
-                        sheet=sheet_name,
-                        view_name=view_name,
-                        model_scope=model_scope,
-                        configuration=configuration,
-                        referenced_model_kind=referenced_model_kind,
-                        math_utility=math_utility,
-                        compare_visible_edges=compare_visible_edges,
-                        edge_comparison_only=view_edge_visibility_only,
-                    )
+                view_line_record = _view_line_evidence(
+                    view,
+                    drawing=drawing,
+                    typed=typed,
+                    model_extension=model_extension,
+                    sheet=sheet_name,
+                    view_name=view_name,
+                    model_scope=model_scope,
+                    configuration=configuration,
+                    referenced_model_kind=referenced_model_kind,
+                    math_utility=math_utility,
+                    compare_visible_edges=compare_visible_edges,
+                    edge_comparison_only=view_edge_visibility_only,
                 )
+                view_line_records.append(view_line_record)
+
+            if view_line_record is not None:
+                view_to_sheet_transform = view_line_record.get("view_to_sheet_transform")
+                model_to_view_transform = view_line_record.get("model_to_view_transform")
+            else:
+                view_to_sheet_transform = _view_to_sheet_transform(view)
+                model_to_view_transform = (
+                    _model_to_view_transform(view) if view_kind == "model_view" else None
+                )
+            view_context_records.append(
+                _view_context_record(
+                    context_id=view_context_id,
+                    sheet_index=sheet_index,
+                    view_index=view_index,
+                    sheet=sheet_name,
+                    view_name=view_name,
+                    view_kind=view_kind,
+                    view_to_sheet_transform=view_to_sheet_transform,
+                    model_to_view_transform=model_to_view_transform,
+                )
+            )
 
             if not include_dimensions:
                 continue
@@ -4968,11 +5031,36 @@ def extract_probe(
                     annotation_id = f"{annotation_id}#{display_counter}"
                 seen_annotation_ids.add(annotation_id)
 
-                raw_position = _safe_method(annotation, "GetPosition") if annotation is not None else None
+                raw_position = None
+                position_error = None
+                if annotation is not None:
+                    raw_position, position_error = _try_method(annotation, "GetPosition")
                 position_values = [_finite_float(item) for item in _items(raw_position)]
                 position_mm = None
                 if len(position_values) >= 2 and all(item is not None for item in position_values[:2]):
                     position_mm = [round(float(item) * 1000, 6) for item in position_values[:3] if item is not None]
+                if position_error:
+                    dimension_warnings.append(f"Lecture de IAnnotation.GetPosition impossible: {position_error}")
+                if annotation is None:
+                    position_read_status = "not_attempted_annotation_unavailable"
+                elif position_error:
+                    position_read_status = "error"
+                elif raw_position is None:
+                    position_read_status = "null_return"
+                elif position_mm is None:
+                    position_read_status = "invalid_or_incomplete_return"
+                else:
+                    position_read_status = "returned"
+                position_evidence = {
+                    "method": "IAnnotation.GetPosition",
+                    "read_status": position_read_status,
+                    "raw_system_values_m": position_values,
+                    "normalized_mm": position_mm,
+                    "transformation_applied": False,
+                    "coordinate_frame_status": "not_determined_by_probe",
+                }
+                if position_error:
+                    position_evidence["error"] = position_error
 
                 text_parts: dict[str, str | None] = {}
                 text_part_evidence: dict[str, dict[str, Any]] = {}
@@ -5012,10 +5100,12 @@ def extract_probe(
                     "sheet": sheet_name,
                     "view": view_name,
                     "view_kind": view_kind,
+                    "view_context_id": view_context_id,
                     "model_file_name": model_file_name,
                     "model_scope": model_scope,
                     "configuration": configuration,
                     "position_mm": position_mm,
+                    "position_evidence": position_evidence,
                     "system_value": _dimension_value(dimension_object) if dimension_object is not None else None,
                     "dimension_type_code": _safe_method(display, "GetType"),
                     "model_dimension_type_code": _safe_method(dimension_object, "GetType") if dimension_object is not None else None,
@@ -5215,6 +5305,7 @@ def extract_probe(
         "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
         "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
         "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
+        "La position d'une annotation est conservée depuis IAnnotation.GetPosition, en mm après conversion d'unités seulement; aucune transformation de vue n'est appliquée et son repère n'est pas inféré. view_context_evidence expose les transformations IView.GetXform/GetViewXform pour audit, mais ne prouve pas que ces transformations s'appliquent directement à cette position ni qu'elle correspond à un point du texte affiché sur un PDF.",
         "L'évidence des polylignes, lorsqu'elle est demandée, décrit les lignes projetées exposées par l'API dans le mode d'affichage courant; leur présence, leur absence ou leur style ne prouve pas seul l'identité d'une caractéristique.",
         "L'association par indice entre le tableau d'entités source et les enregistrements de polylignes GetPolylines7 suit le contrat documenté; elle ne constitue pas une identité persistante avec une arête topologique du modèle ni une preuve du rendu caché.",
         "GetPolylines7 peut ne rien renvoyer selon le mode d'affichage et l'état de génération des vues; la sonde ne change pas le mode et ne force pas ViewZoomtofit2.",
@@ -5264,6 +5355,7 @@ def extract_probe(
         ),
         "notes": notes,
         "note_view_evidence": note_view_evidence,
+        "view_context_evidence": view_context_records,
         "cylindrical_face_comparisons": comparisons,
         "view_line_evidence_requested": include_view_lines,
         "view_edge_visibility_comparison_requested": compare_visible_edges,

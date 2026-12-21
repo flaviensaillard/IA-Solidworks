@@ -544,7 +544,9 @@ def _source_evidence(
         "model_scope",
         "configuration",
         "view_kind",
+        "view_context_id",
         "position_mm",
+        "position_evidence",
         "system_value",
         "dimension_type_code",
         "model_dimension_type_code",
@@ -631,6 +633,11 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     note_view_evidence = report.get("note_view_evidence", [])
     if not isinstance(note_view_evidence, list) or any(not isinstance(item, dict) for item in note_view_evidence):
         raise SolidWorksProbeImportError("note_view_evidence doit être une liste d'objets")
+    view_context_evidence = report.get("view_context_evidence", [])
+    if not isinstance(view_context_evidence, list) or any(
+        not isinstance(item, dict) for item in view_context_evidence
+    ):
+        raise SolidWorksProbeImportError("view_context_evidence doit être une liste d'objets")
     if notes_requested is False or note_scan_status == "not_requested":
         source_warnings.append("Le parcours des notes n'a pas été demandé dans le rapport source.")
     elif note_scan_status == "partial":
@@ -682,9 +689,11 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         shorter_side_length = _angular_shorter_side_length(raw, context=context)
         role, role_evidence = _role(raw, text_parts)
 
-        for name in ("sheet", "view"):
+        for name in ("sheet", "view", "view_context_id"):
             if raw.get(name) is not None and not isinstance(raw.get(name), str):
                 raise SolidWorksProbeImportError(f"{context}.{name} doit être une chaîne ou null")
+        if raw.get("position_evidence") is not None and not isinstance(raw.get("position_evidence"), dict):
+            raise SolidWorksProbeImportError(f"{context}.position_evidence doit être un objet ou absent")
 
         dimension_warnings = raw.get("warnings", [])
         if not isinstance(dimension_warnings, list) or any(not isinstance(item, str) for item in dimension_warnings):
@@ -752,6 +761,8 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "note_view_evidence": note_view_evidence,
         "limitations": source_limitations,
     }
+    if "view_context_evidence" in report:
+        source_report["view_context_evidence"] = view_context_evidence
     if extractor_version is not None:
         source_report["extractor_version"] = extractor_version
     tolerance_count = sum(dimension["individual_tolerance"] is not None for dimension in dimensions)

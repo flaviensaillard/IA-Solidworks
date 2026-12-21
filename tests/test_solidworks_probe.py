@@ -836,6 +836,41 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(title_block.get_notes_calls, 1)
         self.assertEqual(result["note_view_evidence"][0]["status"], "returned")
 
+    def test_dimension_position_provenance_and_view_context_do_not_assume_pdf_coordinates(self) -> None:
+        annotation = FakeAnnotation("D1", [0], [None])
+        dimension = FakeDimension("D1@Sketch", 0.015, parameter_type=0)
+        display = FakeDisplayDimension(annotation, dimension, display_type=2, diametric=False)
+        view = FakeView(
+            "Detail B",
+            FakeModelDocument(),
+            "Default",
+            display,
+            xform=(0.15, 0.25, 2.5),
+            view_xform=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.01, 0.02, 0.03, 2.5),
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=fake_typed,
+        )
+
+        context = next(item for item in result["view_context_evidence"] if item["view"] == "Detail B")
+        transform = context["view_to_sheet_transform_evidence"]
+        self.assertEqual(transform["method"], "IView.GetXform")
+        self.assertEqual(transform["read_status"], "returned")
+        self.assertEqual(transform["data"]["origin_sheet_mm"], [150.0, 250.0])
+        self.assertEqual(transform["data"]["scale"], 2.5)
+        self.assertEqual(context["model_to_view_transform_evidence"]["read_status"], "returned")
+
+        extracted = result["dimensions"][0]
+        self.assertEqual(extracted["view_context_id"], context["view_context_id"])
+        self.assertEqual(extracted["position_mm"], [100.0, 200.0, 0.0])
+        self.assertEqual(extracted["position_evidence"]["method"], "IAnnotation.GetPosition")
+        self.assertEqual(extracted["position_evidence"]["read_status"], "returned")
+        self.assertEqual(extracted["position_evidence"]["raw_system_values_m"], [0.1, 0.2, 0.0])
+        self.assertFalse(extracted["position_evidence"]["transformation_applied"])
+        self.assertEqual(extracted["position_evidence"]["coordinate_frame_status"], "not_determined_by_probe")
+
     def test_note_linked_list_fallback_preserves_partial_read_warning(self) -> None:
         second = FakeNote("second", "deuxième")
         first = FakeNote("first", "première", next_note=second)

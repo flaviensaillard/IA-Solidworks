@@ -125,6 +125,47 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(digest["source_report"]["extractor_version"], "0.2.0")
         validate_digest(digest)
 
+    def test_view_context_and_raw_position_evidence_are_preserved(self) -> None:
+        source = read_native_report()
+        source["extractor_version"] = "0.3.0"
+        source["view_context_evidence"] = [
+            {
+                "view_context_id": "S001/V001",
+                "sheet": "Feuille1",
+                "view": "Vue de détail B",
+                "view_kind": "model_view",
+                "view_to_sheet_transform_evidence": {
+                    "method": "IView.GetXform",
+                    "read_status": "returned",
+                    "data": {"origin_sheet_mm": [120.0, 80.0], "scale": 2.0},
+                },
+                "model_to_view_transform_evidence": {
+                    "method": "IView.GetViewXform",
+                    "read_status": "returned",
+                    "data": {"scale": 2.0},
+                },
+            }
+        ]
+        source["dimensions"][0]["view_context_id"] = "S001/V001"
+        source["dimensions"][0]["position_evidence"] = {
+            "method": "IAnnotation.GetPosition",
+            "read_status": "returned",
+            "raw_system_values_m": [0.12, 0.08, 0.0],
+            "normalized_mm": [120.0, 80.0, 0.0],
+            "transformation_applied": False,
+            "coordinate_frame_status": "not_determined_by_probe",
+        }
+
+        digest = import_solidworks_probe_report(source)
+
+        self.assertEqual(digest["source_report"]["view_context_evidence"], source["view_context_evidence"])
+        self.assertEqual(digest["dimensions"][0]["source_evidence"]["view_context_id"], "S001/V001")
+        self.assertEqual(
+            digest["dimensions"][0]["source_evidence"]["position_evidence"],
+            source["dimensions"][0]["position_evidence"],
+        )
+        validate_digest(digest)
+
     def test_invalid_extractor_version_is_rejected(self) -> None:
         source = read_native_report()
         source["extractor_version"] = 2

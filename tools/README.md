@@ -1,6 +1,6 @@
 # Sonde SolidWorks en lecture seule
 
-`solidworks_probe.py` version **0.2.0** est une sonde en lecture seule pour les mises en plan SolidWorks 2023. Elle parcourt toutes les feuilles et cotes, conserve notamment les signaux API de rôle et les données brutes de tolérance, puis consigne les entités attachées. Le JSON porte `extractor_version: 0.2.0`; `--version` permet de vérifier le script téléchargé. Elle reste un outil de collecte : la classification et la revue sont faites ensuite par le moteur Python du dépôt. Les analyses exploratoires d'arêtes de vue sont facultatives.
+`solidworks_probe.py` version **0.3.0** est une sonde en lecture seule pour les mises en plan SolidWorks 2023. Elle parcourt toutes les feuilles et cotes, conserve notamment les signaux API de rôle et les données brutes de tolérance, puis consigne les entités attachées. Le JSON porte `extractor_version: 0.3.0`; `--version` permet de vérifier le script téléchargé. La version 0.3.0 ajoute un index de contexte de vue (`view_context_evidence`) avec les transformations `IView.GetXform`/`GetViewXform`, ainsi que la provenance brute de `IAnnotation.GetPosition`; elle ne transforme pas la position ni ne prétend extraire le texte numérique rendu ou l'encadrement d'une cote. La sonde reste un outil de collecte : la classification et la revue sont faites ensuite par le moteur Python du dépôt. Les analyses exploratoires d'arêtes de vue sont facultatives.
 
 ## Prérequis
 
@@ -13,6 +13,45 @@ Installation de la dépendance, si nécessaire :
 ```powershell
 py -3.11 -m pip install pywin32
 ```
+
+## Mise à jour directe depuis PowerShell
+
+Cette commande télécharge le script courant de la branche de travail directement depuis GitHub; elle ne suppose ni archive ZIP ni dossier déjà extrait. Elle crée le dossier cible sous le profil Windows, garde une copie `.bak` si un ancien script existe, vérifie sa version avant remplacement, puis affiche la version installée. Si le dépôt local est ailleurs, modifier `$destination`.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$ref = 'arena/2e00f5b8-ia-solidworks'
+$destination = Join-Path $env:USERPROFILE 'IA-Solidworks\tools\solidworks_probe.py'
+$directory = Split-Path -Parent $destination
+New-Item -ItemType Directory -Force -Path $directory | Out-Null
+
+$encodedRef = [uri]::EscapeDataString($ref)
+$uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/tools/solidworks_probe.py?ref=$encodedRef"
+$response = Invoke-RestMethod -Uri $uri -Headers @{
+    Accept = 'application/vnd.github+json'
+    'User-Agent' = 'IA-Solidworks-probe-updater'
+}
+if ($response.encoding -ne 'base64' -or -not $response.content) {
+    throw 'GitHub n’a pas retourné le contenu Base64 attendu pour la sonde.'
+}
+
+$temp = "$destination.download.py"
+$content = $response.content -replace '\s', ''
+[IO.File]::WriteAllBytes($temp, [Convert]::FromBase64String($content))
+$downloadedVersion = & py -3.11 $temp --version
+if ($LASTEXITCODE -ne 0 -or [string]$downloadedVersion -ne 'solidworks_probe 0.3.0') {
+    Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+    throw "Version téléchargée inattendue : $downloadedVersion"
+}
+
+if (Test-Path -LiteralPath $destination) {
+    Copy-Item -LiteralPath $destination -Destination "$destination.bak" -Force
+}
+Move-Item -LiteralPath $temp -Destination $destination -Force
+& py -3.11 $destination --version
+```
+
+Après fusion de la PR, changer `$ref` en `main` pour récupérer la branche principale.
 
 Exécution standard dans PowerShell :
 
@@ -93,7 +132,7 @@ Remplacer l'identifiant d'exemple par l'`annotation_id` exact du rapport. Passer
 - Une entité absente, une silhouette, un modèle/configuration indisponible ou une comparaison non prise en charge reste non résolue. La sonde n'utilise pas une valeur répétée pour conclure à un doublon.
 - Le JSON local peut contenir des noms de cotes, de configuration et des mesures de CAO. Ne pas le publier ni le transmettre à un service distant sans autorisation.
 
-Les tests unitaires sur objets COM simulés couvrent aussi la lecture des notes de vues et de blocs-titres, le repli sur la liste chaînée des notes, les statuts de validité des bornes de tolérance, la préservation des fragments valides de `GetText` et l'absence d'appel à `swDimensionTextAll`. Ils couvrent notamment les retours `PyIUnknown`, la conversion en interfaces typées, l'accès aux entités, les erreurs d'API, l'extraction optionnelle des polylignes, de `HiddenEdges` en lecture seule, des annotations d'axe/repère et des lignes/arcs d'esquisse, ainsi que le mode CLI ciblé, son filtrage HLV et l'étiquetage prudent des candidates absentes de `GetVisibleEntities2`. Ils vérifient que ces catégories restent séparées et couvrent aussi le mapping des deux listes d'arêtes vers le même contexte modèle, le contrôle positif croisé, le blocage des candidates si aucun appariement positif n'est trouvé, le maintien de `source_model_entity_unavailable` même lorsque le type d'une source indique une silhouette, la lecture simulée des faces adjacentes et des métadonnées `IDispatch` après un échec de mapping sans reclassification, puis les lectures de `ISilhouetteEdge.GetView`, `GetFace` et `GetCurve`, le mapping nul/erroné de la face, les erreurs de `ICurve.Identity` et la conservation de la classification non résolue. Ils couvrent aussi les cas `face partagée malgré des valeurs différentes`, `faces distinctes de même rayon`, `comparaison non prise en charge`, `configuration différente ou absente`, `face non cylindrique` et `référence manquante`, ainsi que les candidates de courbe silhouette uniques, ambiguës ou incomplètes sans acceptation automatique. Ils couvrent également les distances `IFace2.GetClosestPointOn` sous des hypothèses de repère non validées et la répétabilité d'échantillons `ISilhouetteEdge.GetCurve`, en vérifiant que ces diagnostics n'ont aucun effet sur les classifications. Ils **ne remplacent pas** une exécution avec SOLIDWORKS 2023 SP5.0.
+Les tests unitaires sur objets COM simulés couvrent aussi la lecture des notes de vues et de blocs-titres, la conservation du contexte de vue et des coordonnées brutes `IAnnotation.GetPosition` sans inférence de repère, le repli sur la liste chaînée des notes, les statuts de validité des bornes de tolérance, la préservation des fragments valides de `GetText` et l'absence d'appel à `swDimensionTextAll`. Ils couvrent notamment les retours `PyIUnknown`, la conversion en interfaces typées, l'accès aux entités, les erreurs d'API, l'extraction optionnelle des polylignes, de `HiddenEdges` en lecture seule, des annotations d'axe/repère et des lignes/arcs d'esquisse, ainsi que le mode CLI ciblé, son filtrage HLV et l'étiquetage prudent des candidates absentes de `GetVisibleEntities2`. Ils vérifient que ces catégories restent séparées et couvrent aussi le mapping des deux listes d'arêtes vers le même contexte modèle, le contrôle positif croisé, le blocage des candidates si aucun appariement positif n'est trouvé, le maintien de `source_model_entity_unavailable` même lorsque le type d'une source indique une silhouette, la lecture simulée des faces adjacentes et des métadonnées `IDispatch` après un échec de mapping sans reclassification, puis les lectures de `ISilhouetteEdge.GetView`, `GetFace` et `GetCurve`, le mapping nul/erroné de la face, les erreurs de `ICurve.Identity` et la conservation de la classification non résolue. Ils couvrent aussi les cas `face partagée malgré des valeurs différentes`, `faces distinctes de même rayon`, `comparaison non prise en charge`, `configuration différente ou absente`, `face non cylindrique` et `référence manquante`, ainsi que les candidates de courbe silhouette uniques, ambiguës ou incomplètes sans acceptation automatique. Ils couvrent également les distances `IFace2.GetClosestPointOn` sous des hypothèses de repère non validées et la répétabilité d'échantillons `ISilhouetteEdge.GetCurve`, en vérifiant que ces diagnostics n'ont aucun effet sur les classifications. Ils **ne remplacent pas** une exécution avec SOLIDWORKS 2023 SP5.0.
 
 Quatre exécutions réelles antérieures ont été faites sur le plan fourni. La première, avant correction, n'a extrait aucune entité et n'était pas concluante. Après typage explicite des interfaces COM, la seconde a parcouru 31 dimensions : 30 ont des entités retournées, 10 candidats cylindriques ont été décrits et 44 comparaisons ont toutes retourné `different_persistent_faces`. Aucune face persistante commune n'est confirmée. Le BE confirme néanmoins que `RD19` et `RD4` désignent le même alésage en deux vues ; les axes cylindriques extraits coïncident à la précision consignée. `RD3`, de même valeur, a un axe distinct et ne doit pas être fusionnée sur la valeur seule. La troisième exécution a renvoyé 98 polylignes sur cinq vues, toutes de style/police `Visible`. La quatrième, avec la sonde étendue, a de nouveau renvoyé ces 98 polylignes et capturé cinq annotations `ICenterLine` (type 15), mais le getter `IView.HiddenEdges` a retourné `None` dans les cinq vues ; `GetCenterMarks` a aussi retourné `None`, et les comptes de lignes/arcs d'esquisse sont nuls. Chaque segment centerline rapporte `swLF_CENTER`, poids mince et couleur par défaut, pas un RGB bleu explicite. La légende confirmée distingue les axes bleus des arêtes cachées pointillées noires ; le v4 ne démontre toujours pas si les pointillés sont présents ou absents. Les cercles projetés associés aux axes de `RD19`/`RD4` concordent avec leurs projections attendues, sans fournir à eux seuls une preuve d'identité. Les rapports v3 et v4 ont réutilisé un dessin déjà ouvert (`opened_by_probe: false`) ; `read_only: true` décrit le comportement de la sonde, mais aucun des deux ne dit qu'il a ouvert le document en lecture seule. Une cinquième exécution, avec le mode ciblé après `f796645`, a ignoré les deux vues HLR. En HLV, 10, 13 et 15 références disponibles n'ont trouvé aucune correspondance parmi les arêtes visibles de leurs vues (100 comparaisons dans la première vue) ; les deux dernières vues conservent chacune six erreurs `GetPersistReference3` (`-2147417851`). Les 12 mêmes appels à `IEntity.GetComponent` ont renvoyé `Membre introuvable` dans le rapport. Les 38 non-correspondances restent des candidates non confirmées, d'autant que toutes les polylignes étaient de police `Visible`. Une sixième exécution, après `23ac7e0`, a supprimé les erreurs `GetComponent` et conservé le mapping vers l'unique composant, y compris pour les références source illisibles. Elle n'a changé ni les 12 erreurs `GetPersistReference3`, ni les 38 non-correspondances, ni le compte de correspondances positives (zéro). La sixième exécution a donc validé la résolution du composant, mais pas l'appariement des arêtes. Une septième exécution, après `3d94a03`, a validé les deux contrôles positifs dans les trois vues HLV : les 38 sources mappées (10, 13 et 15 selon la vue) sont toutes appariées, sans candidate absente ; six autres sources dans chacune des vues 3 et 4 restent `source_model_entity_unavailable` après un retour `None` de `GetCorrespondingEntity2`. Ce résultat ne prouve ni la présence ni l'absence des pointillés cachés. Le rapport natif après `f6b71a1` conserve les deux contrôles positifs et les 38 appariements ; `IEntity.GetType` renvoie code 1 (`edge`) pour ces 38 sources, mais « Membre introuvable » pour les 12 autres. Ce message ne prouve pas qu'elles sont des silhouettes. Le rapport post-`ed2b73d` montre aussi l'erreur « Membre introuvable » sur les appels aux faces adjacentes. Le rapport fourni après `65bfd62` indique `source_entity_available: true` pour les 12 objets mais `GetTypeInfoCount == 0`, sans nom d'interface. Le rapport ciblé v4 confirme que `ISilhouetteEdge.GetView` retourne la vue source attendue pour ces 12 enregistrements ; `GetCorrespondingEntity2` ne retrouve toujours pas d'entité modèle, donc aucune classification ni candidate n'est modifiée. Le JSON téléversé n'est pas archivé dans le dépôt. Le compte rendu est dans [`docs/VALIDATION-SOLIDWORKS-2023-SP5.md`](../docs/VALIDATION-SOLIDWORKS-2023-SP5.md) ; seuls les quatre premiers JSON sont dans `reports/`.
 
