@@ -465,3 +465,14 @@ Les six sources non mappées des deux vues HLV partielles occupent les indices `
 Le champ de compte de silhouettes par type `IEntity.GetType` vaut zéro, mais il ne faut pas le lire comme une preuve d'absence : les six objets ci-dessus ont un type non lisible par cette méthode. Dans ces trois vues HLV, les 50 polylignes rapportent toutes `line_style_code: 0` et `line_font_name: Visible` ; c'est l'information de style par enregistrement retournée par `GetPolylines7`, distincte du réglage système `Dashed` et des valeurs par défaut documentaires. Cette différence ne prouve ni l'absence ni la présence des pointillés dans le rendu. Les données du rapport ne modifient aucune classification et ne démontrent pas le rendu visuel.
 
 Le JSON téléversé reste hors du dépôt. La commande PowerShell et le chemin de sortie sont consignés dans [`tools/README.md`](../tools/README.md) si une nouvelle collecte devient nécessaire.
+
+## Calibration native des notes et tolérances individuelles
+
+Le rapport `solidworks-probe-native-v2.json` a été généré avec la sonde mise à jour sous SOLIDWORKS `31.5.0`, en lecture seule. Il contient 31 dimensions, trois notes, `note_scan_status: returned` et aucun avertissement à la racine. L'API ne retourne pas d'objet `ISheet.TitleBlock` pour la feuille (`no_title_block`) ; les notes de vue capturées sont `NOT FOR MANUFACTURING`, `No sharp edges` et une note de texte blanc. Le JSON source reste hors du dépôt.
+
+Deux cas ont été comparés au texte réellement affiché dans SOLIDWORKS :
+
+- `RD7`, type `swTolBILAT`, nominal 150 mm : `GetMinValue2` renvoie `-0,00003 m` et `GetMaxValue2` `+0,00005 m`, tous deux avec le code de validité `0`. L'affichage confirmé est `150 +0,05 / -0,03 mm`. Cela confirme l'interprétation en écarts signés pour ce cas bilatéral.
+- `Vue de mise en plan2/D1`, type `swTolSYMMETRIC`, nominal 10 mm : `GetMinValue2` renvoie `0` avec le code `1` (invalide), tandis que `GetMaxValue2` renvoie `+0,00004 m` avec le code `0` (valide). L'affichage confirmé est `10 ±0,04 mm`. Pour ce motif précis, la sonde expose la magnitude symétrique dans la borne maximale valide ; l'importeur la reflète en borne basse négative et inscrit `normalization_method: symmetric_maximum_mirrored`, tout en conservant les retours COM bruts.
+
+Le même rapport contient deux autres cotes `swTolSYMMETRIC` (RD8 et RD5) dont les affichages n'ont pas été contrôlés séparément. Leur normalisation s'appuie sur le type et le motif de validité calibré, sans traiter les autres types de tolérance de la même façon. L'alias d'énumération `swTolFIT`/`swTolMETRIC` reste ambigu. Cette calibration ne valide ni les autres types ni toutes les versions de SOLIDWORKS ; les valeurs non confirmées restent visibles en preuve et ne sont pas déclarées conformes à une norme.

@@ -63,6 +63,8 @@ def _validate_tolerance_bounds(
         raise DigestValidationError(f"{context}: lower_deviation doit être <= upper_deviation")
     if tolerance.get("unit") != expected_unit:
         raise DigestValidationError(f"{context}.unit doit valoir {expected_unit!r}")
+    if "normalization_method" in tolerance and tolerance["normalization_method"] != "symmetric_maximum_mirrored":
+        raise DigestValidationError(f"{context}.normalization_method n'est pas pris en charge")
     if require_provenance:
         for key in ("standard", "class", "rule_ref"):
             if not isinstance(tolerance.get(key), str) or not tolerance[key].strip():
@@ -211,12 +213,15 @@ def _tolerance_evidence(dimension: dict[str, Any]) -> dict[str, Any] | None:
     tolerance = _effective_tolerance(dimension)
     if tolerance is None:
         return None
-    return {
+    evidence = {
         "lower_deviation": tolerance["lower_deviation"],
         "upper_deviation": tolerance["upper_deviation"],
         "unit": tolerance["unit"],
         "source": tolerance.get("standard", "individual_tolerance"),
     }
+    if "normalization_method" in tolerance:
+        evidence["normalization_method"] = tolerance["normalization_method"]
+    return evidence
 
 
 def _dimension_evidence(dimension: dict[str, Any]) -> dict[str, Any]:

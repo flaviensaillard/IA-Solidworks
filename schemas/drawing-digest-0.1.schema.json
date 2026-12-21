@@ -59,7 +59,8 @@
       "properties": {
         "lower_deviation": {"type": "number"},
         "upper_deviation": {"type": "number"},
-        "unit": {"enum": ["mm", "deg"]}
+        "unit": {"enum": ["mm", "deg"]},
+        "normalization_method": {"enum": ["symmetric_maximum_mirrored"]}
       },
       "additionalProperties": true
     },

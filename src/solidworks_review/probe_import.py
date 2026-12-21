@@ -153,8 +153,10 @@ def _individual_tolerance(
         return None, f"{context}: type de tolérance individuel absent ou illisible; bornes conservées en preuve brute."
     # Verified swTolType_e values: 0 NONE, 1 BASIC, 2 BILAT, 3 LIMIT,
     # 4 SYMMETRIC, 5 MIN, 6 MAX, 7 FIT/METRIC, 8 FITWITHTOL, 9 FITTOLONLY,
-    # 10 BLOCK, 11 General. Only the types with two valid numeric limits can
-    # be represented by DrawingDigest's lower/upper deviation pair.
+    # 10 BLOCK, 11 General. Most supported types require two valid numeric
+    # limits. Native SolidWorks 2023 SP5 validation confirmed that SYMMETRIC
+    # returns its positive magnitude through GetMaxValue2 while GetMinValue2
+    # returns invalid; only that exact validity pattern is mirrored here.
     if type_code not in {2, 3, 4, 5, 6, 7, 8, 9}:
         return None, None
     if evidence.get("bounds_value_semantics") != "signed_deviation_from_nominal":
@@ -164,12 +166,50 @@ def _individual_tolerance(
     maximum = evidence.get("maximum")
     if not isinstance(minimum, dict) or not isinstance(maximum, dict):
         return None, f"{context}: les deux bornes de tolérance ne sont pas disponibles."
+    for label, bound in (("minimum", minimum), ("maximum", maximum)):
+        if bound.get("value_semantics") != "signed_deviation_from_nominal":
+            return None, f"{context}: la sémantique de la borne {label} n'est pas confirmée."
+
+    unit, _system_unit = _PARAM_TYPE_UNITS[parameter_type]
+    factor = 1000.0 if parameter_type == 0 else 180.0 / math.pi
+    minimum_validity_code = minimum.get("validity_code")
+    maximum_validity_code = maximum.get("validity_code")
+    symmetric_minimum_unavailable = (
+        type_code == 4
+        and minimum.get("read_status") == "returned"
+        and minimum.get("valid") is False
+        and not isinstance(minimum_validity_code, bool)
+        and minimum_validity_code == 1
+    )
+    symmetric_maximum_valid = (
+        type_code == 4
+        and maximum.get("read_status") == "returned"
+        and maximum.get("valid") is True
+        and not isinstance(maximum_validity_code, bool)
+        and maximum_validity_code == 0
+    )
+    if symmetric_minimum_unavailable and symmetric_maximum_valid:
+        if evidence.get("status") != "returned":
+            return None, f"{context}: l'extraction de la tolérance symétrique n'est pas complète."
+        try:
+            magnitude = _finite_number(maximum.get("system_value"), context=f"{context}.maximum")
+        except SolidWorksProbeImportError:
+            return None, f"{context}: la magnitude de tolérance symétrique est illisible."
+        if magnitude < 0:
+            return None, f"{context}: la magnitude de tolérance symétrique ne peut pas être négative."
+        upper_deviation = magnitude * factor
+        if not math.isfinite(upper_deviation):
+            return None, f"{context}: la magnitude de tolérance symétrique dépasse la plage normalisable."
+        return {
+            "lower_deviation": round(-upper_deviation, 9),
+            "upper_deviation": round(upper_deviation, 9),
+            "unit": unit,
+            "normalization_method": "symmetric_maximum_mirrored",
+        }, None
 
     bound_values: list[float] = []
     for label, bound in (("minimum", minimum), ("maximum", maximum)):
         validity_code = bound.get("validity_code")
-        if bound.get("value_semantics") != "signed_deviation_from_nominal":
-            return None, f"{context}: la sémantique de la borne {label} n'est pas confirmée."
         if (
             bound.get("read_status") != "returned"
             or bound.get("valid") is not True
@@ -185,8 +225,6 @@ def _individual_tolerance(
     minimum_value, maximum_value = bound_values
     if minimum_value > maximum_value:
         return None, f"{context}: la borne minimale dépasse la borne maximale."
-    unit, _system_unit = _PARAM_TYPE_UNITS[parameter_type]
-    factor = 1000.0 if parameter_type == 0 else 180.0 / math.pi
     lower_deviation = minimum_value * factor
     upper_deviation = maximum_value * factor
     if not math.isfinite(lower_deviation) or not math.isfinite(upper_deviation):
@@ -280,11 +318,14 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     """Convert a supported read-only probe JSON report into DrawingDigest 0.1.0.
 
     The import is intentionally conservative: it normalizes numeric system
-    values and signed tolerance deviations only when their type, semantics, and
-    both API validity statuses are supported. Notes and raw fragments are copied
-    as evidence, not interpreted as a full display string or an ISO profile. It
-    does not derive physical feature identities from attached-entity fingerprints
-    or geometry, or invent text or tolerances absent from the source report.
+    values and tolerance deviations only when their type, semantics, and API
+    validity evidence are supported. A symmetric tolerance may mirror its valid
+    maximum magnitude to the lower side only for the native-validated
+    swTolSYMMETRIC validity pattern. Notes and raw fragments are copied as
+    evidence, not interpreted as a full display string or an ISO profile. The
+    importer does not derive physical feature identities from attached-entity
+    fingerprints or geometry, or invent text or tolerances absent from the source
+    report.
     """
     if not isinstance(report, dict):
         raise SolidWorksProbeImportError("Le rapport SolidWorks doit être un objet JSON")
@@ -384,11 +425,22 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         dimension_warnings = raw.get("warnings", [])
         if not isinstance(dimension_warnings, list) or any(not isinstance(item, str) for item in dimension_warnings):
             raise SolidWorksProbeImportError(f"{context}.warnings doit être une liste de chaînes")
-        source_warnings.extend(f"{annotation_id}: {warning}" for warning in dimension_warnings)
         individual_tolerance, tolerance_warning = _individual_tolerance(
             raw,
             parameter_type=model_parameter_type,
             context=context,
+        )
+        symmetric_bounds_normalized = (
+            isinstance(individual_tolerance, dict)
+            and individual_tolerance.get("normalization_method") == "symmetric_maximum_mirrored"
+        )
+        expected_symmetric_warning = (
+            "Type de tolérance présent, mais les deux bornes numériques ne sont pas déclarées valides par SolidWorks."
+        )
+        source_warnings.extend(
+            f"{annotation_id}: {warning}"
+            for warning in dimension_warnings
+            if not (symmetric_bounds_normalized and warning == expected_symmetric_warning)
         )
         if tolerance_warning:
             source_warnings.append(tolerance_warning)
@@ -448,7 +500,7 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     ]
     if tolerance_count < len(dimensions):
         extraction_warnings.append(
-            f"Tolérances individuelles à deux bornes explicitement valides: {tolerance_count}/{len(dimensions)}; "
+            f"Tolérances individuelles normalisées avec preuves suffisantes: {tolerance_count}/{len(dimensions)}; "
             "les autres restent non résolues et ne sont pas déduites du texte ou d'une norme."
         )
     if notes_requested is False or note_scan_status == "not_requested":

@@ -2577,9 +2577,22 @@ def _dimension_tolerance_evidence(
     elif evidence["type_names"] and not set(evidence["type_names"]).intersection(
         {"swTolNONE", "swTolBASIC", "swTolBLOCK", "swTolGeneral"}
     ) and not all(bound["valid"] for bound in bounds):
-        warnings.append(
-            "Type de tolérance présent, mais les deux bornes numériques ne sont pas déclarées valides par SolidWorks."
+        symmetric_maximum_value = _finite_float(evidence["maximum"].get("system_value"))
+        symmetric_upper_only = (
+            evidence["type_code"] == 4
+            and symmetric_maximum_value is not None
+            and symmetric_maximum_value >= 0
+            and evidence["minimum"].get("read_status") == "returned"
+            and evidence["minimum"].get("validity_code") == 1
+            and evidence["minimum"].get("valid") is False
+            and evidence["maximum"].get("read_status") == "returned"
+            and evidence["maximum"].get("validity_code") == 0
+            and evidence["maximum"].get("valid") is True
         )
+        if not symmetric_upper_only:
+            warnings.append(
+                "Type de tolérance présent, mais les deux bornes numériques ne sont pas déclarées valides par SolidWorks."
+            )
     elif evidence["type_code"] is not None and not evidence["type_names"]:
         warnings.append(
             "Type de tolérance conservé comme code brut; aucun nom n'a pu être établi depuis les constantes swconst."

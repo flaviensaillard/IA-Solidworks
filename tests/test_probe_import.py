@@ -243,6 +243,107 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         )
         validate_digest(digest)
 
+    def test_symmetric_tolerance_uses_valid_maximum_as_mirrored_magnitude(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["system_value"] = 0.01
+        raw_dimension["model_dimension_type_code"] = 0
+        symmetric_warning = "Type de tolérance présent, mais les deux bornes numériques ne sont pas déclarées valides par SolidWorks."
+        raw_dimension["warnings"] = [symmetric_warning]
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 4,
+            "type_names": ["swTolSYMMETRIC"],
+            "type_name_mapping_status": "matched",
+            "bounds_value_semantics": "signed_deviation_from_nominal",
+            "minimum": {
+                "method": "IDimensionTolerance.GetMinValue2",
+                "read_status": "returned",
+                "validity_code": 1,
+                "system_value": 0.0,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": False,
+            },
+            "maximum": {
+                "method": "IDimensionTolerance.GetMaxValue2",
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": 0.00004,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+        }
+
+        digest = import_solidworks_probe_report(source)
+        tolerance = digest["dimensions"][0]["individual_tolerance"]
+
+        self.assertEqual(tolerance["unit"], "mm")
+        self.assertAlmostEqual(tolerance["lower_deviation"], -0.04)
+        self.assertAlmostEqual(tolerance["upper_deviation"], 0.04)
+        self.assertEqual(tolerance["normalization_method"], "symmetric_maximum_mirrored")
+        self.assertEqual(
+            digest["dimensions"][0]["source_evidence"]["dimension_tolerance_evidence"]["minimum"]["validity_code"],
+            1,
+        )
+        self.assertEqual(digest["dimensions"][0]["source_evidence"]["warnings"], [symmetric_warning])
+        self.assertFalse(any(symmetric_warning in warning for warning in digest["extraction_warnings"]))
+        validate_digest(digest)
+
+        digest["dimensions"][0]["general_tolerance_reference"] = {
+            "status": "resolved",
+            "lower_deviation": -0.02,
+            "upper_deviation": 0.02,
+            "unit": "mm",
+            "standard": "ISO 2768-1:1989",
+            "class": "m",
+            "rule_ref": "test-only reference",
+        }
+        report = analyze_digest(digest)
+        finding = next(item for item in report["findings"] if item["rule_id"] == "TOL-INDIVIDUAL-WIDER-THAN-GENERAL")
+        self.assertEqual(
+            finding["evidence"]["dimension"]["effective_tolerance"]["normalization_method"],
+            "symmetric_maximum_mirrored",
+        )
+
+    def test_symmetric_tolerance_is_not_mirrored_without_exact_validity_pattern(self) -> None:
+        base_evidence = {
+            "status": "returned",
+            "type_code": 4,
+            "type_names": ["swTolSYMMETRIC"],
+            "bounds_value_semantics": "signed_deviation_from_nominal",
+            "minimum": {
+                "read_status": "returned",
+                "validity_code": 1,
+                "system_value": 0.0,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": False,
+            },
+            "maximum": {
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": 0.00004,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+        }
+        invalid_variants = []
+        invalid_maximum = copy.deepcopy(base_evidence)
+        invalid_maximum["maximum"].update(validity_code=1, valid=False)
+        invalid_variants.append(invalid_maximum)
+        unavailable_minimum = copy.deepcopy(base_evidence)
+        unavailable_minimum["minimum"].update(read_status="error")
+        invalid_variants.append(unavailable_minimum)
+        negative_magnitude = copy.deepcopy(base_evidence)
+        negative_magnitude["maximum"]["system_value"] = -0.00004
+        invalid_variants.append(negative_magnitude)
+
+        for evidence in invalid_variants:
+            with self.subTest(evidence=evidence):
+                source = read_native_report()
+                source["dimensions"][0]["dimension_tolerance_evidence"] = evidence
+                digest = import_solidworks_probe_report(source)
+                self.assertIsNone(digest["dimensions"][0]["individual_tolerance"])
+
     def test_angular_individual_tolerance_deviations_are_converted_to_degrees(self) -> None:
         source = read_native_report()
         raw_dimension = source["dimensions"][0]

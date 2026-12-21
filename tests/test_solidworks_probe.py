@@ -861,6 +861,27 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(evidence["maximum"]["system_value"], 0.0002)
         self.assertEqual(display.text_calls, [1, 2, 3, 4])
 
+    def test_symmetric_tolerance_keeps_valid_maximum_without_false_partial_warning(self) -> None:
+        annotation = FakeAnnotation("D1", [0], [None])
+        tolerance = FakeTolerance(4, 0.0, 0.00004, minimum_status=1, maximum_status=0)
+        dimension = FakeDimension("D1@Sketch", 0.01, parameter_type=0, tolerance=tolerance)
+        display = FakeDisplayDimension(annotation, dimension, display_type=2, diametric=False)
+        drawing = FakeDrawingDocument(
+            [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+        )
+        constants = type("FakeSwconst", (), {"swTolSYMMETRIC": 4})()
+
+        result = extract_probe(drawing, typed=fake_typed, constants=constants)
+
+        evidence = result["dimensions"][0]["dimension_tolerance_evidence"]
+        self.assertEqual(evidence["type_names"], ["swTolSYMMETRIC"])
+        self.assertFalse(evidence["minimum"]["valid"])
+        self.assertTrue(evidence["maximum"]["valid"])
+        self.assertEqual(evidence["maximum"]["system_value"], 0.00004)
+        self.assertFalse(
+            any("les deux bornes numériques" in warning for warning in result["dimensions"][0]["warnings"])
+        )
+
     def test_hidden_line_style_preferences_are_read_only_and_report_their_scopes(self) -> None:
         constants = type(
             "FakeSwconst",

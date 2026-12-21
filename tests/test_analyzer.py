@@ -257,6 +257,21 @@ class DigestContractTests(unittest.TestCase):
         with self.assertRaises(DigestValidationError):
             validate_digest(digest([dimension("D1", feature="hole-1"), dimension("D1", feature="hole-1")] ))
 
+    def test_unknown_tolerance_normalization_method_is_rejected(self) -> None:
+        item = dimension(
+            "L1",
+            feature="edge-1",
+            kind="linear",
+            individual={
+                "lower_deviation": -0.04,
+                "upper_deviation": 0.04,
+                "unit": "mm",
+                "normalization_method": "guessed_from_text",
+            },
+        )
+        with self.assertRaisesRegex(DigestValidationError, "normalization_method n'est pas pris en charge"):
+            validate_digest(digest([item]))
+
     def test_invalid_tolerance_order_is_rejected(self) -> None:
         item = dimension(
             "L1",
