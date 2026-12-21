@@ -255,6 +255,66 @@ Pour les six silhouettes de chacune des vues 3 et 4, `GetCurve` a été comparé
 
 Les comparaisons des deux courbes de face par silhouette ont également été produites pour les 24 cas : **zéro candidate dans chacune des trois variantes et zéro erreur de comparaison**. Les 12 enregistrements conservent `source_model_entity_unavailable`; `source_silhouette_curve_face_edge_match_accepted`, `source_silhouette_curve_face_edge_view_transform_match_accepted` et `source_silhouette_curve_face_edge_polyline_match_accepted` restent tous `false`, avec des listes d'indices candidats vides. Ces écarts ne valident donc aucun repère de `ISilhouetteEdge.GetCurve`; puisque les contrôles positifs ne s'alignent pas non plus, les absences de candidate ne prouvent ni absence de lien ni identité différente. Aucune conclusion topologique ou sur le rendu des pointillés n'est tirée.
 
-Le rapport montre que les écarts symétriques ne disent pas, à eux seuls, si la polyligne ne couvre qu'une portion de la courbe ou si les points sont dans des repères différents. Le diagnostic de travail suivant ajoute donc, pour chaque variante, les maxima dirigés courbe-échantillons→polyligne et points-polyligne→courbe-échantillons, plus les nombres d'échantillons/points. Cela aide à discriminer couverture partielle et désaccord de coordonnées sans établir de lien topologique ni modifier les classifications. Le test simulé comprend une polyligne contenue dans une courbe et vérifie l'asymétrie attendue. Cette extension n'a pas encore été exécutée sous SolidWorks natif.
+Le diagnostic directionnel conserve les deux maxima orientés, sans les réduire à un seul écart symétrique. Le test simulé comprend une polyligne contenue dans une courbe et vérifie l'asymétrie attendue ; la mesure reste un indice géométrique échantillonné, pas un lien topologique.
 
-La suite complète locale a passé 60 tests (16 règles déterministes et 44 cas de sonde simulés), notamment la calibration simulée de `ModelToViewTransform`, les trois repères de `GetCurve` contre sa polyligne source et le diagnostic d'écarts dirigés. Cela valide le comportement simulé seulement, pas la géométrie native.
+La suite complète locale a passé 60 tests (16 règles déterministes et 44 cas de sonde simulés), notamment la calibration simulée de `ModelToViewTransform`, les trois repères de `GetCurve` contre sa polyligne source et le diagnostic d'écarts dirigés. Ces tests vérifient le comportement simulé ; les résultats natifs ci-dessous sont ceux du rapport SolidWorks fourni.
+
+## Rapport natif directionnel — commit `c4d2fc4`
+
+Le JSON `solidworks-hlv-edge-silhouette-directional-c4d2fc4.json` (503 766 octets, SHA-256 `4bf74ee9aed145adef3a18f2700c3e6641a9b8140503ffb10420ee4791b853ee`) indique le dessin `24-019-5298.SLDDRW`, SOLIDWORKS `31.5.0`, `read_only: true`, `opened_by_probe: true`, `opened_readonly_by_probe: true`, `view_edge_visibility_only: true`, `warnings: []` et `GetMathUtility` disponible. Son empreinte de portée est `2ad94340930eb9c66c74b2f6c46da305f22f9243bc80f2b15b66d37199cee430`. Le JSON fourni n'est pas archivé dans le dépôt.
+
+Cinq vues sont présentes. Les deux vues HLR (vue 1 et coupe A-A) sont `skipped_not_hlv` et n'ont pas de mesures directionnelles. Les trois vues HLV ont un contrôle positif passé et ces comptes : vue 2, 10/10 appariées et aucune silhouette non résolue ; vue 3, 13 appariées et 6 `source_model_entity_unavailable` ; vue 4, 15 appariées et 6 `source_model_entity_unavailable`. Les 38 contrôles positifs sont tous mesurés. Les 12 classifications non résolues ne changent pas.
+
+Les tableaux donnent des millimètres. Pour chaque enregistrement, `C→P` est le maximum des distances des échantillons de courbe à la polyligne ; `P→C` est le maximum des distances des points de la polyligne à la polyligne échantillonnée de la courbe. Chaque cellule directionnelle indique le minimum–maximum puis la médiane de ces maxima par enregistrement. `|Δ|` est la différence absolue appariée entre les deux directions, résumée par sa médiane et son maximum sur le groupe. Les trois variantes sont : courbe brute ; après `ModelToViewTransform` ; après `ModelToViewTransform` puis normalisation XY par l'inverse de `GetXform`.
+
+### Contrôles visibles mappés — comparaison à leur propre polyligne
+
+| Vue HLV | Variante | n | C→P (min–max ; méd.) | P→C (min–max ; méd.) | `|Δ|` (méd. ; max) |
+|---|---|---:|---:|---:|---:|
+| 2 | Brute | 10 | 37,537–154,318 ; 140,923 | 37,537–153,799 ; 139,269 | 0,527 ; 4,007 |
+| 2 | `ModelToViewTransform` | 10 | 132,583–247,666 ; 169,298 | 131,649–249,531 ; 223,859 | 4,970 ; 55,437 |
+| 2 | Transform + inverse XY de `GetXform` | 10 | 76,322–121,140 ; 104,769 | 70,178–121,140 ; 93,227 | 3,211 ; 34,941 |
+| 3 | Brute | 13 | 19,723–161,133 ; 100,817 | 19,723–161,133 ; 100,830 | 0,000 ; 1,171 |
+| 3 | `ModelToViewTransform` | 13 | 43,052–265,117 ; 102,579 | 57,229–248,404 ; 105,328 | 7,283 ; 42,326 |
+| 3 | Transform + inverse XY de `GetXform` | 13 | 26,868–200,062 ; 85,235 | 29,997–125,100 ; 82,298 | 3,392 ; 109,785 |
+| 4 | Brute | 15 | 68,950–121,846 ; 106,743 | 68,172–121,147 ; 106,743 | 0,000 ; 3,016 |
+| 4 | `ModelToViewTransform` | 15 | 383,610–472,509 ; 394,230 | 384,553–473,102 ; 398,687 | 4,457 ; 17,960 |
+| 4 | Transform + inverse XY de `GetXform` | 15 | 73,830–121,140 ; 102,591 | 68,717–121,140 ; 102,713 | 3,392 ; 30,863 |
+
+Les écarts des contrôles sont élevés dans les deux directions et sous les trois variantes. Un cas extrême atteint `|Δ| = 109,785 mm` pour la variante complète en vue 3, mais la médiane y est `3,392 mm` et les deux résidus directionnels restent eux-mêmes élevés. Les contrôles positifs d'appariement persistent mentionnés plus haut ont passé leur propre vérification ; leurs distances dirigées constituent une mesure géométrique séparée et ne valident pas la chaîne de coordonnées par rapport à `GetPolylines7`.
+
+### `ISilhouetteEdge.GetCurve` non résolues — comparaison à la polyligne source
+
+Six enregistrements sont présents dans chacune des vues 3 et 4 ; chaque courbe compte 9 échantillons et chaque polyligne source 2 points. La vue 2 n'a aucune silhouette non résolue.
+
+| Vue HLV | Variante | n | C→P (min–max ; méd.) | P→C (min–max ; méd.) | `|Δ|` (méd. ; max) |
+|---|---|---:|---:|---:|---:|
+| 3 | Brute | 6 | 63,640–77,318 ; 71,889 | 63,388–77,524 ; 71,744 | 0,229 ; 1,506 |
+| 3 | `ModelToViewTransform` | 6 | 78,883–86,760 ; 83,230 | 79,882–87,268 ; 83,760 | 0,631 ; 1,567 |
+| 3 | Transform + inverse XY de `GetXform` | 6 | 65,368–88,102 ; 75,117 | 67,119–87,664 ; 78,132 | 2,168 ; 10,545 |
+| 4 | Brute | 6 | 63,820–91,071 ; 77,904 | 63,820–91,071 ; 74,924 | 0,000 ; 8,759 |
+| 4 | `ModelToViewTransform` | 6 | 460,176–475,049 ; 466,127 | 462,093–475,156 ; 469,829 | 1,908 ; 7,795 |
+| 4 | Transform + inverse XY de `GetXform` | 6 | 69,527–82,861 ; 72,180 | 72,132–83,726 ; 82,861 | 2,605 ; 10,681 |
+
+Les courbes silhouette ont des maxima dirigés de même ordre dans chaque hypothèse, malgré des résidus très élevés. L'écart médian absolu entre directions varie de 0 à 2,605 mm ; le maximum isolé est 10,681 mm. La plupart des directions ne favorisent donc pas fortement une couverture unilatérale. Dans les vues 3 et 4, certaines variantes transformées ont une direction légèrement plus grande pour les six enregistrements ; cette différence reste faible face aux résidus (par exemple 1,908 mm de médiane contre environ 466–470 mm en vue 4 sous `ModelToViewTransform`) et la tendance n'est pas stable dans les données brutes ni entre toutes les hypothèses.
+
+### Courbes des deux arêtes de face — mesures candidates contre la polyligne source
+
+Ces lignes représentent 2 courbes de bord évaluées par chacun des 6 enregistrements silhouettes (12 comparaisons par vue). Ce sont des mesures candidates, pas des liens établis entre les objets. Chaque comparaison a été calculée sans erreur. Les cellules gardent le même format que ci-dessus.
+
+| Vue HLV | Variante | n | C→P (min–max ; méd.) | P→C (min–max ; méd.) | `|Δ|` (méd. ; max) |
+|---|---|---:|---:|---:|---:|
+| 3 | Brute | 12 | 69,584–77,318 ; 74,964 | 63,388–71,568 ; 68,761 | 5,608 ; 7,496 |
+| 3 | `ModelToViewTransform` | 12 | 78,883–87,712 ; 83,230 | 79,444–87,382 ; 83,166 | 0,175 ; 0,561 |
+| 3 | Transform + inverse XY de `GetXform` | 12 | 71,554–88,102 ; 75,243 | 67,119–82,298 ; 78,590 | 4,672 ; 6,690 |
+| 4 | Brute | 12 | 65,622–91,640 ; 76,321 | 63,236–88,568 ; 75,987 | 3,109 ; 5,158 |
+| 4 | `ModelToViewTransform` | 12 | 462,093–477,662 ; 468,349 | 460,176–472,571 ; 467,210 | 2,565 ; 5,091 |
+| 4 | Transform + inverse XY de `GetXform` | 12 | 72,132–86,499 ; 75,697 | 69,527–81,012 ; 79,259 | 3,562 ; 6,386 |
+
+Pour ces 24 comparaisons, le compte de candidate acceptée est `0` pour chacune des trois variantes ; `comparison_error_count` vaut `0` et les champs d'acceptation restent `false`. Les 12 sources demeurent `source_model_entity_unavailable`.
+
+### Interprétation bornée
+
+Les écarts directionnels ne montrent pas d'asymétrie grande et stable qui permettrait de privilégier l'hypothèse d'une polyligne ne couvrant qu'une portion de la courbe. Certaines mesures ont un sens privilégié dans une variante et s'inversent ou s'atténuent dans une autre ; les écarts centraux restent faibles par rapport aux distances mesurées. À l'inverse, de grandes distances dans les deux directions pourraient résulter d'un désaccord de repère ou d'autres différences d'échantillonnage ; le rapport ne permet pas d'en choisir la cause. Comme les 38 contrôles eux-mêmes ne s'alignent pas à faible déviation, aucune des trois hypothèses (`GetCurve` brut, `ModelToViewTransform`, transform suivi de l'inverse XY de `GetXform`) n'est validée.
+
+Ces statistiques sont des maxima sur des échantillons et non une distance de Hausdorff continue. Elles ne permettent ni d'identifier une arête, ni d'établir ou d'exclure un lien topologique, ni de conclure à la présence/absence des pointillés. Aucun seuil ou classement n'est modifié : les 12 enregistrements des vues 3 et 4 restent non résolus.
