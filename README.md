@@ -2,15 +2,15 @@
 
 Assistant d'aide à la revue de plans mécaniques SolidWorks (`.SLDDRW`), destiné à relire un plan avant validation par un responsable de bureau d'études.
 
-> **État : première chaîne de données réelle en place, revue encore partielle.** Le moteur Python analyse des `DrawingDigest` JSON synthétiques et peut importer un rapport natif JSON pris en charge par la sonde SolidWorks. Sur le rapport v4 archivé (produit avant l'ajout de la lecture des notes et tolérances), 31 dimensions sont importées; 30 ont des entités attachées retournées et une a un retour `None`. Une exécution native récente sous SOLIDWORKS 2023 SP5 a confirmé la lecture de notes et deux cas d'affichage de tolérance individuelle (`swTolBILAT` et `swTolSYMMETRIC`), sans valider tous les types. Le code conserve les notes brutes; il ne résout ni les profils généraux ni les tables ISO, et aucune identité physique exacte ou chaîne d'affichage complète n'est déduite. **Un rapport sans constat n'est donc pas une preuve que le plan est conforme.**
+> **État : résolveur ISO 2768-1:1989 classe m ajouté, revue encore partielle.** Le moteur Python analyse des `DrawingDigest` JSON synthétiques et peut importer un rapport natif JSON pris en charge par la sonde SolidWorks. Le rapport v4 archivé (produit avant l'ajout de la lecture des notes et tolérances) contient 31 dimensions, mais aucune note ni preuve de tolérance individuelle; il ne démontre donc pas une application positive du nouveau profil. Une validation native SOLIDWORKS 2023 SP5 a confirmé la lecture de notes et deux cas de tolérance individuelle (`swTolBILAT` et `swTolSYMMETRIC`), sans valider tous les types. **Un rapport sans constat n'est pas une preuve que le plan est conforme.**
 >
 > Le BE confirme que `RD19` et `RD4` cotent le même alésage dans deux vues, tandis que `RD3`, de même valeur, est un contrôle négatif d'axe distinct. Cette vérité terrain n'est pas transformée en règle spéciale ni en identité géométrique automatique. La recherche distincte sur le lien des sources silhouette à une `IEdge` est clôturée : la calibration n'a pas validé de repère réutilisable et les classifications restent non résolues. Elle ne permet aucune conclusion sur la présence ou l'absence des pointillés cachés. Voir le [compte rendu SolidWorks](docs/VALIDATION-SOLIDWORKS-2023-SP5.md).
 
 ## Objectif
 
-Repérer les erreurs probables d'un plan, les cotes redondantes ou surabondantes, les cotations possiblement manquantes et les incohérences de tolérances — avec des éléments de preuve liés au plan. La cible initiale est **ISO 2768-mK, édition 1989** (partie 1, classe `m`, et partie 2, classe `K`), édition confirmée par l'utilisateur. Les sources autorisées pour valider les tables et les règles internes applicables restent à préciser.
+Repérer les erreurs probables d'un plan, les cotes redondantes ou surabondantes, les cotations possiblement manquantes et les incohérences de tolérances — avec des éléments de preuve liés au plan. La cible confirmée est **ISO 2768-mK:1989**. Le résolveur actuel n'implémente que la partie 1, classe dimensionnelle `m`; la partie 2 et la classe géométrique `K` restent hors périmètre.
 
-L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur. Les vérifications numériques et normatives seront faites par des règles déterministes et traçables ; le modèle servira surtout à expliquer les résultats et à examiner les cas ambigus.
+L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur. Les vérifications numériques et normatives sont faites par des règles déterministes et traçables ; le modèle servira surtout à expliquer les résultats et à examiner les cas ambigus.
 
 ## Documents du projet
 
@@ -22,11 +22,43 @@ L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur.
 
 ## Prototype actuel
 
-Le cœur déterministe prend un `DrawingDigest` JSON v0.1. La commande `solidworks-review` accepte aussi le JSON d'un rapport natif de type `solidworks_drawing_attachment_diagnostic` : elle le normalise, lance les règles et peut enregistrer le digest intermédiaire.
+Le cœur déterministe prend un `DrawingDigest` JSON v0.1. La commande `solidworks-review` accepte aussi le JSON d'un rapport natif de type `solidworks_drawing_attachment_diagnostic` : elle le normalise, résout les profils couverts, lance les règles et peut enregistrer le digest intermédiaire.
 
-L'import est volontairement conservateur : il ne transforme pas les empreintes d'entités attachées en identité de caractéristique physique et ne reconstruit pas le texte complet à partir des fragments. Une validation native SOLIDWORKS 2023 SP5 confrontée à l'affichage a confirmé les écarts signés pour un cas bilatéral et la lecture du maximum positif pour un cas symétrique. Pour `swTolSYMMETRIC` (code 4), l'import reflète ce maximum en borne basse uniquement si `GetMaxValue2` est valide (code 0) et `GetMinValue2` renvoie le statut invalide attendu (code 1) ; la méthode de normalisation est conservée dans le digest. Les autres types requièrent deux bornes valides et leur sémantique n'est pas extrapolée à partir de ces deux cas ; l'ambiguïté de l'alias FIT/METRIC reste visible. Les notes restent brutes, sans interprétation normative, et aucune tolérance générale n'est calculée. Les avertissements et la couverture incomplète paraissent dans le rapport. Les règles de redondance ne s'exécutent que si un digest fournit une référence physique marquée exacte.
+Le résolveur reconnaît la désignation de projet `ISO 2768 mK` ainsi que les formes avec tiret et édition explicite (`ISO 2768-mK:1989`). Le raccourci sans année est ramené à l'édition 1989 choisie pour ce projet. Pour les rapports natifs, une note de cartouche/feuille ou un texte explicitement présenté comme tolérance générale est requis; une mention locale de vue ne suffit pas à activer le profil. La table linéaire de classe `m` s'applique aux dimensions linéaires, diamètres et profondeurs en mm, de 0,5 à 4000 mm, uniquement quand l'absence de tolérance individuelle et le rôle pilotant sont établis. Lorsqu'une tolérance individuelle valide existe, la table générale peut être conservée comme référence de comparaison, avec `applies_to_dimension: false`; elle ne remplace pas la tolérance effective. Les rayons, chanfreins, cotes de référence, types hors périmètre et la classe géométrique `K` ne sont pas résolus par ce module. Une cote sous 0,5 mm, au-dessus de 4000 mm, ou dont les données requises manquent reste explicitement non résolue.
 
-L'exemple `examples/digest-synthetic.json` est **entièrement synthétique** : les valeurs normatives qui y figurent servent aux tests et ne constituent pas un référentiel ISO validé.
+Le statut `no_title_block` indique que `ISheet.TitleBlock` a retourné `None`; il ne contredit pas une note de cartouche visible qui n'est pas exposée par cette API. Si l'application du profil est confirmée par l'utilisateur ou le BE mais que la sonde ne l'a pas extraite, la fournir explicitement au moyen de [`schemas/provided-standard-note-0.1.schema.json`](schemas/provided-standard-note-0.1.schema.json), avec une provenance :
+
+```json
+{
+  "schema_version": "0.1.0",
+  "standard_note": "ISO 2768 mK",
+  "source": "Mention confirmée au cartouche; API SolidWorks: no_title_block"
+}
+```
+
+Passer ce sidecar avec `--standard-note-input`. Le rapport marque alors la note comme `provided`, conserve sa provenance et distingue cette information d'une note lue par l'API.
+
+Pour les angles, la table est choisie selon la **longueur explicitement fournie du côté le plus court**, jamais selon la seule valeur de l'angle. La sonde actuelle n'a pas de voie d'extraction native démontrée et validée pour cette longueur; la déduire des entités attachées ou de l'angle serait incertain. La voie recommandée est un sidecar JSON indépendant, dont le contrat est [`schemas/angular-shorter-side-input-0.1.schema.json`](schemas/angular-shorter-side-input-0.1.schema.json) :
+
+```json
+{
+  "schema_version": "0.1.0",
+  "angular_shorter_side_lengths": [
+    {
+      "annotation_id": "ID_EXISTANT_DE_LA_COTE",
+      "value": 40.0,
+      "unit": "mm",
+      "source": "mesure vérifiée sur feuille 1, vue A"
+    }
+  ]
+}
+```
+
+Remplacer `ID_EXISTANT_DE_LA_COTE` par l'`annotation_id` exact du rapport natif. La provenance non vide est nécessaire à la résolution; si elle manque, l'import continue et laisse l'angle non résolu. La valeur et sa provenance sont conservées dans le digest et le rapport; le programme ne vérifie pas l'exactitude de la mesure ni du texte de provenance, qui restent à confirmer par le BE. La commande accepte ce fichier par `--angular-shorter-side-lengths`; les entrées sont rattachées par identifiant, sans modifier le rapport natif ni le sidecar. Une tolérance individuelle ou une lecture API inconnue bloque aussi la substitution par une tolérance générale.
+
+Les valeurs tabulaires du résolveur sont des données numériques normalisées et les deux pages secondaires sélectionnées par l'utilisateur concordent; elles **n'ont pas été vérifiées contre un exemplaire officiel du texte ISO**. Aucun texte intégral de norme n'est embarqué. L'import reste conservateur : il ne transforme pas les empreintes d'entités attachées en identité de caractéristique physique et ne reconstruit pas le texte complet à partir des fragments. Une validation native SOLIDWORKS 2023 SP5 confrontée à l'affichage a confirmé les écarts signés pour un cas bilatéral et la lecture du maximum positif pour un cas symétrique. Pour `swTolSYMMETRIC` (code 4), l'import reflète ce maximum en borne basse uniquement si `GetMaxValue2` est valide (code 0) et `GetMinValue2` renvoie le statut invalide attendu (code 1) ; la méthode de normalisation est conservée dans le digest. Les autres types requièrent deux bornes valides et leur sémantique n'est pas extrapolée à partir de ces deux cas ; l'ambiguïté de l'alias FIT/METRIC reste visible.
+
+L'exemple `examples/digest-synthetic.json` est **entièrement synthétique** : les valeurs et références qu'il contient servent de fixture et ne constituent pas une validation officielle de la norme.
 
 Pour exécuter les tests et l'exemple depuis le dépôt :
 
@@ -44,9 +76,19 @@ PYTHONPATH=src python3 -m solidworks_review \
   --output /tmp/drawing-review.json
 ```
 
-Le JSON source n'est jamais modifié; pour l'import natif, le programme exige que le rapport indique `read_only: true`, et les chemins de sortie ne peuvent pas remplacer l'entrée. Sous PowerShell, définir d'abord `$env:PYTHONPATH = 'src'`.
+Pour ajouter des longueurs angulaires explicitement vérifiées sans modifier le rapport natif :
 
-La prochaine étape du MVP est d'exécuter la sonde mise à jour sous SOLIDWORKS 2023 SP5 et de vérifier les notes, les statuts et la sémantique des bornes de tolérance individuelle; il faudra ensuite identifier une source autorisée pour les profils généraux et les tables ISO 2768-mK:1989. L'API ne fournit pas nécessairement le texte d'affichage complet; les fragments ne seront pas assemblés en texte supposé. Aucun modèle IA ni changement automatique du dessin n'est activé.
+```sh
+PYTHONPATH=src python3 -m solidworks_review /chemin/vers/solidworks-probe.json \
+  --standard-note-input /chemin/vers/provided-standard-note.json \
+  --angular-shorter-side-lengths /chemin/vers/angular-side-lengths.json \
+  --digest-output /tmp/drawing-digest.json \
+  --output /tmp/drawing-review.json
+```
+
+Le JSON source et le sidecar ne sont jamais modifiés; pour l'import natif, le programme exige que le rapport indique `read_only: true`, et les chemins de sortie ne peuvent pas remplacer l'entrée ni le sidecar. Sous PowerShell, définir d'abord `$env:PYTHONPATH = 'src'`.
+
+La prochaine validation utile est une exécution SolidWorks récente avec la note générale et les preuves des types de tolérance individuels, puis un cas angulaire fournissant la longueur du côté le plus court. Le rapport v2 mentionné pendant le développement a `standard_note: null`, donc il ne valide pas la détection positive du profil. L'API ne fournit pas nécessairement le texte d'affichage complet; les fragments ne seront pas assemblés en texte supposé. Aucun modèle IA ni changement automatique du dessin n'est activé.
 
 ## Principes
 

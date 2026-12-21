@@ -1,8 +1,8 @@
 """Pure, deterministic rules for a normalized DrawingDigest.
 
-This module does not call SolidWorks or interpret the normative tables. The
-extractor/standards resolver must supply physical feature references and an
-edition-specific general-tolerance reference; unresolved inputs stay visible.
+This module does not call SolidWorks. Physical feature references remain
+extractor-supplied, while ISO general-tolerance references are delegated to the
+versioned standards resolver; unresolved inputs stay visible.
 """
 
 from __future__ import annotations
@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections import defaultdict
 from math import isclose, isfinite
 from typing import Any
+
+from .standards import resolve_general_tolerances
 
 ANALYZER_VERSION = "0.1.0"
 SUPPORTED_DIGEST_VERSION = "0.1.0"
@@ -19,6 +21,7 @@ _MEASUREMENT_KINDS = {
     "linear",
     "diameter",
     "radius",
+    "chamfer",
     "angle",
     "depth",
     "thread",
@@ -83,6 +86,27 @@ def validate_digest(digest: Any) -> None:
     drawing = digest.get("drawing")
     if not isinstance(drawing, dict) or not isinstance(drawing.get("file_name"), str) or not drawing["file_name"].strip():
         raise DigestValidationError("drawing.file_name doit être renseigné")
+    standard_note = drawing.get("standard_note")
+    if standard_note is not None and not isinstance(standard_note, str):
+        raise DigestValidationError("drawing.standard_note doit être une chaîne ou null")
+    standard_note_source = drawing.get("standard_note_source")
+    if standard_note_source is not None and standard_note_source not in {"detected_notes", "provided"}:
+        raise DigestValidationError("drawing.standard_note_source n'est pas pris en charge")
+    standard_note_provenance = drawing.get("standard_note_provenance")
+    if standard_note_provenance is not None and (
+        not isinstance(standard_note_provenance, str) or not standard_note_provenance.strip()
+    ):
+        raise DigestValidationError("drawing.standard_note_provenance doit être une chaîne non vide")
+    if standard_note_source == "provided" and not isinstance(standard_note_provenance, str):
+        raise DigestValidationError(
+            "drawing.standard_note_provenance doit être renseignée pour une note fournie explicitement"
+        )
+    profile = drawing.get("general_tolerance_profile")
+    if profile is not None:
+        if not isinstance(profile, dict):
+            raise DigestValidationError("drawing.general_tolerance_profile doit être un objet")
+        if profile.get("status") not in {"resolved", "unresolved", "not_found"}:
+            raise DigestValidationError("drawing.general_tolerance_profile.status invalide")
 
     dimensions = digest.get("dimensions")
     if not isinstance(dimensions, list):
@@ -107,6 +131,18 @@ def validate_digest(digest: Any) -> None:
         unit = dimension.get("unit")
         if not isinstance(unit, str) or unit not in _UNITS:
             raise DigestValidationError(f"{context}.unit doit valoir 'mm' ou 'deg'")
+        shorter_side = dimension.get("angular_shorter_side_length")
+        if shorter_side is not None:
+            if not isinstance(shorter_side, dict):
+                raise DigestValidationError(f"{context}.angular_shorter_side_length doit être un objet ou null")
+            _require_number(shorter_side, "value", f"{context}.angular_shorter_side_length")
+            if shorter_side.get("unit") != "mm":
+                raise DigestValidationError(f"{context}.angular_shorter_side_length.unit doit valoir 'mm'")
+            source = shorter_side.get("source")
+            if source is not None and (not isinstance(source, str) or not source.strip()):
+                raise DigestValidationError(
+                    f"{context}.angular_shorter_side_length.source doit être une chaîne non vide ou absente"
+                )
 
         role = dimension.get("role", "driving")
         if not isinstance(role, str) or role not in _ROLES:
@@ -150,6 +186,36 @@ def validate_digest(digest: Any) -> None:
                     expected_unit=unit,
                     require_provenance=True,
                 )
+                if "applies_to_dimension" in general and not isinstance(general["applies_to_dimension"], bool):
+                    raise DigestValidationError(
+                        f"{context}.general_tolerance_reference.applies_to_dimension doit être booléen"
+                    )
+                application_status = general.get("application_status")
+                if application_status is not None and application_status not in {
+                    "applies",
+                    "overridden_by_individual",
+                }:
+                    raise DigestValidationError(f"{context}.general_tolerance_reference.application_status invalide")
+                if "angular_shorter_side_length" in general:
+                    shorter_side_value = _require_number(
+                        general,
+                        "angular_shorter_side_length",
+                        f"{context}.general_tolerance_reference",
+                    )
+                    if shorter_side_value <= 0 or general.get("angular_shorter_side_length_unit") != "mm":
+                        raise DigestValidationError(
+                            f"{context}.general_tolerance_reference doit garder une longueur de côté court positive en mm"
+                        )
+                    shorter_side_source = general.get("angular_shorter_side_length_source")
+                    if not isinstance(shorter_side_source, str) or not shorter_side_source.strip():
+                        raise DigestValidationError(
+                            f"{context}.general_tolerance_reference.angular_shorter_side_length_source doit être renseignée"
+                        )
+                    input_method = general.get("angular_shorter_side_length_input_method")
+                    if input_method is not None and input_method != "external_sidecar":
+                        raise DigestValidationError(
+                            f"{context}.general_tolerance_reference.angular_shorter_side_length_input_method invalide"
+                        )
 
     notes = digest.get("notes", [])
     if not isinstance(notes, list):
@@ -221,6 +287,23 @@ def _tolerance_evidence(dimension: dict[str, Any]) -> dict[str, Any] | None:
     }
     if "normalization_method" in tolerance:
         evidence["normalization_method"] = tolerance["normalization_method"]
+    for key in (
+        "rule_id",
+        "rule_ref",
+        "applies_to_dimension",
+        "application_status",
+        "range",
+        "tolerance_notation",
+        "profile_id",
+        "profile_note_ids",
+        "source_provenance",
+        "angular_shorter_side_length",
+        "angular_shorter_side_length_unit",
+        "angular_shorter_side_length_source",
+        "angular_shorter_side_length_input_method",
+    ):
+        if key in tolerance:
+            evidence[key] = tolerance[key]
     return evidence
 
 
@@ -376,6 +459,17 @@ def _compare_individual_to_general(dimension: dict[str, Any]) -> dict[str, Any] 
         "class": general["class"],
         "rule_ref": general["rule_ref"],
     }
+    for key in (
+        "rule_id",
+        "profile_id",
+        "range",
+        "applies_to_dimension",
+        "application_status",
+        "profile_note_ids",
+        "source_provenance",
+    ):
+        if key in general:
+            norm_reference[key] = general[key]
     evidence = {
         "dimension": _dimension_evidence(dimension),
         "individual_tolerance": {
@@ -387,6 +481,19 @@ def _compare_individual_to_general(dimension: dict[str, Any]) -> dict[str, Any] 
             "lower_deviation": general["lower_deviation"],
             "upper_deviation": general["upper_deviation"],
             "unit": general["unit"],
+            **{
+                key: general[key]
+                for key in (
+                    "rule_id",
+                    "rule_ref",
+                    "range",
+                    "applies_to_dimension",
+                    "application_status",
+                    "profile_note_ids",
+                    "source_provenance",
+                )
+                if key in general
+            },
         },
     }
     annotation_ids = [dimension["annotation_id"]]
@@ -439,6 +546,8 @@ def _compare_individual_to_general(dimension: dict[str, Any]) -> dict[str, Any] 
 def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
     """Run deterministic prototype checks and return a JSON-serializable report."""
     validate_digest(digest)
+    digest = resolve_general_tolerances(digest)
+    validate_digest(digest)
     dimensions = digest["dimensions"]
     notes = digest.get("notes", [])
 
@@ -473,6 +582,28 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         if isinstance(dimension.get("general_tolerance_reference"), dict)
         and dimension["general_tolerance_reference"].get("status") == "unresolved"
     )
+    not_applicable_general = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("general_tolerance_reference"), dict)
+        and dimension["general_tolerance_reference"].get("status") == "not_applicable"
+    )
+    general_applied = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("general_tolerance_reference"), dict)
+        and dimension["general_tolerance_reference"].get("status") == "resolved"
+        and dimension["general_tolerance_reference"].get(
+            "applies_to_dimension", dimension.get("individual_tolerance") is None
+        ) is True
+    )
+    general_overridden_by_individual = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("general_tolerance_reference"), dict)
+        and dimension["general_tolerance_reference"].get("status") == "resolved"
+        and dimension["general_tolerance_reference"].get("application_status") == "overridden_by_individual"
+    )
     dimensions_with_displayed_text = sum(
         1
         for dimension in dimensions
@@ -503,6 +634,12 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
     )
     if not isinstance(notes_scan_status, str) or not notes_scan_status:
         notes_scan_status = "not_available"
+    general_tolerance_profile = digest["drawing"].get("general_tolerance_profile")
+    general_tolerance_profile_status = (
+        general_tolerance_profile.get("status")
+        if isinstance(general_tolerance_profile, dict)
+        else "not_available"
+    )
     by_severity: dict[str, int] = defaultdict(int)
     for finding in findings:
         by_severity[finding["severity"]] += 1
@@ -513,6 +650,14 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         "origin": digest.get("origin"),
         "source_report": digest.get("source_report"),
         "drawing": digest["drawing"],
+        "general_tolerance_references": [
+            {
+                "annotation_id": dimension["annotation_id"],
+                **dimension["general_tolerance_reference"],
+            }
+            for dimension in dimensions
+            if isinstance(dimension.get("general_tolerance_reference"), dict)
+        ],
         "coverage": {
             "dimensions_total": len(dimensions),
             "dimensions_with_displayed_text": dimensions_with_displayed_text,
@@ -524,7 +669,11 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
             "dimensions_with_inferred_feature_ref": inferred_refs,
             "dimensions_without_exact_feature_ref": len(dimensions) - exact_refs,
             "dimensions_with_resolved_general_tolerance_reference": resolved_general,
+            "dimensions_with_general_tolerance_applied": general_applied,
+            "dimensions_with_general_tolerance_overridden_by_individual": general_overridden_by_individual,
             "dimensions_with_unresolved_general_tolerance_reference": unresolved_general,
+            "dimensions_with_not_applicable_general_tolerance_reference": not_applicable_general,
+            "general_tolerance_profile_status": general_tolerance_profile_status,
             "notes_total": len(notes),
             "notes_with_text": notes_with_text,
             "notes_without_text": len(notes) - notes_with_text,
@@ -539,8 +688,23 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         },
         "limitations": [
             "A same-feature duplicate is reported only when the extractor supplies an exact physical_feature_ref.",
-            "The general-tolerance values are inputs from a standards resolver; this prototype does not compute ISO tables.",
-            "No finding means only that no implemented rule fired on the available data; it is not proof that the drawing is defect-free.",
+            (
+                "General tolerances are resolved only for ISO 2768-1:1989 class m linear/angular "
+                "dimensions in the implemented scope; radii, chamfers, and geometric class K "
+                "are not checked."
+            ),
+            (
+                "Angular ranges require an explicitly supplied shorter-side length; the nominal "
+                "angle is not used to infer that length."
+            ),
+            (
+                "The implemented ISO values were cross-checked between user-selected secondary "
+                "sources, not verified against an official copy of the standard."
+            ),
+            (
+                "No finding means only that no implemented rule fired on the available data; "
+                "it is not proof that the drawing is defect-free."
+            ),
             "This report is a partial review, not a declaration that the drawing conforms to all standards.",
         ],
     }

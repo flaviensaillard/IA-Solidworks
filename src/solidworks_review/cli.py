@@ -9,7 +9,13 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .analyzer import DigestValidationError, analyze_digest, validate_digest
-from .probe_import import SolidWorksProbeImportError, import_solidworks_probe_report
+from .probe_import import (
+    SolidWorksProbeImportError,
+    apply_angular_shorter_side_inputs,
+    apply_provided_standard_note,
+    import_solidworks_probe_report,
+)
+from .standards import resolve_general_tolerances
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,6 +33,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--digest-output",
         type=Path,
         help="écrire le DrawingDigest normalisé (utile avec un rapport natif)",
+    )
+    parser.add_argument(
+        "--angular-shorter-side-lengths",
+        type=Path,
+        help="sidecar JSON de mesures explicites, rattachées par annotation_id, pour les cotes angulaires",
+    )
+    parser.add_argument(
+        "--standard-note-input",
+        type=Path,
+        help="sidecar JSON d'une désignation générale explicitement fournie, avec sa provenance",
     )
     return parser
 
@@ -48,12 +64,30 @@ def _load_digest(payload: Any) -> dict[str, Any]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    input_sidecars = [
+        path
+        for path in (args.angular_shorter_side_lengths, args.standard_note_input)
+        if path is not None
+    ]
+    if any(_same_path(sidecar, args.input) for sidecar in input_sidecars):
+        print("Erreur: le rapport d'entrée et les sidecars doivent être des fichiers distincts", file=sys.stderr)
+        return 2
+    if (
+        args.angular_shorter_side_lengths is not None
+        and args.standard_note_input is not None
+        and _same_path(args.angular_shorter_side_lengths, args.standard_note_input)
+    ):
+        print("Erreur: les sidecars de note et de longueurs doivent être deux fichiers différents", file=sys.stderr)
+        return 2
     for output_path in (args.output, args.digest_output):
         if output_path is not None and _same_path(output_path, args.input):
             print(
                 "Erreur: un fichier de sortie ne peut pas remplacer le fichier d'entrée en lecture seule",
                 file=sys.stderr,
             )
+            return 2
+        if output_path is not None and any(_same_path(output_path, sidecar) for sidecar in input_sidecars):
+            print("Erreur: un fichier de sortie ne peut pas remplacer un sidecar en lecture seule", file=sys.stderr)
             return 2
     if args.output is not None and args.digest_output is not None and _same_path(args.output, args.digest_output):
         print("Erreur: --output et --digest-output doivent désigner deux fichiers différents", file=sys.stderr)
@@ -63,6 +97,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         with args.input.open("r", encoding="utf-8") as stream:
             payload = json.load(stream)
         digest = _load_digest(payload)
+        if args.standard_note_input is not None:
+            with args.standard_note_input.open("r", encoding="utf-8") as stream:
+                standard_note_payload = json.load(stream)
+            digest = apply_provided_standard_note(digest, standard_note_payload)
+        if args.angular_shorter_side_lengths is not None:
+            with args.angular_shorter_side_lengths.open("r", encoding="utf-8") as stream:
+                sidecar_payload = json.load(stream)
+            digest = apply_angular_shorter_side_inputs(digest, sidecar_payload)
+        validate_digest(digest)
+        digest = resolve_general_tolerances(digest)
         validate_digest(digest)
         report = analyze_digest(digest)
     except (

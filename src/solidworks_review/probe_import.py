@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import math
 import re
 from typing import Any
 
+from .standards import resolve_general_tolerances
+
 SUPPORTED_PROBE_SCHEMA_VERSION = "0.1.0"
 SUPPORTED_PROBE_KIND = "solidworks_drawing_attachment_diagnostic"
+SUPPORTED_ANGULAR_SIDE_INPUT_SCHEMA_VERSION = "0.1.0"
+SUPPORTED_STANDARD_NOTE_INPUT_SCHEMA_VERSION = "0.1.0"
 SYSTEM_VALUE_UNIT_NOTE = "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles."
 
 # IDimension.GetType returns swDimensionParamType_e. The supported values are
@@ -36,6 +41,7 @@ _DRIVEN_STATE_ROLES = {1: "reference", 2: "driving"}
 # https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDisplayDimension~Diametric.html
 
 _THREAD_DESIGNATION = re.compile(r"(?<![A-Z0-9])M\s*\d+(?:[.,]\d+)?", re.IGNORECASE)
+_CHAMFER_WORDS = re.compile(r"\b(?:CHAMFER(?:ED)?|CHANFREIN(?:S)?)\b", re.IGNORECASE)
 
 
 class SolidWorksProbeImportError(ValueError):
@@ -45,7 +51,10 @@ class SolidWorksProbeImportError(ValueError):
 def _finite_number(value: Any, *, context: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise SolidWorksProbeImportError(f"{context} doit être un nombre fini")
-    number = float(value)
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        raise SolidWorksProbeImportError(f"{context} doit être un nombre fini") from None
     if not math.isfinite(number):
         raise SolidWorksProbeImportError(f"{context} doit être un nombre fini")
     return number
@@ -91,12 +100,22 @@ def _measurement_kind(
     display_type: int | None,
     text_parts: dict[str, str | None],
 ) -> str:
+    combined_text = " ".join(value for value in text_parts.values() if value)
+    has_callout = any(text_parts.get(part) for part in ("callout_above", "callout_below"))
+    has_hole_marker = "<HOLE-" in combined_text.upper()
+    explicit_kind = record.get("measurement_kind")
+    if isinstance(explicit_kind, str) and explicit_kind.strip().lower() == "chamfer":
+        return "chamfer"
+    if _CHAMFER_WORDS.search(combined_text):
+        return "chamfer"
+    # A standalone C/CH prefix is commonly used for a chamfer callout. Since
+    # the importer does not reconstruct the full displayed string, exclude it
+    # conservatively rather than assigning the ordinary linear table.
+    prefix = text_parts.get("prefix")
+    if parameter_type == 0 and isinstance(prefix, str) and prefix.strip().upper() in {"C", "CH"}:
+        return "chamfer"
     if parameter_type == 1:
         return "angle"
-
-    combined_text = " ".join(value for value in text_parts.values() if value).upper()
-    has_callout = any(text_parts.get(part) for part in ("callout_above", "callout_below"))
-    has_hole_marker = "<HOLE-" in combined_text
     if _THREAD_DESIGNATION.search(combined_text):
         return "thread"
     if has_hole_marker or has_callout:
@@ -236,6 +255,34 @@ def _individual_tolerance(
     }, None
 
 
+def _angular_shorter_side_length(
+    record: dict[str, Any],
+    *,
+    context: str,
+) -> dict[str, Any] | None:
+    """Normalize an explicitly supplied shorter-side length; never infer one from angle geometry."""
+    raw_length = record.get("angular_shorter_side_length")
+    if raw_length is None:
+        return None
+    if not isinstance(raw_length, dict):
+        raise SolidWorksProbeImportError(
+            f"{context}.angular_shorter_side_length doit être un objet ou null"
+        )
+    value = _finite_number(
+        raw_length.get("value"),
+        context=f"{context}.angular_shorter_side_length.value",
+    )
+    if raw_length.get("unit") != "mm":
+        raise SolidWorksProbeImportError(
+            f"{context}.angular_shorter_side_length.unit doit valoir 'mm'"
+        )
+    result: dict[str, Any] = {"value": round(value, 9), "unit": "mm"}
+    source = raw_length.get("source")
+    if isinstance(source, str) and source.strip():
+        result["source"] = source.strip()
+    return result
+
+
 def _import_notes(report: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
     raw_notes = report.get("notes")
     if raw_notes is None:
@@ -300,6 +347,7 @@ def _source_evidence(
         "system_value",
         "dimension_type_code",
         "model_dimension_type_code",
+        "angular_shorter_side_length",
         "diametric",
         "driven_state",
         "display_text_parts",
@@ -322,8 +370,9 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     validity evidence are supported. A symmetric tolerance may mirror its valid
     maximum magnitude to the lower side only for the native-validated
     swTolSYMMETRIC validity pattern. Notes and raw fragments are copied as
-    evidence, not interpreted as a full display string or an ISO profile. The
-    importer does not derive physical feature identities from attached-entity
+    evidence, not interpreted as a full display string; the standards resolver
+    recognizes only its supported ISO 2768-mK:1989 profile and keeps incomplete
+    cases unresolved. The importer does not derive physical feature identities from attached-entity
     fingerprints or geometry, or invent text or tolerances absent from the source
     report.
     """
@@ -417,6 +466,13 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         else:
             display_type = _enum_integer(display_type_raw, context=f"{context}.dimension_type_code")
         text_parts = _text_parts(raw)
+        measurement_kind = _measurement_kind(
+            raw,
+            parameter_type=model_parameter_type,
+            display_type=display_type,
+            text_parts=text_parts,
+        )
+        shorter_side_length = _angular_shorter_side_length(raw, context=context)
 
         for name in ("sheet", "view"):
             if raw.get(name) is not None and not isinstance(raw.get(name), str):
@@ -445,32 +501,31 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         if tolerance_warning:
             source_warnings.append(tolerance_warning)
 
-        dimensions.append(
-            {
-                "annotation_id": annotation_id,
-                "sheet": raw.get("sheet"),
-                "view": raw.get("view"),
-                # GetText parts are fragments, not the complete formatted display string.
-                "displayed_text": None,
-                "measurement_kind": _measurement_kind(
-                    raw,
-                    parameter_type=model_parameter_type,
-                    display_type=display_type,
-                    text_parts=text_parts,
+        dimension = {
+            "annotation_id": annotation_id,
+            "sheet": raw.get("sheet"),
+            "view": raw.get("view"),
+            # GetText parts are fragments, not the complete formatted display string.
+            "displayed_text": None,
+            "measurement_kind": measurement_kind,
+            "value": normalized_value,
+            "unit": unit,
+            "role": _role(raw),
+            "pattern_count": None,
+            "physical_feature_ref": None,
+            "individual_tolerance": individual_tolerance,
+            "general_tolerance_reference": {
+                "status": "unresolved",
+                "reason": (
+                    "La référence générale sera résolue après détection du profil et "
+                    "contrôle des données disponibles."
                 ),
-                "value": normalized_value,
-                "unit": unit,
-                "role": _role(raw),
-                "pattern_count": None,
-                "physical_feature_ref": None,
-                "individual_tolerance": individual_tolerance,
-                "general_tolerance_reference": {
-                    "status": "unresolved",
-                    "reason": "Aucune résolution explicite de tolérance générale n'est fournie; les notes restent brutes.",
-                },
-                "source_evidence": _source_evidence(raw, system_value_unit=system_unit),
-            }
-        )
+            },
+            "source_evidence": _source_evidence(raw, system_value_unit=system_unit),
+        }
+        if shorter_side_length is not None:
+            dimension["angular_shorter_side_length"] = shorter_side_length
+        dimensions.append(dimension)
 
     source_report = {
         "format": "solidworks_probe_json",
@@ -484,6 +539,7 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "opened_readonly_by_probe": report.get("opened_readonly_by_probe"),
         "notes_requested": notes_requested,
         "note_scan_status": note_scan_status,
+        "notes_field_present": isinstance(report.get("notes"), list),
         "note_view_evidence": note_view_evidence,
         "limitations": source_limitations,
     }
@@ -491,8 +547,8 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     extraction_warnings = [
         "Le rapport ne fournit pas le texte d'affichage complet; les fragments bruts sont "
         "conservés dans source_evidence.",
-        "Aucune résolution explicite de tolérance générale n'est fournie; les notes ne sont "
-        "pas interprétées en profil ISO et aucune table ISO n'est appliquée.",
+        "Le résolveur général ne couvre que ISO 2768-1:1989 classe m pour les dimensions "
+        "linéaires et angulaires admissibles; les cas ambigus ou incomplets restent non résolus.",
         "Les entités attachées restent des éléments de preuve bruts; aucun "
         "physical_feature_ref exact n'est inféré.",
         "Les éventuels nombres de motif ne sont pas extraits; ils ne sont pas inférés "
@@ -509,12 +565,13 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         extraction_warnings.append("Le rapport source ne contient pas d'extraction de notes; leur absence n'est pas confirmée.")
     else:
         extraction_warnings.append(
-            f"{len(notes)} note(s) conservée(s) en texte brut; aucune n'est interprétée comme profil de tolérance générale."
+            f"{len(notes)} note(s) conservée(s) en texte brut; seules les désignations ISO 2768-mK:1989 "
+            "non ambiguës sont reconnues, sans interpréter la classe géométrique K."
         )
     if source_warnings:
         extraction_warnings.extend(dict.fromkeys(source_warnings))
 
-    return {
+    digest = {
         "schema_version": "0.1.0",
         "origin": "solidworks_extractor",
         "source_report": source_report,
@@ -529,3 +586,168 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "extraction_errors": [],
         "extraction_warnings": extraction_warnings,
     }
+    digest = resolve_general_tolerances(digest)
+    profile = digest["drawing"].get("general_tolerance_profile", {})
+    if profile.get("status") != "resolved" and isinstance(profile.get("reason"), str):
+        digest["extraction_warnings"].append(profile["reason"])
+    return digest
+
+
+def apply_angular_shorter_side_inputs(digest: Any, sidecar: Any) -> dict[str, Any]:
+    """Copy a digest and merge explicitly sourced angular lengths by annotation ID.
+
+    The sidecar is an external, auditable input. It never changes the original
+    native probe file, and it cannot overwrite an existing angular length or a
+    previously resolved general-tolerance reference.
+    """
+    if not isinstance(digest, dict):
+        raise SolidWorksProbeImportError("Le digest doit être un objet avant l'application du sidecar")
+    if not isinstance(sidecar, dict):
+        raise SolidWorksProbeImportError("Le sidecar de longueurs angulaires doit être un objet JSON")
+    if sidecar.get("schema_version") != SUPPORTED_ANGULAR_SIDE_INPUT_SCHEMA_VERSION:
+        raise SolidWorksProbeImportError(
+            "schema_version du sidecar non pris en charge: "
+            f"{sidecar.get('schema_version')!r}; attendu {SUPPORTED_ANGULAR_SIDE_INPUT_SCHEMA_VERSION!r}"
+        )
+    if set(sidecar) != {"schema_version", "angular_shorter_side_lengths"}:
+        raise SolidWorksProbeImportError(
+            "Le sidecar doit contenir uniquement schema_version et angular_shorter_side_lengths"
+        )
+    records = sidecar.get("angular_shorter_side_lengths")
+    if not isinstance(records, list):
+        raise SolidWorksProbeImportError("angular_shorter_side_lengths doit être une liste")
+
+    result = deepcopy(digest)
+    dimensions = result.get("dimensions")
+    if not isinstance(dimensions, list):
+        raise SolidWorksProbeImportError("Le digest doit contenir une liste dimensions pour le sidecar")
+    dimensions_by_id: dict[str, dict[str, Any]] = {}
+    for index, dimension in enumerate(dimensions):
+        if not isinstance(dimension, dict):
+            raise SolidWorksProbeImportError(f"dimensions[{index}] doit être un objet")
+        annotation_id = dimension.get("annotation_id")
+        if not isinstance(annotation_id, str) or not annotation_id.strip():
+            raise SolidWorksProbeImportError(f"dimensions[{index}].annotation_id doit être renseigné")
+        if annotation_id in dimensions_by_id:
+            raise SolidWorksProbeImportError(
+                f"annotation_id non unique dans le digest; entrée sidecar ambiguë: {annotation_id}"
+            )
+        dimensions_by_id[annotation_id] = dimension
+
+    seen_annotation_ids: set[str] = set()
+    for index, record in enumerate(records):
+        context = f"angular_shorter_side_lengths[{index}]"
+        if not isinstance(record, dict):
+            raise SolidWorksProbeImportError(f"{context} doit être un objet")
+        if set(record) != {"annotation_id", "value", "unit", "source"}:
+            raise SolidWorksProbeImportError(
+                f"{context} doit contenir uniquement annotation_id, value, unit et source"
+            )
+        annotation_id = record.get("annotation_id")
+        if not isinstance(annotation_id, str) or not annotation_id.strip():
+            raise SolidWorksProbeImportError(f"{context}.annotation_id doit être une chaîne non vide")
+        if annotation_id in seen_annotation_ids:
+            raise SolidWorksProbeImportError(f"annotation_id dupliqué dans le sidecar: {annotation_id}")
+        seen_annotation_ids.add(annotation_id)
+
+        dimension = dimensions_by_id.get(annotation_id)
+        if dimension is None:
+            raise SolidWorksProbeImportError(
+                f"{context}: annotation_id absent du digest: {annotation_id}"
+            )
+        if dimension.get("measurement_kind") != "angle" or dimension.get("unit") != "deg":
+            raise SolidWorksProbeImportError(
+                f"{context}: {annotation_id} ne désigne pas une cote angulaire en degrés"
+            )
+        if dimension.get("angular_shorter_side_length") is not None:
+            raise SolidWorksProbeImportError(
+                f"{context}: une longueur du côté court existe déjà pour {annotation_id}; aucun remplacement n'est fait"
+            )
+        existing_reference = dimension.get("general_tolerance_reference")
+        if isinstance(existing_reference, dict) and existing_reference.get("status") == "resolved":
+            raise SolidWorksProbeImportError(
+                f"{context}: la référence générale de {annotation_id} est déjà résolue; aucun remplacement n'est fait"
+            )
+
+        value = _finite_number(record.get("value"), context=f"{context}.value")
+        if value <= 0:
+            raise SolidWorksProbeImportError(f"{context}.value doit être strictement positif")
+        if record.get("unit") != "mm":
+            raise SolidWorksProbeImportError(f"{context}.unit doit valoir 'mm'")
+        source = record.get("source")
+        if not isinstance(source, str) or not source.strip():
+            raise SolidWorksProbeImportError(f"{context}.source doit décrire une provenance non vide")
+
+        normalized = {"value": round(value, 9), "unit": "mm", "source": source.strip()}
+        dimension["angular_shorter_side_length"] = deepcopy(normalized)
+        source_evidence = dimension.get("source_evidence")
+        if source_evidence is None:
+            source_evidence = {}
+        elif not isinstance(source_evidence, dict):
+            raise SolidWorksProbeImportError(
+                f"dimensions[{annotation_id}].source_evidence doit être un objet pour recevoir la provenance"
+            )
+        source_evidence["angular_shorter_side_length"] = deepcopy(normalized)
+        source_evidence["angular_shorter_side_length_input_method"] = "external_sidecar"
+        dimension["source_evidence"] = source_evidence
+    return result
+
+
+def apply_provided_standard_note(digest: Any, sidecar: Any) -> dict[str, Any]:
+    """Copy a digest and attach a user-provided standard note with provenance."""
+    if not isinstance(digest, dict):
+        raise SolidWorksProbeImportError("Le digest doit être un objet avant l'application de la note fournie")
+    if not isinstance(sidecar, dict):
+        raise SolidWorksProbeImportError("Le sidecar de note générale doit être un objet JSON")
+    if sidecar.get("schema_version") != SUPPORTED_STANDARD_NOTE_INPUT_SCHEMA_VERSION:
+        raise SolidWorksProbeImportError(
+            "schema_version du sidecar de note non pris en charge: "
+            f"{sidecar.get('schema_version')!r}; attendu {SUPPORTED_STANDARD_NOTE_INPUT_SCHEMA_VERSION!r}"
+        )
+    if set(sidecar) != {"schema_version", "standard_note", "source"}:
+        raise SolidWorksProbeImportError(
+            "Le sidecar de note doit contenir uniquement schema_version, standard_note et source"
+        )
+    standard_note = sidecar.get("standard_note")
+    if not isinstance(standard_note, str) or not standard_note.strip():
+        raise SolidWorksProbeImportError("standard_note doit être une chaîne non vide")
+    source = sidecar.get("source")
+    if not isinstance(source, str) or not source.strip():
+        raise SolidWorksProbeImportError("source doit décrire la provenance de la note fournie")
+
+    result = deepcopy(digest)
+    drawing = result.get("drawing")
+    if not isinstance(drawing, dict):
+        raise SolidWorksProbeImportError("Le digest doit contenir un objet drawing pour la note fournie")
+    existing_note = drawing.get("standard_note")
+    if isinstance(existing_note, str) and existing_note.strip():
+        raise SolidWorksProbeImportError(
+            "drawing.standard_note est déjà renseigné; le sidecar ne le remplace pas"
+        )
+    dimensions = result.get("dimensions")
+    if isinstance(dimensions, list) and any(
+        isinstance(dimension, dict)
+        and isinstance(dimension.get("general_tolerance_reference"), dict)
+        and dimension["general_tolerance_reference"].get("status") == "resolved"
+        for dimension in dimensions
+    ):
+        raise SolidWorksProbeImportError(
+            "Au moins une référence générale est déjà résolue; le sidecar ne remplace pas le profil existant"
+        )
+
+    drawing["standard_note"] = standard_note.strip()
+    drawing["standard_note_source"] = "provided"
+    drawing["standard_note_provenance"] = source.strip()
+
+    previous_profile = drawing.get("general_tolerance_profile")
+    previous_reason = previous_profile.get("reason") if isinstance(previous_profile, dict) else None
+    warnings = result.get("extraction_warnings")
+    if isinstance(warnings, list):
+        result["extraction_warnings"] = [
+            warning for warning in warnings if not isinstance(previous_reason, str) or warning != previous_reason
+        ]
+        result["extraction_warnings"].append(
+            "La désignation de tolérance générale a été fournie explicitement; "
+            "elle n'a pas été lue dans les notes par l'API SolidWorks."
+        )
+    return result

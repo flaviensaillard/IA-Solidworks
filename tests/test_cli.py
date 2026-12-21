@@ -65,6 +65,7 @@ class CommandLineTests(unittest.TestCase):
         ]
         source["note_view_evidence"] = [{"sheet": "Feuille1", "status": "returned"}]
         dimension = source["dimensions"][0]
+        dimension["driven_state"] = 2
         dimension["model_dimension_type_code"] = 0
         dimension["dimension_tolerance_evidence"] = {
             "status": "returned",
@@ -106,9 +107,143 @@ class CommandLineTests(unittest.TestCase):
             digest = json.loads(digest_path.read_text(encoding="utf-8"))
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(digest["notes"][0]["text"], "ISO 2768-mK:1989")
+            self.assertEqual(digest["drawing"]["general_tolerance_profile"]["status"], "resolved")
             self.assertAlmostEqual(digest["dimensions"][0]["individual_tolerance"]["lower_deviation"], -0.2)
+            self.assertEqual(digest["dimensions"][0]["general_tolerance_reference"]["status"], "resolved")
+            self.assertFalse(digest["dimensions"][0]["general_tolerance_reference"]["applies_to_dimension"])
             self.assertEqual(report["coverage"]["notes_total"], 1)
             self.assertEqual(report["coverage"]["dimensions_with_individual_tolerance"], 1)
+
+    def test_angular_sidecar_resolves_by_annotation_id_without_mutating_inputs(self) -> None:
+        import math
+
+        source = json.loads(NATIVE_REPORT.read_text(encoding="utf-8"))
+        source["notes_requested"] = True
+        source["note_scan_status"] = "returned"
+        source["note_view_evidence"] = [
+            {
+                "sheet": "Feuille1",
+                "view_kind": "title_block",
+                "method": "IDrawingDoc.Sheet -> ISheet.TitleBlock.GetNotes",
+                "status": "no_title_block",
+                "reported_note_count": 0,
+                "extracted_note_count": 0,
+            }
+        ]
+        source["notes"] = [
+            {
+                "note_id": "N00001",
+                "sheet": "Feuille1",
+                "view_kind": "sheet",
+                "text": "NOT FOR MANUFACTURING",
+                "status": "returned",
+            },
+            {
+                "note_id": "N00002",
+                "sheet": "Feuille1",
+                "view_kind": "sheet",
+                "text": "No sharp edges",
+                "status": "returned",
+            },
+            {
+                "note_id": "N00003",
+                "sheet": "Feuille1",
+                "view_kind": "model_view",
+                "text": "",
+                "status": "returned",
+            },
+        ]
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["model_dimension_type_code"] = 1
+        raw_dimension["dimension_type_code"] = 3
+        raw_dimension["system_value"] = math.radians(135.0)
+        raw_dimension["driven_state"] = 2
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 0,
+            "type_names": ["swTolNONE"],
+            "type_read_status": "returned",
+        }
+        sidecar = {
+            "schema_version": "0.1.0",
+            "angular_shorter_side_lengths": [
+                {
+                    "annotation_id": raw_dimension["annotation_id"],
+                    "value": 40.0,
+                    "unit": "mm",
+                    "source": "mesure vérifiée sur feuille 1, vue A",
+                }
+            ],
+        }
+        note_sidecar = {
+            "schema_version": "0.1.0",
+            "standard_note": "ISO 2768 mK",
+            "source": (
+                "L'utilisateur confirme la mention dans le cartouche; "
+                "l'API a retourné no_title_block pour Feuille1."
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            source_path = directory / "native.json"
+            sidecar_path = directory / "angular-side-lengths.json"
+            note_sidecar_path = directory / "standard-note.json"
+            digest_path = directory / "digest.json"
+            report_path = directory / "analysis.json"
+            source_bytes = json.dumps(source).encode("utf-8")
+            sidecar_bytes = json.dumps(sidecar).encode("utf-8")
+            note_sidecar_bytes = json.dumps(note_sidecar).encode("utf-8")
+            source_path.write_bytes(source_bytes)
+            sidecar_path.write_bytes(sidecar_bytes)
+            note_sidecar_path.write_bytes(note_sidecar_bytes)
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = main(
+                    [
+                        str(source_path),
+                        "--standard-note-input",
+                        str(note_sidecar_path),
+                        "--angular-shorter-side-lengths",
+                        str(sidecar_path),
+                        "--digest-output",
+                        str(digest_path),
+                        "--output",
+                        str(report_path),
+                    ]
+                )
+
+            self.assertEqual(status, 0, stderr.getvalue())
+            digest = json.loads(digest_path.read_text(encoding="utf-8"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["drawing"]["standard_note"], "ISO 2768 mK")
+            self.assertEqual(report["drawing"]["standard_note_source"], "provided")
+            self.assertEqual(
+                report["drawing"]["standard_note_provenance"],
+                note_sidecar["source"],
+            )
+            self.assertEqual(report["drawing"]["general_tolerance_profile"]["status"], "resolved")
+            dimension = digest["dimensions"][0]
+            reference = dimension["general_tolerance_reference"]
+            self.assertEqual(reference["status"], "resolved")
+            self.assertEqual(reference["tolerance_notation"], "±30′")
+            self.assertEqual(reference["angular_shorter_side_length_source"], sidecar["angular_shorter_side_lengths"][0]["source"])
+            self.assertEqual(reference["angular_shorter_side_length_input_method"], "external_sidecar")
+            self.assertEqual(
+                dimension["source_evidence"]["angular_shorter_side_length_input_method"],
+                "external_sidecar",
+            )
+            self.assertEqual(
+                report["general_tolerance_references"][0]["angular_shorter_side_length_source"],
+                sidecar["angular_shorter_side_lengths"][0]["source"],
+            )
+            self.assertEqual(
+                report["general_tolerance_references"][0]["angular_shorter_side_length_input_method"],
+                "external_sidecar",
+            )
+            self.assertEqual(source_path.read_bytes(), source_bytes)
+            self.assertEqual(sidecar_path.read_bytes(), sidecar_bytes)
+            self.assertEqual(note_sidecar_path.read_bytes(), note_sidecar_bytes)
 
     def test_synthetic_digest_remains_supported(self) -> None:
         stdout = io.StringIO()
@@ -142,6 +277,24 @@ class CommandLineTests(unittest.TestCase):
                 )
             self.assertEqual(status, 2)
             self.assertIn("doivent désigner deux fichiers différents", stderr.getvalue())
+
+            sidecar_path = Path(temporary_directory) / "sidecar.json"
+            sidecar_path.write_text("{}", encoding="utf-8")
+            sidecar_bytes = sidecar_path.read_bytes()
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = main(
+                    [
+                        str(SYNTHETIC_DIGEST),
+                        "--angular-shorter-side-lengths",
+                        str(sidecar_path),
+                        "--output",
+                        str(sidecar_path),
+                    ]
+                )
+            self.assertEqual(status, 2)
+            self.assertIn("ne peut pas remplacer un sidecar", stderr.getvalue())
+            self.assertEqual(sidecar_path.read_bytes(), sidecar_bytes)
 
     def test_bad_native_report_returns_error_without_writing_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

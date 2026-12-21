@@ -217,7 +217,9 @@ class ToleranceComparisonTests(unittest.TestCase):
             individual={"lower_deviation": -0.5, "upper_deviation": 0.5, "unit": "mm"},
         )
         item["general_tolerance_reference"] = {"status": "unresolved", "reason": "edition missing"}
-        result = analyze_digest(digest([item]))
+        data = digest([item])
+        data["drawing"]["standard_note"] = "ISO 2768-fK"
+        result = analyze_digest(data)
         self.assertEqual(result["findings"], [])
         self.assertEqual(result["coverage"]["dimensions_with_resolved_general_tolerance_reference"], 0)
 

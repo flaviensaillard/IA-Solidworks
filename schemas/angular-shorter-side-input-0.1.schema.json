@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ia-solidworks:angular-shorter-side-input:0.1.0",
+  "title": "Angular shorter-side inputs 0.1.0",
+  "description": "Mesures externes explicitement fournies pour choisir la plage de tolérance ISO des cotes angulaires; elles ne sont jamais déduites de l'angle.",
+  "type": "object",
+  "required": ["schema_version", "angular_shorter_side_lengths"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "angular_shorter_side_lengths": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["annotation_id", "value", "unit", "source"],
+        "properties": {
+          "annotation_id": {"type": "string", "minLength": 1},
+          "value": {"type": "number", "exclusiveMinimum": 0},
+          "unit": {"const": "mm"},
+          "source": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

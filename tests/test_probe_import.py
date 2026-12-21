@@ -8,6 +8,8 @@ from pathlib import Path
 from solidworks_review.analyzer import DigestValidationError, analyze_digest, validate_digest
 from solidworks_review.probe_import import (
     SolidWorksProbeImportError,
+    apply_angular_shorter_side_inputs,
+    apply_provided_standard_note,
     import_solidworks_probe_report,
 )
 
@@ -200,6 +202,17 @@ class SolidWorksProbeImportTests(unittest.TestCase):
                 raw_dimension["display_text_parts"] = {}
                 digest = import_solidworks_probe_report(source)
                 self.assertEqual(digest["dimensions"][0]["measurement_kind"], expected)
+
+    def test_explicit_chamfer_callouts_are_not_classified_as_general_linear_dimensions(self) -> None:
+        for parameter_type, prefix in ((0, "C"), (1, "CHANFREIN")):
+            with self.subTest(parameter_type=parameter_type, prefix=prefix):
+                source = read_native_report()
+                raw_dimension = source["dimensions"][0]
+                raw_dimension["model_dimension_type_code"] = parameter_type
+                raw_dimension["dimension_type_code"] = 2 if parameter_type == 0 else 3
+                raw_dimension["display_text_parts"] = {"prefix": prefix}
+                digest = import_solidworks_probe_report(source)
+                self.assertEqual(digest["dimensions"][0]["measurement_kind"], "chamfer")
 
     def test_valid_individual_tolerance_limits_are_normalized_and_preserved(self) -> None:
         source = read_native_report()
@@ -433,7 +446,7 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertIsNone(digest["dimensions"][0]["individual_tolerance"])
         self.assertTrue(any("borne minimum" in warning for warning in digest["extraction_warnings"]))
 
-    def test_notes_are_transferred_without_normative_interpretation(self) -> None:
+    def test_returned_general_tolerance_note_is_detected_but_limits_stay_conservative(self) -> None:
         source = read_native_report()
         source["notes_requested"] = True
         source["note_scan_status"] = "returned"
@@ -457,14 +470,259 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(digest["notes"][0]["text"], "ISO 2768-mK:1989")
         self.assertEqual(digest["notes"][0]["view_kind"], "title_block")
         self.assertEqual(digest["notes"][0]["source_evidence"], source["notes"][0])
-        self.assertIsNone(digest["drawing"]["standard_note"])
-        self.assertTrue(any("Aucune résolution explicite" in item for item in digest["extraction_warnings"]))
-        self.assertTrue(any("ne sont pas interprétées" in item for item in digest["extraction_warnings"]))
+        self.assertEqual(digest["drawing"]["standard_note"], "ISO 2768-mK:1989")
+        self.assertEqual(digest["drawing"]["general_tolerance_profile"]["status"], "resolved")
+        self.assertTrue(any("Le résolveur général ne couvre que" in item for item in digest["extraction_warnings"]))
+        self.assertTrue(
+            any(
+                "seules les désignations ISO 2768-mK:1989" in item
+                for item in digest["extraction_warnings"]
+            )
+        )
         validate_digest(digest)
         report = analyze_digest(digest)
         self.assertEqual(report["coverage"]["notes_total"], 1)
         self.assertEqual(report["coverage"]["notes_with_text"], 1)
         self.assertEqual(report["coverage"]["notes_scan_status"], "returned")
+
+    def test_iso_note_resolves_verified_linear_dimension_without_individual_tolerance(self) -> None:
+        source = read_native_report()
+        source["notes_requested"] = True
+        source["note_scan_status"] = "returned"
+        source["notes"] = [
+            {
+                "note_id": "N-ISO",
+                "sheet": "Feuille1",
+                "view": None,
+                "view_kind": "title_block",
+                "name": "GeneralTolerance",
+                "text": "ISO 2768 mK",
+                "source_method": "ISheet.TitleBlock.GetNotes -> INote.GetText",
+                "status": "returned",
+                "warnings": [],
+            }
+        ]
+        source["note_view_evidence"] = [{"sheet": "Feuille1", "status": "returned"}]
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["system_value"] = 0.01
+        raw_dimension["model_dimension_type_code"] = 0
+        raw_dimension["dimension_type_code"] = 2
+        raw_dimension["driven_state"] = 2
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 0,
+            "type_names": ["swTolNONE"],
+            "type_read_status": "returned",
+            "minimum": {"read_status": "returned", "validity_code": 1, "valid": False},
+            "maximum": {"read_status": "returned", "validity_code": 1, "valid": False},
+        }
+
+        digest = import_solidworks_probe_report(source)
+        dimension = digest["dimensions"][0]
+        reference = dimension["general_tolerance_reference"]
+
+        self.assertEqual(digest["drawing"]["general_tolerance_profile"]["status"], "resolved")
+        self.assertEqual(dimension["measurement_kind"], "linear")
+        self.assertEqual(dimension["role"], "driving")
+        self.assertIsNone(dimension["individual_tolerance"])
+        self.assertEqual(reference["status"], "resolved")
+        self.assertAlmostEqual(dimension["value"], 10.0)
+        self.assertEqual(reference["lower_deviation"], -0.2)
+        self.assertEqual(reference["upper_deviation"], 0.2)
+        self.assertEqual(reference["rule_id"], "ISO2768-1-1989-T1-M-LINEAR-6-30")
+        self.assertEqual(reference["profile_note_ids"], ["N-ISO"])
+        validate_digest(digest)
+
+    def test_explicit_shorter_side_length_resolves_angular_class_m_tolerance(self) -> None:
+        import math
+
+        source = read_native_report()
+        source["notes_requested"] = True
+        source["note_scan_status"] = "returned"
+        source["notes"] = [
+            {
+                "note_id": "N-ISO",
+                "view_kind": "title_block",
+                "text": "ISO 2768 mK",
+                "status": "returned",
+            }
+        ]
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["model_dimension_type_code"] = 1
+        raw_dimension["dimension_type_code"] = 3
+        raw_dimension["system_value"] = math.radians(135.0)
+        raw_dimension["driven_state"] = 2
+        raw_dimension["angular_shorter_side_length"] = {
+            "value": 40.0,
+            "unit": "mm",
+            "source": "explicit probe evidence",
+        }
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 0,
+            "type_names": ["swTolNONE"],
+            "type_read_status": "returned",
+        }
+
+        digest = import_solidworks_probe_report(source)
+        dimension = digest["dimensions"][0]
+
+        self.assertEqual(dimension["measurement_kind"], "angle")
+        self.assertEqual(dimension["unit"], "deg")
+        self.assertAlmostEqual(dimension["value"], 135.0)
+        self.assertEqual(dimension["angular_shorter_side_length"]["value"], 40.0)
+        self.assertEqual(
+            dimension["angular_shorter_side_length"]["source"],
+            "explicit probe evidence",
+        )
+        self.assertEqual(dimension["general_tolerance_reference"]["status"], "resolved")
+        self.assertEqual(dimension["general_tolerance_reference"]["tolerance_notation"], "±30′")
+        self.assertEqual(dimension["general_tolerance_reference"]["lower_deviation"], -0.5)
+        self.assertEqual(dimension["general_tolerance_reference"]["upper_deviation"], 0.5)
+        self.assertEqual(
+            dimension["general_tolerance_reference"]["angular_shorter_side_length_source"],
+            "explicit probe evidence",
+        )
+        review = analyze_digest(digest)
+        reported_reference = next(
+            item
+            for item in review["general_tolerance_references"]
+            if item["annotation_id"] == dimension["annotation_id"]
+        )
+        self.assertEqual(
+            reported_reference["angular_shorter_side_length_source"],
+            "explicit probe evidence",
+        )
+        validate_digest(digest)
+
+    def test_user_provided_standard_note_resolves_profile_with_explicit_provenance(self) -> None:
+        source_digest = import_solidworks_probe_report(read_native_report())
+        original_digest = copy.deepcopy(source_digest)
+        sidecar = {
+            "schema_version": "0.1.0",
+            "standard_note": "ISO 2768 mK",
+            "source": "L'utilisateur confirme que cette mention figure au cartouche de tous les plans.",
+        }
+
+        provided_digest = apply_provided_standard_note(source_digest, sidecar)
+        self.assertEqual(source_digest, original_digest)
+        self.assertEqual(provided_digest["drawing"]["standard_note"], "ISO 2768 mK")
+        self.assertEqual(provided_digest["drawing"]["standard_note_source"], "provided")
+        self.assertEqual(
+            provided_digest["drawing"]["standard_note_provenance"],
+            sidecar["source"],
+        )
+        self.assertIn(
+            "La désignation de tolérance générale a été fournie explicitement",
+            " ".join(provided_digest["extraction_warnings"]),
+        )
+
+        report = analyze_digest(provided_digest)
+        self.assertEqual(report["drawing"]["general_tolerance_profile"]["status"], "resolved")
+        self.assertEqual(report["drawing"]["general_tolerance_profile"]["source_note_ids"], [])
+        self.assertEqual(report["drawing"]["standard_note_source"], "provided")
+        self.assertEqual(report["drawing"]["standard_note_provenance"], sidecar["source"])
+
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "source doit décrire"):
+            apply_provided_standard_note(
+                source_digest,
+                {"schema_version": "0.1.0", "standard_note": "ISO 2768 mK", "source": " "},
+            )
+
+    def test_external_sidecar_maps_exactly_and_never_overwrites_existing_data(self) -> None:
+        digest = {
+            "dimensions": [
+                {
+                    "annotation_id": "Sheet1/View1/Angle1",
+                    "measurement_kind": "angle",
+                    "value": 135.0,
+                    "unit": "deg",
+                    "general_tolerance_reference": {"status": "unresolved"},
+                    "source_evidence": {},
+                }
+            ]
+        }
+        sidecar = {
+            "schema_version": "0.1.0",
+            "angular_shorter_side_lengths": [
+                {
+                    "annotation_id": "Sheet1/View1/Angle1",
+                    "value": 40.0,
+                    "unit": "mm",
+                    "source": "mesure contrôlée en atelier",
+                }
+            ],
+        }
+
+        merged = apply_angular_shorter_side_inputs(digest, sidecar)
+        dimension = merged["dimensions"][0]
+        self.assertEqual(
+            dimension["angular_shorter_side_length"],
+            {"value": 40.0, "unit": "mm", "source": "mesure contrôlée en atelier"},
+        )
+        self.assertEqual(
+            dimension["source_evidence"]["angular_shorter_side_length_input_method"],
+            "external_sidecar",
+        )
+        self.assertNotIn("angular_shorter_side_length", digest["dimensions"][0])
+
+        unknown_id = copy.deepcopy(sidecar)
+        unknown_id["angular_shorter_side_lengths"][0]["annotation_id"] = "absent"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "absent du digest"):
+            apply_angular_shorter_side_inputs(digest, unknown_id)
+
+        duplicate_id = copy.deepcopy(sidecar)
+        duplicate_id["angular_shorter_side_lengths"].append(
+            copy.deepcopy(duplicate_id["angular_shorter_side_lengths"][0])
+        )
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "dupliqué"):
+            apply_angular_shorter_side_inputs(digest, duplicate_id)
+
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "existe déjà"):
+            apply_angular_shorter_side_inputs(merged, sidecar)
+
+    def test_external_angular_length_without_provenance_stays_unresolved(self) -> None:
+        import math
+
+        for source_value in (None, "", 42):
+            with self.subTest(source=source_value):
+                source = read_native_report()
+                source["notes_requested"] = True
+                source["note_scan_status"] = "returned"
+                source["notes"] = [
+                    {
+                        "note_id": "N-ISO",
+                        "view_kind": "title_block",
+                        "text": "ISO 2768 mK",
+                        "status": "returned",
+                    }
+                ]
+                raw_dimension = source["dimensions"][0]
+                raw_dimension["model_dimension_type_code"] = 1
+                raw_dimension["dimension_type_code"] = 3
+                raw_dimension["system_value"] = math.radians(135.0)
+                raw_dimension["driven_state"] = 2
+                raw_dimension["angular_shorter_side_length"] = {
+                    "value": 40.0,
+                    "unit": "mm",
+                    "source": source_value,
+                }
+                raw_dimension["dimension_tolerance_evidence"] = {
+                    "status": "returned",
+                    "type_code": 0,
+                    "type_names": ["swTolNONE"],
+                    "type_read_status": "returned",
+                }
+
+                digest = import_solidworks_probe_report(source)
+                dimension = digest["dimensions"][0]
+                self.assertEqual(dimension["general_tolerance_reference"]["status"], "unresolved")
+                self.assertIn("provenance", dimension["general_tolerance_reference"]["reason"])
+                self.assertEqual(
+                    dimension["source_evidence"]["angular_shorter_side_length"]["source"],
+                    source_value,
+                )
+                validate_digest(digest)
 
     def test_duplicate_or_malformed_notes_are_rejected(self) -> None:
         source = read_native_report()

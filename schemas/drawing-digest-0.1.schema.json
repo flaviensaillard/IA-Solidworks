@@ -21,8 +21,36 @@
         "file_name": {"type": "string", "minLength": 1},
         "solidworks_version": {"type": ["string", "null"]},
         "standard_note": {"type": ["string", "null"]},
+        "standard_note_source": {"enum": ["detected_notes", "provided"]},
+        "standard_note_provenance": {"type": "string", "minLength": 1},
+        "general_tolerance_profile": {
+          "type": ["object", "null"],
+          "required": ["status"],
+          "properties": {
+            "status": {"enum": ["resolved", "unresolved", "not_found"]},
+            "profile_id": {"type": ["string", "null"]},
+            "standard": {"type": ["string", "null"]},
+            "edition": {"type": ["string", "null"]},
+            "dimension_class": {"type": ["string", "null"]},
+            "geometric_class": {"type": ["string", "null"]},
+            "source_note_ids": {"type": "array", "items": {"type": "string"}},
+            "declarations": {"type": "array", "items": {"type": "object", "additionalProperties": true}},
+            "data_provenance": {"type": "object", "additionalProperties": true},
+            "reason": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
         "units": {"type": ["string", "null"]}
       },
+      "allOf": [
+        {
+          "if": {
+            "required": ["standard_note_source"],
+            "properties": {"standard_note_source": {"const": "provided"}}
+          },
+          "then": {"required": ["standard_note", "standard_note_provenance"]}
+        }
+      ],
       "additionalProperties": true
     },
     "dimensions": {
@@ -76,7 +104,27 @@
             "unit": {"enum": ["mm", "deg"]},
             "standard": {"type": "string", "minLength": 1},
             "class": {"type": "string", "minLength": 1},
-            "rule_ref": {"type": "string", "minLength": 1}
+            "rule_ref": {"type": "string", "minLength": 1},
+            "rule_id": {"type": "string", "minLength": 1},
+            "profile_id": {"type": "string", "minLength": 1},
+            "applies_to_dimension": {"type": "boolean"},
+            "application_status": {"enum": ["applies", "overridden_by_individual"]},
+            "range": {"type": "string", "minLength": 1},
+            "nominal_value": {"type": "number"},
+            "nominal_unit": {"enum": ["mm", "deg"]},
+            "angular_shorter_side_length": {"type": "number", "exclusiveMinimum": 0},
+            "angular_shorter_side_length_unit": {"const": "mm"},
+            "angular_shorter_side_length_source": {"type": "string", "minLength": 1},
+            "angular_shorter_side_length_input_method": {"const": "external_sidecar"},
+            "tolerance_notation": {"type": "string", "minLength": 1},
+            "profile_note_ids": {"type": "array", "items": {"type": "string"}},
+            "source_provenance": {"type": "object", "additionalProperties": true}
+          },
+          "dependentRequired": {
+            "angular_shorter_side_length": [
+              "angular_shorter_side_length_unit",
+              "angular_shorter_side_length_source"
+            ]
           },
           "additionalProperties": true
         },
@@ -100,10 +148,21 @@
         "view": {"type": ["string", "null"]},
         "displayed_text": {"type": ["string", "null"]},
         "measurement_kind": {
-          "enum": ["linear", "diameter", "radius", "angle", "depth", "thread", "hole_callout", "other"]
+          "enum": ["linear", "diameter", "radius", "chamfer", "angle", "depth", "thread", "hole_callout", "other"]
         },
         "value": {"type": "number"},
         "unit": {"enum": ["mm", "deg"]},
+        "angular_shorter_side_length": {
+          "type": ["object", "null"],
+          "description": "Longueur explicitement fournie du côté le plus court d'une cote angulaire, en mm; l'angle nominal seul ne suffit pas à choisir la ligne de table.",
+          "required": ["value", "unit"],
+          "properties": {
+            "value": {"type": "number"},
+            "unit": {"const": "mm"},
+            "source": {"type": ["string", "null"], "minLength": 1}
+          },
+          "additionalProperties": true
+        },
         "role": {"enum": ["driving", "reference", "unknown"]},
         "pattern_count": {"type": ["integer", "null"], "minimum": 1},
         "source_evidence": {

@@ -39,14 +39,17 @@ Les cas spécifiques à une entreprise ou à un client devront passer par des pr
 
 ## 4. Normes et source de vérité
 
-La cible exprimée est **ISO 2768-mK, édition 1989**, confirmée par l'utilisateur : partie 1, classe dimensionnelle `m`, et partie 2, classe géométrique `K`. Le programme devra traiter séparément ces parties et leurs conditions d'application. Avant de coder les tables, il reste à confirmer :
+La cible exprimée est **ISO 2768-mK, édition 1989**, confirmée par l'utilisateur : partie 1, classe dimensionnelle `m`, et partie 2, classe géométrique `K`. Le premier résolveur couvre uniquement la partie 1 classe `m`, pour les dimensions linéaires et angulaires sans tolérance individuelle, sous conditions explicites. Si l'API n'expose pas la note de cartouche, une désignation confirmée peut être fournie dans un sidecar distinct, explicitement tracé comme `provided` plutôt que présenté comme extrait. Pour les angles, la longueur du côté le plus court doit être fournie avec sa provenance; la sonde ne la calcule pas, et l'absence de cette information laisse la cote non résolue. Les rayons/chanfreins et la classe géométrique `K` restent hors de cette version.
 
-- les mentions exactes présentes sur les plans de l'utilisateur ;
-- les normes de cotation, de tolérancement géométrique, de datums et de tolérances dimensionnelles requises en complément ;
+Pour ce périmètre, l'utilisateur a choisi deux sources secondaires : [H7g6 — Les tolérances générales](https://www.h7g6.fr/data/article/35/les-tolerances-generales) et [Eurotools — Les bases de la norme de tolérance générale ISO 2768-mK](https://fr.eurotools.eu/dictionnaire-des-termes/les-bases-de-la-norme-de-tolerance-generale-iso-2768-mk/). Les valeurs numériques des tables étudiées concordent entre ces pages; elles ne constituent pas une vérification officielle du texte ISO. Le code enregistre les valeurs normalisées et leurs URL de provenance, sans copier le texte intégral de la norme.
+
+Restent à confirmer avant d'étendre le référentiel :
+
+- les autres normes de cotation, de tolérancement géométrique et de datums requises ;
 - les règles internes de l'entreprise qui peuvent compléter ou remplacer une règle générale ;
-- les sources autorisées pour valider les valeurs, ainsi que les droits d'utilisation des textes, tableaux et extraits normatifs qui seraient consultés ou redistribués.
+- une source officielle ou autorisée pour valider les extensions normatives, en particulier la classe géométrique `K`.
 
-Les normes ne seront pas « mises dans la tête » d'un modèle en comptant sur sa mémoire. Les contrôles normatifs devront reposer sur un **référentiel versionné, testé et traçable** : norme/édition, domaine d'application, règle ou tableau consulté, conditions, exceptions et jeux de tests. Le modèle de langage ne devra pas inventer une valeur normative ni transformer une absence de données en conformité.
+Les normes ne seront pas « mises dans la tête » d'un modèle en comptant sur sa mémoire. Les contrôles normatifs reposent sur un **référentiel versionné, testé et traçable** : norme/édition, domaine d'application, règle ou tableau consulté, conditions, exceptions et jeux de tests. Le modèle de langage ne doit pas inventer une valeur normative ni transformer une absence de données en conformité.
 
 ## 5. Fonctionnement envisagé
 
