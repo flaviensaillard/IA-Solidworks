@@ -12,6 +12,7 @@ from .analyzer import DigestValidationError, analyze_digest, validate_digest
 from .probe_import import (
     SolidWorksProbeImportError,
     apply_angular_shorter_side_inputs,
+    apply_provided_dimension_interpretations,
     apply_provided_standard_note,
     import_solidworks_probe_report,
 )
@@ -44,6 +45,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="sidecar JSON d'une désignation générale explicitement fournie, avec sa provenance",
     )
+    parser.add_argument(
+        "--dimension-interpretation-input",
+        type=Path,
+        help="sidecar JSON d'interprétations de mesure explicitement fournies par annotation_id, avec provenance",
+    )
     return parser
 
 
@@ -66,19 +72,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     input_sidecars = [
         path
-        for path in (args.angular_shorter_side_lengths, args.standard_note_input)
+        for path in (
+            args.angular_shorter_side_lengths,
+            args.standard_note_input,
+            args.dimension_interpretation_input,
+        )
         if path is not None
     ]
     if any(_same_path(sidecar, args.input) for sidecar in input_sidecars):
         print("Erreur: le rapport d'entrée et les sidecars doivent être des fichiers distincts", file=sys.stderr)
         return 2
-    if (
-        args.angular_shorter_side_lengths is not None
-        and args.standard_note_input is not None
-        and _same_path(args.angular_shorter_side_lengths, args.standard_note_input)
-    ):
-        print("Erreur: les sidecars de note et de longueurs doivent être deux fichiers différents", file=sys.stderr)
-        return 2
+    for index, sidecar in enumerate(input_sidecars):
+        if any(_same_path(sidecar, other) for other in input_sidecars[index + 1 :]):
+            print("Erreur: les sidecars d'entrée doivent être des fichiers différents", file=sys.stderr)
+            return 2
     for output_path in (args.output, args.digest_output):
         if output_path is not None and _same_path(output_path, args.input):
             print(
@@ -101,6 +108,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             with args.standard_note_input.open("r", encoding="utf-8") as stream:
                 standard_note_payload = json.load(stream)
             digest = apply_provided_standard_note(digest, standard_note_payload)
+        if args.dimension_interpretation_input is not None:
+            with args.dimension_interpretation_input.open("r", encoding="utf-8") as stream:
+                interpretation_payload = json.load(stream)
+            digest = apply_provided_dimension_interpretations(digest, interpretation_payload)
         if args.angular_shorter_side_lengths is not None:
             with args.angular_shorter_side_lengths.open("r", encoding="utf-8") as stream:
                 sidecar_payload = json.load(stream)

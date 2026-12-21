@@ -13,6 +13,7 @@ SUPPORTED_PROBE_SCHEMA_VERSION = "0.1.0"
 SUPPORTED_PROBE_KIND = "solidworks_drawing_attachment_diagnostic"
 SUPPORTED_ANGULAR_SIDE_INPUT_SCHEMA_VERSION = "0.1.0"
 SUPPORTED_STANDARD_NOTE_INPUT_SCHEMA_VERSION = "0.1.0"
+SUPPORTED_DIMENSION_INTERPRETATION_INPUT_SCHEMA_VERSION = "0.1.0"
 SYSTEM_VALUE_UNIT_NOTE = "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles."
 
 # IDimension.GetType returns swDimensionParamType_e. The supported values are
@@ -24,6 +25,17 @@ SYSTEM_VALUE_UNIT_NOTE = "Unités système SolidWorks : mètres pour les longueu
 _PARAM_TYPE_UNITS = {
     0: ("mm", "m"),
     1: ("deg", "rad"),
+}
+_PROVIDED_MEASUREMENT_KINDS = {
+    "linear",
+    "diameter",
+    "radius",
+    "chamfer",
+    "angle",
+    "depth",
+    "thread",
+    "hole_callout",
+    "other",
 }
 
 # swDimensionDrivenState_e: 1 = driven, 2 = driving. This is a CAD
@@ -821,6 +833,152 @@ def apply_angular_shorter_side_inputs(digest: Any, sidecar: Any) -> dict[str, An
             )
         source_evidence["angular_shorter_side_length"] = deepcopy(normalized)
         source_evidence["angular_shorter_side_length_input_method"] = "external_sidecar"
+        dimension["source_evidence"] = source_evidence
+    return result
+
+
+def apply_provided_dimension_interpretations(digest: Any, sidecar: Any) -> dict[str, Any]:
+    """Apply explicitly sourced measurement corrections by exact annotation ID.
+
+    SolidWorks' raw values and type codes remain in source_evidence. The
+    sidecar changes only the normalized kind/value/unit and records both the
+    original interpretation and its provenance; it never changes role or
+    tolerance evidence.
+    """
+    if not isinstance(digest, dict):
+        raise SolidWorksProbeImportError(
+            "Le digest doit être un objet avant l'application des interprétations de cotes"
+        )
+    if not isinstance(sidecar, dict):
+        raise SolidWorksProbeImportError("Le sidecar d'interprétation des cotes doit être un objet JSON")
+    if sidecar.get("schema_version") != SUPPORTED_DIMENSION_INTERPRETATION_INPUT_SCHEMA_VERSION:
+        raise SolidWorksProbeImportError(
+            "schema_version du sidecar d'interprétation non pris en charge: "
+            f"{sidecar.get('schema_version')!r}; attendu "
+            f"{SUPPORTED_DIMENSION_INTERPRETATION_INPUT_SCHEMA_VERSION!r}"
+        )
+    if set(sidecar) != {"schema_version", "drawing_file_name", "dimension_interpretations"}:
+        raise SolidWorksProbeImportError(
+            "Le sidecar doit contenir uniquement schema_version, drawing_file_name et dimension_interpretations"
+        )
+    drawing_file_name = sidecar.get("drawing_file_name")
+    if not isinstance(drawing_file_name, str) or not drawing_file_name.strip():
+        raise SolidWorksProbeImportError("drawing_file_name du sidecar doit être renseigné")
+    drawing = digest.get("drawing")
+    if not isinstance(drawing, dict):
+        raise SolidWorksProbeImportError("Le digest doit contenir un objet drawing pour le sidecar")
+    if drawing.get("file_name") != drawing_file_name:
+        raise SolidWorksProbeImportError(
+            "Le sidecar vise un autre dessin: "
+            f"{drawing_file_name!r} != {drawing.get('file_name')!r}"
+        )
+    records = sidecar.get("dimension_interpretations")
+    if not isinstance(records, list):
+        raise SolidWorksProbeImportError("dimension_interpretations doit être une liste")
+
+    result = deepcopy(digest)
+    dimensions = result.get("dimensions")
+    if not isinstance(dimensions, list):
+        raise SolidWorksProbeImportError(
+            "Le digest doit contenir une liste dimensions pour le sidecar d'interprétation"
+        )
+    dimensions_by_id: dict[str, dict[str, Any]] = {}
+    for index, dimension in enumerate(dimensions):
+        if not isinstance(dimension, dict):
+            raise SolidWorksProbeImportError(f"dimensions[{index}] doit être un objet")
+        annotation_id = dimension.get("annotation_id")
+        if not isinstance(annotation_id, str) or not annotation_id.strip():
+            raise SolidWorksProbeImportError(f"dimensions[{index}].annotation_id doit être renseigné")
+        if annotation_id in dimensions_by_id:
+            raise SolidWorksProbeImportError(
+                f"annotation_id non unique dans le digest; entrée sidecar ambiguë: {annotation_id}"
+            )
+        dimensions_by_id[annotation_id] = dimension
+
+    seen_annotation_ids: set[str] = set()
+    for index, record in enumerate(records):
+        context = f"dimension_interpretations[{index}]"
+        if not isinstance(record, dict):
+            raise SolidWorksProbeImportError(f"{context} doit être un objet")
+        expected_keys = {"annotation_id", "measurement_kind", "value", "unit", "source"}
+        if set(record) != expected_keys:
+            raise SolidWorksProbeImportError(
+                f"{context} doit contenir uniquement annotation_id, measurement_kind, value, unit et source"
+            )
+        annotation_id = record.get("annotation_id")
+        if not isinstance(annotation_id, str) or not annotation_id.strip():
+            raise SolidWorksProbeImportError(f"{context}.annotation_id doit être une chaîne non vide")
+        if annotation_id in seen_annotation_ids:
+            raise SolidWorksProbeImportError(f"annotation_id dupliqué dans le sidecar: {annotation_id}")
+        seen_annotation_ids.add(annotation_id)
+        dimension = dimensions_by_id.get(annotation_id)
+        if dimension is None:
+            raise SolidWorksProbeImportError(f"{context}: annotation_id absent du digest: {annotation_id}")
+        if dimension.get("measurement_interpretation_evidence") is not None:
+            raise SolidWorksProbeImportError(
+                f"{context}: une interprétation fournie existe déjà pour {annotation_id}; aucun remplacement n'est fait"
+            )
+        existing_reference = dimension.get("general_tolerance_reference")
+        if isinstance(existing_reference, dict) and existing_reference.get("status") in {
+            "resolved",
+            "not_applicable",
+        }:
+            raise SolidWorksProbeImportError(
+                f"{context}: la référence générale de {annotation_id} est déjà traitée; aucun remplacement n'est fait"
+            )
+        if dimension.get("individual_tolerance") is not None:
+            raise SolidWorksProbeImportError(
+                f"{context}: une tolérance individuelle existe pour {annotation_id}; son unité ne serait pas re-normalisée"
+            )
+
+        measurement_kind = record.get("measurement_kind")
+        if not isinstance(measurement_kind, str) or measurement_kind not in _PROVIDED_MEASUREMENT_KINDS:
+            raise SolidWorksProbeImportError(f"{context}.measurement_kind n'est pas pris en charge")
+        unit = record.get("unit")
+        if not isinstance(unit, str) or unit not in {"mm", "deg"}:
+            raise SolidWorksProbeImportError(f"{context}.unit doit valoir 'mm' ou 'deg'")
+        if measurement_kind == "angle" and unit != "deg":
+            raise SolidWorksProbeImportError(f"{context}: une cote angle doit être en degrés")
+        if measurement_kind not in {"angle", "other"} and unit != "mm":
+            raise SolidWorksProbeImportError(f"{context}: une cote non angulaire doit être en millimètres")
+        if dimension.get("angular_shorter_side_length") is not None and (
+            measurement_kind != "angle" or unit != "deg"
+        ):
+            raise SolidWorksProbeImportError(
+                f"{context}: la mesure n'est plus angulaire mais une longueur de côté court est déjà attachée"
+            )
+        value = round(_finite_number(record.get("value"), context=f"{context}.value"), 9)
+        source = record.get("source")
+        if not isinstance(source, str) or not source.strip():
+            raise SolidWorksProbeImportError(f"{context}.source doit décrire une provenance non vide")
+
+        original = {
+            "measurement_kind": dimension.get("measurement_kind"),
+            "value": dimension.get("value"),
+            "unit": dimension.get("unit"),
+        }
+        provided = {
+            "measurement_kind": measurement_kind,
+            "value": value,
+            "unit": unit,
+        }
+        evidence = {
+            "status": "provided",
+            "method": "external_sidecar",
+            "original": original,
+            "provided": provided,
+            "source": source.strip(),
+        }
+        dimension.update(provided)
+        dimension["measurement_interpretation_evidence"] = evidence
+        source_evidence = dimension.get("source_evidence")
+        if source_evidence is None:
+            source_evidence = {}
+        elif not isinstance(source_evidence, dict):
+            raise SolidWorksProbeImportError(
+                f"dimensions[{annotation_id}].source_evidence doit être un objet pour recevoir la provenance"
+            )
+        source_evidence["measurement_interpretation_input"] = deepcopy(evidence)
         dimension["source_evidence"] = source_evidence
     return result
 

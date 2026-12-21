@@ -1,0 +1,13 @@
+{
+  "schema_version": "0.1.0",
+  "drawing_file_name": "24-019-5298-copie.SLDDRW",
+  "dimension_interpretations": [
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD2",
+      "measurement_kind": "linear",
+      "value": 135.0,
+      "unit": "mm",
+      "source": "Cote 135 mm confirmée par l'utilisateur sur le PDF 24-019-5298-copie.pdf; les codes API de la dimension associée sont en conflit avec l'affichage."
+    }
+  ]
+}

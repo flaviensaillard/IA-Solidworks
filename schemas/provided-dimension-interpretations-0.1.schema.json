@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ia-solidworks:provided-dimension-interpretations:0.1.0",
+  "title": "Provided dimension interpretations 0.1.0",
+  "description": "Interprétations de mesure explicitement fournies par l'utilisateur et rattachées à des annotations exactes, avec provenance.",
+  "type": "object",
+  "required": ["schema_version", "drawing_file_name", "dimension_interpretations"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "drawing_file_name": {"type": "string", "minLength": 1},
+    "dimension_interpretations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["annotation_id", "measurement_kind", "value", "unit", "source"],
+        "properties": {
+          "annotation_id": {"type": "string", "minLength": 1},
+          "measurement_kind": {
+            "enum": ["linear", "diameter", "radius", "chamfer", "angle", "depth", "thread", "hole_callout", "other"]
+          },
+          "value": {"type": "number"},
+          "unit": {"enum": ["mm", "deg"]},
+          "source": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

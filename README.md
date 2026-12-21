@@ -38,6 +38,8 @@ Le statut `no_title_block` indique que `ISheet.TitleBlock` a retourné `None`; i
 
 Passer ce sidecar avec `--standard-note-input`. Le rapport marque alors la note comme `provided`, conserve sa provenance et distingue cette information d'une note lue par l'API.
 
+Quand l'interprétation de mesure visible sur le plan contredit les codes/types bruts de l'API, la correction doit être explicite et traçable, jamais déduite du nom de la cote. Le sidecar [`schemas/provided-dimension-interpretations-0.1.schema.json`](schemas/provided-dimension-interpretations-0.1.schema.json) exige le nom du dessin et applique les corrections par `annotation_id` exact; l'exemple [`examples/24-019-5298-dimension-interpretations.json`](examples/24-019-5298-dimension-interpretations.json) ne s'applique qu'à `24-019-5298-copie.SLDDRW` et corrige `Feuille1/Vue de mise en plan3/RD2` en cote linéaire de 135 mm, confirmée par l'utilisateur à partir du PDF. L'import conserve séparément l'interprétation initiale (`135 deg` d'après `system_value=2.356… rad` et `model_dimension_type_code=1`), les codes bruts, la valeur fournie et sa provenance. Ce sidecar ne change ni le rôle ni les preuves de tolérance; le rôle de cette cote reste `unknown` tant que les indicateurs de référence se contredisent.
+
 Pour les angles, la table est choisie selon la **longueur explicitement fournie du côté le plus court**, jamais selon la seule valeur de l'angle. La sonde actuelle n'a pas de voie d'extraction native démontrée et validée pour cette longueur; la déduire des entités attachées ou de l'angle serait incertain. La voie recommandée est un sidecar JSON indépendant, dont le contrat est [`schemas/angular-shorter-side-input-0.1.schema.json`](schemas/angular-shorter-side-input-0.1.schema.json) :
 
 ```json
@@ -81,6 +83,7 @@ Pour ajouter des longueurs angulaires explicitement vérifiées sans modifier le
 ```sh
 PYTHONPATH=src python3 -m solidworks_review /chemin/vers/solidworks-probe.json \
   --standard-note-input /chemin/vers/provided-standard-note.json \
+  --dimension-interpretation-input /chemin/vers/provided-dimension-interpretations.json \
   --angular-shorter-side-lengths /chemin/vers/angular-side-lengths.json \
   --digest-output /tmp/drawing-digest.json \
   --output /tmp/drawing-review.json

@@ -302,6 +302,40 @@ def validate_digest(digest: Any) -> None:
         source_evidence = dimension.get("source_evidence")
         if source_evidence is not None and not isinstance(source_evidence, dict):
             raise DigestValidationError(f"dimensions[{index}].source_evidence doit être un objet")
+        interpretation = dimension.get("measurement_interpretation_evidence")
+        if interpretation is None:
+            continue
+        context = f"dimensions[{index}].measurement_interpretation_evidence"
+        if not isinstance(interpretation, dict):
+            raise DigestValidationError(f"{context} doit être un objet")
+        if interpretation.get("status") != "provided":
+            raise DigestValidationError(f"{context}.status invalide")
+        if interpretation.get("method") != "external_sidecar":
+            raise DigestValidationError(f"{context}.method invalide")
+        source = interpretation.get("source")
+        if not isinstance(source, str) or not source.strip():
+            raise DigestValidationError(f"{context}.source doit être renseigné")
+        for label in ("original", "provided"):
+            item = interpretation.get(label)
+            item_context = f"{context}.{label}"
+            if not isinstance(item, dict):
+                raise DigestValidationError(f"{item_context} doit être un objet")
+            kind = item.get("measurement_kind")
+            if not isinstance(kind, str) or kind not in _MEASUREMENT_KINDS:
+                raise DigestValidationError(f"{item_context}.measurement_kind invalide")
+            _require_number(item, "value", item_context)
+            item_unit = item.get("unit")
+            if not isinstance(item_unit, str) or item_unit not in _UNITS:
+                raise DigestValidationError(f"{item_context}.unit doit valoir 'mm' ou 'deg'")
+        provided = interpretation["provided"]
+        if (
+            provided["measurement_kind"] != dimension.get("measurement_kind")
+            or provided["value"] != dimension.get("value")
+            or provided["unit"] != dimension.get("unit")
+        ):
+            raise DigestValidationError(
+                f"{context}.provided doit correspondre à l'interprétation normalisée de la cote"
+            )
 
 
 def _close(left: float, right: float) -> bool:
@@ -372,6 +406,8 @@ def _dimension_evidence(dimension: dict[str, Any]) -> dict[str, Any]:
         "effective_tolerance": _tolerance_evidence(dimension),
         "physical_feature_ref": feature_ref.get("id") if isinstance(feature_ref, dict) else None,
     }
+    if isinstance(dimension.get("measurement_interpretation_evidence"), dict):
+        evidence["measurement_interpretation_evidence"] = dimension["measurement_interpretation_evidence"]
     if isinstance(dimension.get("source_evidence"), dict):
         evidence["source_evidence"] = dimension["source_evidence"]
     return evidence
@@ -709,6 +745,11 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
                 "unit": dimension.get("unit"),
                 "role": dimension.get("role", "unknown"),
                 "role_evidence": dimension.get("role_evidence"),
+                **(
+                    {"measurement_interpretation_evidence": dimension["measurement_interpretation_evidence"]}
+                    if isinstance(dimension.get("measurement_interpretation_evidence"), dict)
+                    else {}
+                ),
                 **dimension["general_tolerance_reference"],
             }
             for dimension in dimensions

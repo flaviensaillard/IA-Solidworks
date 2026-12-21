@@ -9,6 +9,7 @@ from solidworks_review.analyzer import DigestValidationError, analyze_digest, va
 from solidworks_review.probe_import import (
     SolidWorksProbeImportError,
     apply_angular_shorter_side_inputs,
+    apply_provided_dimension_interpretations,
     apply_provided_standard_note,
     import_solidworks_probe_report,
 )
@@ -17,6 +18,7 @@ from solidworks_review.standards import resolve_general_tolerances
 
 ROOT = Path(__file__).parents[1]
 NATIVE_REPORT = ROOT / "reports" / "solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json"
+DIMENSION_INTERPRETATION_SIDECAR = ROOT / "examples" / "24-019-5298-dimension-interpretations.json"
 
 
 def read_native_report() -> dict:
@@ -76,15 +78,17 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertAlmostEqual(diameter["source_evidence"]["system_value"], 0.0081)
         self.assertEqual(diameter["source_evidence"]["system_value_unit"], "m")
 
-        angle = find_dimension(
+        # This is the raw API-only interpretation; the user-confirmed PDF correction
+        # is applied and provenance-tested in test_user_sidecar_corrects_rd2_value_and_unit_without_losing_api_evidence.
+        raw_rd2 = find_dimension(
             digest,
             view_suffix="Vue de mise en plan3",
             annotation_name="RD2",
         )
-        self.assertEqual(angle["measurement_kind"], "angle")
-        self.assertAlmostEqual(angle["value"], 135.0)
-        self.assertEqual(angle["unit"], "deg")
-        self.assertEqual(angle["source_evidence"]["system_value_unit"], "rad")
+        self.assertEqual(raw_rd2["measurement_kind"], "angle")
+        self.assertAlmostEqual(raw_rd2["value"], 135.0)
+        self.assertEqual(raw_rd2["unit"], "deg")
+        self.assertEqual(raw_rd2["source_evidence"]["system_value_unit"], "rad")
 
         radius = find_dimension(
             digest,
@@ -110,6 +114,108 @@ class SolidWorksProbeImportTests(unittest.TestCase):
 
         self.assertTrue(digest["extraction_warnings"])
         validate_digest(digest)
+
+    def test_user_sidecar_corrects_rd2_value_and_unit_without_losing_api_evidence(self) -> None:
+        source = read_native_report()
+        source["drawing_file_name"] = "24-019-5298-copie.SLDDRW"
+        raw_dimension = next(
+            item
+            for item in source["dimensions"]
+            if item.get("annotation_id") == "Feuille1/Vue de mise en plan3/RD2"
+        )
+        raw_dimension.update(
+            {
+                "system_value": 2.356194490192346,
+                "model_dimension_type_code": 1,
+                "dimension_type_code": -1,
+                "position_mm": [25.989575, 21.831551, 0.0],
+                "driven_state": 1,
+                "dimension_tolerance_evidence": {
+                    "status": "returned",
+                    "type_code": 0,
+                    "type_read_status": "returned",
+                },
+                "reference_dimension_evidence": {
+                    "display_dimension_is_reference": {"read_status": "returned", "value": True},
+                    "dimension_is_reference": {"read_status": "returned", "value": True},
+                    "show_parenthesis": {"read_status": "returned", "value": False},
+                },
+                "display_text_parts": {
+                    "prefix": None,
+                    "suffix": None,
+                    "callout_above": None,
+                    "callout_below": None,
+                },
+                "display_text_part_evidence": {
+                    name: {"read_status": "null_return"}
+                    for name in ("prefix", "suffix", "callout_above", "callout_below")
+                },
+            }
+        )
+
+        raw_digest = import_solidworks_probe_report(source)
+        raw_dimension_digest = next(
+            item for item in raw_digest["dimensions"] if item["annotation_id"] == raw_dimension["annotation_id"]
+        )
+        self.assertEqual(raw_dimension_digest["measurement_kind"], "angle")
+        self.assertAlmostEqual(raw_dimension_digest["value"], 135.0)
+        self.assertEqual(raw_dimension_digest["unit"], "deg")
+        self.assertEqual(raw_dimension_digest["role"], "unknown")
+        self.assertEqual(raw_dimension_digest["role_evidence"]["status"], "conflict")
+
+        sidecar = json.loads(DIMENSION_INTERPRETATION_SIDECAR.read_text(encoding="utf-8"))
+        corrected_digest = apply_provided_dimension_interpretations(raw_digest, sidecar)
+        corrected_dimension = next(
+            item
+            for item in corrected_digest["dimensions"]
+            if item["annotation_id"] == raw_dimension["annotation_id"]
+        )
+        self.assertEqual(corrected_dimension["measurement_kind"], "linear")
+        self.assertEqual(corrected_dimension["value"], 135.0)
+        self.assertEqual(corrected_dimension["unit"], "mm")
+        self.assertEqual(corrected_dimension["role"], "unknown")
+        self.assertEqual(corrected_dimension["role_evidence"]["status"], "conflict")
+        self.assertEqual(
+            corrected_dimension["measurement_interpretation_evidence"]["original"],
+            {"measurement_kind": "angle", "value": 135.0, "unit": "deg"},
+        )
+        self.assertEqual(
+            corrected_dimension["measurement_interpretation_evidence"]["provided"],
+            {"measurement_kind": "linear", "value": 135.0, "unit": "mm"},
+        )
+        self.assertEqual(corrected_dimension["source_evidence"]["model_dimension_type_code"], 1)
+        self.assertEqual(corrected_dimension["source_evidence"]["dimension_type_code"], -1)
+        self.assertEqual(corrected_dimension["source_evidence"]["system_value"], 2.356194490192346)
+        self.assertEqual(raw_dimension_digest["measurement_kind"], "angle")
+        self.assertEqual(raw_dimension_digest["unit"], "deg")
+        validate_digest(corrected_digest)
+
+        corrected_digest["drawing"]["standard_note"] = "ISO 2768 mK"
+        tolerance = resolve_general_tolerances(corrected_digest)["dimensions"][
+            corrected_digest["dimensions"].index(corrected_dimension)
+        ]["general_tolerance_reference"]
+        self.assertEqual(tolerance["status"], "unresolved")
+        self.assertIn("rôle de la cote", tolerance["reason"])
+
+    def test_dimension_interpretation_sidecar_rejects_unknown_annotation_and_unit_mismatch(self) -> None:
+        digest = import_solidworks_probe_report(read_native_report())
+        digest["drawing"]["file_name"] = "24-019-5298-copie.SLDDRW"
+        sidecar = json.loads(DIMENSION_INTERPRETATION_SIDECAR.read_text(encoding="utf-8"))
+
+        wrong_drawing = copy.deepcopy(digest)
+        wrong_drawing["drawing"]["file_name"] = "another-drawing.SLDDRW"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "sidecar vise un autre dessin"):
+            apply_provided_dimension_interpretations(wrong_drawing, sidecar)
+
+        missing = copy.deepcopy(sidecar)
+        missing["dimension_interpretations"][0]["annotation_id"] = "FeuilleX/ViewX/RD999"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "annotation_id absent du digest"):
+            apply_provided_dimension_interpretations(digest, missing)
+
+        wrong_unit = copy.deepcopy(sidecar)
+        wrong_unit["dimension_interpretations"][0]["unit"] = "deg"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "cote non angulaire doit être en millimètres"):
+            apply_provided_dimension_interpretations(digest, wrong_unit)
 
     def test_parentheses_mark_reference_but_driven_state_alone_does_not(self) -> None:
         source = read_native_report()

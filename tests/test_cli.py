@@ -13,6 +13,7 @@ from solidworks_review.cli import main
 ROOT = Path(__file__).parents[1]
 NATIVE_REPORT = ROOT / "reports" / "solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json"
 SYNTHETIC_DIGEST = ROOT / "examples" / "digest-synthetic.json"
+DIMENSION_INTERPRETATION_SIDECAR = ROOT / "examples" / "24-019-5298-dimension-interpretations.json"
 
 
 class CommandLineTests(unittest.TestCase):
@@ -245,6 +246,111 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(sidecar_path.read_bytes(), sidecar_bytes)
             self.assertEqual(note_sidecar_path.read_bytes(), note_sidecar_bytes)
 
+    def test_dimension_interpretation_sidecar_corrects_rd2_in_cli_and_preserves_raw_evidence(self) -> None:
+        source = json.loads(NATIVE_REPORT.read_text(encoding="utf-8"))
+        source["drawing_file_name"] = "24-019-5298-copie.SLDDRW"
+        raw_dimension = next(
+            item
+            for item in source["dimensions"]
+            if item.get("annotation_id") == "Feuille1/Vue de mise en plan3/RD2"
+        )
+        raw_dimension.update(
+            {
+                "system_value": 2.356194490192346,
+                "model_dimension_type_code": 1,
+                "dimension_type_code": -1,
+                "position_mm": [25.989575, 21.831551, 0.0],
+                "driven_state": 1,
+                "dimension_tolerance_evidence": {
+                    "status": "returned",
+                    "type_code": 0,
+                    "type_read_status": "returned",
+                },
+                "reference_dimension_evidence": {
+                    "display_dimension_is_reference": {"read_status": "returned", "value": True},
+                    "dimension_is_reference": {"read_status": "returned", "value": True},
+                    "show_parenthesis": {"read_status": "returned", "value": False},
+                },
+                "display_text_parts": {
+                    "prefix": None,
+                    "suffix": None,
+                    "callout_above": None,
+                    "callout_below": None,
+                },
+                "display_text_part_evidence": {
+                    name: {"read_status": "null_return"}
+                    for name in ("prefix", "suffix", "callout_above", "callout_below")
+                },
+            }
+        )
+        note_sidecar = {
+            "schema_version": "0.1.0",
+            "standard_note": "ISO 2768 mK",
+            "source": "Mention ISO 2768 mK confirmée par l'utilisateur.",
+        }
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            source_path = directory / "native.json"
+            note_sidecar_path = directory / "standard-note.json"
+            digest_path = directory / "digest.json"
+            report_path = directory / "analysis.json"
+            source_bytes = json.dumps(source).encode("utf-8")
+            interpretation_bytes = DIMENSION_INTERPRETATION_SIDECAR.read_bytes()
+            note_bytes = json.dumps(note_sidecar).encode("utf-8")
+            source_path.write_bytes(source_bytes)
+            note_sidecar_path.write_bytes(note_bytes)
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = main(
+                    [
+                        str(source_path),
+                        "--standard-note-input",
+                        str(note_sidecar_path),
+                        "--dimension-interpretation-input",
+                        str(DIMENSION_INTERPRETATION_SIDECAR),
+                        "--digest-output",
+                        str(digest_path),
+                        "--output",
+                        str(report_path),
+                    ]
+                )
+
+            self.assertEqual(status, 0, stderr.getvalue())
+            digest = json.loads(digest_path.read_text(encoding="utf-8"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            dimension = next(
+                item
+                for item in digest["dimensions"]
+                if item["annotation_id"] == "Feuille1/Vue de mise en plan3/RD2"
+            )
+            reference = next(
+                item
+                for item in report["general_tolerance_references"]
+                if item["annotation_id"] == "Feuille1/Vue de mise en plan3/RD2"
+            )
+            self.assertEqual(dimension["measurement_kind"], "linear")
+            self.assertEqual(dimension["value"], 135.0)
+            self.assertEqual(dimension["unit"], "mm")
+            self.assertEqual(dimension["role"], "unknown")
+            self.assertEqual(dimension["source_evidence"]["system_value"], 2.356194490192346)
+            self.assertEqual(dimension["source_evidence"]["system_value_unit"], "rad")
+            self.assertEqual(
+                dimension["measurement_interpretation_evidence"]["method"],
+                "external_sidecar",
+            )
+            self.assertEqual(reference["measurement_kind"], "linear")
+            self.assertEqual(reference["value"], 135.0)
+            self.assertEqual(reference["unit"], "mm")
+            self.assertEqual(reference["role"], "unknown")
+            self.assertEqual(reference["status"], "unresolved")
+            self.assertEqual(
+                reference["measurement_interpretation_evidence"]["source"],
+                "Cote 135 mm confirmée par l'utilisateur sur le PDF 24-019-5298-copie.pdf; les codes API de la dimension associée sont en conflit avec l'affichage.",
+            )
+            self.assertEqual(DIMENSION_INTERPRETATION_SIDECAR.read_bytes(), interpretation_bytes)
+            self.assertEqual(source_path.read_bytes(), source_bytes)
+
     def test_synthetic_digest_remains_supported(self) -> None:
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
@@ -295,6 +401,20 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertIn("ne peut pas remplacer un sidecar", stderr.getvalue())
             self.assertEqual(sidecar_path.read_bytes(), sidecar_bytes)
+
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = main(
+                    [
+                        str(SYNTHETIC_DIGEST),
+                        "--angular-shorter-side-lengths",
+                        str(sidecar_path),
+                        "--dimension-interpretation-input",
+                        str(sidecar_path),
+                    ]
+                )
+            self.assertEqual(status, 2)
+            self.assertIn("sidecars d'entrée doivent être des fichiers différents", stderr.getvalue())
 
     def test_bad_native_report_returns_error_without_writing_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
