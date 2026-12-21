@@ -973,6 +973,9 @@ class SolidWorksProbeTests(unittest.TestCase):
 
     def test_specific_annotation_text_property_fallback_captures_literal_text(self) -> None:
         class SpecificAnnotation:
+            def __init__(self) -> None:
+                self._oleobj_ = FakeDispatch()
+
             @property
             def GetText(self):
                 return "Annotation lue via propriété GetText"
@@ -1005,6 +1008,14 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(get_text["access_mode"], "property_fallback")
         self.assertEqual(get_text["read_status"], "returned")
         self.assertEqual(get_text["text"], "Annotation lue via propriété GetText")
+        self.assertEqual(
+            record["specific_annotation_dispatch_type_info"]["status"],
+            "read",
+        )
+        self.assertEqual(
+            record["specific_annotation_dispatch_type_info"]["name"],
+            "FakeIEdge",
+        )
         self.assertEqual(record["status"], "returned_text")
         self.assertEqual(view_evidence["status"], "returned")
         self.assertEqual(result["annotation_scan_status"], "returned")
@@ -1074,6 +1085,35 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertIsNone(characterization["fit_tolerance_type_code"])
         self.assertEqual(characterization["fit_tolerance_type_names"], [])
         self.assertFalse(characterization["numeric_limits_inferred"])
+
+    def test_multiplicity_at_end_of_gettext_fragment_is_preserved(self) -> None:
+        annotation = FakeAnnotation("D1", [0], [None])
+        dimension = FakeDimension("D1@Sketch", 0.003, parameter_type=0)
+        display = FakeDisplayDimension(
+            annotation,
+            dimension,
+            display_type=2,
+            diametric=False,
+            text_values={1: "3×", 2: "", 3: "", 4: ""},
+        )
+        result = extract_probe(
+            FakeDrawingDocument(
+                [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+            ),
+            typed=fake_typed,
+        )
+
+        matches = result["dimensions"][0]["callout_text_evidence"]["text_characterization"][
+            "multiplicity_marker_matches"
+        ]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["text"], "3×")
+        self.assertEqual(matches[0]["fragment"], "prefix")
+        self.assertFalse(
+            result["dimensions"][0]["callout_text_evidence"]["text_characterization"][
+                "numeric_limits_inferred"
+            ]
+        )
 
     def test_optional_callout_api_errors_and_absent_values_are_explicit(self) -> None:
         annotation = FakeAnnotation(

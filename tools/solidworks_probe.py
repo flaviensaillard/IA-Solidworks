@@ -28,7 +28,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.1"
+PROBE_VERSION = "0.4.2"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -57,7 +57,7 @@ _H7_CALLOUT_PATTERN = re.compile(r"(?<![A-Z0-9])H\s*7(?![A-Z0-9])", re.IGNORECAS
 _FIT_CALLOUT_PATTERN = re.compile(r"(?<![A-Z0-9])FIT(?![A-Z0-9])", re.IGNORECASE)
 _DEPTH_CALLOUT_PATTERN = re.compile(r"<HOLE-DEPTH>|\b(?:DEPTH|PROFONDEUR)\b", re.IGNORECASE)
 _MULTIPLICITY_CALLOUT_PATTERN = re.compile(
-    r"(?<![A-Z0-9])\d+\s*(?:x|×)\s*(?=(?:<MOD-DIAM>|<HOLE-|[Ø∅]|\d|M))",
+    r"(?<![A-Z0-9])\d+\s*(?:x|×)(?=\s|$|<MOD-DIAM>|<HOLE-|[Ø∅]|\d|M)",
     re.IGNORECASE,
 )
 _HOLE_MARKUP_PATTERN = re.compile(r"<(?:HOLE-[A-Z0-9-]+|MOD-DIAM)>", re.IGNORECASE)
@@ -4553,6 +4553,7 @@ def _view_annotation_record(
     else:
         record["specific_annotation_read_status"] = "returned_object"
         record["specific_annotation_type"] = type(specific).__name__
+        record["specific_annotation_dispatch_type_info"] = _dispatch_type_info_evidence(specific)
         record["text_reads"].extend(
             _text_read_record(
                 specific,
