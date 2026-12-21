@@ -319,8 +319,39 @@ Les écarts directionnels ne montrent pas d'asymétrie grande et stable qui perm
 
 Ces statistiques sont des maxima sur des échantillons et non une distance de Hausdorff continue. Elles ne permettent ni d'identifier une arête, ni d'établir ou d'exclure un lien topologique, ni de conclure à la présence/absence des pointillés. Aucun seuil ou classement n'est modifié : les 12 enregistrements des vues 3 et 4 restent non résolus.
 
-## Prochaine étape — échantillons de coordonnées pour étalonner le repère
+## Reanalyse hors ligne du rapport natif `0167a26` — application de la matrice
 
-La version courante de la sonde exporte désormais, dans chaque détail de contrôle positif et de silhouette non résolue, `curve_sample_points_by_frame_m` : les neuf points XYZ de `GetCurve` en coordonnées brutes, après `ModelToViewTransform` et, lorsque disponible, après l'inverse XY de `GetXform`. Les sommets `GetPolylines7` restent dans `polylines` et sont reliés à chaque détail par `polyline_index`. Pour le dessin courant, l'export porte sur 38 contrôles et 12 enregistrements silhouette ; les contrôles restent soumis à la limite existante de 64 par vue. Les coordonnées sont en mètres.
+Le rapport `solidworks-hlv-edge-silhouette-frame-samples-0167a26.json` (702 738 octets, SHA-256 `701a3032413ae2ddf0c9d6f12239cbe2f6d0b3aa0f4bcc492c31a6fbbe73964c`) concerne le même dessin et la même empreinte de portée. Il indique SOLIDWORKS `31.5.0`, lecture seule, ouverture en lecture seule par la sonde, `view_edge_visibility_only: true`, `warnings: []` et `GetMathUtility` disponible. Les 38 contrôles mappés et les 12 classifications non résolues sont inchangés.
 
-Cette collecte est nécessaire parce que le rapport `c4d2fc4` n'enregistrait que les distances résultantes : sans les coordonnées des courbes échantillonnées, il est impossible de vérifier hors ligne l'ordre/l'orientation de la matrice ou d'estimer une transformation résiduelle cohérente sur les arêtes visibles déjà mappées. Le prochain rapport permettra de tester ces hypothèses sans relancer la sonde précédente à l'identique. Les comparaisons resteront diagnostiques : aucun échantillon ou ajustement ne sera accepté comme identité d'arête, lien topologique ou preuve de rendu caché ; les 12 classifications resteront non résolues tant qu'une preuve distincte ne les modifie pas.
+L'export des neuf points par courbe permet de comparer l'ancienne voie `IMathPoint.MultiplyTransform` à l'application affine directe de `ModelToViewTransform.ArrayData`, puis à l'inverse XY de `GetXform`. Les champs `model_to_view_transform` et `model_to_view_transform_array_data` du JSON concordent à l'arrondi près. En vue 2, l'échantillon brut du contrôle de polyligne 0 vaut `[-65, -25, 5] mm`. `MultiplyTransform` le rapporte, avant normalisation `GetXform`, à `[117,760, 121,824, 73] mm`; l'application directe de `scale × R × point + translation` donne `[182,760, 116,824, 33] mm`, puis `[65, -5, 33] mm` après l'inverse XY de `GetXform` — le premier point de la polyligne source. L'ancienne chaîne `MultiplyTransform` suivie du même inverse donne environ `[0, 0, 73] mm`, donc les deux méthodes ne sont pas équivalentes sur ce cas. Cela pointe vers un problème de notre application COM du transform, mais doit encore être confirmé par une collecte native corrigée.
+
+Le recalcul hors ligne ci-dessous applique directement les 13 premières valeurs de `ArrayData` (rotation 3×3, translation, échelle), puis normalise XY par `GetXform`. Les tableaux sont en millimètres; chaque direction donne min–max et médiane des maxima par enregistrement. `|Δ|` est calculé par paire. Le nombre « ≤ 1 mm » sert uniquement à résumer la calibration géométrique, pas à classifier une arête.
+
+### Contrôles visibles mappés — recalcul `ArrayData` + inverse `GetXform`
+
+| Vue HLV | n | C→P (min–max ; méd.) | P→C (min–max ; méd.) | `|Δ|` (méd. ; max) | Contrôles ≤ 1 mm |
+|---|---:|---:|---:|---:|---:|
+| 2 | 10 | 0,000–31,820 ; 10,000 | 0,000–31,820 ; 10,000 | 0,000 ; 0,000 | 4/10 |
+| 3 | 13 | 0,014–150,000 ; 5,657 | 0,168–150,000 ; 0,308 | 0,154 ; 5,354 | 4/13 |
+| 4 | 15 | 0,000–31,820 ; 5,000 | 0,000–31,820 ; 0,304 | 0,000 ; 5,354 | 8/15 |
+
+Les médianes des maxima symétriques tombent ainsi à 10,000, 5,657 et 5,000 mm (vues 2, 3 et 4), contre 104,769, 85,235 et 104,418 mm avec l'ancienne voie COM normalisée. C'est une amélioration importante, mais pas une calibration universelle : la vue 3 conserve un contrôle à 150 mm et plusieurs autres résidus restent élevés. Dans les trois vues, la matrice de rotation de ce dessin est symétrique ; ces données seules ne distinguent donc pas une interprétation ligne/colonne transposée.
+
+### Silhouettes `GetCurve` — recalcul `ArrayData` + inverse `GetXform`
+
+| Vue HLV | n | C→P (min–max ; méd.) | P→C (min–max ; méd.) | `|Δ|` (méd. ; max) | Deux directions ≤ 0,001 mm |
+|---|---:|---:|---:|---:|---:|
+| 3 | 6 | 0,000–13,000 ; 0,707 | 0,000–15,033 ; 6,000 | 1,017 ; 10,586 | 3/6 |
+| 4 | 6 | 0,000–12,000 ; 0,000 | 0,000–1,414 ; 0,000 | 0,000 ; 10,586 | 5/6 |
+
+Huit des douze paires courbe/polyligne par même indice ont les deux maxima dirigés à moins de `0,001 mm` (précision des polylignes exportées). Les quatre autres sont : vue 3, indices 2 (`3,162 / 12,042 mm`), 3 (`1,414 / 12,000 mm`) et 4 (`13,000 / 15,033 mm`) ; vue 4, indice 2 (`12,000 / 1,414 mm`), dans l'ordre C→P / P→C.
+
+Une comparaison hors ligne de chaque courbe aux **autres** polylignes de sa vue fournit toutefois un indice plus précis : chacune des douze courbes trouve une polyligne à moins de `0,001 mm`, mais les indices ne définissent pas une bijection. En vue 3, les meilleures associations géométriques sont `0→0`, `1→1`, `2→5`, `3→1`, `4→1`, `5→5` (courbe source→polyligne); en vue 4, `0→0`, `1→1`, `2→0`, `3→3`, `4→4`, `5→5`. Les échantillons des sources 1/3/4 en vue 3 sont identiques dans le rapport; ceux de 2/5 en vue 3 et de 0/2 en vue 4 le sont également. Ainsi, les quatre résidus élevés par même indice peuvent venir d'une association géométrique non unique, de géométries source répétées ou de l'alignement des tableaux renvoyés par l'API — ils ne démontrent pas une couverture partielle ni un défaut de transformation global. Ce rapprochement inter-polylignes est purement géométrique et ne justifie aucune réassociation d'entité ou identité.
+
+Les comparaisons transformées des courbes candidates des arêtes de face dans ce rapport ont encore été calculées par l'ancienne voie `MultiplyTransform`; elles ne doivent pas être retenues comme calibration. Les comparaisons brutes restent séparées, mais les comptes transformés doivent être recalculés avec le correctif ci-dessous. Aucune candidate n'est déclarée identité d'arête, les 12 classifications restent `source_model_entity_unavailable`, et aucun résultat ne prouve un lien topologique ou le rendu des pointillés.
+
+## Correctif de calcul et prochaine vérification native
+
+La sonde de travail applique désormais `IMathTransform.ArrayData` directement (`scale × R × point + translation`) et ne retombe sur `IMathPoint.MultiplyTransform` que si les données de matrice sont indisponibles ou inutilisables. Le même chemin est utilisé pour la transformation inverse dans les comparaisons de courbes. Les tests simulés couvrent l'application directe avec rotation, translation et échelle, le repli COM, la normalisation `GetXform` et les coordonnées exportées.
+
+La prochaine exécution, après récupération du nouveau commit, doit recalculer sous SOLIDWORKS les comparaisons des courbes des deux arêtes de face avec cette application corrigée. Elle est distincte de la sonde précédente : les valeurs directionnelles transformées et les résultats des candidates seront maintenant issus de `ArrayData` direct. Le nouvel export permettra aussi de revérifier les rapprochements courbe/polyligne entre indices avec les échantillons corrigés. Elle ne modifiera pas les classifications; toute coïncidence restera un constat géométrique, sans conclusion d'identité, de topologie ou de rendu caché.

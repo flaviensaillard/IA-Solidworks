@@ -54,6 +54,9 @@ _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW = 250_000
 _MAX_SILHOUETTE_FACE_BOUNDARY_EDGES = 256
 _MAX_VIEW_TRANSFORM_CALIBRATION_EDGES_PER_VIEW = 64
 _SILHOUETTE_CURVE_MATCH_SAMPLE_COUNT = 9
+_TRANSFORM_POINT_APPLICATION_METHOD = (
+    "IMathTransform.ArrayData direct affine application; IMathPoint.MultiplyTransform fallback if unavailable or unusable"
+)
 _SILHOUETTE_CURVE_MATCH_TOLERANCE_M = 1e-6
 _MAX_VIEW_CENTER_ANNOTATIONS = 50_000
 _MAX_DISPLAYDATA_LINES_PER_ANNOTATION = 10_000
@@ -668,24 +671,66 @@ def _transform_sample_points(
     return transformed_points, None
 
 
+def _apply_transform_array_data(
+    point: tuple[float, float, float],
+    array_data: list[float],
+) -> tuple[tuple[float, float, float] | None, str | None]:
+    """Apply SOLIDWORKS ArrayData as scale * row-major rotation * point + translation."""
+    if len(array_data) < 13:
+        return None, "IMathTransform.ArrayData contained fewer than 13 values"
+    rotation = array_data[:9]
+    translation = array_data[9:12]
+    scale = array_data[12]
+    transformed = tuple(
+        scale * sum(rotation[row * 3 + column] * point[column] for column in range(3))
+        + translation[row]
+        for row in range(3)
+    )
+    if not all(math.isfinite(value) for value in transformed):
+        return None, "IMathTransform.ArrayData produced a non-finite point"
+    return transformed, None
+
+
 def _transform_point_coordinates(
     point: tuple[float, float, float],
     transform: Any,
     math_utility: Any,
     typed: Callable[[Any, str], Any],
 ) -> tuple[tuple[float, float, float] | None, str | None]:
-    """Apply an IMathTransform to a point through SOLIDWORKS IMathPoint."""
+    """Apply IMathTransform.ArrayData directly, falling back to IMathPoint COM."""
+    array_data, array_data_error = _math_transform_array_data(transform)
+    array_application_error = (
+        None
+        if array_data_error is None and array_data is None
+        else array_data_error
+    )
+    if array_data_error is None and array_data is not None:
+        transformed, array_application_error = _apply_transform_array_data(point, array_data)
+        if array_application_error is None and transformed is not None:
+            return transformed, None
+
+    if array_application_error and array_application_error.startswith("AttributeError:"):
+        array_application_error = None
+
+    def fallback_error(message: str) -> str:
+        if array_application_error:
+            return f"{message}; ArrayData: {array_application_error}"[:360]
+        return message
+
     raw_point, point_error = _try_method(math_utility, "CreatePoint", point)
     if point_error or raw_point is None:
-        return None, point_error or "IMathUtility.CreatePoint returned None"
+        return None, fallback_error(point_error or "IMathUtility.CreatePoint returned None")
     try:
         math_point = typed(raw_point, "IMathPoint")
     except Exception as exc:
-        return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+        return None, fallback_error(f"{type(exc).__name__}: {str(exc)[:180]}")
     raw_transformed_point, transform_error = _try_method(math_point, "MultiplyTransform", transform)
     if transform_error or raw_transformed_point is None:
-        return None, transform_error or "IMathPoint.MultiplyTransform returned None"
-    return _point_coordinates(raw_transformed_point, typed)
+        return None, fallback_error(transform_error or "IMathPoint.MultiplyTransform returned None")
+    transformed_point, point_error = _point_coordinates(raw_transformed_point, typed)
+    if point_error:
+        return None, fallback_error(point_error)
+    return transformed_point, None
 
 
 def _curve_interval_match_in_view_space(
@@ -763,6 +808,7 @@ def _model_to_view_polyline_calibration(
         "status": "not_attempted",
         "method": "mapped_visible_model_edge_curve_vs_own_GetPolylines7_polyline",
         "coordinate_units": "meters",
+        "coordinate_transform_application_method": _TRANSFORM_POINT_APPLICATION_METHOD,
         "maximum_control_edges": _MAX_VIEW_TRANSFORM_CALIBRATION_EDGES_PER_VIEW,
         "control_edge_count": 0,
         "model_to_view_transform_array_data": None,
@@ -1059,6 +1105,7 @@ def _silhouette_curve_face_edge_evidence(
         frame_details: dict[str, Any] = {
             "method": "symmetric_sampled_curve_vs_own_GetPolylines7_polyline",
             "coordinate_units": "meters",
+            "coordinate_transform_application_method": _TRANSFORM_POINT_APPLICATION_METHOD,
             "polyline_point_count": len(source_polyline_points),
             "curve_sample_count": len(silhouette_samples),
             "curve_sample_points_by_frame_m": {

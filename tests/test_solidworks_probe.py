@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from tools.solidworks_probe import (
     _sampled_geometry_pair_deviation_components,
+    _transform_point_coordinates,
     _typed_factory,
     extract_probe,
     main,
@@ -630,6 +631,58 @@ class SolidWorksProbeTests(unittest.TestCase):
             view_edge_visibility_only=True,
         )
         return result["view_line_evidence"][0]["edge_visibility_comparison"], model
+
+    def test_math_transform_array_data_is_applied_directly_with_scale(self) -> None:
+        class Transform:
+            ArrayData = (
+                0.0, -1.0, 0.0,
+                1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0,
+                10.0, 20.0, 30.0,
+                2.0, 0.0, 0.0, 0.0,
+            )
+
+        class UnusedMathUtility:
+            def CreatePoint(self, _coordinates):
+                raise AssertionError("ArrayData path should not create an IMathPoint")
+
+        transformed, error = _transform_point_coordinates(
+            (2.0, 3.0, 4.0),
+            Transform(),
+            UnusedMathUtility(),
+            fake_typed,
+        )
+
+        self.assertIsNone(error)
+        self.assertEqual(transformed, (4.0, 24.0, 38.0))
+
+        class ComOnlyTransform:
+            def apply(self, coordinates):
+                return FakeMathPoint(tuple(value + 1.0 for value in coordinates))
+
+        fallback, fallback_error = _transform_point_coordinates(
+            (1.0, 2.0, 3.0),
+            ComOnlyTransform(),
+            FakeMathUtility(),
+            fake_typed,
+        )
+
+        self.assertIsNone(fallback_error)
+        self.assertEqual(fallback, (2.0, 3.0, 4.0))
+
+        class FailedMathUtility:
+            def CreatePoint(self, _coordinates):
+                raise RuntimeError("point creation failed")
+
+        failed_point, point_error = _transform_point_coordinates(
+            (1.0, 2.0, 3.0),
+            ComOnlyTransform(),
+            FailedMathUtility(),
+            fake_typed,
+        )
+
+        self.assertIsNone(failed_point)
+        self.assertEqual(point_error, "RuntimeError: point creation failed")
 
     def test_generated_wrapper_queries_idispatch_from_pyiunknown(self) -> None:
         dispatch_pointer = FakeDispatchPointer()
@@ -1367,6 +1420,9 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(calibration["status"], "returned")
         self.assertEqual(calibration["control_edge_count"], 1)
         self.assertEqual(calibration["model_to_view_transform_array_data_status"], "returned")
+        self.assertTrue(
+            calibration["coordinate_transform_application_method"].startswith("IMathTransform.ArrayData")
+        )
         detail = calibration["details"][0]
         self.assertEqual(detail["curve_sample_count"], 9)
         self.assertEqual(detail["polyline_point_count"], 2)
@@ -1449,6 +1505,9 @@ class SolidWorksProbeTests(unittest.TestCase):
         record = result["view_line_evidence"][0]["edge_visibility_comparison"]["records"][0]
         frame_details = record["source_silhouette_curve_polyline_frame_details"]
         self.assertEqual(record["source_silhouette_curve_polyline_frame_status"], "reported_frame_hypotheses")
+        self.assertTrue(
+            frame_details["coordinate_transform_application_method"].startswith("IMathTransform.ArrayData")
+        )
         self.assertGreater(frame_details["raw_GetCurve_vs_GetPolylines7_max_deviation_m"], 0.01)
         self.assertEqual(frame_details["curve_sample_count"], 9)
         self.assertEqual(frame_details["polyline_point_count"], 2)
