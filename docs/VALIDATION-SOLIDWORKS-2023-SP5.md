@@ -348,7 +348,7 @@ Huit des douze paires courbe/polyligne par même indice ont les deux maxima diri
 
 Une comparaison hors ligne de chaque courbe aux **autres** polylignes de sa vue fournit toutefois un indice plus précis : chacune des douze courbes trouve une polyligne à moins de `0,001 mm`, mais les indices ne définissent pas une bijection. En vue 3, les meilleures associations géométriques sont `0→0`, `1→1`, `2→5`, `3→1`, `4→1`, `5→5` (courbe source→polyligne); en vue 4, `0→0`, `1→1`, `2→0`, `3→3`, `4→4`, `5→5`. Les échantillons des sources 1/3/4 en vue 3 sont identiques dans le rapport; ceux de 2/5 en vue 3 et de 0/2 en vue 4 le sont également. Ainsi, les quatre résidus élevés par même indice peuvent venir d'une association géométrique non unique, de géométries source répétées ou de l'alignement des tableaux renvoyés par l'API — ils ne démontrent pas une couverture partielle ni un défaut de transformation global. Ce rapprochement inter-polylignes est purement géométrique et ne justifie aucune réassociation d'entité ou identité.
 
-Les comparaisons transformées des courbes candidates des arêtes de face dans ce rapport ont encore été calculées par l'ancienne voie `MultiplyTransform`; elles ne doivent pas être retenues comme calibration. Les comparaisons brutes restent séparées, mais les comptes transformés doivent être recalculés avec le correctif ci-dessous. Aucune candidate n'est déclarée identité d'arête, les 12 classifications restent `source_model_entity_unavailable`, et aucun résultat ne prouve un lien topologique ou le rendu des pointillés.
+Les comparaisons transformées des courbes candidates des arêtes de face dans le rapport `0167a26` utilisaient encore l'ancienne voie `MultiplyTransform` et ne servent pas à valider le repère. Les comparaisons corrigées avec `ArrayData` direct sont consignées dans les rapports natifs `090564d` et post-`5bb6ea0` ci-dessous ; elles ne donnent toujours aucune candidate acceptée. Les 12 classifications restent `source_model_entity_unavailable`, sans preuve d'identité topologique ni du rendu des pointillés.
 
 ## Correctif de calcul et vérification native de `ArrayData`
 
@@ -377,6 +377,18 @@ Chaque courbe silhouette a été échantillonnée en neuf points. Les valeurs ci
 Les 54 échantillons bruts de la vue 4 et 46/54 de la vue 3 ont une distance enregistrée de zéro à la face mappée. L'exception est la courbe d'indice 4 de la vue 3 : huit de ses neuf échantillons ont une distance non nulle, avec un maximum de 1,414 mm. Les deux variantes transformées sont beaucoup plus éloignées dans les deux vues. Cela soutient nettement, pour ces échantillons, l'hypothèse que `GetCurve` est déjà dans le repère du modèle ; l'écart de la vue 3 empêche toutefois de traiter le constat comme uniforme ou de fixer un seuil de validation.
 
 Ce résultat permet de séparer deux questions : il renseigne sur le repère de la courbe silhouette par rapport à sa face, mais ne valide pas la calibration contrôle/polyligne de `ModelToViewTransform` et ne donne pas l'identité d'une arête. Les 24 comparaisons aux deux arêtes de bord de la face restent sans candidate acceptée. La documentation de `GetPolylines7` avertit qu'une polyligne de silhouette peut ne correspondre à aucune arête de modèle ([référence](https://help.solidworks.com/2015/English/api/sldworksapi/SolidWorks.interop.sldworks~SolidWorks.Interop.sldworks.IView~GetPolylines7.html)) ; l'absence de correspondance aux arêtes de bord n'établit donc ni une autre identité topologique ni l'absence de lien.
+
+### Associations échantillonnées courbe/polyligne
+
+Après `ModelToViewTransform` puis l'inverse XY de `GetXform`, neuf paires sur douze sont à moins de 0,001 mm dans les deux sens au même indice. Les trois exceptions et la meilleure autre polyligne de leur vue sont :
+
+| Vue | Courbe | Même indice C→P / P→C (mm) | Autre polyligne la plus proche |
+|---|---:|---:|---:|
+| 3 | 3 | 1,414 / 12,000 | 1 (0 / 0 mm échantillonné) |
+| 3 | 4 | 13,000 / 15,033 | 1 (0 / 0 mm échantillonné) |
+| 4 | 2 | 12,000 / 1,414 | 0 (0 / 0 mm échantillonné) |
+
+Les distances nulles restent des correspondances géométriques des échantillons ; elles ne changent ni l'indice source, ni une identité d'entité, ni un lien topologique.
 
 ### Répétabilité et données inchangées
 
