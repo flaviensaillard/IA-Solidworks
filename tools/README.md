@@ -1,6 +1,6 @@
 # Sonde SolidWorks en lecture seule
 
-`solidworks_probe.py` version **0.4.3** est une sonde en lecture seule pour les mises en plan SolidWorks 2023. Elle parcourt toutes les feuilles et cotes, conserve les signaux API de rôle et les données brutes de tolérance, puis consigne les entités attachées. Le JSON porte `extractor_version: 0.4.3`; `--version` permet de vérifier le script téléchargé. La version 0.4.0 a ajouté des lectures optionnelles de `IDisplayDimension.GetHoleCallout`, `IAnnotation.GetSpecificAnnotation`, `IView.GetAnnotations` et `IView.GetFirstAnnotation3`, ainsi qu'un repli lié pour les notes accessibles du bloc-titre. La version 0.4.1 traite le comportement COM constaté où `GetSpecificAnnotation.GetText` peut être une propriété texte et classe séparément les getters qui exigent des arguments. La version 0.4.2 ajoute la lecture en mode diagnostic du nom de type `IDispatch` retourné, et conserve un marqueur de multiplicité tel que `3×` lorsqu'il termine un fragment `GetText`. La version 0.4.3 reconnaît aussi le marqueur littéral qui précède le nombre, tel que `×3`; il reste une preuve textuelle brute et n'est pas converti en compte de motif. Les fragments et les textes trouvés restent bruts; les marqueurs M, H7, FIT, profondeur et multiplicité sont seulement caractérisés comme indices littéraux. Aucun affichage complet n'est reconstruit; une limite de filetage/ajustement n'est pas déduite de la valeur nominale et une borne API invalide n'est pas normalisée. Le code de type de tolérance brut est séparé du code FIT; l'alias FIT/METRIC ne déclenche pas le résolveur linéaire général. Les positions de cote et leurs transformations ne sont pas modifiées; les indicateurs de visibilité/export ne sont pas émis sans lecture API fiable validée. La classification et la revue restent réalisées ensuite par le moteur Python du dépôt. Les analyses exploratoires d'arêtes de vue sont facultatives.
+`solidworks_probe.py` version **0.4.4** est une sonde en lecture seule pour les mises en plan SolidWorks 2023. Elle parcourt toutes les feuilles et cotes, conserve les signaux API de rôle et les données brutes de tolérance, puis consigne les entités attachées. Le JSON individuel porte `extractor_version: 0.4.4`; `--version` permet de vérifier le script téléchargé. La version 0.4.0 a ajouté des lectures optionnelles de `IDisplayDimension.GetHoleCallout`, `IAnnotation.GetSpecificAnnotation`, `IView.GetAnnotations` et `IView.GetFirstAnnotation3`, ainsi qu'un repli lié pour les notes accessibles du bloc-titre. La version 0.4.1 traite le comportement COM constaté où `GetSpecificAnnotation.GetText` peut être une propriété texte et classe séparément les getters qui exigent des arguments. La version 0.4.2 ajoute la lecture en mode diagnostic du nom de type `IDispatch` retourné, et conserve un marqueur de multiplicité tel que `3×` lorsqu'il termine un fragment `GetText`. La version 0.4.3 reconnaît aussi le marqueur littéral qui précède le nombre, tel que `×3`; il reste une preuve textuelle brute et n'est pas converti en compte de motif. La version 0.4.4 traite séquentiellement des listes de plans, réutilise une seule instance SolidWorks et la laisse ouverte si la sonde l'a démarrée; son manifeste de lot local consigne les chemins absolus, les statuts et les empreintes des JSON produits, tandis que les rapports individuels conservent leur empreinte de chemin plutôt que le chemin source brut. Les fragments et les textes trouvés restent bruts; les marqueurs M, H7, FIT, profondeur et multiplicité sont seulement caractérisés comme indices littéraux. Aucun affichage complet n'est reconstruit; une limite de filetage/ajustement n'est pas déduite de la valeur nominale et une borne API invalide n'est pas normalisée. Le code de type de tolérance brut est séparé du code FIT; l'alias FIT/METRIC ne déclenche pas le résolveur linéaire général. Les positions de cote et leurs transformations ne sont pas modifiées; les indicateurs de visibilité/export ne sont pas émis sans lecture API fiable validée. La classification et la revue restent réalisées ensuite par le moteur Python du dépôt. Les analyses exploratoires d'arêtes de vue sont facultatives.
 
 ## Prérequis
 
@@ -14,6 +14,23 @@ Installation de la dépendance, si nécessaire :
 py -3.11 -m pip install pywin32
 ```
 
+## Audit de référence : les 19 derniers plans
+
+La cible d'audit enregistrée est composée des dix plans du dossier SE4 et des neuf plans du lot précédent :
+
+- SE4 — dossier confirmé : `R:\2024\2024 Affaires\M24-019 SCHNEIDER Aubenas VI\Technique\Mecanique\3D\24-019-4000 Ampoules\24-019-4100 SE4` ; plans `24-019-4111`, `4112`, `4116`, `4121`, `4122`, `4123`, `4126`, `4151`, `4152` et `4155`.
+- Lot précédent — noms `24-019-4501`, `4502`, `4512`, `4522`, `4523`, `4527`, `4531`, `4532` et `4541`. Les JSON archivés ne contiennent pas leur chemin source en clair; le script de lot les résout par nom sous `R:\2024\2024 Affaires\M24-019 SCHNEIDER Aubenas VI\Technique\Mecanique\3D` et s'arrête si un nom manque ou apparaît plusieurs fois.
+
+`Invoke-SolidWorksProbeLast19.ps1` vérifie ces 19 fichiers avant d'en ouvrir un, crée une liste UTF-8, puis appelle `solidworks_probe.py --batch-list`. Le lot s'exécute séquentiellement en réutilisant une seule instance SolidWorks; si la sonde doit la démarrer, elle la laisse ouverte à la fin pour éviter 19 démarrages. Une erreur sur un plan est enregistrée et n'empêche pas les suivants. Aucun rapport de sortie existant n'est écrasé. `solidworks-probe-batch-manifest.json` consigne le chemin source absolu, le chemin du JSON, le statut, `opened_by_probe`, `opened_readonly_by_probe`, l'erreur éventuelle et le SHA-256 de chaque rapport. Les JSON individuels gardent leur empreinte de chemin et ne publient pas le chemin source brut. Le manifeste contient toutefois des chemins locaux sensibles : le conserver localement et ne pas le transmettre sans autorisation.
+
+Exécution, après mise à jour de l'extracteur et du script de lot :
+
+```powershell
+& "$env:USERPROFILE\IA-Solidworks\tools\Invoke-SolidWorksProbeLast19.ps1"
+```
+
+Les rapports et le manifeste sont écrits dans un nouveau dossier horodaté sous `%TEMP%`. Fermer les plans ciblés dans SolidWorks avant l'exécution afin que la sonde les ouvre elle-même en lecture seule. Ce script PowerShell n'a pas été exécuté sur Windows dans l'environnement de développement.
+
 ## Retour des rapports natifs v0.4.0
 
 Neuf mises en plan (`24-019-4501`, `4502`, `4512`, `4522`, `4523`, `4527`, `4531`, `4532` et `4541`) ont été extraites sous SOLIDWORKS revision `31.5.0` avec la v0.4.0. Les neuf rapports indiquent une ouverture en lecture seule, un scan de notes et d'annotations retourné, sans avertissement au niveau supérieur. Ils contiennent 138 cotes, 41 notes et 313 annotations. « Non-valable pour exécution » est conservé dans les notes.
@@ -24,39 +41,70 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Mise à jour directe depuis PowerShell
 
-Cette commande télécharge le script courant de la branche de travail directement depuis GitHub; elle ne suppose ni archive ZIP ni dossier déjà extrait. Elle crée le dossier cible sous le profil Windows, garde une copie `.bak` si un ancien script existe, vérifie sa version avant remplacement, puis affiche la version installée. Si le dépôt local est ailleurs, modifier `$destination`.
+Cette commande télécharge l'extracteur et le lanceur du lot depuis la branche de travail directement depuis GitHub; elle ne suppose ni archive ZIP ni dépôt déjà cloné. Elle installe les deux fichiers sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak` de chaque fichier existant, vérifie la version de l'extracteur et la cohérence du lanceur avant remplacement, puis affiche la version installée.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $ref = 'arena/2e00f5b8-ia-solidworks'
-$destination = Join-Path $env:USERPROFILE 'IA-Solidworks\tools\solidworks_probe.py'
-$directory = Split-Path -Parent $destination
+$expectedVersion = 'solidworks_probe 0.4.4'
+$directory = Join-Path $env:USERPROFILE 'IA-Solidworks\tools'
+$probePath = Join-Path $directory 'solidworks_probe.py'
+$batchPath = Join-Path $directory 'Invoke-SolidWorksProbeLast19.ps1'
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
-
 $encodedRef = [uri]::EscapeDataString($ref)
-$uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/tools/solidworks_probe.py?ref=$encodedRef"
-$response = Invoke-RestMethod -Uri $uri -Headers @{
-    Accept = 'application/vnd.github+json'
-    'User-Agent' = 'IA-Solidworks-probe-updater'
-}
-if ($response.encoding -ne 'base64' -or -not $response.content) {
-    throw 'GitHub n’a pas retourné le contenu Base64 attendu pour la sonde.'
+$tempPaths = @()
+
+function Get-RepositoryFile {
+    param([string]$RepositoryPath, [string]$Destination)
+    $uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/$RepositoryPath?ref=$encodedRef"
+    $response = Invoke-RestMethod -Uri $uri -Headers @{
+        Accept = 'application/vnd.github+json'
+        'User-Agent' = 'IA-Solidworks-probe-updater'
+    }
+    if ($response.encoding -ne 'base64' -or -not $response.content) {
+        throw "GitHub n’a pas retourné le contenu Base64 attendu pour $RepositoryPath."
+    }
+    $temporaryPath = "$Destination.download"
+    $content = $response.content -replace '\s', ''
+    [IO.File]::WriteAllBytes($temporaryPath, [Convert]::FromBase64String($content))
+    return $temporaryPath
 }
 
-$temp = "$destination.download.py"
-$content = $response.content -replace '\s', ''
-[IO.File]::WriteAllBytes($temp, [Convert]::FromBase64String($content))
-$downloadedVersion = & py -3.11 $temp --version
-if ($LASTEXITCODE -ne 0 -or [string]$downloadedVersion -ne 'solidworks_probe 0.4.3') {
-    Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-    throw "Version téléchargée inattendue : $downloadedVersion"
-}
+try {
+    $tempProbe = Get-RepositoryFile 'tools/solidworks_probe.py' $probePath
+    $tempPaths += $tempProbe
+    $tempBatch = Get-RepositoryFile 'tools/Invoke-SolidWorksProbeLast19.ps1' $batchPath
+    $tempPaths += $tempBatch
 
-if (Test-Path -LiteralPath $destination) {
-    Copy-Item -LiteralPath $destination -Destination "$destination.bak" -Force
+    $downloadedVersion = (& py -3.11 $tempProbe --version | Out-String).Trim()
+    $pythonExitCode = $LASTEXITCODE
+    if ($pythonExitCode -ne 0 -or $downloadedVersion -ne $expectedVersion) {
+        throw "Version téléchargée inattendue : '$downloadedVersion'."
+    }
+    $batchText = [IO.File]::ReadAllText($tempBatch, [Text.Encoding]::UTF8)
+    $versionMarker = '$expectedVersion = ''solidworks_probe 0.4.4'''
+    if (-not $batchText.Contains($versionMarker)) {
+        throw 'Le script de lot téléchargé ne correspond pas à la version 0.4.4.'
+    }
+
+    foreach ($file in @(
+        [pscustomobject]@{ Temporary = $tempProbe; Destination = $probePath },
+        [pscustomobject]@{ Temporary = $tempBatch; Destination = $batchPath }
+    )) {
+        if (Test-Path -LiteralPath $file.Destination) {
+            Copy-Item -LiteralPath $file.Destination -Destination "$($file.Destination).bak" -Force
+        }
+        Move-Item -LiteralPath $file.Temporary -Destination $file.Destination -Force
+    }
+    & py -3.11 $probePath --version
+    Write-Host "Script de lot installé : $batchPath"
 }
-Move-Item -LiteralPath $temp -Destination $destination -Force
-& py -3.11 $destination --version
+catch {
+    foreach ($temporaryPath in $tempPaths) {
+        Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
+    }
+    throw
+}
 ```
 
 Après fusion de la PR, changer `$ref` en `main` pour récupérer la branche principale.
@@ -64,8 +112,8 @@ Après fusion de la PR, changer `$ref` en `main` pour récupérer la branche pri
 Exécution standard dans PowerShell :
 
 ```powershell
-py -3.11 .\solidworks_probe.py --version
-py -3.11 .\solidworks_probe.py "C:\chemin\vers\plan.SLDDRW" --out "$env:TEMP\solidworks-probe.json"
+py -3.11 "$env:USERPROFILE\IA-Solidworks\tools\solidworks_probe.py" --version
+py -3.11 "$env:USERPROFILE\IA-Solidworks\tools\solidworks_probe.py" "R:\2024\2024 Affaires\M24-019 SCHNEIDER Aubenas VI\Technique\Mecanique\3D\24-019-4000 Ampoules\24-019-4100 SE4\24-019-4111.SLDDRW" --out "$env:TEMP\solidworks-probe-24-019-4111.json"
 ```
 
 Le fichier `--out` ne peut ni remplacer le dessin d'entrée ni utiliser une extension `.SLDDRW`, `.SLDPRT` ou `.SLDASM`. Pour que la sonde ouvre elle-même le dessin en lecture seule, ferme-le d'abord dans SolidWorks; si le dessin est déjà ouvert, la sonde le réutilise sans le modifier.

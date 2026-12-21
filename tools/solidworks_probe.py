@@ -23,12 +23,14 @@ import re
 import statistics
 import struct
 import sys
+import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.3"
+PROBE_VERSION = "0.4.4"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -6070,8 +6072,9 @@ def run_probe(
     include_dimensions: bool = True,
     compare_visible_edges: bool = False,
     view_edge_visibility_only: bool = False,
+    keep_application_open: bool = False,
 ) -> dict[str, Any]:
-    """Open a drawing read-only in SOLIDWORKS 2023 and return diagnostic JSON data."""
+    """Open a drawing read-only; batch callers may keep a probe-started app alive between plans."""
     path = Path(drawing_path).expanduser().resolve()
     if not path.is_file():
         raise ProbeError(f"Fichier introuvable: {path}")
@@ -6204,7 +6207,7 @@ def run_probe(
             title = _text(_safe_method(document, "GetTitle"))
             if title:
                 _safe_method(sw, "CloseDoc", title)
-        if started_by_probe and sw is not None:
+        if started_by_probe and sw is not None and not keep_application_open:
             _safe_method(sw, "ExitApp")
         if com_initialized:
             try:
@@ -6231,9 +6234,183 @@ def _same_path(left: Path, right: Path) -> bool:
     return left_normalized == right_normalized
 
 
+def _load_batch_drawing_paths(batch_list_path: Path) -> list[Path]:
+    """Read, resolve, and validate one drawing path per line before any COM work."""
+    source_list = batch_list_path.expanduser().resolve()
+    try:
+        lines = source_list.read_text(encoding="utf-8-sig").splitlines()
+    except OSError as exc:
+        raise ProbeError(f"Liste de plans illisible: {source_list} ({exc})") from exc
+
+    drawing_paths: list[Path] = []
+    seen_paths: set[str] = set()
+    seen_stems: dict[str, Path] = {}
+    for line_number, raw_line in enumerate(lines, start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if len(line) >= 2 and line[0] == line[-1] and line[0] in {"'", '"'}:
+            line = line[1:-1].strip()
+        candidate = Path(line).expanduser()
+        if not candidate.is_absolute():
+            candidate = source_list.parent / candidate
+        try:
+            candidate = candidate.resolve(strict=True)
+        except OSError as exc:
+            raise ProbeError(
+                f"Plan introuvable à la ligne {line_number} de {source_list}: {line} ({exc})"
+            ) from exc
+        if not candidate.is_file():
+            raise ProbeError(f"Ligne {line_number} de {source_list} ne désigne pas un fichier: {candidate}")
+        if candidate.suffix.lower() != ".slddrw":
+            raise ProbeError(f"Ligne {line_number} de {source_list} n'est pas un fichier .SLDDRW: {candidate}")
+
+        normalized_path = os.path.normcase(str(candidate))
+        if normalized_path in seen_paths:
+            raise ProbeError(f"Plan présent plusieurs fois dans la liste: {candidate}")
+        seen_paths.add(normalized_path)
+
+        normalized_stem = candidate.stem.casefold()
+        previous_path = seen_stems.get(normalized_stem)
+        if previous_path is not None:
+            raise ProbeError(
+                "Deux plans ont le même nom de fichier et ne peuvent pas produire des JSON distincts: "
+                f"{previous_path} ; {candidate}"
+            )
+        seen_stems[normalized_stem] = candidate
+        drawing_paths.append(candidate)
+
+    if not drawing_paths:
+        raise ProbeError(f"La liste ne contient aucun plan .SLDDRW: {source_list}")
+    return drawing_paths
+
+
+def _write_json_atomically(path: Path, value: Any) -> str:
+    """Write UTF-8 JSON through a sibling temporary file and return its exact text."""
+    serialized = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+    temporary_name: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            dir=path.parent,
+            delete=False,
+        ) as temporary_file:
+            temporary_name = temporary_file.name
+            temporary_file.write(serialized)
+        os.replace(temporary_name, path)
+    except OSError as exc:
+        raise ProbeError(f"Écriture JSON impossible pour {path}: {exc}") from exc
+    finally:
+        if temporary_name is not None:
+            try:
+                Path(temporary_name).unlink()
+            except FileNotFoundError:
+                pass
+    return serialized
+
+
+def _run_batch(
+    drawing_paths: list[Path],
+    *,
+    output_directory: Path,
+    batch_list_path: Path,
+    include_view_lines: bool,
+    view_edge_visibility_only: bool,
+) -> int:
+    output_directory = output_directory.expanduser().resolve()
+    if output_directory.suffix.lower() in {".slddrw", ".sldprt", ".sldasm"}:
+        raise ProbeError("Le dossier de sortie ne peut pas avoir l'extension d'un document SolidWorks.")
+    if output_directory.exists() and not output_directory.is_dir():
+        raise ProbeError(f"Le dossier de sortie est un fichier: {output_directory}")
+
+    manifest_path = output_directory / "solidworks-probe-batch-manifest.json"
+    report_paths = [output_directory / f"{drawing_path.stem}.json" for drawing_path in drawing_paths]
+    if manifest_path.exists():
+        raise ProbeError(f"Le manifeste existe déjà; aucun fichier ne sera écrasé: {manifest_path}")
+    existing_reports = [path for path in report_paths if path.exists()]
+    if existing_reports:
+        raise ProbeError(
+            "Un ou plusieurs JSON de sortie existent déjà; aucun fichier ne sera écrasé: "
+            + ", ".join(str(path) for path in existing_reports)
+        )
+    for drawing_path, report_path in zip(drawing_paths, report_paths):
+        if _same_path(drawing_path, report_path):
+            raise ProbeError(f"La sortie ne peut pas écraser le plan source: {drawing_path}")
+
+    try:
+        output_directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ProbeError(f"Création du dossier de sortie impossible: {output_directory} ({exc})") from exc
+
+    manifest: dict[str, Any] = {
+        "format": "solidworks_probe_batch_manifest",
+        "schema_version": "1.0.0",
+        "extractor_version": PROBE_VERSION,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "read_only": True,
+        "solidworks_session_policy": "active_instance_reused; probe_started_instance_left_open",
+        "batch_list_path": str(batch_list_path.expanduser().resolve()),
+        "output_directory": str(output_directory),
+        "requested_count": len(drawing_paths),
+        "completed_count": 0,
+        "failed_count": 0,
+        "entries": [
+            {
+                "index": index,
+                "drawing_file_name": drawing_path.name,
+                "drawing_path": str(drawing_path),
+                "report_path": str(report_path),
+                "status": "pending",
+                "opened_by_probe": None,
+                "opened_readonly_by_probe": None,
+                "report_sha256": None,
+                "error": None,
+            }
+            for index, (drawing_path, report_path) in enumerate(zip(drawing_paths, report_paths), start=1)
+        ],
+    }
+    _write_json_atomically(manifest_path, manifest)
+
+    for index, (drawing_path, report_path, entry) in enumerate(
+        zip(drawing_paths, report_paths, manifest["entries"]), start=1
+    ):
+        entry["status"] = "running"
+        _write_json_atomically(manifest_path, manifest)
+        try:
+            result = run_probe(
+                drawing_path,
+                include_view_lines=include_view_lines,
+                view_edge_visibility_only=view_edge_visibility_only,
+                keep_application_open=True,
+            )
+            entry["opened_by_probe"] = result.get("opened_by_probe")
+            entry["opened_readonly_by_probe"] = result.get("opened_readonly_by_probe")
+            serialized_report = _write_json_atomically(report_path, result)
+            entry["status"] = "completed"
+            entry["report_sha256"] = hashlib.sha256(serialized_report.encode("utf-8")).hexdigest()
+            print(f"[{index}/{len(drawing_paths)}] OK {drawing_path.name}")
+        except Exception as exc:
+            entry["status"] = "failed"
+            entry["error"] = f"{type(exc).__name__}: {str(exc)[:500]}"
+            print(f"[{index}/{len(drawing_paths)}] ÉCHEC {drawing_path.name}: {entry['error']}", file=sys.stderr)
+        manifest["completed_count"] = sum(item["status"] == "completed" for item in manifest["entries"])
+        manifest["failed_count"] = sum(item["status"] == "failed" for item in manifest["entries"])
+        _write_json_atomically(manifest_path, manifest)
+
+    print(
+        f"Lot terminé: {manifest['completed_count']}/{manifest['requested_count']} rapports; "
+        f"manifeste avec chemins complets: {manifest_path}"
+    )
+    return 0 if manifest["failed_count"] == 0 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Sonde en lecture seule des dimensions ou de la géométrie d'un plan SolidWorks 2023."
+        description="Sonde en lecture seule d'un plan ou d'un lot de plans SolidWorks 2023."
     )
     parser.add_argument(
         "--version",
@@ -6241,8 +6418,18 @@ def main(argv: list[str] | None = None) -> int:
         version=f"solidworks_probe {PROBE_VERSION}",
         help="afficher la version de la sonde et quitter",
     )
-    parser.add_argument("drawing", help="chemin du fichier .SLDDRW")
+    parser.add_argument("drawing", nargs="?", help="chemin d'un fichier .SLDDRW")
     parser.add_argument("--out", type=Path, help="écrire le diagnostic JSON dans ce fichier (sinon stdout)")
+    parser.add_argument(
+        "--batch-list",
+        type=Path,
+        help="liste UTF-8: un chemin de plan .SLDDRW par ligne; lignes vides et commentaires # ignorés",
+    )
+    parser.add_argument(
+        "--batch-out-dir",
+        type=Path,
+        help="dossier JSON de sortie pour --batch-list; crée aussi un manifeste local avec les chemins complets",
+    )
     parser.add_argument(
         "--include-view-lines",
         action="store_true",
@@ -6254,6 +6441,30 @@ def main(argv: list[str] | None = None) -> int:
         help="HLV seulement : lire HiddenEdges et les préférences, comparer sources/visibles, puis échantillonner les IEdge du corps des silhouettes non mappées (max. 5 000/source); aucune identité silhouette→IEdge n'est acceptée",
     )
     args = parser.parse_args(argv)
+
+    if args.batch_list is not None:
+        if args.drawing is not None or args.out is not None:
+            parser.error("--batch-list ne peut pas être combiné avec un plan positionnel ou --out.")
+        if args.batch_out_dir is None:
+            parser.error("--batch-list requiert --batch-out-dir.")
+        try:
+            drawing_paths = _load_batch_drawing_paths(args.batch_list)
+            return _run_batch(
+                drawing_paths,
+                output_directory=args.batch_out_dir,
+                batch_list_path=args.batch_list,
+                include_view_lines=args.include_view_lines,
+                view_edge_visibility_only=args.view_edge_visibility_only,
+            )
+        except ProbeError as exc:
+            print(f"Erreur: {exc}", file=sys.stderr)
+            return 2
+
+    if args.drawing is None:
+        parser.error("indiquer un plan .SLDDRW ou utiliser --batch-list.")
+    if args.batch_out_dir is not None:
+        parser.error("--batch-out-dir ne peut être utilisé qu'avec --batch-list.")
+
     output_path = args.out.expanduser() if args.out is not None else None
     if output_path is not None:
         drawing_path = Path(args.drawing).expanduser()
@@ -6268,11 +6479,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     try:
-        view_only = args.view_edge_visibility_only
         result = run_probe(
             args.drawing,
             include_view_lines=args.include_view_lines,
-            view_edge_visibility_only=view_only,
+            view_edge_visibility_only=args.view_edge_visibility_only,
         )
     except ProbeError as exc:
         print(f"Erreur: {exc}", file=sys.stderr)

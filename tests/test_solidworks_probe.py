@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
+import json
 import struct
 import tempfile
 import unittest
@@ -3045,6 +3047,150 @@ class SolidWorksProbeTests(unittest.TestCase):
                     self.assertIn("Erreur:", stderr.getvalue())
                     run.assert_not_called()
                     self.assertEqual(drawing_path.read_bytes(), b"CAD-DRAWING")
+
+    def test_batch_cli_writes_reports_and_a_manifest_with_absolute_source_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            drawings = [directory / "24-019-4111.SLDDRW", directory / "24-019-4155.SLDDRW"]
+            for drawing in drawings:
+                drawing.write_bytes(b"READ-ONLY-TEST-DRAWING")
+            batch_list = directory / "drawings.txt"
+            batch_list.write_text(
+                "# Exact paths are kept as one line per drawing.\n"
+                f"{drawings[0]}\n'{drawings[1]}'\n",
+                encoding="utf-8",
+            )
+            output_directory = directory / "reports"
+
+            def fake_probe(drawing_path, **_kwargs):
+                return {
+                    "drawing_file_name": Path(drawing_path).name,
+                    "read_only": True,
+                    "opened_by_probe": True,
+                    "opened_readonly_by_probe": True,
+                }
+
+            stdout = io.StringIO()
+            with patch("tools.solidworks_probe.run_probe", side_effect=fake_probe) as run:
+                with contextlib.redirect_stdout(stdout):
+                    exit_code = main(
+                        [
+                            "--batch-list",
+                            str(batch_list),
+                            "--batch-out-dir",
+                            str(output_directory),
+                        ]
+                    )
+
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(run.call_count, 2)
+            self.assertTrue(all(call.kwargs["keep_application_open"] for call in run.call_args_list))
+            self.assertIn("2/2 rapports", stdout.getvalue())
+            manifest_path = output_directory / "solidworks-probe-batch-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["extractor_version"], PROBE_VERSION)
+            self.assertTrue(manifest["read_only"])
+            self.assertEqual(
+                manifest["solidworks_session_policy"],
+                "active_instance_reused; probe_started_instance_left_open",
+            )
+            self.assertEqual(manifest["requested_count"], 2)
+            self.assertEqual(manifest["completed_count"], 2)
+            self.assertEqual(manifest["failed_count"], 0)
+            for index, drawing in enumerate(drawings, start=1):
+                entry = manifest["entries"][index - 1]
+                self.assertEqual(entry["index"], index)
+                self.assertEqual(entry["drawing_path"], str(drawing.resolve()))
+                self.assertEqual(entry["status"], "completed")
+                self.assertTrue(entry["opened_by_probe"])
+                self.assertTrue(entry["opened_readonly_by_probe"])
+                report_path = Path(entry["report_path"])
+                self.assertTrue(report_path.is_file())
+                self.assertEqual(
+                    entry["report_sha256"],
+                    hashlib.sha256(report_path.read_bytes()).hexdigest(),
+                )
+
+            stderr = io.StringIO()
+            with patch("tools.solidworks_probe.run_probe") as second_run:
+                with contextlib.redirect_stderr(stderr):
+                    repeated_exit_code = main(
+                        [
+                            "--batch-list",
+                            str(batch_list),
+                            "--batch-out-dir",
+                            str(output_directory),
+                        ]
+                    )
+            self.assertEqual(repeated_exit_code, 2)
+            self.assertIn("Le manifeste existe déjà", stderr.getvalue())
+            second_run.assert_not_called()
+
+    def test_batch_cli_continues_after_a_drawing_error_and_records_it(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            drawings = [directory / "good.SLDDRW", directory / "bad.SLDDRW"]
+            for drawing in drawings:
+                drawing.write_bytes(b"READ-ONLY-TEST-DRAWING")
+            batch_list = directory / "drawings.txt"
+            batch_list.write_text("\n".join(str(drawing) for drawing in drawings), encoding="utf-8")
+            output_directory = directory / "reports"
+
+            def fake_probe(drawing_path, **_kwargs):
+                if Path(drawing_path).stem == "bad":
+                    raise RuntimeError("simulated COM open failure")
+                return {"read_only": True}
+
+            with patch("tools.solidworks_probe.run_probe", side_effect=fake_probe) as run:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    exit_code = main(
+                        [
+                            "--batch-list",
+                            str(batch_list),
+                            "--batch-out-dir",
+                            str(output_directory),
+                        ]
+                    )
+
+            self.assertEqual(exit_code, 1)
+            self.assertEqual(run.call_count, 2)
+            manifest = json.loads(
+                (output_directory / "solidworks-probe-batch-manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["completed_count"], 1)
+            self.assertEqual(manifest["failed_count"], 1)
+            self.assertEqual([entry["status"] for entry in manifest["entries"]], ["completed", "failed"])
+            self.assertIn("simulated COM open failure", manifest["entries"][1]["error"])
+            self.assertTrue((output_directory / "good.json").is_file())
+            self.assertFalse((output_directory / "bad.json").exists())
+
+    def test_batch_preflight_rejects_duplicate_basenames_before_opening_any_drawing(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            drawings = [directory / "first" / "same.SLDDRW", directory / "second" / "same.SLDDRW"]
+            for drawing in drawings:
+                drawing.parent.mkdir(parents=True)
+                drawing.write_bytes(b"READ-ONLY-TEST-DRAWING")
+            batch_list = directory / "drawings.txt"
+            batch_list.write_text("\n".join(str(drawing) for drawing in drawings), encoding="utf-8")
+            output_directory = directory / "reports"
+            stderr = io.StringIO()
+
+            with patch("tools.solidworks_probe.run_probe") as run:
+                with contextlib.redirect_stderr(stderr):
+                    exit_code = main(
+                        [
+                            "--batch-list",
+                            str(batch_list),
+                            "--batch-out-dir",
+                            str(output_directory),
+                        ]
+                    )
+
+            self.assertEqual(exit_code, 2)
+            self.assertIn("même nom de fichier", stderr.getvalue())
+            run.assert_not_called()
+            self.assertFalse(output_directory.exists())
 
     def test_targeted_cli_uses_the_readonly_comparison_mode(self) -> None:
         with patch("tools.solidworks_probe.run_probe", return_value={"read_only": True}) as run:
