@@ -12,6 +12,7 @@ from solidworks_review.probe_import import (
     apply_provided_standard_note,
     import_solidworks_probe_report,
 )
+from solidworks_review.standards import resolve_general_tolerances
 
 
 ROOT = Path(__file__).parents[1]
@@ -62,7 +63,10 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(diameter["measurement_kind"], "diameter")
         self.assertAlmostEqual(diameter["value"], 8.1)
         self.assertEqual(diameter["unit"], "mm")
-        self.assertEqual(diameter["role"], "reference")
+        self.assertEqual(diameter["role"], "unknown")
+        self.assertEqual(diameter["role_evidence"]["status"], "unresolved")
+        self.assertEqual(diameter["role_evidence"]["driven_state"], 1)
+        self.assertEqual(diameter["role_evidence"]["reference_marker_status"], "unavailable")
         self.assertIsNone(diameter["pattern_count"])
         self.assertIsNone(diameter["displayed_text"])
         self.assertIsNone(diameter["physical_feature_ref"])
@@ -107,6 +111,67 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertTrue(digest["extraction_warnings"])
         validate_digest(digest)
 
+    def test_parentheses_mark_reference_but_driven_state_alone_does_not(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["driven_state"] = 1
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 0,
+            "type_read_status": "returned",
+        }
+        raw_dimension["display_text_parts"] = {
+            "prefix": None,
+            "suffix": None,
+            "callout_above": None,
+            "callout_below": None,
+        }
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "null_return"},
+            "suffix": {"read_status": "null_return"},
+        }
+
+        without_marker_digest = import_solidworks_probe_report(source)
+        without_marker = without_marker_digest["dimensions"][0]
+        self.assertEqual(without_marker["role"], "unknown")
+        self.assertEqual(without_marker["role_evidence"]["status"], "unresolved")
+        self.assertEqual(without_marker["role_evidence"]["reference_marker_status"], "not_detected")
+        without_marker_digest["drawing"]["standard_note"] = "ISO 2768 mK"
+        unresolved = resolve_general_tolerances(without_marker_digest)["dimensions"][0][
+            "general_tolerance_reference"
+        ]
+        self.assertEqual(unresolved["status"], "unresolved")
+        self.assertIn("rôle de la cote", unresolved["reason"])
+
+        raw_dimension["driven_state"] = 2
+        raw_dimension["display_text_parts"] = {"prefix": "(", "suffix": ")"}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "returned", "text": "("},
+            "suffix": {"read_status": "returned", "text": ")"},
+        }
+        with_marker_digest = import_solidworks_probe_report(source)
+        with_marker = with_marker_digest["dimensions"][0]
+        self.assertEqual(with_marker["role"], "reference")
+        self.assertEqual(with_marker["role_evidence"]["status"], "detected")
+        self.assertEqual(with_marker["role_evidence"]["method"], "parentheses_in_display_text_parts")
+        with_marker_digest["drawing"]["standard_note"] = "ISO 2768 mK"
+        not_applicable = resolve_general_tolerances(with_marker_digest)["dimensions"][0][
+            "general_tolerance_reference"
+        ]
+        self.assertEqual(not_applicable["status"], "not_applicable")
+        self.assertIn("cote de référence", not_applicable["reason"])
+
+        raw_dimension["display_text_parts"] = {"callout_above": "(commentaire)"}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "null_return"},
+            "suffix": {"read_status": "null_return"},
+            "callout_above": {"read_status": "returned", "text": "(commentaire)"},
+        }
+        callout_only = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(callout_only["role"], "driving")
+        self.assertEqual(callout_only["role_evidence"]["status"], "cad_state_only")
+        self.assertEqual(callout_only["role_evidence"]["reference_marker_status"], "not_detected")
+
     def test_report_analysis_exposes_gaps_instead_of_claiming_compliance(self) -> None:
         digest = import_solidworks_probe_report(read_native_report())
         report = analyze_digest(digest)
@@ -123,6 +188,13 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(report["coverage"]["notes_total"], 0)
         self.assertEqual(report["coverage"]["notes_scan_status"], "not_available")
         self.assertEqual(report["coverage"]["dimensions_without_pattern_count"], 31)
+        role_report = next(
+            item
+            for item in report["general_tolerance_references"]
+            if item["annotation_id"] == "Feuille1/Vue de mise en plan1/RD19"
+        )
+        self.assertEqual(role_report["role"], "unknown")
+        self.assertEqual(role_report["role_evidence"]["reference_marker_status"], "unavailable")
         self.assertEqual(report["coverage"]["extraction_errors"], [])
         self.assertTrue(report["coverage"]["extraction_warnings"])
         self.assertEqual(report["findings"], [])
@@ -204,13 +276,19 @@ class SolidWorksProbeImportTests(unittest.TestCase):
                 self.assertEqual(digest["dimensions"][0]["measurement_kind"], expected)
 
     def test_explicit_chamfer_callouts_are_not_classified_as_general_linear_dimensions(self) -> None:
-        for parameter_type, prefix in ((0, "C"), (1, "CHANFREIN")):
-            with self.subTest(parameter_type=parameter_type, prefix=prefix):
+        cases = (
+            (0, 2, {"prefix": "C"}),
+            (1, 3, {"prefix": "CHANFREIN"}),
+            (1, 3, {"callout_above": "5 × 45°"}),
+            (1, 3, {"callout_above": "5 x 45 <MOD-DEG>"}),
+        )
+        for parameter_type, display_type, text_parts in cases:
+            with self.subTest(parameter_type=parameter_type, text_parts=text_parts):
                 source = read_native_report()
                 raw_dimension = source["dimensions"][0]
                 raw_dimension["model_dimension_type_code"] = parameter_type
-                raw_dimension["dimension_type_code"] = 2 if parameter_type == 0 else 3
-                raw_dimension["display_text_parts"] = {"prefix": prefix}
+                raw_dimension["dimension_type_code"] = display_type
+                raw_dimension["display_text_parts"] = text_parts
                 digest = import_solidworks_probe_report(source)
                 self.assertEqual(digest["dimensions"][0]["measurement_kind"], "chamfer")
 

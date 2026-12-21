@@ -26,10 +26,12 @@ _PARAM_TYPE_UNITS = {
     1: ("deg", "rad"),
 }
 
-# swDimensionDrivenState_e: 1 = driven/reference, 2 = driving. The enum
-# values are also shown in the official SolidWorks API example:
+# swDimensionDrivenState_e: 1 = driven, 2 = driving. This is a CAD
+# parametric state, not proof that the drawing annotation is an informational
+# reference dimension. A drawing reference is identified only from explicit
+# parenthesized display-text evidence; state 1 therefore remains unknown.
 # https://help.solidworks.com/2023/english/api/swconst/SolidWorks.Interop.swconst~SolidWorks.Interop.swconst.swDimensionDrivenState_e.html
-_DRIVEN_STATE_ROLES = {1: "reference", 2: "driving"}
+_DRIVING_STATE = 2
 
 # swDimensionType_e values 2/3/5/6/14/15 are the verified linear, angular,
 # radial, diameter, radial-linear and diametric-linear display types. For 14/15,
@@ -42,6 +44,10 @@ _DRIVEN_STATE_ROLES = {1: "reference", 2: "driving"}
 
 _THREAD_DESIGNATION = re.compile(r"(?<![A-Z0-9])M\s*\d+(?:[.,]\d+)?", re.IGNORECASE)
 _CHAMFER_WORDS = re.compile(r"\b(?:CHAMFER(?:ED)?|CHANFREIN(?:S)?)\b", re.IGNORECASE)
+_CHAMFER_CALLOUT = re.compile(
+    r"(?<![A-Z0-9])\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:°|<MOD-DEG>|DEG(?:REES?)?)",
+    re.IGNORECASE,
+)
 
 
 class SolidWorksProbeImportError(ValueError):
@@ -106,7 +112,9 @@ def _measurement_kind(
     explicit_kind = record.get("measurement_kind")
     if isinstance(explicit_kind, str) and explicit_kind.strip().lower() == "chamfer":
         return "chamfer"
-    if _CHAMFER_WORDS.search(combined_text):
+    if _CHAMFER_WORDS.search(combined_text) or _CHAMFER_CALLOUT.search(combined_text):
+        # Recognize an explicit chamfer designation as a compound kind only;
+        # this does not split its length and angle or assign tolerances.
         return "chamfer"
     # A standalone C/CH prefix is commonly used for a chamfer callout. Since
     # the importer does not reconstruct the full displayed string, exclude it
@@ -146,11 +154,76 @@ def _measurement_kind(
     return "other"
 
 
-def _role(record: dict[str, Any]) -> str:
+def _parenthesized_reference_evidence(
+    record: dict[str, Any],
+    text_parts: dict[str, str | None],
+) -> dict[str, Any]:
+    """Detect an explicit reference-dimension marker in visible text fragments.
+
+    SolidWorks' DrivenState describes whether a model dimension drives CAD
+    geometry; it does not establish that the drawing shows an informational
+    reference dimension. The drawing convention used here is an explicit pair
+    of parentheses around the dimension text. Since GetText returns fragments,
+    accept either a balanced pair within one fragment or an opening parenthesis
+    in the prefix paired with a closing parenthesis in the suffix. Do not infer
+    a reference from a missing marker or from DrivenState alone.
+    """
+    prefix = text_parts.get("prefix") or ""
+    suffix = text_parts.get("suffix") or ""
+    fragments = [prefix, suffix]
+    parenthesized_fragment = any(
+        "(" in fragment and ")" in fragment
+        for fragment in fragments
+    )
+    split_around_dimension = "(" in prefix and ")" in suffix
+    detected = parenthesized_fragment or split_around_dimension
+    if detected:
+        marker_status = "detected"
+    else:
+        raw_evidence = record.get("display_text_part_evidence")
+        if isinstance(raw_evidence, dict):
+            prefix_evidence = raw_evidence.get("prefix")
+            suffix_evidence = raw_evidence.get("suffix")
+            readable_statuses = {"returned", "null_return"}
+            fragments_read = all(
+                isinstance(evidence, dict) and evidence.get("read_status") in readable_statuses
+                for evidence in (prefix_evidence, suffix_evidence)
+            )
+        else:
+            # Legacy reports may contain text fragments but not per-call status.
+            # Only two non-empty sides provide enough evidence to say the marker
+            # is absent; empty/missing fragments remain unavailable.
+            fragments_read = bool(prefix and suffix)
+        marker_status = "not_detected" if fragments_read else "unavailable"
+    return {
+        "status": marker_status,
+        "method": "parentheses_in_display_text_parts",
+        "opening_parenthesis_in_prefix": "(" in prefix,
+        "closing_parenthesis_in_suffix": ")" in suffix,
+    }
+
+
+def _role(
+    record: dict[str, Any],
+    text_parts: dict[str, str | None],
+) -> tuple[str, dict[str, Any]]:
+    reference_evidence = _parenthesized_reference_evidence(record, text_parts)
     state = record.get("driven_state")
-    if isinstance(state, int) and not isinstance(state, bool):
-        return _DRIVEN_STATE_ROLES.get(state, "unknown")
-    return "unknown"
+    if reference_evidence["status"] == "detected":
+        return "reference", reference_evidence
+    if isinstance(state, int) and not isinstance(state, bool) and state == _DRIVING_STATE:
+        return "driving", {
+            "status": "cad_state_only",
+            "method": "solidworks_driven_state",
+            "driven_state": state,
+            "reference_marker_status": reference_evidence["status"],
+        }
+    return "unknown", {
+        "status": "unresolved",
+        "method": "no_explicit_drawing_reference_marker",
+        "driven_state": state if isinstance(state, int) and not isinstance(state, bool) else None,
+        "reference_marker_status": reference_evidence["status"],
+    }
 
 
 def _individual_tolerance(
@@ -473,6 +546,7 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
             text_parts=text_parts,
         )
         shorter_side_length = _angular_shorter_side_length(raw, context=context)
+        role, role_evidence = _role(raw, text_parts)
 
         for name in ("sheet", "view"):
             if raw.get(name) is not None and not isinstance(raw.get(name), str):
@@ -510,7 +584,8 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
             "measurement_kind": measurement_kind,
             "value": normalized_value,
             "unit": unit,
-            "role": _role(raw),
+            "role": role,
+            "role_evidence": role_evidence,
             "pattern_count": None,
             "physical_feature_ref": None,
             "individual_tolerance": individual_tolerance,

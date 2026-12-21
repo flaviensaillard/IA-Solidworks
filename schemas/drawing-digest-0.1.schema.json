@@ -164,6 +164,25 @@
           "additionalProperties": true
         },
         "role": {"enum": ["driving", "reference", "unknown"]},
+        "role_evidence": {
+          "type": "object",
+          "required": ["status", "method"],
+          "properties": {
+            "status": {"enum": ["detected", "cad_state_only", "unresolved"]},
+            "method": {
+              "enum": [
+                "parentheses_in_display_text_parts",
+                "solidworks_driven_state",
+                "no_explicit_drawing_reference_marker"
+              ]
+            },
+            "driven_state": {"type": ["integer", "null"]},
+            "reference_marker_status": {"enum": ["detected", "not_detected", "unavailable"]},
+            "opening_parenthesis_in_prefix": {"type": "boolean"},
+            "closing_parenthesis_in_suffix": {"type": "boolean"}
+          },
+          "additionalProperties": true
+        },
         "pattern_count": {"type": ["integer", "null"], "minimum": 1},
         "source_evidence": {
           "type": "object",

@@ -148,6 +148,39 @@ def validate_digest(digest: Any) -> None:
         if not isinstance(role, str) or role not in _ROLES:
             raise DigestValidationError(f"{context}.role n'est pas pris en charge")
 
+        role_evidence = dimension.get("role_evidence")
+        if role_evidence is not None:
+            if not isinstance(role_evidence, dict):
+                raise DigestValidationError(f"{context}.role_evidence doit être un objet")
+            role_status = role_evidence.get("status")
+            if not isinstance(role_status, str) or role_status not in {
+                "detected",
+                "cad_state_only",
+                "unresolved",
+            }:
+                raise DigestValidationError(f"{context}.role_evidence.status invalide")
+            role_method = role_evidence.get("method")
+            if not isinstance(role_method, str) or role_method not in {
+                "parentheses_in_display_text_parts",
+                "solidworks_driven_state",
+                "no_explicit_drawing_reference_marker",
+            }:
+                raise DigestValidationError(f"{context}.role_evidence.method invalide")
+            reference_marker_status = role_evidence.get("reference_marker_status")
+            if reference_marker_status is not None and (
+                not isinstance(reference_marker_status, str)
+                or reference_marker_status not in {"detected", "not_detected", "unavailable"}
+            ):
+                raise DigestValidationError(f"{context}.role_evidence.reference_marker_status invalide")
+            for field in ("opening_parenthesis_in_prefix", "closing_parenthesis_in_suffix"):
+                if field in role_evidence and not isinstance(role_evidence[field], bool):
+                    raise DigestValidationError(f"{context}.role_evidence.{field} doit être booléen")
+            driven_state = role_evidence.get("driven_state")
+            if driven_state is not None and (
+                isinstance(driven_state, bool) or not isinstance(driven_state, int)
+            ):
+                raise DigestValidationError(f"{context}.role_evidence.driven_state doit être entier ou null")
+
         pattern_count = dimension.get("pattern_count", 1)
         if pattern_count is not None and (
             isinstance(pattern_count, bool) or not isinstance(pattern_count, int) or pattern_count < 1
@@ -653,6 +686,11 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         "general_tolerance_references": [
             {
                 "annotation_id": dimension["annotation_id"],
+                "measurement_kind": dimension.get("measurement_kind"),
+                "value": dimension.get("value"),
+                "unit": dimension.get("unit"),
+                "role": dimension.get("role", "unknown"),
+                "role_evidence": dimension.get("role_evidence"),
                 **dimension["general_tolerance_reference"],
             }
             for dimension in dimensions
