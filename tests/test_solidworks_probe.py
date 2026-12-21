@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import struct
 import unittest
 from unittest.mock import patch
 
@@ -46,20 +47,49 @@ class FakeSurface:
         return self.cylindrical
 
 
+class FakeMathPoint:
+    def __init__(self, coordinates: tuple[float, float, float]) -> None:
+        self.ArrayData = coordinates
+
+
 class FakeFace:
-    def __init__(self, reference: bytes, surface: FakeSurface, corresponding_entity=None) -> None:
+    def __init__(
+        self,
+        reference: bytes,
+        surface: FakeSurface,
+        corresponding_entity=None,
+        edges=(),
+        edges_error: Exception | None = None,
+    ) -> None:
         self.reference = reference
         self.surface = surface
         self.corresponding_entity = corresponding_entity if corresponding_entity is not None else self
+        self.edges = tuple(edges)
+        self.edges_error = edges_error
 
     def GetSurface(self):
         return self.surface
 
+    def GetEdges(self):
+        if self.edges_error is not None:
+            raise self.edges_error
+        return self.edges
+
 
 class FakeCurve:
-    def __init__(self, identity_code: int = 2, identity_error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        identity_code: int = 2,
+        identity_error: Exception | None = None,
+        start: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        end: tuple[float, float, float] = (1.0, 0.0, 0.0),
+        parameter_range: tuple[float, float] = (0.0, 1.0),
+    ) -> None:
         self.identity_code = identity_code
         self.identity_error = identity_error
+        self.start = start
+        self.end = end
+        self.parameter_range = parameter_range
         self.identity_reads = 0
 
     def Identity(self):
@@ -67,6 +97,31 @@ class FakeCurve:
         if self.identity_error is not None:
             raise self.identity_error
         return self.identity_code
+
+    def GetClosestPointOn(self, x: float, y: float, z: float):
+        direction = tuple(end - start for start, end in zip(self.start, self.end))
+        denominator = sum(component * component for component in direction)
+        point = (x, y, z)
+        if denominator <= 0:
+            return (*self.start, self.parameter_range[0], 0.0)
+        fraction = sum((coordinate - start) * delta for coordinate, start, delta in zip(point, self.start, direction)) / denominator
+        closest = tuple(start + fraction * delta for start, delta in zip(self.start, direction))
+        parameter = self.parameter_range[0] + fraction * (self.parameter_range[1] - self.parameter_range[0])
+        return (*closest, parameter, 0.0)
+
+    def Evaluate2(self, parameter: float, _derivatives: int):
+        fraction = (parameter - self.parameter_range[0]) / (self.parameter_range[1] - self.parameter_range[0])
+        point = tuple(start + fraction * (end - start) for start, end in zip(self.start, self.end))
+        packed_success = struct.unpack("<d", struct.pack("<ii", 1, 0))[0]
+        return (*point, packed_success)
+
+    def GetEndParams(self):
+        return (True, self.parameter_range[0], self.parameter_range[1], False, False)
+
+
+class FakeCurveParamData:
+    def __init__(self, interval: tuple[float, float]) -> None:
+        self.UMinValue, self.UMaxValue = interval
 
 
 class FakeComponent:
@@ -87,6 +142,10 @@ class FakeEdge:
         silhouette_curve=None,
         silhouette_face_error: Exception | None = None,
         silhouette_curve_error: Exception | None = None,
+        start_point: tuple[float, float, float] | None = None,
+        end_point: tuple[float, float, float] | None = None,
+        edge_curve: FakeCurve | None = None,
+        curve_params_error: Exception | None = None,
     ) -> None:
         self.reference = reference
         self.faces = faces
@@ -98,9 +157,17 @@ class FakeEdge:
         self.silhouette_curve = silhouette_curve
         self.silhouette_face_error = silhouette_face_error
         self.silhouette_curve_error = silhouette_curve_error
+        self.start_point = start_point
+        self.end_point = end_point
+        self.edge_curve = edge_curve
+        self.curve_params_error = curve_params_error
         self.silhouette_view_reads = 0
         self.silhouette_face_reads = 0
         self.silhouette_curve_reads = 0
+        self.silhouette_start_point_reads = 0
+        self.silhouette_end_point_reads = 0
+        self.edge_curve_reads = 0
+        self.curve_params_reads = 0
         self.component_get_calls = 0
 
     def GetTwoAdjacentFaces2(self):
@@ -118,9 +185,32 @@ class FakeEdge:
 
     def GetCurve(self):
         self.silhouette_curve_reads += 1
+        self.edge_curve_reads += 1
         if self.silhouette_curve_error is not None:
             raise self.silhouette_curve_error
-        return self.silhouette_curve
+        return self.edge_curve if self.edge_curve is not None else self.silhouette_curve
+
+    def GetStartPoint(self):
+        self.silhouette_start_point_reads += 1
+        point = self.start_point
+        if point is None and self.silhouette_curve is not None:
+            point = self.silhouette_curve.start
+        return None if point is None else FakeMathPoint(point)
+
+    def GetEndPoint(self):
+        self.silhouette_end_point_reads += 1
+        point = self.end_point
+        if point is None and self.silhouette_curve is not None:
+            point = self.silhouette_curve.end
+        return None if point is None else FakeMathPoint(point)
+
+    def GetCurveParams3(self):
+        self.curve_params_reads += 1
+        if self.curve_params_error is not None:
+            raise self.curve_params_error
+        if self.edge_curve is None:
+            return None
+        return FakeCurveParamData(self.edge_curve.parameter_range)
 
 
 class FakeTypeInfo:
@@ -1104,7 +1194,8 @@ class SolidWorksProbeTests(unittest.TestCase):
 
     def test_hlv_unmapped_source_probes_silhouette_face_and_curve_without_reclassification(self) -> None:
         component = FakeComponent("Part-1")
-        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True))
+        model_face_edge = FakeEdge(b"model-face-edge", edge_curve=FakeCurve(identity_code=7))
+        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True), edges=(model_face_edge,))
         source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
         source_curve = FakeCurve(identity_code=5)
         source_edge = FakeEdge(
@@ -1161,12 +1252,137 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(record["source_silhouette_curve_probe_status"], "returned")
         self.assertEqual(record["source_silhouette_curve_identity_status"], "returned")
         self.assertEqual(record["source_silhouette_curve_identity_code"], 5)
+        self.assertEqual(record["source_silhouette_model_face_edge_probe_status"], "returned")
+        self.assertEqual(record["source_silhouette_model_face_edge_count"], 1)
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_count"], 1)
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_match_status"],
+            "unique_raw_sample_candidate_unverified_frame_tolerance",
+        )
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_indices"], [0])
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_details"][0]["curve_identity_code"], 7)
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_details"][0]["status"], "raw_sample_candidate")
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_sample_count"], 9)
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_method"], "bidirectional_uniform_parameter_sampling")
+        self.assertEqual(record["source_silhouette_curve_coordinate_frame_status"], "unverified_raw_coordinates")
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_tolerance_status"], "provisional_not_validated_by_native_probe")
+        self.assertFalse(record["source_silhouette_curve_face_edge_match_accepted"])
         self.assertEqual(source_edge.silhouette_face_reads, 1)
         self.assertEqual(source_edge.silhouette_curve_reads, 1)
         self.assertEqual(source_curve.identity_reads, 1)
         self.assertIn(source_face, model.Extension.corresponding_entity_calls)
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_silhouette_face_edge_match_remains_ambiguous_for_duplicate_curves(self) -> None:
+        model_face_edges = (
+            FakeEdge(b"model-face-edge-1", edge_curve=FakeCurve(identity_code=5)),
+            FakeEdge(b"model-face-edge-2", edge_curve=FakeCurve(identity_code=5)),
+        )
+        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True), edges=model_face_edges)
+        source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=FakeCurve(identity_code=5),
+        )
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        comparison, _model = self._unmapped_silhouette_comparison(
+            source_edge,
+            MissingSourceMappingExtension(),
+        )
+        record = comparison["records"][0]
+
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_count"], 2)
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_match_status"],
+            "ambiguous_multiple_raw_sample_candidates_unverified_frame_tolerance",
+        )
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_indices"], [0, 1])
+        self.assertFalse(record["source_silhouette_curve_face_edge_match_accepted"])
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+
+    def test_hlv_silhouette_face_edge_match_rejects_same_curve_type_at_other_location(self) -> None:
+        model_face_edge = FakeEdge(
+            b"model-face-edge-offset",
+            edge_curve=FakeCurve(identity_code=5, start=(0.0, 0.01, 0.0), end=(1.0, 0.01, 0.0)),
+        )
+        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True), edges=(model_face_edge,))
+        source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=FakeCurve(identity_code=5),
+        )
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        comparison, _model = self._unmapped_silhouette_comparison(
+            source_edge,
+            MissingSourceMappingExtension(),
+        )
+        record = comparison["records"][0]
+
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_count"], 0)
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_match_status"],
+            "no_raw_sample_candidate_unverified_frame_tolerance",
+        )
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_match_details"][0]["status"],
+            "different_curve_or_trim_in_raw_coordinates",
+        )
+        self.assertFalse(record["source_silhouette_curve_face_edge_match_accepted"])
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+
+    def test_hlv_silhouette_face_edge_match_is_inconclusive_if_any_edge_fails(self) -> None:
+        model_face_edges = (
+            FakeEdge(b"model-face-edge-match", edge_curve=FakeCurve(identity_code=5)),
+            FakeEdge(b"model-face-edge-unreadable"),
+        )
+        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True), edges=model_face_edges)
+        source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=FakeCurve(identity_code=5),
+        )
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        comparison, _model = self._unmapped_silhouette_comparison(
+            source_edge,
+            MissingSourceMappingExtension(),
+        )
+        record = comparison["records"][0]
+
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_count"], 1)
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_match_status"],
+            "inconclusive_raw_sample_comparison_errors",
+        )
+        self.assertFalse(record["source_silhouette_curve_face_edge_match_accepted"])
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
 
     def test_hlv_unmapped_source_records_none_silhouette_face_and_curve(self) -> None:
         source_edge = FakeEdge(b"source-view-proxy", entity_type_code=46)

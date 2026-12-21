@@ -19,6 +19,7 @@ import json
 import math
 import ntpath
 import os
+import struct
 import sys
 from pathlib import Path
 from typing import Any, Callable
@@ -50,6 +51,9 @@ _MAX_VIEW_SKETCH_ENTITIES_PER_VIEW = 50_000
 _MAX_VIEW_COMPONENTS_PER_VIEW = 10_000
 _MAX_VISIBLE_EDGES_PER_VIEW = 50_000
 _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW = 250_000
+_MAX_SILHOUETTE_FACE_BOUNDARY_EDGES = 256
+_SILHOUETTE_CURVE_MATCH_SAMPLE_COUNT = 9
+_SILHOUETTE_CURVE_MATCH_TOLERANCE_M = 1e-6
 _MAX_VIEW_CENTER_ANNOTATIONS = 50_000
 _MAX_DISPLAYDATA_LINES_PER_ANNOTATION = 10_000
 _SW_VIEW_ENTITY_EDGE = 1
@@ -308,6 +312,364 @@ def _silhouette_view_evidence(source_entity: Any, source_view: Any, typed: Calla
     return evidence
 
 
+def _point_coordinates(value: Any, typed: Callable[[Any, str], Any]) -> tuple[tuple[float, float, float] | None, str | None]:
+    """Read XYZ from an IMathPoint or an already numeric three-item array."""
+    if value is None:
+        return None, "point is None"
+    if isinstance(value, (tuple, list)):
+        raw_coordinates = value
+    else:
+        try:
+            point = typed(value, "IMathPoint")
+        except Exception as exc:
+            return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+        raw_coordinates, error = _try_attribute(point, "ArrayData")
+        if error:
+            return None, error
+        if raw_coordinates is None:
+            return None, "IMathPoint.ArrayData returned None"
+        if callable(raw_coordinates):
+            try:
+                raw_coordinates = raw_coordinates()
+            except Exception as exc:
+                return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+
+    values = [_finite_float(item) for item in _items(raw_coordinates)]
+    if len(values) < 3 or any(item is None for item in values[:3]):
+        return None, "XYZ point does not contain three finite coordinates"
+    return (float(values[0]), float(values[1]), float(values[2])), None
+
+
+def _curve_closest_point(curve: Any, point: tuple[float, float, float]) -> tuple[tuple[float, float, float] | None, float | None, str | None]:
+    """Return (nearest XYZ, curve parameter, error) for one ICurve point query."""
+    raw_result, error = _try_method(curve, "GetClosestPointOn", *point)
+    if error:
+        return None, None, error
+    values = [_finite_float(item) for item in _items(raw_result)]
+    if len(values) < 4 or any(item is None for item in values[:4]):
+        return None, None, "GetClosestPointOn returned fewer than four finite values"
+    return (
+        (float(values[0]), float(values[1]), float(values[2])),
+        float(values[3]),
+        None,
+    )
+
+
+def _curve_end_parameter_interval(curve: Any) -> tuple[tuple[float, float] | None, str | None]:
+    """Read the curve parameter interval from ICurve.GetEndParams."""
+    raw_result, error = _try_method(curve, "GetEndParams")
+    if error:
+        return None, error
+    values = _items(raw_result)
+    if len(values) >= 5:
+        succeeded = bool(values[0])
+        start_value, end_value, is_closed, is_periodic = values[1:5]
+    elif len(values) >= 4:
+        succeeded = True
+        start_value, end_value, is_closed, is_periodic = values[:4]
+    else:
+        return None, "GetEndParams returned an unexpected result"
+    if not succeeded:
+        return None, "GetEndParams returned False"
+    start = _finite_float(start_value)
+    end = _finite_float(end_value)
+    if start is None or end is None or not (bool(is_closed) or bool(is_periodic)):
+        return None, "GetEndParams did not provide a finite closed/periodic interval"
+    low, high = sorted((start, end))
+    if high - low <= 1e-12:
+        return None, "GetEndParams returned a degenerate interval"
+    return (low, high), None
+
+
+def _silhouette_curve_parameter_interval(
+    curve: Any,
+    start_point: tuple[float, float, float],
+    end_point: tuple[float, float, float],
+) -> tuple[tuple[float, float] | None, str | None]:
+    """Get a finite parameter interval from silhouette endpoints, falling back for loops."""
+    start_on_curve, start_parameter, start_error = _curve_closest_point(curve, start_point)
+    if start_error or start_on_curve is None or start_parameter is None:
+        return None, start_error or "Could not locate silhouette start point on its curve"
+    end_on_curve, end_parameter, end_error = _curve_closest_point(curve, end_point)
+    if end_error or end_on_curve is None or end_parameter is None:
+        return None, end_error or "Could not locate silhouette end point on its curve"
+
+    start_deviation = math.sqrt(sum((a - b) ** 2 for a, b in zip(start_point, start_on_curve)))
+    end_deviation = math.sqrt(sum((a - b) ** 2 for a, b in zip(end_point, end_on_curve)))
+    if max(start_deviation, end_deviation) > _SILHOUETTE_CURVE_MATCH_TOLERANCE_M:
+        return None, "Silhouette endpoints do not lie on the returned ICurve within tolerance"
+
+    parameter_width = abs(end_parameter - start_parameter)
+    if parameter_width <= 1e-12:
+        return _curve_end_parameter_interval(curve)
+    low, high = sorted((start_parameter, end_parameter))
+    return (low, high), None
+
+
+def _edge_curve_parameter_interval(
+    edge: Any,
+    typed: Callable[[Any, str], Any],
+) -> tuple[tuple[float, float] | None, str | None]:
+    """Read a model edge's trimmed U range through IEdge.GetCurveParams3."""
+    raw_parameters, error = _try_method(edge, "GetCurveParams3")
+    if error:
+        return None, error
+    if raw_parameters is None:
+        return None, "GetCurveParams3 returned None"
+    try:
+        parameters = typed(raw_parameters, "ICurveParamData")
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+    raw_start, start_error = _try_attribute(parameters, "UMinValue")
+    raw_end, end_error = _try_attribute(parameters, "UMaxValue")
+    if start_error or end_error:
+        return None, start_error or end_error
+    start = _finite_float(raw_start)
+    end = _finite_float(raw_end)
+    if start is None or end is None:
+        return None, "ICurveParamData did not provide finite UMinValue/UMaxValue"
+    low, high = sorted((start, end))
+    if high - low <= 1e-12:
+        return None, "ICurveParamData returned a degenerate edge interval"
+    return (low, high), None
+
+
+def _evaluate_curve_sample(
+    curve: Any,
+    parameter: float,
+) -> tuple[tuple[float, float, float] | None, str | None]:
+    """Evaluate ICurve at U and validate the packed status code from Evaluate2."""
+    raw_result, error = _try_method(curve, "Evaluate2", parameter, 0)
+    if error:
+        return None, error
+    values = [_finite_float(item) for item in _items(raw_result)]
+    if len(values) < 4 or any(item is None for item in values[:4]):
+        return None, "Evaluate2 returned an unexpected result"
+    try:
+        packed = struct.pack("<d", float(values[3]))
+        status_code = struct.unpack("<i", packed[:4])[0]
+    except (OverflowError, struct.error, TypeError, ValueError) as exc:
+        return None, f"Could not decode Evaluate2 status: {type(exc).__name__}: {str(exc)[:180]}"
+    if status_code != 1:
+        return None, f"Evaluate2 status code {status_code}"
+    return (float(values[0]), float(values[1]), float(values[2])), None
+
+
+def _sample_curve_interval(
+    curve: Any,
+    interval: tuple[float, float],
+) -> tuple[list[tuple[float, float, float]] | None, str | None]:
+    """Sample a finite curve interval at fixed normalized parameters."""
+    low, high = interval
+    points: list[tuple[float, float, float]] = []
+    for sample_index in range(_SILHOUETTE_CURVE_MATCH_SAMPLE_COUNT):
+        fraction = sample_index / (_SILHOUETTE_CURVE_MATCH_SAMPLE_COUNT - 1)
+        parameter = low + (high - low) * fraction
+        point, error = _evaluate_curve_sample(curve, parameter)
+        if error or point is None:
+            return None, error or "Curve sample unavailable"
+        points.append(point)
+    return points, None
+
+
+def _within_parameter_interval(parameter: float, interval: tuple[float, float]) -> bool:
+    low, high = interval
+    margin = max(1e-9, abs(high - low) * 1e-9)
+    return low - margin <= parameter <= high + margin
+
+
+def _curve_interval_match_deviation(
+    source_curve: Any,
+    source_interval: tuple[float, float],
+    source_samples: list[tuple[float, float, float]],
+    candidate_curve: Any,
+    candidate_interval: tuple[float, float],
+    candidate_samples: list[tuple[float, float, float]],
+) -> tuple[float | None, bool, str | None]:
+    """Compare two trimmed curve segments bidirectionally in raw coordinates."""
+    maximum_deviation = 0.0
+    closest_points_within_trim = True
+    for samples, target_curve, target_interval in (
+        (source_samples, candidate_curve, candidate_interval),
+        (candidate_samples, source_curve, source_interval),
+    ):
+        for point in samples:
+            nearest, parameter, error = _curve_closest_point(target_curve, point)
+            if error or nearest is None or parameter is None:
+                return None, False, error or "Closest-point query unavailable"
+            deviation = math.sqrt(sum((a - b) ** 2 for a, b in zip(point, nearest)))
+            maximum_deviation = max(maximum_deviation, deviation)
+            if not _within_parameter_interval(parameter, target_interval):
+                closest_points_within_trim = False
+    return maximum_deviation, closest_points_within_trim, None
+
+
+def _silhouette_curve_face_edge_evidence(
+    model_face: Any,
+    silhouette_edge: Any,
+    silhouette_curve: Any,
+    typed: Callable[[Any, str], Any],
+) -> dict[str, Any]:
+    """Compare a silhouette curve with all boundary-edge curves of its mapped model face.
+
+    A match is a bounded, bidirectional sample comparison in raw model coordinates;
+    it is diagnostic evidence only and never changes the source-edge classification.
+    """
+    evidence: dict[str, Any] = {
+        "face_edge_probe_status": "not_attempted",
+        "face_edge_count": None,
+        "curve_face_edge_match_status": "not_attempted",
+        "curve_face_edge_match_count": 0,
+        "curve_face_edge_match_indices": [],
+        "curve_face_edge_match_details": [],
+        "curve_face_edge_match_tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
+        "curve_face_edge_match_sample_count": _SILHOUETTE_CURVE_MATCH_SAMPLE_COUNT,
+        "curve_face_edge_match_method": "bidirectional_uniform_parameter_sampling",
+        "curve_coordinate_frame_status": "unverified_raw_coordinates",
+        "curve_face_edge_match_tolerance_status": "provisional_not_validated_by_native_probe",
+        "curve_face_edge_match_accepted": False,
+        "face_edge_null_count": 0,
+    }
+    raw_edges, enumeration_error = _try_method(model_face, "GetEdges")
+    if enumeration_error:
+        evidence["face_edge_probe_status"] = "error"
+        evidence["face_edge_probe_error"] = enumeration_error
+        evidence["curve_face_edge_match_status"] = "face_edge_enumeration_error"
+        return evidence
+
+    raw_edge_items = _items(raw_edges)
+    edges = [(index, edge) for index, edge in enumerate(raw_edge_items) if edge is not None]
+    null_edge_count = len(raw_edge_items) - len(edges)
+    evidence["face_edge_count"] = len(raw_edge_items)
+    evidence["face_edge_null_count"] = null_edge_count
+    if len(raw_edge_items) > _MAX_SILHOUETTE_FACE_BOUNDARY_EDGES:
+        evidence["face_edge_probe_status"] = "limit_exceeded"
+        evidence["curve_face_edge_match_status"] = "face_edge_limit_exceeded"
+        return evidence
+    if not edges:
+        evidence["face_edge_probe_status"] = "empty" if not raw_edge_items else "returned_with_null_entries"
+        evidence["curve_face_edge_match_status"] = "no_usable_face_edges"
+        return evidence
+    evidence["face_edge_probe_status"] = "returned_with_null_entries" if null_edge_count else "returned"
+
+    raw_start_point, start_point_error = _try_method(silhouette_edge, "GetStartPoint")
+    raw_end_point, end_point_error = _try_method(silhouette_edge, "GetEndPoint")
+    if start_point_error or end_point_error:
+        evidence["curve_face_edge_match_status"] = "not_comparable_endpoint_error"
+        evidence["curve_face_edge_match_error"] = start_point_error or end_point_error
+        return evidence
+    start_point, start_coordinates_error = _point_coordinates(raw_start_point, typed)
+    end_point, end_coordinates_error = _point_coordinates(raw_end_point, typed)
+    if start_coordinates_error or end_coordinates_error or start_point is None or end_point is None:
+        evidence["curve_face_edge_match_status"] = "not_comparable_endpoint_error"
+        evidence["curve_face_edge_match_error"] = start_coordinates_error or end_coordinates_error or "Silhouette endpoint unavailable"
+        return evidence
+
+    silhouette_interval, interval_error = _silhouette_curve_parameter_interval(
+        silhouette_curve,
+        start_point,
+        end_point,
+    )
+    if interval_error or silhouette_interval is None:
+        evidence["curve_face_edge_match_status"] = "not_comparable_silhouette_curve_interval"
+        evidence["curve_face_edge_match_error"] = interval_error or "Silhouette curve interval unavailable"
+        return evidence
+    silhouette_samples, sample_error = _sample_curve_interval(silhouette_curve, silhouette_interval)
+    if sample_error or silhouette_samples is None:
+        evidence["curve_face_edge_match_status"] = "not_comparable_silhouette_curve_samples"
+        evidence["curve_face_edge_match_error"] = sample_error or "Silhouette curve samples unavailable"
+        return evidence
+
+    details: list[dict[str, Any]] = []
+    matches: list[int] = []
+    failed_edge_count = 0
+    for edge_index, raw_edge in edges:
+        edge_detail: dict[str, Any] = {"face_edge_index": edge_index, "status": "not_comparable"}
+        try:
+            model_edge = typed(raw_edge, "IEdge")
+        except Exception as exc:
+            edge_detail["status"] = "interface_error"
+            edge_detail["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            details.append(edge_detail)
+            failed_edge_count += 1
+            continue
+
+        raw_candidate_curve, curve_error = _try_method(model_edge, "GetCurve")
+        if curve_error or raw_candidate_curve is None:
+            edge_detail["status"] = "curve_error" if curve_error else "curve_none"
+            if curve_error:
+                edge_detail["error"] = curve_error
+            details.append(edge_detail)
+            failed_edge_count += 1
+            continue
+        try:
+            candidate_curve = typed(raw_candidate_curve, "ICurve")
+        except Exception as exc:
+            edge_detail["status"] = "curve_interface_error"
+            edge_detail["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            details.append(edge_detail)
+            failed_edge_count += 1
+            continue
+
+        raw_identity, identity_error = _try_method(candidate_curve, "Identity")
+        if not identity_error:
+            edge_detail["curve_identity_code"] = _integer_code(raw_identity)
+
+        candidate_interval, parameter_error = _edge_curve_parameter_interval(model_edge, typed)
+        if parameter_error or candidate_interval is None:
+            edge_detail["status"] = "curve_parameter_error"
+            edge_detail["error"] = parameter_error or "Model edge parameter range unavailable"
+            details.append(edge_detail)
+            failed_edge_count += 1
+            continue
+        candidate_samples, candidate_sample_error = _sample_curve_interval(candidate_curve, candidate_interval)
+        if candidate_sample_error or candidate_samples is None:
+            edge_detail["status"] = "curve_sample_error"
+            edge_detail["error"] = candidate_sample_error or "Model edge curve samples unavailable"
+            details.append(edge_detail)
+            failed_edge_count += 1
+            continue
+
+        maximum_deviation, closest_points_within_trim, comparison_error = _curve_interval_match_deviation(
+            silhouette_curve,
+            silhouette_interval,
+            silhouette_samples,
+            candidate_curve,
+            candidate_interval,
+            candidate_samples,
+        )
+        if comparison_error:
+            edge_detail["status"] = "curve_comparison_error"
+            edge_detail["error"] = comparison_error
+            details.append(edge_detail)
+            failed_edge_count += 1
+            continue
+        edge_detail["max_sample_deviation_m"] = None if maximum_deviation is None else round(maximum_deviation, 12)
+        if (
+            closest_points_within_trim
+            and maximum_deviation is not None
+            and maximum_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M
+        ):
+            edge_detail["status"] = "raw_sample_candidate"
+            matches.append(edge_index)
+        else:
+            edge_detail["status"] = "different_curve_or_trim_in_raw_coordinates"
+        details.append(edge_detail)
+
+    evidence["curve_face_edge_match_count"] = len(matches)
+    evidence["curve_face_edge_match_indices"] = matches
+    evidence["curve_face_edge_match_details"] = details
+    if failed_edge_count or null_edge_count:
+        evidence["curve_face_edge_match_status"] = "inconclusive_raw_sample_comparison_errors"
+    elif not matches:
+        evidence["curve_face_edge_match_status"] = "no_raw_sample_candidate_unverified_frame_tolerance"
+    elif len(matches) == 1:
+        evidence["curve_face_edge_match_status"] = "unique_raw_sample_candidate_unverified_frame_tolerance"
+    else:
+        evidence["curve_face_edge_match_status"] = "ambiguous_multiple_raw_sample_candidates_unverified_frame_tolerance"
+    return evidence
+
+
 def _silhouette_face_curve_evidence(
     source_entity: Any,
     model_extension: Any,
@@ -320,7 +682,22 @@ def _silhouette_face_curve_evidence(
         "curve_probe_status": "not_attempted",
         "curve_identity_status": "not_attempted",
         "curve_identity_code": None,
+        "face_edge_probe_status": "not_attempted",
+        "face_edge_count": None,
+        "curve_face_edge_match_status": "not_attempted",
+        "curve_face_edge_match_count": 0,
+        "curve_face_edge_match_indices": [],
+        "curve_face_edge_match_details": [],
+        "curve_face_edge_match_tolerance_m": None,
+        "curve_face_edge_match_sample_count": None,
+        "curve_face_edge_match_method": None,
+        "curve_coordinate_frame_status": "not_attempted",
+        "curve_face_edge_match_tolerance_status": "not_attempted",
+        "curve_face_edge_match_accepted": False,
+        "face_edge_null_count": None,
     }
+    model_face = None
+    silhouette_curve = None
     try:
         silhouette_edge = typed(source_entity, "ISilhouetteEdge")
     except Exception as exc:
@@ -360,7 +737,7 @@ def _silhouette_face_curve_evidence(
                     evidence["face_model_mapping_status"] = "not_found"
                 else:
                     try:
-                        typed(raw_model_face, "IFace2")
+                        model_face = typed(raw_model_face, "IFace2")
                     except Exception as exc:
                         evidence["face_model_mapping_status"] = "returned_interface_error"
                         evidence["face_model_mapping_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
@@ -380,6 +757,7 @@ def _silhouette_face_curve_evidence(
             evidence["curve_probe_status"] = "interface_error"
             evidence["curve_probe_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
         else:
+            silhouette_curve = curve
             evidence["curve_probe_status"] = "returned"
             raw_identity, identity_error = _try_method(curve, "Identity")
             if identity_error:
@@ -392,6 +770,18 @@ def _silhouette_face_curve_evidence(
                 else:
                     evidence["curve_identity_status"] = "returned"
                     evidence["curve_identity_code"] = identity_code
+
+    if model_face is not None and silhouette_curve is not None:
+        evidence.update(
+            _silhouette_curve_face_edge_evidence(
+                model_face,
+                silhouette_edge,
+                silhouette_curve,
+                typed,
+            )
+        )
+    else:
+        evidence["curve_face_edge_match_status"] = "not_attempted_dependencies_unavailable"
     return evidence
 
 
@@ -1292,6 +1682,19 @@ def _hlv_edge_visibility_comparison(
             "source_silhouette_curve_probe_status": "not_attempted",
             "source_silhouette_curve_identity_status": "not_attempted",
             "source_silhouette_curve_identity_code": None,
+            "source_silhouette_model_face_edge_probe_status": "not_attempted",
+            "source_silhouette_model_face_edge_count": None,
+            "source_silhouette_curve_face_edge_match_status": "not_attempted",
+            "source_silhouette_curve_face_edge_match_count": None,
+            "source_silhouette_curve_face_edge_match_indices": [],
+            "source_silhouette_curve_face_edge_match_details": [],
+            "source_silhouette_curve_face_edge_match_tolerance_m": None,
+            "source_silhouette_curve_face_edge_match_sample_count": None,
+            "source_silhouette_curve_face_edge_match_method": None,
+            "source_silhouette_curve_coordinate_frame_status": "not_attempted",
+            "source_silhouette_curve_face_edge_match_tolerance_status": "not_attempted",
+            "source_silhouette_curve_face_edge_match_accepted": False,
+            "source_silhouette_model_face_edge_null_count": None,
             "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
@@ -1387,11 +1790,25 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_probe_status"] = face_curve_evidence["curve_probe_status"]
                     record["source_silhouette_curve_identity_status"] = face_curve_evidence["curve_identity_status"]
                     record["source_silhouette_curve_identity_code"] = face_curve_evidence["curve_identity_code"]
+                    record["source_silhouette_model_face_edge_probe_status"] = face_curve_evidence["face_edge_probe_status"]
+                    record["source_silhouette_model_face_edge_count"] = face_curve_evidence["face_edge_count"]
+                    record["source_silhouette_curve_face_edge_match_status"] = face_curve_evidence["curve_face_edge_match_status"]
+                    record["source_silhouette_curve_face_edge_match_count"] = face_curve_evidence["curve_face_edge_match_count"]
+                    record["source_silhouette_curve_face_edge_match_indices"] = face_curve_evidence["curve_face_edge_match_indices"]
+                    record["source_silhouette_curve_face_edge_match_details"] = face_curve_evidence["curve_face_edge_match_details"]
+                    record["source_silhouette_curve_face_edge_match_tolerance_m"] = face_curve_evidence["curve_face_edge_match_tolerance_m"]
+                    record["source_silhouette_curve_face_edge_match_sample_count"] = face_curve_evidence["curve_face_edge_match_sample_count"]
+                    record["source_silhouette_curve_face_edge_match_method"] = face_curve_evidence["curve_face_edge_match_method"]
+                    record["source_silhouette_curve_coordinate_frame_status"] = face_curve_evidence["curve_coordinate_frame_status"]
+                    record["source_silhouette_curve_face_edge_match_tolerance_status"] = face_curve_evidence["curve_face_edge_match_tolerance_status"]
+                    record["source_silhouette_curve_face_edge_match_accepted"] = face_curve_evidence["curve_face_edge_match_accepted"]
+                    record["source_silhouette_model_face_edge_null_count"] = face_curve_evidence["face_edge_null_count"]
                     for evidence_key, record_key in (
                         ("face_probe_error", "source_silhouette_face_probe_error"),
                         ("face_model_mapping_error", "source_silhouette_face_model_mapping_error"),
                         ("curve_probe_error", "source_silhouette_curve_probe_error"),
                         ("curve_identity_error", "source_silhouette_curve_identity_error"),
+                        ("curve_face_edge_match_error", "source_silhouette_curve_face_edge_match_error"),
                     ):
                         if evidence_key in face_curve_evidence:
                             record[record_key] = face_curve_evidence[evidence_key]
@@ -1400,6 +1817,8 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_face_model_mapping_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_probe_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_identity_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_model_face_edge_probe_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_face_edge_match_status"] = "not_attempted_view_unverified"
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
                 partial = True
@@ -2324,6 +2743,9 @@ def extract_probe(
         limitations.append(
             "La comparaison GetPolylines7/GetVisibleEntities2 signale seulement des candidates non retournées comme entièrement visibles; elle ne prouve pas que ces segments sont rendus en HLV et ne localise pas les occultations partielles."
         )
+        limitations.append(
+            "La comparaison échantillonnée d'une courbe silhouette aux courbes des arêtes de sa face modèle produit seulement des candidates dans les coordonnées brutes; repère et tolérance restent à valider sur SOLIDWORKS natif. Aucune candidate n'est acceptée comme lien, identité persistante, style ou rendu, et la classification de la source ne change pas."
+        )
     if not include_dimensions:
         limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")
 
@@ -2473,7 +2895,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--view-edge-visibility-only",
         action="store_true",
-        help="comparer uniquement en HLV les arêtes GetPolylines7 à GetVisibleEntities2, sans dimensions ni autres collecteurs de lignes (candidates seulement)",
+        help="en HLV seulement, comparer GetPolylines7 à GetVisibleEntities2 et sonder les courbes silhouette contre les arêtes de leur face (candidates brutes non acceptées)",
     )
     args = parser.parse_args(argv)
 
