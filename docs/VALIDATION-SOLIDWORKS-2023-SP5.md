@@ -408,6 +408,31 @@ Ce lien direct identifie un objet source de vue associé à un enregistrement gr
 
 Le mode `--view-edge-visibility-only` lit maintenant également le getter `IView.HiddenEdges` sans setter, ainsi que les préférences `ISldWorks.GetUserPreferenceIntegerValue(swEdgesHiddenEdgeDisplay)`, `IModelDocExtension.GetUserPreferenceInteger(swLineFontHiddenEdgesStyle, swDetailingNoOptionSpecified)` et l'équivalent pour `swLineFontVisibleEdgesStyle`. La première est une option système dont la documentation énumère « Solid/Dashed » ([référence 2017](https://help.solidworks.com/2017/english/api/swconst/SO_Display.htm)); les deux autres sont les styles par défaut du document de mise en plan ([référence API 2023](https://help.solidworks.com/2023/english/api/swconst/dp_linefont.htm)). Les styles réellement retournés par polyligne restent rapportés séparément via `GetPolylines7`.
 
-Ces scopes ne sont pas interchangeables : l'option système n'est pas ici tenue pour une preuve du rendu HLV d'une vue de dessin, et un style par défaut de document peut être remplacé au niveau d'un composant ou d'une entité. `IView.HiddenEdges` est une liste distincte d'objets explicitement renvoyés par cette propriété, pas un inventaire garanti de toutes les portions cachées calculées ou dessinées en HLV. Aucun de ces getters ne montre qu'une arête cachée donnée existe, n'établit ses portions occultées, ni ne prouve le rendu des pointillés. **Les nouvelles lectures de préférences et de `HiddenEdges` n'ont pas encore été exécutées dans un rapport natif** ; seules des valeurs retournées par SOLIDWORKS permettront de compléter cette partie, sans toucher au dessin.
+Ces scopes ne sont pas interchangeables : l'option système n'est pas ici tenue pour une preuve du rendu HLV d'une vue de dessin, et un style par défaut de document peut être remplacé au niveau d'un composant ou d'une entité. `IView.HiddenEdges` est une liste distincte d'objets explicitement renvoyés par cette propriété, pas un inventaire garanti de toutes les portions cachées calculées ou dessinées en HLV. Aucun de ces getters ne montre qu'une arête cachée donnée existe, n'établit ses portions occultées, ni ne prouve le rendu des pointillés.
 
-Pour produire le rapport mis à jour sous SOLIDWORKS, la commande PowerShell et le chemin habituel sont consignés dans [`tools/README.md`](../tools/README.md) ; la sortie conseillée est `$env:TEMP\solidworks-hlv-edge-silhouette-direct-association.json`. Le JSON utilisateur précédent n'est pas archivé dans le dépôt.
+### Rapport natif après le commit `2359f59`
+
+Le rapport joint `solidworks-hlv-edge-silhouette-direct-association.json` (1 037 866 octets, SHA-256 `11b797a20e8f8c9f7b532dec35ebf2a0eec2c6b6710e672791d88dcc1ad05274`, non archivé) concerne le même dessin et la même portée (`drawing_path_scope_sha256` `2ad94340930eb9c66c74b2f6c46da305f22f9243bc80f2b15b66d37199cee430`). Il indique SOLIDWORKS `31.5.0`, `read_only: true`, ouverture par la sonde en lecture seule, `GetMathUtility` disponible et aucun avertissement à la racine. Cinq vues ont été lues.
+
+Les préférences système et document retournées sont :
+
+- système : `swEdgesHiddenEdgeDisplay`, code de préférence `94`, valeur `2` (`swEdgesHiddenEdgeDisplayDashed`) ;
+- valeurs par défaut du document de mise en plan, option `swDetailingNoOptionSpecified` (code `0`) : `swLineFontHiddenEdgesStyle`, code `56`, valeur `1` (`swLineHIDDEN`) ; `swLineFontVisibleEdgesStyle`, code `54`, valeur `0` (`swLineCONTINUOUS`).
+
+La lecture de `IView.HiddenEdges` a retourné `None` dans les cinq vues (`status: null_return`, `edge_count: 0`) ; le rapport porte un avertissement local dans chaque vue. Ce retour nul n'est pas un inventaire vide confirmé et ne permet pas de conclure à l'absence de géométrie ou de traits cachés.
+
+Les cinq tableaux source et buffers de polylignes ont des comptes égaux, zéro entrée source nulle et l'état `documented_positional_alignment`. Le nombre de polylignes retournées, leur type source lisible et le résultat du comparateur sont :
+
+| Vue | `GetDisplayMode2` | Sources / polylignes | Sources de type `edge` (code 1) | `GetType` illisible | Comparaison visibilité |
+|---|---:|---:|---:|---:|---|
+| `Vue de mise en plan1` | 2 | 28 / 28 | 22 | 6 | ignorée, mode non-HLV |
+| `Vue de mise en plan2` | 1 (HLV) | 10 / 10 | 10 | 0 | contrôle positif passé, 10 entités visibles appariées |
+| `Vue de mise en plan3` | 1 (HLV) | 19 / 19 | 13 | 6 | partielle : 13 visibles appariées, 6 sources non mappées au modèle |
+| `Vue de mise en plan4` | 1 (HLV) | 21 / 21 | 15 | 6 | partielle : 15 visibles appariées, 6 sources non mappées au modèle |
+| `Vue en coupe A-A` | 2 | 20 / 20 | 14 | 6 | ignorée, mode non-HLV |
+
+Les six sources non mappées des deux vues HLV partielles occupent les indices `0–5` ; leurs polylignes associées sont donc celles des mêmes indices selon le contrat de `GetPolylines7`. Pour ces objets, `IEntity.GetType` échoue avec `Membre introuvable`, mais les lectures dédiées `ISilhouetteEdge.GetView` correspondent à la vue source et `GetFace`/`GetCurve` retournent. `GetCorrespondingEntity2` ne fournit toujours pas d'arête `IEdge` modèle correspondante : les 12 classifications restent `source_model_entity_unavailable`. Le contrôle positif est passé dans les trois vues HLV. Ces résultats confortent l'association source/polyligne, sans établir d'identité topologique ni ce qui a été rendu.
+
+Le champ de compte de silhouettes par type `IEntity.GetType` vaut zéro, mais il ne faut pas le lire comme une preuve d'absence : les six objets ci-dessus ont un type non lisible par cette méthode. Dans ces trois vues HLV, les 50 polylignes rapportent toutes `line_style_code: 0` et `line_font_name: Visible` ; c'est l'information de style par enregistrement retournée par `GetPolylines7`, distincte du réglage système `Dashed` et des valeurs par défaut documentaires. Cette différence ne prouve ni l'absence ni la présence des pointillés dans le rendu. Les données du rapport ne modifient aucune classification et ne démontrent pas le rendu visuel.
+
+Le JSON téléversé reste hors du dépôt. La commande PowerShell et le chemin de sortie sont consignés dans [`tools/README.md`](../tools/README.md) si une nouvelle collecte devient nécessaire.
