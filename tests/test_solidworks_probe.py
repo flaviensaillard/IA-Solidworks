@@ -63,6 +63,7 @@ class FakeMathTransform:
     ) -> None:
         self.matrix = tuple(tuple(float(value) for value in row) for row in matrix)
         self.translation = tuple(float(value) for value in translation)
+        self.ArrayData = tuple(value for row in self.matrix for value in row) + self.translation + (1.0,)
 
     def Inverse(self):
         inverse_matrix = tuple(tuple(self.matrix[column][row] for column in range(3)) for row in range(3))
@@ -1312,6 +1313,122 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 
+    def test_hlv_known_visible_model_edge_calibrates_transform_against_its_polyline(self) -> None:
+        component = FakeComponent("Part-1")
+        model_edge = FakeEdge(
+            b"known-visible-edge",
+            component=component,
+            edge_curve=FakeCurve(start=(0.0, 0.0, 0.0), end=(1.0, 0.0, 0.0)),
+        )
+        rotation = ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+        model_to_view = FakeMathTransform(rotation, (2.0, 3.0, 0.0))
+        model_view = FakeView(
+            "ViewHLV",
+            FakeModelDocument(),
+            "Default",
+            projected_polylines=(
+                (model_edge,),
+                (0, 0, -1, 0, -1, 0, 0, 0, 2, 2.0, 3.0, 0.0, 2.0, 4.0, 0.0),
+            ),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (model_edge,)},
+            model_to_view_transform=model_to_view,
+        )
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+            math_utility=FakeMathUtility(),
+        )
+
+        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        self.assertEqual(comparison["positive_control"]["status"], "passed")
+        calibration = comparison["model_to_view_polyline_calibration"]
+        self.assertEqual(calibration["status"], "returned")
+        self.assertEqual(calibration["control_edge_count"], 1)
+        self.assertEqual(calibration["model_to_view_transform_array_data_status"], "returned")
+        detail = calibration["details"][0]
+        self.assertGreater(detail["raw_model_curve_vs_getpolylines7_max_deviation_m"], 1.0)
+        self.assertAlmostEqual(detail["model_to_view_vs_getpolylines7_max_deviation_m"], 0.0)
+        self.assertGreater(
+            detail["model_to_view_then_inverse_getxform_vs_getpolylines7_max_deviation_m"],
+            0.1,
+        )
+
+    def test_hlv_silhouette_curve_frame_diagnostics_compare_own_source_polyline(self) -> None:
+        model_to_view = FakeMathTransform(translation=(0.12, 0.24, 0.0))
+        silhouette_curve = FakeCurve(start=(0.0, 0.0, 0.0), end=(0.02, 0.0, 0.0))
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_curve=silhouette_curve,
+        )
+        component = FakeComponent("Part-1")
+        model_face_edge = FakeEdge(
+            b"model-face-edge",
+            component=component,
+            edge_curve=FakeCurve(start=(0.0, 0.0, 0.0), end=(0.02, 0.0, 0.0)),
+        )
+        model_face = FakeFace(
+            b"model-face",
+            FakeSurface(cylindrical=True),
+            edges=(model_face_edge,),
+        )
+        source_face = FakeFace(
+            b"view-face",
+            FakeSurface(cylindrical=True),
+            corresponding_entity=model_face,
+        )
+        source_edge.silhouette_face = source_face
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        model = FakeModelDocument()
+        model.Extension = MissingSourceMappingExtension()
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=(
+                (source_edge,),
+                (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.02, 0.0, 0.02, 0.02, 0.0),
+            ),
+            display_mode=1,
+            xform=(0.1, 0.2, 2.0),
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (model_face_edge,)},
+            model_to_view_transform=model_to_view,
+        )
+        source_edge.silhouette_view = model_view
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+            math_utility=FakeMathUtility(),
+        )
+
+        record = result["view_line_evidence"][0]["edge_visibility_comparison"]["records"][0]
+        frame_details = record["source_silhouette_curve_polyline_frame_details"]
+        self.assertEqual(record["source_silhouette_curve_polyline_frame_status"], "reported_frame_hypotheses")
+        self.assertGreater(frame_details["raw_GetCurve_vs_GetPolylines7_max_deviation_m"], 0.01)
+        self.assertGreater(frame_details["ModelToViewTransform_vs_GetPolylines7_max_deviation_m"], 0.1)
+        self.assertAlmostEqual(
+            frame_details[
+                "ModelToViewTransform_then_inverse_GetXform_vs_GetPolylines7_max_deviation_m"
+            ],
+            0.0,
+        )
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+        self.assertFalse(record["source_silhouette_curve_face_edge_polyline_match_accepted"])
+
     def test_hlv_silhouette_face_edge_transform_hypothesis_finds_only_a_diagnostic_candidate(self) -> None:
         rotation = ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
         model_to_view = FakeMathTransform(rotation, (2.0, 3.0, 0.0))
@@ -1373,6 +1490,16 @@ class SolidWorksProbeTests(unittest.TestCase):
             "unverified_view_space_hypothesis",
         )
         self.assertFalse(record["source_silhouette_curve_face_edge_view_transform_match_accepted"])
+        self.assertEqual(record["source_silhouette_curve_polyline_frame_status"], "reported_frame_hypotheses")
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_polyline_match_status"],
+            "diagnostic_variants_reported",
+        )
+        self.assertEqual(
+            set(record["source_silhouette_curve_face_edge_polyline_match_variants"]),
+            {"raw_model_curve", "model_to_view_transform", "model_to_view_then_inverse_getxform"},
+        )
+        self.assertFalse(record["source_silhouette_curve_face_edge_polyline_match_accepted"])
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
 
     def test_hlv_silhouette_face_edge_match_remains_ambiguous_for_duplicate_curves(self) -> None:

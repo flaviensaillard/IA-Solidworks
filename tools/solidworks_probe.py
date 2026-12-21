@@ -52,6 +52,7 @@ _MAX_VIEW_COMPONENTS_PER_VIEW = 10_000
 _MAX_VISIBLE_EDGES_PER_VIEW = 50_000
 _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW = 250_000
 _MAX_SILHOUETTE_FACE_BOUNDARY_EDGES = 256
+_MAX_VIEW_TRANSFORM_CALIBRATION_EDGES_PER_VIEW = 64
 _SILHOUETTE_CURVE_MATCH_SAMPLE_COUNT = 9
 _SILHOUETTE_CURVE_MATCH_TOLERANCE_M = 1e-6
 _MAX_VIEW_CENTER_ANNOTATIONS = 50_000
@@ -533,6 +534,112 @@ def _view_model_transforms(
     return transform, inverse, None
 
 
+def _math_transform_array_data(transform: Any) -> tuple[list[float] | None, str | None]:
+    """Read finite IMathTransform.ArrayData for a coordinate-frame audit."""
+    raw_data, data_error = _try_attribute(transform, "ArrayData")
+    if data_error:
+        return None, data_error
+    if callable(raw_data):
+        try:
+            raw_data = raw_data()
+        except Exception as exc:
+            return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+    values = [_finite_float(value) for value in _items(raw_data)]
+    if not values or any(value is None for value in values):
+        return None, "IMathTransform.ArrayData was empty or contained non-finite values"
+    return [float(value) for value in values if value is not None], None
+
+
+def _polyline_points_m(polyline: dict[str, Any] | None) -> tuple[list[tuple[float, float, float]] | None, str | None]:
+    """Read the reported GetPolylines7 points as XYZ tuples in meters."""
+    if polyline is None:
+        return None, "Source polyline unavailable"
+    raw_points = polyline.get("points_view_mm")
+    if not isinstance(raw_points, (tuple, list)) or not raw_points:
+        return None, "Polyline contained no view points"
+    points: list[tuple[float, float, float]] = []
+    for index, raw_point in enumerate(raw_points):
+        values = [_finite_float(value) for value in _items(raw_point)]
+        if len(values) < 3 or any(value is None for value in values[:3]):
+            return None, f"Polyline point {index} did not contain three finite coordinates"
+        points.append((float(values[0]) / 1000, float(values[1]) / 1000, float(values[2]) / 1000))
+    return points, None
+
+
+def _point_to_polyline_distance(
+    point: tuple[float, float, float],
+    polyline_points: list[tuple[float, float, float]],
+) -> float:
+    """Return point-to-polyline distance using clamped 3D segment projections."""
+    if len(polyline_points) == 1:
+        return math.sqrt(sum((a - b) ** 2 for a, b in zip(point, polyline_points[0])))
+    distances: list[float] = []
+    for start, end in zip(polyline_points, polyline_points[1:]):
+        direction = tuple(b - a for a, b in zip(start, end))
+        denominator = sum(component * component for component in direction)
+        if denominator <= 1e-30:
+            nearest = start
+        else:
+            fraction = sum((value - a) * delta for value, a, delta in zip(point, start, direction)) / denominator
+            fraction = min(1.0, max(0.0, fraction))
+            nearest = tuple(a + fraction * delta for a, delta in zip(start, direction))
+        distances.append(math.sqrt(sum((a - b) ** 2 for a, b in zip(point, nearest))))
+    return min(distances)
+
+
+def _sampled_geometry_pair_deviation(
+    left_points: list[tuple[float, float, float]],
+    right_points: list[tuple[float, float, float]],
+) -> float | None:
+    """Approximate symmetric Hausdorff deviation between two sampled polylines."""
+    if not left_points or not right_points:
+        return None
+    left_to_right = max(_point_to_polyline_distance(point, right_points) for point in left_points)
+    right_to_left = max(_point_to_polyline_distance(point, left_points) for point in right_points)
+    return max(left_to_right, right_to_left)
+
+
+def _drawing_space_point_to_view_space(
+    point: tuple[float, float, float],
+    view_to_sheet_transform: dict[str, Any] | None,
+) -> tuple[tuple[float, float, float] | None, str | None]:
+    """Undo IView.GetXform's documented sheet origin and scale in XY."""
+    if view_to_sheet_transform is None:
+        return None, "IView.GetXform transform unavailable"
+    origin = view_to_sheet_transform.get("origin_sheet_mm")
+    scale = _finite_float(view_to_sheet_transform.get("scale"))
+    if not isinstance(origin, (tuple, list)) or len(origin) < 2 or scale is None or abs(scale) <= 1e-15:
+        return None, "IView.GetXform origin or scale unavailable"
+    origin_x = _finite_float(origin[0])
+    origin_y = _finite_float(origin[1])
+    if origin_x is None or origin_y is None:
+        return None, "IView.GetXform origin was non-finite"
+    return (
+        (
+            (point[0] * 1000 - origin_x) / (scale * 1000),
+            (point[1] * 1000 - origin_y) / (scale * 1000),
+            point[2],
+        ),
+        None,
+    )
+
+
+def _transform_sample_points(
+    points: list[tuple[float, float, float]],
+    transform: Any,
+    math_utility: Any,
+    typed: Callable[[Any, str], Any],
+) -> tuple[list[tuple[float, float, float]] | None, str | None]:
+    """Transform a sequence of points, stopping at the first COM error."""
+    transformed_points: list[tuple[float, float, float]] = []
+    for point in points:
+        transformed, error = _transform_point_coordinates(point, transform, math_utility, typed)
+        if error or transformed is None:
+            return None, error or "Transformed point unavailable"
+        transformed_points.append(transformed)
+    return transformed_points, None
+
+
 def _transform_point_coordinates(
     point: tuple[float, float, float],
     transform: Any,
@@ -614,6 +721,152 @@ def _curve_interval_match_in_view_space(
     return maximum_deviation, closest_points_within_trim, None
 
 
+def _model_to_view_polyline_calibration(
+    view: Any,
+    *,
+    model_edges_by_polyline_index: dict[int, Any],
+    polylines: list[dict[str, Any]],
+    math_utility: Any,
+    typed: Callable[[Any, str], Any],
+    view_to_sheet_transform: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Audit transform frames against mapped visible edges and their own polylines."""
+    evidence: dict[str, Any] = {
+        "status": "not_attempted",
+        "method": "mapped_visible_model_edge_curve_vs_own_GetPolylines7_polyline",
+        "coordinate_units": "meters",
+        "maximum_control_edges": _MAX_VIEW_TRANSFORM_CALIBRATION_EDGES_PER_VIEW,
+        "control_edge_count": 0,
+        "model_to_view_transform_array_data": None,
+        "model_to_view_transform_array_data_status": "not_attempted",
+        "view_to_sheet_transform": view_to_sheet_transform,
+        "variant_summary": {},
+        "details": [],
+    }
+    if math_utility is None:
+        evidence["status"] = "math_utility_unavailable"
+        return evidence
+    model_to_view, _view_to_model, transform_error = _view_model_transforms(view, typed)
+    if transform_error or model_to_view is None:
+        evidence["status"] = "transform_error"
+        evidence["error"] = transform_error or "IView.ModelToViewTransform unavailable"
+        evidence["model_to_view_transform_array_data_status"] = "not_available"
+        return evidence
+
+    transform_array_data, array_data_error = _math_transform_array_data(model_to_view)
+    if array_data_error:
+        evidence["model_to_view_transform_array_data_status"] = "error"
+        evidence["model_to_view_transform_array_data_error"] = array_data_error
+    else:
+        evidence["model_to_view_transform_array_data_status"] = "returned"
+        evidence["model_to_view_transform_array_data"] = [round(value, 12) for value in transform_array_data or []]
+
+    sorted_controls = sorted(model_edges_by_polyline_index.items())
+    selected_controls = sorted_controls[:_MAX_VIEW_TRANSFORM_CALIBRATION_EDGES_PER_VIEW]
+    evidence["control_edge_count"] = len(selected_controls)
+    evidence["control_edges_truncated"] = len(sorted_controls) > len(selected_controls)
+    details: list[dict[str, Any]] = []
+    for polyline_index, model_edge in selected_controls:
+        detail: dict[str, Any] = {"polyline_index": polyline_index, "status": "not_comparable"}
+        if polyline_index >= len(polylines):
+            detail["status"] = "polyline_index_out_of_range"
+            details.append(detail)
+            continue
+        polyline_points, polyline_error = _polyline_points_m(polylines[polyline_index])
+        if polyline_error or polyline_points is None:
+            detail["status"] = "polyline_error"
+            detail["error"] = polyline_error or "Polyline points unavailable"
+            details.append(detail)
+            continue
+        raw_curve, curve_error = _try_method(model_edge, "GetCurve")
+        if curve_error or raw_curve is None:
+            detail["status"] = "curve_error" if curve_error else "curve_none"
+            if curve_error:
+                detail["error"] = curve_error
+            details.append(detail)
+            continue
+        try:
+            curve = typed(raw_curve, "ICurve")
+        except Exception as exc:
+            detail["status"] = "curve_interface_error"
+            detail["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            details.append(detail)
+            continue
+        interval, interval_error = _edge_curve_parameter_interval(model_edge, typed)
+        if interval_error or interval is None:
+            detail["status"] = "curve_parameter_error"
+            detail["error"] = interval_error or "Model edge curve interval unavailable"
+            details.append(detail)
+            continue
+        samples, sample_error = _sample_curve_interval(curve, interval)
+        if sample_error or samples is None:
+            detail["status"] = "curve_sample_error"
+            detail["error"] = sample_error or "Model edge curve samples unavailable"
+            details.append(detail)
+            continue
+
+        raw_deviation = _sampled_geometry_pair_deviation(samples, polyline_points)
+        detail["raw_model_curve_vs_getpolylines7_max_deviation_m"] = (
+            None if raw_deviation is None else round(raw_deviation, 12)
+        )
+        transformed_samples, sample_transform_error = _transform_sample_points(
+            samples,
+            model_to_view,
+            math_utility,
+            typed,
+        )
+        if sample_transform_error or transformed_samples is None:
+            detail["status"] = "model_to_view_transform_error"
+            detail["error"] = sample_transform_error or "Model-to-view samples unavailable"
+            details.append(detail)
+            continue
+        full_deviation = _sampled_geometry_pair_deviation(transformed_samples, polyline_points)
+        detail["model_to_view_vs_getpolylines7_max_deviation_m"] = (
+            None if full_deviation is None else round(full_deviation, 12)
+        )
+        localized_samples: list[tuple[float, float, float]] = []
+        localization_error = None
+        for point in transformed_samples:
+            localized, localization_error = _drawing_space_point_to_view_space(point, view_to_sheet_transform)
+            if localization_error or localized is None:
+                break
+            localized_samples.append(localized)
+        if localization_error:
+            detail["model_to_view_then_inverse_getxform_status"] = "not_available"
+            detail["model_to_view_then_inverse_getxform_error"] = localization_error
+        else:
+            local_deviation = _sampled_geometry_pair_deviation(localized_samples, polyline_points)
+            detail["model_to_view_then_inverse_getxform_status"] = "compared"
+            detail["model_to_view_then_inverse_getxform_vs_getpolylines7_max_deviation_m"] = (
+                None if local_deviation is None else round(local_deviation, 12)
+            )
+        detail["status"] = "compared"
+        details.append(detail)
+
+    evidence["details"] = details
+    variant_fields = {
+        "raw_model_curve_vs_getpolylines7": "raw_model_curve_vs_getpolylines7_max_deviation_m",
+        "model_to_view_vs_getpolylines7": "model_to_view_vs_getpolylines7_max_deviation_m",
+        "model_to_view_then_inverse_getxform_vs_getpolylines7": (
+            "model_to_view_then_inverse_getxform_vs_getpolylines7_max_deviation_m"
+        ),
+    }
+    for variant, field in variant_fields.items():
+        values = [detail[field] for detail in details if detail.get(field) is not None]
+        evidence["variant_summary"][variant] = {
+            "valid_control_count": len(values),
+            "minimum_control_max_deviation_m": min(values) if values else None,
+            "maximum_control_max_deviation_m": max(values) if values else None,
+        }
+    if not details:
+        evidence["status"] = "no_mapped_visible_model_edges"
+    elif all(detail["status"] == "compared" for detail in details):
+        evidence["status"] = "returned"
+    else:
+        evidence["status"] = "partial"
+    return evidence
+
+
 def _silhouette_curve_face_edge_evidence(
     model_face: Any,
     silhouette_edge: Any,
@@ -621,8 +874,10 @@ def _silhouette_curve_face_edge_evidence(
     typed: Callable[[Any, str], Any],
     model_view: Any = None,
     math_utility: Any = None,
+    source_polyline: dict[str, Any] | None = None,
+    view_to_sheet_transform: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Compare face-boundary curves in raw and model-to-view coordinate hypotheses.
+    """Compare face-boundary curves using raw, transformed, and projected polylines.
 
     Both comparisons are diagnostic only; neither changes the source-edge
     classification or accepts a topological link automatically.
@@ -649,6 +904,13 @@ def _silhouette_curve_face_edge_evidence(
         "curve_face_edge_view_transform_tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
         "curve_face_edge_view_transform_tolerance_status": "provisional_not_validated_by_native_probe",
         "curve_face_edge_view_transform_match_accepted": False,
+        "source_curve_polyline_frame_status": "not_attempted",
+        "source_curve_polyline_frame_details": {},
+        "curve_face_edge_polyline_match_status": "not_attempted",
+        "curve_face_edge_polyline_match_tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
+        "curve_face_edge_polyline_match_method": "bidirectional_sampled_curve_vs_GetPolylines7_source_polyline",
+        "curve_face_edge_polyline_match_variants": {},
+        "curve_face_edge_polyline_match_accepted": False,
         "face_edge_null_count": 0,
     }
     raw_edges, enumeration_error = _try_method(model_face, "GetEdges")
@@ -722,6 +984,67 @@ def _silhouette_curve_face_edge_evidence(
             evidence["curve_face_edge_view_transform_frame_status"] = "unverified_view_space_hypothesis"
 
     view_transform_ready = model_to_view is not None and view_to_model is not None and math_utility is not None
+    source_polyline_points, source_polyline_error = _polyline_points_m(source_polyline)
+    if source_polyline_error or source_polyline_points is None:
+        evidence["source_curve_polyline_frame_status"] = "polyline_unavailable"
+        evidence["source_curve_polyline_frame_details"] = {
+            "error": source_polyline_error or "Source polyline points unavailable"
+        }
+        evidence["curve_face_edge_polyline_match_status"] = "not_comparable_source_polyline_unavailable"
+    else:
+        frame_details: dict[str, Any] = {
+            "method": "symmetric_sampled_curve_vs_own_GetPolylines7_polyline",
+            "coordinate_units": "meters",
+            "polyline_point_count": len(source_polyline_points),
+            "raw_GetCurve_vs_GetPolylines7_max_deviation_m": round(
+                _sampled_geometry_pair_deviation(silhouette_samples, source_polyline_points) or 0.0,
+                12,
+            ),
+        }
+        if view_transform_ready:
+            transformed_source_samples, source_transform_error = _transform_sample_points(
+                silhouette_samples,
+                model_to_view,
+                math_utility,
+                typed,
+            )
+            if source_transform_error or transformed_source_samples is None:
+                frame_details["ModelToViewTransform_status"] = "error"
+                frame_details["ModelToViewTransform_error"] = source_transform_error
+            else:
+                transformed_source_deviation = _sampled_geometry_pair_deviation(
+                    transformed_source_samples,
+                    source_polyline_points,
+                )
+                frame_details["ModelToViewTransform_vs_GetPolylines7_max_deviation_m"] = (
+                    None if transformed_source_deviation is None else round(transformed_source_deviation, 12)
+                )
+                localized_source_samples: list[tuple[float, float, float]] = []
+                localization_error = None
+                for point in transformed_source_samples:
+                    localized, localization_error = _drawing_space_point_to_view_space(
+                        point,
+                        view_to_sheet_transform,
+                    )
+                    if localization_error or localized is None:
+                        break
+                    localized_source_samples.append(localized)
+                if localization_error:
+                    frame_details["ModelToViewTransform_then_inverse_GetXform_status"] = "not_available"
+                    frame_details["ModelToViewTransform_then_inverse_GetXform_error"] = localization_error
+                else:
+                    localized_source_deviation = _sampled_geometry_pair_deviation(
+                        localized_source_samples,
+                        source_polyline_points,
+                    )
+                    frame_details["ModelToViewTransform_then_inverse_GetXform_vs_GetPolylines7_max_deviation_m"] = (
+                        None if localized_source_deviation is None else round(localized_source_deviation, 12)
+                    )
+        evidence["source_curve_polyline_frame_status"] = (
+            "reported_frame_hypotheses" if view_transform_ready else "raw_only_transform_unavailable"
+        )
+        evidence["source_curve_polyline_frame_details"] = frame_details
+
     details: list[dict[str, Any]] = []
     matches: list[int] = []
     candidate_data: list[tuple[int, Any, tuple[float, float], list[tuple[float, float, float]]]] = []
@@ -811,6 +1134,113 @@ def _silhouette_curve_face_edge_evidence(
     else:
         evidence["curve_face_edge_match_status"] = "ambiguous_multiple_raw_sample_candidates_unverified_frame_tolerance"
 
+    polyline_variant_indices: dict[str, list[int]] = {
+        "raw_model_curve": [],
+        "model_to_view_transform": [],
+        "model_to_view_then_inverse_getxform": [],
+    }
+    polyline_variant_errors = {name: 0 for name in polyline_variant_indices}
+    polyline_details: list[dict[str, Any]] = []
+    candidate_data_by_index = {item[0]: item[1:] for item in candidate_data}
+    if source_polyline_points is None:
+        evidence["curve_face_edge_polyline_match_status"] = "not_comparable_source_polyline_unavailable"
+    else:
+        for edge_index, _raw_edge in edges:
+            polyline_detail: dict[str, Any] = {"face_edge_index": edge_index}
+            candidate_record = candidate_data_by_index.get(edge_index)
+            if candidate_record is None:
+                polyline_detail["status"] = "candidate_curve_data_unavailable"
+                for name in polyline_variant_errors:
+                    polyline_variant_errors[name] += 1
+                polyline_details.append(polyline_detail)
+                continue
+            _candidate_curve, _candidate_interval, candidate_samples = candidate_record
+            raw_polyline_deviation = _sampled_geometry_pair_deviation(
+                candidate_samples,
+                source_polyline_points,
+            )
+            polyline_detail["raw_model_curve_vs_source_polyline_max_deviation_m"] = (
+                None if raw_polyline_deviation is None else round(raw_polyline_deviation, 12)
+            )
+            if raw_polyline_deviation is not None and raw_polyline_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M:
+                polyline_variant_indices["raw_model_curve"].append(edge_index)
+
+            if view_transform_ready:
+                transformed_candidate_samples, candidate_transform_error = _transform_sample_points(
+                    candidate_samples,
+                    model_to_view,
+                    math_utility,
+                    typed,
+                )
+                if candidate_transform_error or transformed_candidate_samples is None:
+                    polyline_detail["status"] = "transform_error"
+                    polyline_detail["error"] = candidate_transform_error or "Model-to-view samples unavailable"
+                    polyline_variant_errors["model_to_view_transform"] += 1
+                    polyline_variant_errors["model_to_view_then_inverse_getxform"] += 1
+                    polyline_details.append(polyline_detail)
+                    continue
+                full_polyline_deviation = _sampled_geometry_pair_deviation(
+                    transformed_candidate_samples,
+                    source_polyline_points,
+                )
+                polyline_detail["model_to_view_transform_vs_source_polyline_max_deviation_m"] = (
+                    None if full_polyline_deviation is None else round(full_polyline_deviation, 12)
+                )
+                if (
+                    full_polyline_deviation is not None
+                    and full_polyline_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M
+                ):
+                    polyline_variant_indices["model_to_view_transform"].append(edge_index)
+
+                localized_candidate_samples: list[tuple[float, float, float]] = []
+                localization_error = None
+                for point in transformed_candidate_samples:
+                    localized, localization_error = _drawing_space_point_to_view_space(
+                        point,
+                        view_to_sheet_transform,
+                    )
+                    if localization_error or localized is None:
+                        break
+                    localized_candidate_samples.append(localized)
+                if localization_error:
+                    polyline_detail["model_to_view_then_inverse_getxform_status"] = "not_available"
+                    polyline_detail["model_to_view_then_inverse_getxform_error"] = localization_error
+                    polyline_variant_errors["model_to_view_then_inverse_getxform"] += 1
+                else:
+                    localized_polyline_deviation = _sampled_geometry_pair_deviation(
+                        localized_candidate_samples,
+                        source_polyline_points,
+                    )
+                    polyline_detail["model_to_view_then_inverse_getxform_status"] = "compared"
+                    polyline_detail["model_to_view_then_inverse_getxform_vs_source_polyline_max_deviation_m"] = (
+                        None if localized_polyline_deviation is None else round(localized_polyline_deviation, 12)
+                    )
+                    if (
+                        localized_polyline_deviation is not None
+                        and localized_polyline_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M
+                    ):
+                        polyline_variant_indices["model_to_view_then_inverse_getxform"].append(edge_index)
+                polyline_detail["status"] = "compared"
+            else:
+                polyline_detail["status"] = "raw_compared_transform_unavailable"
+                polyline_variant_errors["model_to_view_transform"] += 1
+                polyline_variant_errors["model_to_view_then_inverse_getxform"] += 1
+            polyline_details.append(polyline_detail)
+
+        evidence["curve_face_edge_polyline_match_status"] = "diagnostic_variants_reported"
+
+    evidence["curve_face_edge_polyline_match_details"] = polyline_details
+    evidence["curve_face_edge_polyline_match_variants"] = {
+        variant: {
+            "candidate_count": len(indices),
+            "candidate_indices": indices,
+            "status": "candidate_threshold_unverified" if indices else "no_candidate_or_not_comparable",
+            "comparison_error_count": polyline_variant_errors[variant],
+            "accepted": False,
+        }
+        for variant, indices in polyline_variant_indices.items()
+    }
+
     if view_transform_ready:
         view_transform_details: list[dict[str, Any]] = []
         view_transform_matches: list[int] = []
@@ -878,6 +1308,8 @@ def _silhouette_face_curve_evidence(
     typed: Callable[[Any, str], Any],
     model_view: Any = None,
     math_utility: Any = None,
+    source_polyline: dict[str, Any] | None = None,
+    view_to_sheet_transform: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Read the silhouette's associated face and curve, without reclassifying it."""
     evidence: dict[str, Any] = {
@@ -908,6 +1340,14 @@ def _silhouette_face_curve_evidence(
         "curve_face_edge_view_transform_tolerance_m": None,
         "curve_face_edge_view_transform_tolerance_status": "not_attempted",
         "curve_face_edge_view_transform_match_accepted": False,
+        "source_curve_polyline_frame_status": "not_attempted",
+        "source_curve_polyline_frame_details": {},
+        "curve_face_edge_polyline_match_status": "not_attempted",
+        "curve_face_edge_polyline_match_tolerance_m": None,
+        "curve_face_edge_polyline_match_method": None,
+        "curve_face_edge_polyline_match_details": [],
+        "curve_face_edge_polyline_match_variants": {},
+        "curve_face_edge_polyline_match_accepted": False,
     }
     model_face = None
     silhouette_curve = None
@@ -993,6 +1433,8 @@ def _silhouette_face_curve_evidence(
                 typed,
                 model_view=model_view,
                 math_utility=math_utility,
+                source_polyline=source_polyline,
+                view_to_sheet_transform=view_to_sheet_transform,
             )
         )
     else:
@@ -1499,6 +1941,7 @@ def _hlv_edge_visibility_comparison(
     model_extension: Any,
     typed: Callable[[Any, str], Any],
     math_utility: Any = None,
+    view_to_sheet_transform: dict[str, Any] | None = None,
     source_truncated: bool = False,
     unavailable_status: str | None = None,
 ) -> dict[str, Any]:
@@ -1553,6 +1996,7 @@ def _hlv_edge_visibility_comparison(
         "candidate_not_returned_by_GetVisibleEntities2_count": 0,
         "owner_component_not_listed_as_visible_count": 0,
         "classification_counts": {},
+        "model_to_view_polyline_calibration": {"status": "not_attempted", "details": []},
         "records": [],
         "warnings": [],
         "limitations": [
@@ -1810,6 +2254,7 @@ def _hlv_edge_visibility_comparison(
     classification_counts: dict[str, int] = {}
     candidate_count = 0
     identity_comparison_count = 0
+    matched_model_edges_by_polyline_index: dict[int, Any] = {}
 
     positive_control = evidence["positive_control"]
     reference_api_check = positive_control["reference_api_check"]
@@ -1920,6 +2365,14 @@ def _hlv_edge_visibility_comparison(
             "source_silhouette_curve_face_edge_view_transform_tolerance_m": None,
             "source_silhouette_curve_face_edge_view_transform_tolerance_status": "not_attempted",
             "source_silhouette_curve_face_edge_view_transform_match_accepted": False,
+            "source_silhouette_curve_polyline_frame_status": "not_attempted",
+            "source_silhouette_curve_polyline_frame_details": {},
+            "source_silhouette_curve_face_edge_polyline_match_status": "not_attempted",
+            "source_silhouette_curve_face_edge_polyline_match_tolerance_m": None,
+            "source_silhouette_curve_face_edge_polyline_match_method": None,
+            "source_silhouette_curve_face_edge_polyline_match_details": [],
+            "source_silhouette_curve_face_edge_polyline_match_variants": {},
+            "source_silhouette_curve_face_edge_polyline_match_accepted": False,
             "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
@@ -2015,6 +2468,8 @@ def _hlv_edge_visibility_comparison(
                         typed,
                         model_view=view,
                         math_utility=math_utility,
+                        source_polyline=polyline,
+                        view_to_sheet_transform=view_to_sheet_transform,
                     )
                     record["source_silhouette_face_probe_status"] = face_curve_evidence["face_probe_status"]
                     record["source_silhouette_face_model_mapping_status"] = face_curve_evidence["face_model_mapping_status"]
@@ -2043,6 +2498,14 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_face_edge_view_transform_tolerance_m"] = face_curve_evidence["curve_face_edge_view_transform_tolerance_m"]
                     record["source_silhouette_curve_face_edge_view_transform_tolerance_status"] = face_curve_evidence["curve_face_edge_view_transform_tolerance_status"]
                     record["source_silhouette_curve_face_edge_view_transform_match_accepted"] = face_curve_evidence["curve_face_edge_view_transform_match_accepted"]
+                    record["source_silhouette_curve_polyline_frame_status"] = face_curve_evidence["source_curve_polyline_frame_status"]
+                    record["source_silhouette_curve_polyline_frame_details"] = face_curve_evidence["source_curve_polyline_frame_details"]
+                    record["source_silhouette_curve_face_edge_polyline_match_status"] = face_curve_evidence["curve_face_edge_polyline_match_status"]
+                    record["source_silhouette_curve_face_edge_polyline_match_tolerance_m"] = face_curve_evidence["curve_face_edge_polyline_match_tolerance_m"]
+                    record["source_silhouette_curve_face_edge_polyline_match_method"] = face_curve_evidence["curve_face_edge_polyline_match_method"]
+                    record["source_silhouette_curve_face_edge_polyline_match_details"] = face_curve_evidence["curve_face_edge_polyline_match_details"]
+                    record["source_silhouette_curve_face_edge_polyline_match_variants"] = face_curve_evidence["curve_face_edge_polyline_match_variants"]
+                    record["source_silhouette_curve_face_edge_polyline_match_accepted"] = face_curve_evidence["curve_face_edge_polyline_match_accepted"]
                     for evidence_key, record_key in (
                         ("face_probe_error", "source_silhouette_face_probe_error"),
                         ("face_model_mapping_error", "source_silhouette_face_model_mapping_error"),
@@ -2065,6 +2528,8 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_face_edge_match_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_face_edge_view_transform_probe_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_face_edge_view_transform_match_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_polyline_frame_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_face_edge_polyline_match_status"] = "not_attempted_view_unverified"
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
                 partial = True
@@ -2196,6 +2661,12 @@ def _hlv_edge_visibility_comparison(
 
         evidence["records"].append(record)
         classification_counts[record["classification"]] = classification_counts.get(record["classification"], 0) + 1
+        if (
+            referenced_model_kind == "part"
+            and record["classification"] == "matched_visible_entity"
+            and model_edge is not None
+        ):
+            matched_model_edges_by_polyline_index[index] = model_edge
 
     if reference_api_check["status"] == "passed":
         if visible_edge_match["status"] == "passed":
@@ -2221,6 +2692,21 @@ def _hlv_edge_visibility_comparison(
     for record in evidence["records"]:
         if record.get("identity_control_status") is not None:
             record["identity_control_status"] = positive_control["status"]
+
+    if referenced_model_kind == "part" and positive_control["status"] == "passed":
+        evidence["model_to_view_polyline_calibration"] = _model_to_view_polyline_calibration(
+            view,
+            model_edges_by_polyline_index=matched_model_edges_by_polyline_index,
+            polylines=polylines,
+            math_utility=math_utility,
+            typed=typed,
+            view_to_sheet_transform=view_to_sheet_transform,
+        )
+    elif referenced_model_kind == "part":
+        evidence["model_to_view_polyline_calibration"] = {
+            "status": "not_run_positive_control_not_passed",
+            "details": [],
+        }
 
     evidence["persistent_identity_comparison_count"] = identity_comparison_count
     if any(
@@ -2467,6 +2953,7 @@ def _view_line_evidence(
                 model_extension=model_extension,
                 typed=typed,
                 math_utility=math_utility,
+                view_to_sheet_transform=evidence["view_to_sheet_transform"],
                 unavailable_status=status,
             )
 
@@ -2605,6 +3092,7 @@ def _view_line_evidence(
             model_extension=model_extension,
             typed=typed,
             math_utility=math_utility,
+            view_to_sheet_transform=evidence["view_to_sheet_transform"],
             source_truncated=truncated,
         )
     return evidence
@@ -3170,7 +3658,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--view-edge-visibility-only",
         action="store_true",
-        help="en HLV seulement, comparer les sources aux arêtes visibles et sonder les courbes silhouette contre les arêtes de face en coordonnées brutes et sous l'hypothèse modèle-vue (candidates non acceptées)",
+        help="HLV seulement : comparer sources/arêtes visibles, étalonner le repère sur les arêtes appariées, puis comparer GetCurve aux polylignes en brut, après ModelToViewTransform et après normalisation par l'inverse de GetXform (diagnostic, aucune identité acceptée)",
     )
     args = parser.parse_args(argv)
 
