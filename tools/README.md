@@ -41,40 +41,41 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Mise à jour directe depuis PowerShell
 
-Cette commande télécharge l'extracteur et le lanceur du lot depuis le commit `1e693b0c5d8f0c1a706465e9e88fc317e45d0c32` de la branche de travail; l'API reçoit un SHA sans slash, ce qui évite l'ambiguïté de réencodage de `ref` par PowerShell. Elle ne suppose ni archive ZIP ni dépôt déjà cloné. Elle installe les deux fichiers sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak` de chaque fichier existant, vérifie la version de l'extracteur et la cohérence du lanceur avant remplacement, puis affiche la version installée.
+Cette commande télécharge une archive immuable du commit `1e693b0c5d8f0c1a706465e9e88fc317e45d0c32` depuis `codeload.github.com`; elle contourne l'API Contents qui a renvoyé 404 dans certaines sessions PowerShell. Elle ne suppose pas de dépôt cloné. Elle installe l'extracteur et le lanceur du lot sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak`, vérifie les versions avant remplacement et supprime l'archive temporaire.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$ref = '1e693b0c5d8f0c1a706465e9e88fc317e45d0c32'
+$revision = '1e693b0c5d8f0c1a706465e9e88fc317e45d0c32'
 $expectedVersion = 'solidworks_probe 0.4.4'
 $directory = Join-Path $env:USERPROFILE 'IA-Solidworks\tools'
 $probePath = Join-Path $directory 'solidworks_probe.py'
 $batchPath = Join-Path $directory 'Invoke-SolidWorksProbeLast19.ps1'
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
-$tempPaths = @()
-
-function Get-RepositoryFile {
-    param([string]$RepositoryPath, [string]$Destination, [string]$Ref)
-    $uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/$RepositoryPath?ref=$Ref"
-    $response = Invoke-RestMethod -Uri $uri -Headers @{
-        Accept = 'application/vnd.github+json'
-        'User-Agent' = 'IA-Solidworks-probe-updater'
-    }
-    if ($response.encoding -ne 'base64' -or -not $response.content) {
-        throw "GitHub n’a pas retourné le contenu Base64 attendu pour $RepositoryPath."
-    }
-    $temporaryPath = "$Destination.download"
-    $content = $response.content -replace '\s', ''
-    [IO.File]::WriteAllBytes($temporaryPath, [Convert]::FromBase64String($content))
-    return $temporaryPath
-}
+$downloadRoot = Join-Path $env:TEMP ('IA-Solidworks-update-' + [guid]::NewGuid().ToString('N'))
+$archivePath = Join-Path $downloadRoot 'source.zip'
+$expandedPath = Join-Path $downloadRoot 'expanded'
+$tempProbe = "$probePath.download"
+$tempBatch = "$batchPath.download"
 
 try {
-    $tempProbe = Get-RepositoryFile 'tools/solidworks_probe.py' $probePath $ref
-    $tempPaths += $tempProbe
-    $tempBatch = Get-RepositoryFile 'tools/Invoke-SolidWorksProbeLast19.ps1' $batchPath $ref
-    $tempPaths += $tempBatch
+    New-Item -ItemType Directory -Force -Path $expandedPath | Out-Null
+    $archiveUri = "https://codeload.github.com/flaviensaillard/IA-Solidworks/zip/$revision"
+    Invoke-WebRequest -UseBasicParsing -Uri $archiveUri -OutFile $archivePath
+    Expand-Archive -LiteralPath $archivePath -DestinationPath $expandedPath -Force
 
+    $repositoryFolders = @(Get-ChildItem -LiteralPath $expandedPath -Directory)
+    if ($repositoryFolders.Count -ne 1) {
+        throw "Archive inattendue : $($repositoryFolders.Count) dossier(s) racine trouvé(s)."
+    }
+    $sourceProbe = Join-Path $repositoryFolders[0].FullName 'tools\solidworks_probe.py'
+    $sourceBatch = Join-Path $repositoryFolders[0].FullName 'tools\Invoke-SolidWorksProbeLast19.ps1'
+    if (-not (Test-Path -LiteralPath $sourceProbe -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $sourceBatch -PathType Leaf)) {
+        throw 'Les deux fichiers attendus sont absents de l’archive GitHub.'
+    }
+
+    Copy-Item -LiteralPath $sourceProbe -Destination $tempProbe -Force
+    Copy-Item -LiteralPath $sourceBatch -Destination $tempBatch -Force
     $downloadedVersion = (& py -3.11 $tempProbe --version | Out-String).Trim()
     $pythonExitCode = $LASTEXITCODE
     if ($pythonExitCode -ne 0 -or $downloadedVersion -ne $expectedVersion) {
@@ -98,15 +99,14 @@ try {
     & py -3.11 $probePath --version
     Write-Host "Script de lot installé : $batchPath"
 }
-catch {
-    foreach ($temporaryPath in $tempPaths) {
-        Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
-    }
-    throw
+finally {
+    Remove-Item -LiteralPath $tempProbe -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tempBatch -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $downloadRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 ```
 
-Après fusion de la PR, changer `$ref` en `main` pour récupérer la branche principale.
+Après fusion de la PR, mettre à jour `$revision` avec le commit voulu sur `main`.
 
 Exécution standard dans PowerShell :
 
