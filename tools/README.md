@@ -54,8 +54,8 @@ New-Item -ItemType Directory -Force -Path $directory | Out-Null
 $tempPaths = @()
 
 function Get-RepositoryFile {
-    param([string]$RepositoryPath, [string]$Destination)
-    $uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/$RepositoryPath?ref=$ref"
+    param([string]$RepositoryPath, [string]$Destination, [string]$Ref)
+    $uri = "https://api.github.com/repos/flaviensaillard/IA-Solidworks/contents/$RepositoryPath?ref=$Ref"
     $response = Invoke-RestMethod -Uri $uri -Headers @{
         Accept = 'application/vnd.github+json'
         'User-Agent' = 'IA-Solidworks-probe-updater'
@@ -70,9 +70,9 @@ function Get-RepositoryFile {
 }
 
 try {
-    $tempProbe = Get-RepositoryFile 'tools/solidworks_probe.py' $probePath
+    $tempProbe = Get-RepositoryFile 'tools/solidworks_probe.py' $probePath $ref
     $tempPaths += $tempProbe
-    $tempBatch = Get-RepositoryFile 'tools/Invoke-SolidWorksProbeLast19.ps1' $batchPath
+    $tempBatch = Get-RepositoryFile 'tools/Invoke-SolidWorksProbeLast19.ps1' $batchPath $ref
     $tempPaths += $tempBatch
 
     $downloadedVersion = (& py -3.11 $tempProbe --version | Out-String).Trim()
