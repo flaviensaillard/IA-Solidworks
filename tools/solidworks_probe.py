@@ -56,6 +56,9 @@ _MAX_PERSISTENT_EDGE_ID_COMPARISONS_PER_VIEW = 250_000
 _MAX_SILHOUETTE_FACE_BOUNDARY_EDGES = 256
 _MAX_VIEW_TRANSFORM_CALIBRATION_EDGES_PER_VIEW = 64
 _SILHOUETTE_CURVE_MATCH_SAMPLE_COUNT = 9
+_MAX_SILHOUETTE_BODY_EDGE_SCAN = 5_000
+_MAX_SILHOUETTE_BODY_EDGE_CANDIDATE_DETAILS = 20
+_MAX_SILHOUETTE_BODY_EDGE_NEAR_MISSES = 3
 _TRANSFORM_POINT_APPLICATION_METHOD = (
     "IMathTransform.ArrayData direct affine application; IMathPoint.MultiplyTransform fallback if unavailable or unusable"
 )
@@ -1266,6 +1269,380 @@ def _model_to_view_polyline_calibration(
     return evidence
 
 
+def _silhouette_body_edge_candidate_evidence(
+    model_face: Any,
+    silhouette_curve: Any,
+    silhouette_interval: tuple[float, float],
+    silhouette_samples: list[tuple[float, float, float]],
+    *,
+    typed: Callable[[Any, str], Any],
+    model_extension: Any,
+    face_boundary_edge_items: list[tuple[int, Any]] | None,
+) -> dict[str, Any]:
+    """Scan every edge in the mapped face's owning body for sampled curve candidates.
+
+    This is a bounded, read-only geometric search. Even a unique match is only a
+    candidate: it does not establish that the view-dependent silhouette is the
+    same topological entity as that model edge, and it never changes a source
+    classification.
+    """
+    evidence: dict[str, Any] = {
+        "status": "not_attempted",
+        "method": "IFace2.GetBody -> IBody2.GetEdges -> IEdge.GetCurve",
+        "scope": "all edges in the body owning the mapped model face",
+        "coordinate_frame_status": "unverified_raw_GetCurve_as_model_coordinates",
+        "comparison_method": "bidirectional_trimmed_curve_sampling_with_ICurve.GetClosestPointOn",
+        "sample_count": len(silhouette_samples),
+        "tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
+        "tolerance_status": "provisional_not_validated_by_native_probe",
+        "source_curve_identity_code": None,
+        "body_edge_count": None,
+        "processed_body_edge_count": 0,
+        "null_body_edge_count": 0,
+        "curve_identity_code_counts": {},
+        "comparable_edge_count": 0,
+        "geometric_candidate_count": 0,
+        "candidate_details": [],
+        "candidate_details_truncated": False,
+        "nearest_edge_details": [],
+        "supporting_face_boundary_edge_scan_status": "returned" if face_boundary_edge_items is not None else "unavailable",
+        "supporting_face_boundary_edge_count": None if face_boundary_edge_items is None else len(face_boundary_edge_items),
+        "supporting_face_boundary_identity_method": "IModelDocExtension.GetPersistReference3 + IsSamePersistentID",
+        "supporting_face_boundary_identity_scope": "candidate body edge versus each mapped face-boundary edge in the same model extension",
+        "supporting_face_boundary_null_count": (
+            None if face_boundary_edge_items is None else sum(edge is None for _, edge in face_boundary_edge_items)
+        ),
+        "supporting_face_boundary_reference_count": 0,
+        "supporting_face_boundary_reference_error_count": 0 if face_boundary_edge_items is not None else None,
+        "supporting_face_boundary_identity_comparison_count": 0,
+        "supporting_face_boundary_edge_identity_match_count": 0,
+        "supporting_face_boundary_edge_identity_different_count": 0,
+        "supporting_face_boundary_edge_identity_unresolved_count": 0,
+        "comparison_error_count": 0,
+        "enumeration_truncated": False,
+        "source_to_candidate_topological_identity_established": False,
+        "classification_effect": "none",
+        "limitations": [
+            "A match is a sampled geometric candidate under the unverified raw-coordinate hypothesis, not a topological identity.",
+            "IsSamePersistentID only relates a candidate to the mapped face's boundary edges; it does not link the candidate to the view silhouette.",
+            "ICurve.Identity is a curve type code, not a unique topological edge identity.",
+            "Candidate edge indices and persistent-reference SHA-256 values are extraction-local traces, not stable edge identifiers.",
+            "No classification, visibility state, line style, or rendered appearance is inferred or changed.",
+        ],
+        "warnings": [],
+    }
+
+    raw_source_identity, source_identity_error = _try_method(silhouette_curve, "Identity")
+    if source_identity_error:
+        evidence["source_curve_identity_error"] = source_identity_error
+    else:
+        evidence["source_curve_identity_code"] = _integer_code(raw_source_identity)
+
+    raw_body, body_error = _try_method(model_face, "GetBody")
+    if body_error:
+        evidence["status"] = "body_read_error"
+        evidence["warnings"].append(f"IFace2.GetBody impossible: {body_error}")
+        return evidence
+    if raw_body is None:
+        evidence["status"] = "body_null_return"
+        evidence["warnings"].append("IFace2.GetBody a retourné None.")
+        return evidence
+    try:
+        body = typed(raw_body, "IBody2")
+    except Exception as exc:
+        evidence["status"] = "body_interface_error"
+        evidence["warnings"].append(f"IBody2 illisible: {type(exc).__name__}: {str(exc)[:180]}")
+        return evidence
+
+    raw_edges, edge_error = _try_method(body, "GetEdges")
+    if edge_error:
+        evidence["status"] = "edge_enumeration_error"
+        evidence["warnings"].append(f"IBody2.GetEdges impossible: {edge_error}")
+        return evidence
+    if raw_edges is None:
+        evidence["status"] = "edge_array_null_return"
+        evidence["warnings"].append("IBody2.GetEdges a retourné None.")
+        return evidence
+
+    raw_edge_items = _items(raw_edges)
+    evidence["body_edge_count"] = len(raw_edge_items)
+    if not raw_edge_items:
+        evidence["status"] = "empty_body_edge_array"
+        return evidence
+    edge_items = raw_edge_items[:_MAX_SILHOUETTE_BODY_EDGE_SCAN]
+    evidence["enumeration_truncated"] = len(raw_edge_items) > len(edge_items)
+    if evidence["enumeration_truncated"]:
+        evidence["warnings"].append(
+            f"Limite de {_MAX_SILHOUETTE_BODY_EDGE_SCAN} arêtes du corps atteinte; les suivantes n'ont pas été comparées."
+        )
+
+    face_boundary_references: list[tuple[int, Any]] = []
+    if model_extension is not None and face_boundary_edge_items is not None:
+        for face_edge_index, raw_face_edge in face_boundary_edge_items:
+            if raw_face_edge is None:
+                continue
+            try:
+                face_edge = typed(raw_face_edge, "IEdge")
+            except Exception:
+                evidence["supporting_face_boundary_reference_error_count"] += 1
+                continue
+            raw_face_reference, face_reference_error = _try_method(
+                model_extension,
+                "GetPersistReference3",
+                face_edge,
+            )
+            if face_reference_error or raw_face_reference is None:
+                evidence["supporting_face_boundary_reference_error_count"] += 1
+                continue
+            face_boundary_references.append((face_edge_index, raw_face_reference))
+    elif model_extension is None and face_boundary_edge_items is not None:
+        evidence["supporting_face_boundary_reference_error_count"] = sum(
+            edge is not None for _, edge in face_boundary_edge_items
+        )
+    evidence["supporting_face_boundary_reference_count"] = len(face_boundary_references)
+
+    type_counts: dict[str, int] = {}
+    candidates: list[dict[str, Any]] = []
+    near_misses: list[dict[str, Any]] = []
+    null_count = 0
+    error_count = 0
+    comparable_count = 0
+    for edge_index, raw_edge in enumerate(edge_items):
+        evidence["processed_body_edge_count"] += 1
+        if raw_edge is None:
+            null_count += 1
+            continue
+        try:
+            edge = typed(raw_edge, "IEdge")
+        except Exception as exc:
+            error_count += 1
+            continue
+
+        raw_curve, curve_error = _try_method(edge, "GetCurve")
+        if curve_error or raw_curve is None:
+            error_count += 1
+            continue
+        try:
+            curve = typed(raw_curve, "ICurve")
+        except Exception:
+            error_count += 1
+            continue
+
+        raw_identity, identity_error = _try_method(curve, "Identity")
+        curve_identity = None if identity_error else _integer_code(raw_identity)
+        type_key = str(curve_identity) if curve_identity is not None else "unavailable"
+        type_counts[type_key] = type_counts.get(type_key, 0) + 1
+
+        interval, interval_error = _edge_curve_parameter_interval(edge, typed)
+        if interval_error or interval is None:
+            error_count += 1
+            continue
+        samples, sample_error = _sample_curve_interval(curve, interval)
+        if sample_error or samples is None:
+            error_count += 1
+            continue
+        maximum_deviation, within_trim, comparison_error = _curve_interval_match_deviation(
+            silhouette_curve,
+            silhouette_interval,
+            silhouette_samples,
+            curve,
+            interval,
+            samples,
+        )
+        if comparison_error or maximum_deviation is None:
+            error_count += 1
+            continue
+
+        comparable_count += 1
+        detail = {
+            "body_edge_index": edge_index,
+            "curve_identity_code": curve_identity,
+            "source_curve_identity_code_matches": (
+                evidence["source_curve_identity_code"] is not None
+                and curve_identity == evidence["source_curve_identity_code"]
+            ),
+            "maximum_bidirectional_sample_deviation_m": round(maximum_deviation, 12),
+            "closest_points_within_trim": within_trim,
+        }
+        if within_trim and maximum_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M:
+            detail["candidate_parameter_interval"] = [round(value, 12) for value in interval]
+            detail["candidate_sample_points_m"] = _coordinate_sample_points_m(samples)
+            raw_reference, reference_error = _try_method(
+                model_extension,
+                "GetPersistReference3",
+                edge,
+            ) if model_extension is not None else (None, None)
+            reference_fingerprint = _persist_fingerprint(raw_reference)
+            if model_extension is None:
+                detail["model_edge_persistent_reference_status"] = "model_extension_unavailable"
+            elif reference_error:
+                detail["model_edge_persistent_reference_status"] = "read_error"
+                detail["model_edge_persistent_reference_error"] = reference_error
+            elif reference_fingerprint is None:
+                detail["model_edge_persistent_reference_status"] = "unavailable"
+            else:
+                detail["model_edge_persistent_reference_status"] = "returned"
+                detail["model_edge_persistent_reference_sha256"] = reference_fingerprint
+
+            face_boundary_identity_results: list[dict[str, Any]] = []
+            if model_extension is None:
+                detail["supporting_face_boundary_identity_status"] = "model_extension_unavailable"
+            elif face_boundary_edge_items is None:
+                detail["supporting_face_boundary_identity_status"] = "supporting_face_boundary_edges_unavailable"
+            elif not face_boundary_edge_items:
+                detail["supporting_face_boundary_identity_status"] = "empty_supporting_face_boundary_edge_list"
+            elif reference_error or raw_reference is None:
+                detail["supporting_face_boundary_identity_status"] = "candidate_reference_unavailable"
+            else:
+                for face_edge_index, face_reference in face_boundary_references:
+                    evidence["supporting_face_boundary_identity_comparison_count"] += 1
+                    raw_same, same_error = _try_method(
+                        model_extension,
+                        "IsSamePersistentID",
+                        raw_reference,
+                        face_reference,
+                    )
+                    if same_error:
+                        face_boundary_identity_results.append(
+                            {"face_edge_index": face_edge_index, "status": "comparison_error", "error": same_error}
+                        )
+                        continue
+                    result_code = _integer_code(raw_same)
+                    if result_code == _SW_OBJECT_SAME:
+                        status = "same_persistent_edge"
+                        evidence["supporting_face_boundary_edge_identity_match_count"] += 1
+                    elif result_code == _SW_OBJECT_NOT_SAME:
+                        status = "different_persistent_edge"
+                        evidence["supporting_face_boundary_edge_identity_different_count"] += 1
+                    else:
+                        status = "unsupported_or_unexpected_result"
+                    face_boundary_identity_results.append(
+                        {
+                            "face_edge_index": face_edge_index,
+                            "status": status,
+                            "api_result_code": result_code,
+                        }
+                    )
+
+                detail["supporting_face_boundary_identity_results"] = face_boundary_identity_results
+                matched_face_edge_indices = [
+                    item["face_edge_index"]
+                    for item in face_boundary_identity_results
+                    if item["status"] == "same_persistent_edge"
+                ]
+                detail["supporting_face_boundary_match_indices"] = matched_face_edge_indices
+                if matched_face_edge_indices:
+                    detail["supporting_face_boundary_identity_status"] = "same_as_supporting_face_boundary_edge"
+                elif (
+                    face_boundary_edge_items
+                    and len(face_boundary_references) == len(face_boundary_edge_items)
+                    and len(face_boundary_identity_results) == len(face_boundary_edge_items)
+                    and all(item["status"] == "different_persistent_edge" for item in face_boundary_identity_results)
+                ):
+                    detail["supporting_face_boundary_identity_status"] = "different_from_all_supporting_face_boundary_edges"
+                else:
+                    detail["supporting_face_boundary_identity_status"] = "inconclusive"
+            if detail.get("supporting_face_boundary_identity_status") not in (
+                "same_as_supporting_face_boundary_edge",
+                "different_from_all_supporting_face_boundary_edges",
+            ):
+                evidence["supporting_face_boundary_edge_identity_unresolved_count"] += 1
+            candidates.append(detail)
+        else:
+            near_misses.append(detail)
+
+    near_misses.sort(key=lambda item: item["maximum_bidirectional_sample_deviation_m"])
+    evidence["null_body_edge_count"] = null_count
+    evidence["curve_identity_code_counts"] = type_counts
+    evidence["comparable_edge_count"] = comparable_count
+    evidence["geometric_candidate_count"] = len(candidates)
+    evidence["candidate_details"] = candidates[:_MAX_SILHOUETTE_BODY_EDGE_CANDIDATE_DETAILS]
+    evidence["candidate_details_truncated"] = len(candidates) > len(evidence["candidate_details"])
+    evidence["nearest_edge_details"] = near_misses[:_MAX_SILHOUETTE_BODY_EDGE_NEAR_MISSES]
+    evidence["comparison_error_count"] = error_count
+
+    incomplete = evidence["enumeration_truncated"] or error_count > 0 or null_count > 0
+    if incomplete:
+        evidence["status"] = "partial_with_candidates" if candidates else "partial"
+    elif candidates:
+        evidence["status"] = "sampled_geometric_candidates_found"
+    else:
+        evidence["status"] = "no_sampled_geometric_candidate"
+    return evidence
+
+
+def _silhouette_body_edge_candidate_scan(
+    model_face: Any,
+    silhouette_edge: Any,
+    silhouette_curve: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    model_extension: Any,
+) -> dict[str, Any]:
+    """Prepare silhouette samples and run the independent, read-only body-edge scan."""
+    base_evidence: dict[str, Any] = {
+        "status": "not_attempted",
+        "method": "IFace2.GetBody -> IBody2.GetEdges -> IEdge.GetCurve",
+        "scope": "all edges in the body owning the mapped model face",
+        "coordinate_frame_status": "unverified_raw_GetCurve_as_model_coordinates",
+        "tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
+        "tolerance_status": "provisional_not_validated_by_native_probe",
+        "source_to_candidate_topological_identity_established": False,
+        "classification_effect": "none",
+        "warnings": [],
+    }
+
+    raw_start, start_error = _try_method(silhouette_edge, "GetStartPoint")
+    raw_end, end_error = _try_method(silhouette_edge, "GetEndPoint")
+    if start_error or end_error:
+        base_evidence["status"] = "silhouette_endpoint_read_error"
+        base_evidence["warnings"].append(start_error or end_error)
+        return base_evidence
+    start_point, start_coordinates_error = _point_coordinates(raw_start, typed)
+    end_point, end_coordinates_error = _point_coordinates(raw_end, typed)
+    if start_coordinates_error or end_coordinates_error or start_point is None or end_point is None:
+        base_evidence["status"] = "silhouette_endpoint_unavailable"
+        base_evidence["warnings"].append(start_coordinates_error or end_coordinates_error or "Endpoint unavailable")
+        return base_evidence
+
+    interval, interval_error = _silhouette_curve_parameter_interval(silhouette_curve, start_point, end_point)
+    if interval_error or interval is None:
+        base_evidence["status"] = "silhouette_curve_interval_unavailable"
+        base_evidence["warnings"].append(interval_error or "Silhouette curve interval unavailable")
+        return base_evidence
+    samples, sample_error = _sample_curve_interval(silhouette_curve, interval)
+    if sample_error or samples is None:
+        base_evidence["status"] = "silhouette_curve_samples_unavailable"
+        base_evidence["warnings"].append(sample_error or "Silhouette curve samples unavailable")
+        return base_evidence
+
+    raw_face_edges, face_edge_error = _try_method(model_face, "GetEdges")
+    if face_edge_error or raw_face_edges is None:
+        face_boundary_edge_items = None
+        face_edge_warning = face_edge_error or "IFace2.GetEdges returned None"
+    else:
+        face_boundary_edge_items = list(enumerate(_items(raw_face_edges)))
+        face_edge_warning = None
+        if len(face_boundary_edge_items) > _MAX_SILHOUETTE_FACE_BOUNDARY_EDGES:
+            face_boundary_edge_items = None
+            face_edge_warning = (
+                f"IFace2.GetEdges exceeded the {_MAX_SILHOUETTE_FACE_BOUNDARY_EDGES}-edge identity comparison limit"
+            )
+
+    evidence = _silhouette_body_edge_candidate_evidence(
+        model_face,
+        silhouette_curve,
+        interval,
+        samples,
+        typed=typed,
+        model_extension=model_extension,
+        face_boundary_edge_items=face_boundary_edge_items,
+    )
+    if face_edge_warning:
+        evidence["warnings"].append(face_edge_warning)
+    return evidence
+
+
 def _silhouette_curve_face_edge_evidence(
     model_face: Any,
     silhouette_edge: Any,
@@ -1307,6 +1684,7 @@ def _silhouette_curve_face_edge_evidence(
         "source_curve_polyline_frame_details": {},
         "curve_model_face_proximity": {"status": "not_attempted"},
         "curve_sampling_repeatability": {"status": "not_attempted"},
+        "body_edge_candidate_scan": {"status": "not_requested"},
         "curve_face_edge_polyline_match_status": "not_attempted",
         "curve_face_edge_polyline_match_tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
         "curve_face_edge_polyline_match_method": "bidirectional_sampled_curve_vs_GetPolylines7_source_polyline",
@@ -1773,6 +2151,7 @@ def _silhouette_face_curve_evidence(
     math_utility: Any = None,
     source_polyline: dict[str, Any] | None = None,
     view_to_sheet_transform: dict[str, Any] | None = None,
+    scan_body_edges: bool = False,
 ) -> dict[str, Any]:
     """Read the silhouette's associated face and curve, without reclassifying it."""
     evidence: dict[str, Any] = {
@@ -1807,6 +2186,7 @@ def _silhouette_face_curve_evidence(
         "source_curve_polyline_frame_details": {},
         "curve_model_face_proximity": {"status": "not_attempted"},
         "curve_sampling_repeatability": {"status": "not_attempted"},
+        "body_edge_candidate_scan": {"status": "not_requested"},
         "curve_face_edge_polyline_match_status": "not_attempted",
         "curve_face_edge_polyline_match_tolerance_m": None,
         "curve_face_edge_polyline_match_method": None,
@@ -1904,6 +2284,18 @@ def _silhouette_face_curve_evidence(
         )
     else:
         evidence["curve_face_edge_match_status"] = "not_attempted_dependencies_unavailable"
+
+    if scan_body_edges:
+        if model_face is not None and silhouette_curve is not None:
+            evidence["body_edge_candidate_scan"] = _silhouette_body_edge_candidate_scan(
+                model_face,
+                silhouette_edge,
+                silhouette_curve,
+                typed=typed,
+                model_extension=model_extension,
+            )
+        else:
+            evidence["body_edge_candidate_scan"] = {"status": "not_attempted_dependencies_unavailable"}
     return evidence
 
 
@@ -2652,6 +3044,7 @@ def _hlv_edge_visibility_comparison(
     view_to_sheet_transform: dict[str, Any] | None = None,
     source_truncated: bool = False,
     unavailable_status: str | None = None,
+    scan_silhouette_body_edges: bool = False,
 ) -> dict[str, Any]:
     """Compare GetPolylines7 source edges with edges returned as visible in HLV.
 
@@ -2673,6 +3066,7 @@ def _hlv_edge_visibility_comparison(
         "entity_mapping_method": "IModelDocExtension.GetCorrespondingEntity2" if referenced_model_kind == "part" else None,
         "identity_method": "IModelDocExtension.IsSamePersistentID",
         "identity_reference_context": identity_context,
+        "silhouette_body_edge_candidate_scan_requested": scan_silhouette_body_edges,
         "positive_control": {
             "status": "not_run",
             "reference_source": "IView.GetVisibleEntities2 edge (known visible by API contract)",
@@ -3085,6 +3479,7 @@ def _hlv_edge_visibility_comparison(
             "source_silhouette_curve_polyline_frame_details": {},
             "source_silhouette_curve_model_face_proximity": {"status": "not_attempted"},
             "source_silhouette_curve_sampling_repeatability": {"status": "not_attempted"},
+            "source_silhouette_body_edge_candidate_scan": {"status": "not_requested"},
             "source_silhouette_curve_face_edge_polyline_match_status": "not_attempted",
             "source_silhouette_curve_face_edge_polyline_match_tolerance_m": None,
             "source_silhouette_curve_face_edge_polyline_match_method": None,
@@ -3193,6 +3588,7 @@ def _hlv_edge_visibility_comparison(
                         math_utility=math_utility,
                         source_polyline=polyline,
                         view_to_sheet_transform=view_to_sheet_transform,
+                        scan_body_edges=scan_silhouette_body_edges,
                     )
                     record["source_silhouette_face_probe_status"] = face_curve_evidence["face_probe_status"]
                     record["source_silhouette_face_model_mapping_status"] = face_curve_evidence["face_model_mapping_status"]
@@ -3225,6 +3621,7 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_polyline_frame_details"] = face_curve_evidence["source_curve_polyline_frame_details"]
                     record["source_silhouette_curve_model_face_proximity"] = face_curve_evidence["curve_model_face_proximity"]
                     record["source_silhouette_curve_sampling_repeatability"] = face_curve_evidence["curve_sampling_repeatability"]
+                    record["source_silhouette_body_edge_candidate_scan"] = face_curve_evidence["body_edge_candidate_scan"]
                     record["source_silhouette_curve_face_edge_polyline_match_status"] = face_curve_evidence["curve_face_edge_polyline_match_status"]
                     record["source_silhouette_curve_face_edge_polyline_match_tolerance_m"] = face_curve_evidence["curve_face_edge_polyline_match_tolerance_m"]
                     record["source_silhouette_curve_face_edge_polyline_match_method"] = face_curve_evidence["curve_face_edge_polyline_match_method"]
@@ -3256,6 +3653,7 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_polyline_frame_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_model_face_proximity"] = {"status": "not_attempted_view_unverified"}
                     record["source_silhouette_curve_sampling_repeatability"] = {"status": "not_attempted_view_unverified"}
+                    record["source_silhouette_body_edge_candidate_scan"] = {"status": "not_attempted_view_unverified"}
                     record["source_silhouette_curve_face_edge_polyline_match_status"] = "not_attempted_view_unverified"
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
@@ -3682,6 +4080,7 @@ def _view_line_evidence(
                 math_utility=math_utility,
                 view_to_sheet_transform=evidence["view_to_sheet_transform"],
                 unavailable_status=status,
+                scan_silhouette_body_edges=edge_comparison_only,
             )
 
     # HiddenEdges is a getter-only diagnostic even in the narrowed HLV mode;
@@ -3829,6 +4228,7 @@ def _view_line_evidence(
             math_utility=math_utility,
             view_to_sheet_transform=evidence["view_to_sheet_transform"],
             source_truncated=truncated,
+            scan_silhouette_body_edges=edge_comparison_only,
         )
     return evidence
 
@@ -4228,6 +4628,10 @@ def extract_probe(
         limitations.append(
             "Les distances IFace2.GetClosestPointOn sous les hypothèses de repère et les répétitions de GetCurve/GetStartPoint/GetEndPoint sont des diagnostics d'échantillons seulement. Elles ne valident aucun repère, ne prouvent pas l'identité d'une arête, un lien topologique ou le rendu, et ne modifient aucune classification."
         )
+    if view_edge_visibility_only:
+        limitations.append(
+            "Pour les sources associées par indice aux polylignes GetPolylines7, le parcours compare la courbe ISilhouetteEdge.GetCurve aux courbes IEdge du corps de la face mappée, sous une hypothèse de coordonnées brutes et un seuil provisoire. IsSamePersistentID indique seulement si une candidate est l'une des arêtes de bord de la face porteuse; même 'different from all' ne relie pas la candidate à la silhouette. Le parcours est limité à 5 000 arêtes par source, et aucune classification, visibilité, style ou conclusion de rendu n'en découle."
+        )
     if not include_dimensions:
         limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")
 
@@ -4427,7 +4831,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--view-edge-visibility-only",
         action="store_true",
-        help="HLV seulement : lire HiddenEdges par getter, les préférences de style, l'association directe des tableaux GetPolylines7 et comparer les arêtes sources/visibles; les diagnostics de courbe restent géométriques, sans identité acceptée",
+        help="HLV seulement : lire HiddenEdges et les préférences, comparer sources/visibles, puis échantillonner les IEdge du corps des silhouettes non mappées (max. 5 000/source); aucune identité silhouette→IEdge n'est acceptée",
     )
     args = parser.parse_args(argv)
 

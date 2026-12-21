@@ -95,6 +95,19 @@ class FakeMathUtility:
         return FakeMathPoint(tuple(coordinates))
 
 
+class FakeBody:
+    def __init__(self, edges=(), edges_error: Exception | None = None) -> None:
+        self.edges = tuple(edges)
+        self.edges_error = edges_error
+        self.edge_reads = 0
+
+    def GetEdges(self):
+        self.edge_reads += 1
+        if self.edges_error is not None:
+            raise self.edges_error
+        return self.edges
+
+
 class FakeFace:
     def __init__(
         self,
@@ -103,6 +116,8 @@ class FakeFace:
         corresponding_entity=None,
         edges=(),
         edges_error: Exception | None = None,
+        body: FakeBody | None = None,
+        body_error: Exception | None = None,
         closest_point_fn=None,
     ) -> None:
         self.reference = reference
@@ -110,6 +125,8 @@ class FakeFace:
         self.corresponding_entity = corresponding_entity if corresponding_entity is not None else self
         self.edges = tuple(edges)
         self.edges_error = edges_error
+        self.body = body
+        self.body_error = body_error
         self.closest_point_fn = closest_point_fn
         self.closest_point_calls = []
 
@@ -126,6 +143,11 @@ class FakeFace:
         if self.edges_error is not None:
             raise self.edges_error
         return self.edges
+
+    def GetBody(self):
+        if self.body_error is not None:
+            raise self.body_error
+        return self.body
 
 
 class FakeCurve:
@@ -1387,7 +1409,14 @@ class SolidWorksProbeTests(unittest.TestCase):
     def test_hlv_unmapped_source_probes_silhouette_face_and_curve_without_reclassification(self) -> None:
         component = FakeComponent("Part-1")
         model_face_edge = FakeEdge(b"model-face-edge", edge_curve=FakeCurve(identity_code=7))
-        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True), edges=(model_face_edge,))
+        body_only_edge = FakeEdge(b"body-only-edge", edge_curve=FakeCurve(identity_code=8))
+        model_body = FakeBody((model_face_edge, body_only_edge))
+        model_face = FakeFace(
+            b"model-face",
+            FakeSurface(cylindrical=True),
+            edges=(model_face_edge,),
+            body=model_body,
+        )
         source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
         source_curve = FakeCurve(identity_code=5)
         source_edge = FakeEdge(
@@ -1462,9 +1491,34 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(record["source_silhouette_curve_face_edge_view_transform_probe_status"], "math_utility_unavailable")
         self.assertEqual(record["source_silhouette_curve_face_edge_view_transform_match_count"], 0)
         self.assertFalse(record["source_silhouette_curve_face_edge_view_transform_match_accepted"])
+        self.assertTrue(comparison["silhouette_body_edge_candidate_scan_requested"])
+        body_scan = record["source_silhouette_body_edge_candidate_scan"]
+        self.assertEqual(body_scan["status"], "sampled_geometric_candidates_found")
+        self.assertEqual(body_scan["scope"], "all edges in the body owning the mapped model face")
+        self.assertEqual(body_scan["body_edge_count"], 2)
+        self.assertEqual(body_scan["processed_body_edge_count"], 2)
+        self.assertEqual(body_scan["geometric_candidate_count"], 2)
+        self.assertEqual([item["body_edge_index"] for item in body_scan["candidate_details"]], [0, 1])
+        self.assertEqual(len(body_scan["candidate_details"][1]["candidate_sample_points_m"]), 9)
+        self.assertEqual(body_scan["candidate_details"][1]["candidate_sample_points_m"][0], [0.0, 0.0, 0.0])
+        self.assertEqual(body_scan["candidate_details"][1]["candidate_sample_points_m"][-1], [1.0, 0.0, 0.0])
+        self.assertTrue(all(item["model_edge_persistent_reference_status"] == "returned" for item in body_scan["candidate_details"]))
+        self.assertEqual(
+            body_scan["candidate_details"][0]["supporting_face_boundary_identity_status"],
+            "same_as_supporting_face_boundary_edge",
+        )
+        self.assertEqual(
+            body_scan["candidate_details"][1]["supporting_face_boundary_identity_status"],
+            "different_from_all_supporting_face_boundary_edges",
+        )
+        self.assertEqual(body_scan["supporting_face_boundary_identity_comparison_count"], 2)
+        self.assertEqual(body_scan["supporting_face_boundary_edge_identity_match_count"], 1)
+        self.assertEqual(body_scan["supporting_face_boundary_edge_identity_different_count"], 1)
+        self.assertFalse(body_scan["source_to_candidate_topological_identity_established"])
+        self.assertEqual(body_scan["classification_effect"], "none")
         self.assertEqual(source_edge.silhouette_face_reads, 1)
         self.assertEqual(source_edge.silhouette_curve_reads, 2)
-        self.assertEqual(source_curve.identity_reads, 1)
+        self.assertEqual(source_curve.identity_reads, 2)
         proximity = record["source_silhouette_curve_model_face_proximity"]
         self.assertEqual(proximity["classification_effect"], "none")
         self.assertFalse(proximity["topological_identity_established"])
@@ -1877,6 +1931,89 @@ class SolidWorksProbeTests(unittest.TestCase):
             "inconclusive_raw_sample_comparison_errors",
         )
         self.assertFalse(record["source_silhouette_curve_face_edge_match_accepted"])
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+
+    def test_hlv_body_edge_scan_marks_edge_limit_as_partial_not_a_negative_result(self) -> None:
+        face_edge = FakeEdge(
+            b"face-edge",
+            edge_curve=FakeCurve(identity_code=8, start=(0.0, 0.01, 0.0), end=(1.0, 0.01, 0.0)),
+        )
+        beyond_face_candidate = FakeEdge(b"beyond-face", edge_curve=FakeCurve(identity_code=9))
+        model_face = FakeFace(
+            b"model-face",
+            FakeSurface(cylindrical=True),
+            edges=(face_edge,),
+            body=FakeBody((face_edge, beyond_face_candidate)),
+        )
+        source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=FakeCurve(identity_code=5),
+        )
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        with patch("tools.solidworks_probe._MAX_SILHOUETTE_BODY_EDGE_SCAN", 1):
+            comparison, _model = self._unmapped_silhouette_comparison(
+                source_edge,
+                MissingSourceMappingExtension(),
+            )
+        record = comparison["records"][0]
+        body_scan = record["source_silhouette_body_edge_candidate_scan"]
+
+        self.assertEqual(body_scan["status"], "partial")
+        self.assertTrue(body_scan["enumeration_truncated"])
+        self.assertEqual(body_scan["body_edge_count"], 2)
+        self.assertEqual(body_scan["processed_body_edge_count"], 1)
+        self.assertEqual(body_scan["geometric_candidate_count"], 0)
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
+
+    def test_hlv_body_edge_scan_runs_when_supporting_face_edge_list_is_unavailable(self) -> None:
+        body_edge = FakeEdge(b"body-edge", edge_curve=FakeCurve(identity_code=8))
+        model_face = FakeFace(
+            b"model-face",
+            FakeSurface(cylindrical=True),
+            edges_error=RuntimeError("simulated face-edge enumeration failure"),
+            body=FakeBody((body_edge,)),
+        )
+        source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=FakeCurve(identity_code=5),
+        )
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        comparison, _model = self._unmapped_silhouette_comparison(
+            source_edge,
+            MissingSourceMappingExtension(),
+        )
+        record = comparison["records"][0]
+        body_scan = record["source_silhouette_body_edge_candidate_scan"]
+
+        self.assertEqual(record["source_silhouette_model_face_edge_probe_status"], "error")
+        self.assertEqual(body_scan["status"], "sampled_geometric_candidates_found")
+        self.assertEqual(body_scan["geometric_candidate_count"], 1)
+        self.assertEqual(body_scan["supporting_face_boundary_edge_scan_status"], "unavailable")
+        self.assertEqual(
+            body_scan["candidate_details"][0]["supporting_face_boundary_identity_status"],
+            "supporting_face_boundary_edges_unavailable",
+        )
+        self.assertFalse(body_scan["source_to_candidate_topological_identity_established"])
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
 
     def test_hlv_unmapped_source_records_none_silhouette_face_and_curve(self) -> None:
