@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ia-solidworks:provided-standard-note:0.1.0",
+  "title": "Provided general-tolerance standard note 0.1.0",
+  "description": "A user-confirmed general-tolerance designation supplied when the native extractor cannot read the drawing title block.",
+  "type": "object",
+  "required": ["schema_version", "standard_note", "source"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "standard_note": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "minLength": 1}
+  },
+  "additionalProperties": false
+}

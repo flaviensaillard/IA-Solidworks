@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ia-solidworks:drawing-digest:0.1.0",
+  "title": "DrawingDigest 0.1.0",
+  "description": "Contrat d'echange entre l'extracteur SolidWorks et le moteur de revue. Les references geometriques doivent etre explicites ou marquees comme incertaines.",
+  "type": "object",
+  "required": ["schema_version", "drawing", "dimensions"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "origin": {"type": "string", "enum": ["solidworks_extractor", "synthetic_fixture"]},
+    "source_report": {
+      "type": ["object", "null"],
+      "description": "Résumé de provenance du rapport natif importé, sans chemin local.",
+      "properties": {
+        "extractor_version": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": true
+    },
+    "extraction_warnings": {"type": "array", "items": {"type": "string"}},
+    "drawing": {
+      "type": "object",
+      "required": ["file_name", "solidworks_version", "standard_note"],
+      "properties": {
+        "file_name": {"type": "string", "minLength": 1},
+        "solidworks_version": {"type": ["string", "null"]},
+        "standard_note": {"type": ["string", "null"]},
+        "standard_note_source": {"enum": ["detected_notes", "provided", "project_default"]},
+        "standard_note_provenance": {"type": "string", "minLength": 1},
+        "general_tolerance_profile": {
+          "type": ["object", "null"],
+          "required": ["status"],
+          "properties": {
+            "status": {"enum": ["resolved", "unresolved", "not_found"]},
+            "profile_id": {"type": ["string", "null"]},
+            "standard": {"type": ["string", "null"]},
+            "edition": {"type": ["string", "null"]},
+            "dimension_class": {"type": ["string", "null"]},
+            "geometric_class": {"type": ["string", "null"]},
+            "source_note_ids": {"type": "array", "items": {"type": "string"}},
+            "declarations": {"type": "array", "items": {"type": "object", "additionalProperties": true}},
+            "data_provenance": {"type": "object", "additionalProperties": true},
+            "reason": {"type": "string"}
+          },
+          "additionalProperties": true
+        },
+        "units": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["standard_note_source"],
+            "properties": {"standard_note_source": {"enum": ["provided", "project_default"]}}
+          },
+          "then": {"required": ["standard_note", "standard_note_provenance"]}
+        }
+      ],
+      "additionalProperties": true
+    },
+    "dimensions": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/dimension"}
+    },
+    "notes": {
+      "type": "array",
+      "description": "Annotations textuelles extraites sans interprétation normative.",
+      "items": {"$ref": "#/$defs/note"}
+    },
+    "extraction_errors": {"type": "array", "items": {"type": "string"}}
+  },
+  "$defs": {
+    "note": {
+      "type": "object",
+      "required": ["note_id", "text"],
+      "properties": {
+        "note_id": {"type": "string", "minLength": 1},
+        "sheet": {"type": ["string", "null"]},
+        "view": {"type": ["string", "null"]},
+        "view_kind": {"type": ["string", "null"]},
+        "name": {"type": ["string", "null"]},
+        "text": {"type": ["string", "null"]},
+        "source_method": {"type": ["string", "null"]},
+        "status": {"type": ["string", "null"]},
+        "source_evidence": {"type": "object", "additionalProperties": true}
+      },
+      "additionalProperties": true
+    },
+    "toleranceBounds": {
+      "type": "object",
+      "required": ["lower_deviation", "upper_deviation", "unit"],
+      "properties": {
+        "lower_deviation": {"type": "number"},
+        "upper_deviation": {"type": "number"},
+        "unit": {"enum": ["mm", "deg"]},
+        "normalization_method": {"enum": ["symmetric_maximum_mirrored"]}
+      },
+      "additionalProperties": true
+    },
+    "generalToleranceReference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["status", "lower_deviation", "upper_deviation", "unit", "standard", "class", "rule_ref"],
+          "properties": {
+            "status": {"const": "resolved"},
+            "lower_deviation": {"type": "number"},
+            "upper_deviation": {"type": "number"},
+            "unit": {"enum": ["mm", "deg"]},
+            "standard": {"type": "string", "minLength": 1},
+            "class": {"type": "string", "minLength": 1},
+            "rule_ref": {"type": "string", "minLength": 1},
+            "rule_id": {"type": "string", "minLength": 1},
+            "profile_id": {"type": "string", "minLength": 1},
+            "applies_to_dimension": {"type": "boolean"},
+            "application_status": {"enum": ["applies", "overridden_by_individual"]},
+            "range": {"type": "string", "minLength": 1},
+            "nominal_value": {"type": "number"},
+            "nominal_unit": {"enum": ["mm", "deg"]},
+            "angular_shorter_side_length": {"type": "number", "exclusiveMinimum": 0},
+            "angular_shorter_side_length_unit": {"const": "mm"},
+            "angular_shorter_side_length_source": {"type": "string", "minLength": 1},
+            "angular_shorter_side_length_input_method": {"const": "external_sidecar"},
+            "tolerance_notation": {"type": "string", "minLength": 1},
+            "profile_note_ids": {"type": "array", "items": {"type": "string"}},
+            "source_provenance": {"type": "object", "additionalProperties": true}
+          },
+          "dependentRequired": {
+            "angular_shorter_side_length": [
+              "angular_shorter_side_length_unit",
+              "angular_shorter_side_length_source"
+            ]
+          },
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": {"enum": ["not_applicable", "unresolved"]},
+            "reason": {"type": "string"}
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "dimension": {
+      "type": "object",
+      "required": ["annotation_id", "measurement_kind", "value", "unit"],
+      "properties": {
+        "annotation_id": {"type": "string", "minLength": 1},
+        "sheet": {"type": ["string", "null"]},
+        "view": {"type": ["string", "null"]},
+        "displayed_text": {"type": ["string", "null"]},
+        "measurement_kind": {
+          "enum": ["linear", "diameter", "radius", "chamfer", "angle", "depth", "thread", "hole_callout", "other"]
+        },
+        "value": {"type": "number"},
+        "unit": {"enum": ["mm", "deg"]},
+        "measurement_interpretation_evidence": {
+          "type": "object",
+          "required": ["status", "method", "original", "provided", "source"],
+          "properties": {
+            "status": {"const": "provided"},
+            "method": {"const": "external_sidecar"},
+            "original": {
+              "type": "object",
+              "required": ["measurement_kind", "value", "unit"],
+              "properties": {
+                "measurement_kind": {"enum": ["linear", "diameter", "radius", "chamfer", "angle", "depth", "thread", "hole_callout", "other"]},
+                "value": {"type": "number"},
+                "unit": {"enum": ["mm", "deg"]}
+              },
+              "additionalProperties": false
+            },
+            "provided": {
+              "type": "object",
+              "required": ["measurement_kind", "value", "unit"],
+              "properties": {
+                "measurement_kind": {"enum": ["linear", "diameter", "radius", "chamfer", "angle", "depth", "thread", "hole_callout", "other"]},
+                "value": {"type": "number"},
+                "unit": {"enum": ["mm", "deg"]}
+              },
+              "additionalProperties": false
+            },
+            "source": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "angular_shorter_side_length": {
+          "type": ["object", "null"],
+          "description": "Longueur explicitement fournie du côté le plus court d'une cote angulaire, en mm; l'angle nominal seul ne suffit pas à choisir la ligne de table.",
+          "required": ["value", "unit"],
+          "properties": {
+            "value": {"type": "number"},
+            "unit": {"const": "mm"},
+            "source": {"type": ["string", "null"], "minLength": 1}
+          },
+          "additionalProperties": true
+        },
+        "role": {
+          "enum": ["driving", "reference", "unknown"],
+          "description": "A matching IsReferenceDim=true and IsReference=true consensus with ShowParenthesis=false is classified as driving (reference_consensus_with_parentheses_disabled). Positive parenthesis evidence can classify a reference; conflicting or insufficient evidence remains unknown."
+        },
+        "role_interpretation_evidence": {
+          "type": "object",
+          "required": ["status", "method", "original_role", "provided_role", "source"],
+          "properties": {
+            "status": {"const": "provided"},
+            "method": {"const": "external_sidecar"},
+            "original_role": {"const": "unknown"},
+            "provided_role": {"enum": ["driving", "reference"]},
+            "source": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "role_evidence": {
+          "type": "object",
+          "required": ["status", "method"],
+          "properties": {
+            "status": {
+              "enum": [
+                "detected",
+                "explicit_non_reference",
+                "cad_state_only",
+                "unresolved",
+                "conflict"
+              ]
+            },
+            "method": {
+              "enum": [
+                "idisplaydimension_is_reference_dim",
+                "idimension_is_reference",
+                "reference_api_consensus",
+                "reference_consensus_with_parentheses_disabled",
+                "idisplaydimension_show_parenthesis",
+                "parentheses_in_display_text_parts",
+                "solidworks_driven_state",
+                "no_explicit_drawing_reference_marker",
+                "conflicting_reference_signals"
+              ]
+            },
+            "display_dimension_is_reference": {"type": ["boolean", "null"]},
+            "dimension_is_reference": {"type": ["boolean", "null"]},
+            "show_parenthesis": {"type": ["boolean", "null"]},
+            "semantic_flags_differ_from_parenthesis_setting": {"type": ["boolean", "null"]},
+            "driven_state": {"type": ["integer", "null"]},
+            "reference_marker_status": {"enum": ["detected", "not_detected", "unavailable"]},
+            "opening_parenthesis_in_prefix": {"type": "boolean"},
+            "closing_parenthesis_in_suffix": {"type": "boolean"}
+          },
+          "additionalProperties": true
+        },
+        "pattern_count": {"type": ["integer", "null"], "minimum": 1},
+        "source_evidence": {
+          "type": "object",
+          "description": "Valeurs et références brutes conservées pour retracer la normalisation; elles ne constituent pas à elles seules une identité physique.",
+          "additionalProperties": true
+        },
+        "physical_feature_ref": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["id", "confidence"],
+              "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "confidence": {"enum": ["exact", "inferred"]}
+              },
+              "additionalProperties": true
+            }
+          ]
+        },
+        "individual_tolerance": {
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/toleranceBounds"}
+          ]
+        },
+        "general_tolerance_reference": {"$ref": "#/$defs/generalToleranceReference"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

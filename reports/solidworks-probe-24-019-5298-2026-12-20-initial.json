@@ -1,0 +1,859 @@
+{
+  "probe_schema_version": "0.1.0",
+  "probe_kind": "solidworks_drawing_attachment_diagnostic",
+  "read_only": true,
+  "drawing_file_name": "24-019-5298.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+  "dimensions": [
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD1@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD1@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.024999999999999946,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD2@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD2@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.04000000000000001,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD3@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD3@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.04999999999999996,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD4@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD4@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.06699999999999995,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD5@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD5@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.09699999999999995,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD6@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD6@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.135,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD7@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD7@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.15,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD8@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD8@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.05,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD10@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD10@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.024999999999999998,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD11@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD11@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.03499999999999996,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD12@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD12@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.039999999999999945,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD13@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD13@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.010000000000000004,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD14@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD14@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.005000000000000001,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "R",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD15@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD15@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.13999999999999996,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD9@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD9@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.019999999999999945,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD16@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD16@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.0049999999999999906,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": "M6 - 6H"
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD17@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD17@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.008000000000000007,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<HOLE-SPOT><MOD-DIAM> 8 <HOLE-DEPTH> 4.4",
+        "suffix": null,
+        "callout_above": "<MOD-DIAM> 4.5",
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD19@Vue de mise en plan1@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD19@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.008099999999999975,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM> 8.1",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan2/D1@Boss.-Extru.1@24-019-5298.Part",
+      "annotation_name": null,
+      "model_dimension_name": "D1@Boss.-Extru.1@24-019-5298.Part",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan2",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.01,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 2,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD1@Vue de mise en plan3@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD1@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.009999999999999995,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "R",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD2@Vue de mise en plan3@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD2@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 2.356194490192346,
+      "dimension_type_code": -1,
+      "model_dimension_type_code": 1,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD3@Vue de mise en plan3@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD3@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.008099999999999996,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM> 8.1",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD4@Vue de mise en plan3@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD4@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.008099999999999996,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM> 8.1",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD1@Vue de mise en plan4@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD1@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.0030000000000000027,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD2@Vue de mise en plan4@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD2@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.006000000000000019,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM>",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD3@Vue de mise en plan4@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD3@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.008000000000000012,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD4@Vue de mise en plan4@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD4@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.005,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD5@Vue de mise en plan4@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD5@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.015999999999999234,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD6@Vue de mise en plan4@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD6@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.7853981633974496,
+      "dimension_type_code": -1,
+      "model_dimension_type_code": 1,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe A-A/RD1@Vue de mise en plan5@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD1@Vue de mise en plan5@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue en coupe A-A",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.005000000000000001,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe A-A/RD2@Vue de mise en plan5@24-019-5298.Drawing",
+      "annotation_name": null,
+      "model_dimension_name": "RD2@Vue de mise en plan5@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue en coupe A-A",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": null,
+      "system_value": 0.00809999999999999,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM>",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "warnings": [
+        "Aucune entité attachée retournée; l'annotation peut être libre, orpheline ou non prise en charge."
+      ]
+    }
+  ],
+  "cylindrical_face_comparisons": [],
+  "warnings": [],
+  "limitations": [
+    "Ce diagnostic ne conclut pas à lui seul qu'une annotation est un doublon.",
+    "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
+    "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
+    "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
+    "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues."
+  ],
+  "drawing_path_scope_sha256": "2ad94340930eb9c66c74b2f6c46da305f22f9243bc80f2b15b66d37199cee430",
+  "opened_by_probe": true,
+  "opened_readonly_by_probe": true
+}

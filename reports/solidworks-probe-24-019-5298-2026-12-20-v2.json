@@ -1,0 +1,2601 @@
+{
+  "probe_schema_version": "0.1.0",
+  "probe_kind": "solidworks_drawing_attachment_diagnostic",
+  "read_only": true,
+  "drawing_file_name": "24-019-5298.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+  "dimensions": [
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD1",
+      "annotation_name": "RD1",
+      "model_dimension_name": "RD1@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        180.260359,
+        203.504304,
+        0.0
+      ],
+      "system_value": 0.024999999999999946,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD2",
+      "annotation_name": "RD2",
+      "model_dimension_name": "RD2@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        172.760359,
+        192.120293,
+        0.0
+      ],
+      "system_value": 0.04000000000000001,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 103,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "b37b204c46909f95dd5d264739eda878e12c322a7d8908aa0e9397c0c7b4efa7"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 103 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD3",
+      "annotation_name": "RD3",
+      "model_dimension_name": "RD3@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        167.760359,
+        181.909725,
+        0.0
+      ],
+      "system_value": 0.04999999999999996,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD4",
+      "annotation_name": "RD4",
+      "model_dimension_name": "RD4@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        159.260359,
+        173.51071,
+        0.0
+      ],
+      "system_value": 0.06699999999999995,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD5",
+      "annotation_name": "RD5",
+      "model_dimension_name": "RD5@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        144.260359,
+        164.782322,
+        0.0
+      ],
+      "system_value": 0.09699999999999995,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD6",
+      "annotation_name": "RD6",
+      "model_dimension_name": "RD6@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        125.260359,
+        155.881286,
+        0.0
+      ],
+      "system_value": 0.135,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD7",
+      "annotation_name": "RD7",
+      "model_dimension_name": "RD7@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        27.725936,
+        148.820274,
+        0.0
+      ],
+      "system_value": 0.15,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD8",
+      "annotation_name": "RD8",
+      "model_dimension_name": "RD8@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        245.88955,
+        241.217704,
+        0.0
+      ],
+      "system_value": 0.05,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD10",
+      "annotation_name": "RD10",
+      "model_dimension_name": "RD10@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        216.975011,
+        228.717704,
+        0.0
+      ],
+      "system_value": 0.024999999999999998,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD11",
+      "annotation_name": "RD11",
+      "model_dimension_name": "RD11@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        224.822768,
+        233.717704,
+        0.0
+      ],
+      "system_value": 0.03499999999999996,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD12",
+      "annotation_name": "RD12",
+      "model_dimension_name": "RD12@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        233.716892,
+        236.217704,
+        0.0
+      ],
+      "system_value": 0.039999999999999945,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD13",
+      "annotation_name": "RD13",
+      "model_dimension_name": "RD13@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        31.760359,
+        241.217704,
+        0.0
+      ],
+      "system_value": 0.010000000000000004,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "annotation_name": "RD14",
+      "model_dimension_name": "RD14@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        72.082366,
+        277.766806,
+        0.0
+      ],
+      "system_value": 0.005000000000000001,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "R",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "parameters_available": true,
+              "axis_point_mm": [
+                60.0,
+                -0.0,
+                0.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 5.0,
+              "candidate_id": "CF00001",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD15",
+      "annotation_name": "RD15",
+      "model_dimension_name": "RD15@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        122.760359,
+        281.759837,
+        0.0
+      ],
+      "system_value": 0.13999999999999996,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD9",
+      "annotation_name": "RD9",
+      "model_dimension_name": "RD9@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        203.760359,
+        226.217704,
+        0.0
+      ],
+      "system_value": 0.019999999999999945,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "737b74376024d193fe26918436e3335836cc60d858c57a69089849892d17508d"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 24 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "annotation_name": "RD16",
+      "model_dimension_name": "RD16@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        123.474833,
+        277.747445,
+        0.0
+      ],
+      "system_value": 0.0049999999999999906,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": "M6 - 6H"
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "parameters_available": true,
+              "axis_point_mm": [
+                -25.0,
+                -10.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 2.5,
+              "candidate_id": "CF00002",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "annotation_name": "RD17",
+      "model_dimension_name": "RD17@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        22.816604,
+        282.66163,
+        0.0
+      ],
+      "system_value": 0.008000000000000007,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<HOLE-SPOT><MOD-DIAM> 8 <HOLE-DEPTH> 4.4",
+        "suffix": null,
+        "callout_above": "<MOD-DIAM> 4.5",
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "parameters_available": true,
+              "axis_point_mm": [
+                65.0,
+                -15.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 4.0,
+              "candidate_id": "CF00003",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "annotation_name": "RD19",
+      "model_dimension_name": "RD19@Vue de mise en plan1@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        75.465266,
+        204.988445,
+        0.0
+      ],
+      "system_value": 0.008099999999999975,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM> 8.1",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "parameters_available": true,
+              "axis_point_mm": [
+                22.0,
+                5.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 4.05,
+              "candidate_id": "CF00004",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "3585e2b391c112139d56e3b1ed4fcf47fb72d6da580f7b88dcb663c93f7e7ecc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan2/D1",
+      "annotation_name": "D1",
+      "model_dimension_name": "D1@Boss.-Extru.1@24-019-5298.Part",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan2",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        31.760359,
+        121.824112,
+        -17.1
+      ],
+      "system_value": 0.01,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 2,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [],
+      "attachment_status": "null_return",
+      "warnings": [
+        "GetAttachedEntities3 a retourné None; l'état du lien géométrique reste indéterminé."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "annotation_name": "RD1",
+      "model_dimension_name": "RD1@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        203.866573,
+        24.471816,
+        -0.0
+      ],
+      "system_value": 0.009999999999999995,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "R",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "parameters_available": true,
+              "axis_point_mm": [
+                -65.0,
+                -15.0,
+                5.0
+              ],
+              "axis_direction": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "radius_mm": 10.0,
+              "candidate_id": "CF00005",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD2",
+      "annotation_name": "RD2",
+      "model_dimension_name": "RD2@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        25.989575,
+        21.831551,
+        -0.0
+      ],
+      "system_value": 2.356194490192346,
+      "dimension_type_code": -1,
+      "model_dimension_type_code": 1,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc"
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "annotation_name": "RD3",
+      "model_dimension_name": "RD3@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        129.689437,
+        19.790279,
+        -0.0
+      ],
+      "system_value": 0.008099999999999996,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM> 8.1",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "parameters_available": true,
+              "axis_point_mm": [
+                -50.0,
+                5.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 4.05,
+              "candidate_id": "CF00006",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "annotation_name": "RD4",
+      "model_dimension_name": "RD4@Vue de mise en plan3@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        48.417062,
+        98.501408,
+        -0.0
+      ],
+      "system_value": 0.008099999999999996,
+      "dimension_type_code": 5,
+      "model_dimension_type_code": 0,
+      "diametric": true,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM> 8.1",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc",
+              "parameters_available": true,
+              "axis_point_mm": [
+                22.0,
+                5.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 4.05,
+              "candidate_id": "CF00007",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "fac6d1679eaffa7633b93d8762c90ebdbba69eb1c24caeda3da1d918cd7056dc"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD1",
+      "annotation_name": "RD1",
+      "model_dimension_name": "RD1@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        344.065998,
+        223.509122,
+        0.0
+      ],
+      "system_value": 0.0030000000000000027,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 46,
+          "type_name": "silhouette_edge",
+          "is_null": false,
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Arête silhouette 0 non résolue vers une arête de modèle."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "annotation_name": "RD2",
+      "model_dimension_name": "RD2@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        371.930496,
+        214.468691,
+        0.0
+      ],
+      "system_value": 0.006000000000000019,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM>",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 46,
+          "type_name": "silhouette_edge",
+          "is_null": false,
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        },
+        {
+          "index": 1,
+          "type_code": 46,
+          "type_name": "silhouette_edge",
+          "is_null": false,
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Arête silhouette 0 non résolue vers une arête de modèle.",
+        "Arête silhouette 1 non résolue vers une arête de modèle."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "annotation_name": "RD3",
+      "model_dimension_name": "RD3@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        329.671606,
+        192.23415,
+        0.0
+      ],
+      "system_value": 0.008000000000000012,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 39,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1"
+        },
+        {
+          "index": 1,
+          "type_code": 39,
+          "type_name": "other_or_unknown",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Type d'entité 39 non traité pour la résolution de faces; conservé comme preuve brute.",
+        "Type d'entité 39 non traité pour la résolution de faces; conservé comme preuve brute."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD4",
+      "annotation_name": "RD4",
+      "model_dimension_name": "RD4@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        372.873446,
+        230.100919,
+        0.0
+      ],
+      "system_value": 0.005,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD5",
+      "annotation_name": "RD5",
+      "model_dimension_name": "RD5@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        333.715659,
+        226.47756,
+        0.0
+      ],
+      "system_value": 0.015999999999999234,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1"
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "0c7d6d2560fa86263c914c24e7ec44af1b75623bcd8710831413a12bb8ae53f1"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD6",
+      "annotation_name": "RD6",
+      "model_dimension_name": "RD6@Vue de mise en plan4@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        376.778089,
+        196.603615,
+        0.0
+      ],
+      "system_value": 0.7853981633974496,
+      "dimension_type_code": -1,
+      "model_dimension_type_code": 1,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 46,
+          "type_name": "silhouette_edge",
+          "is_null": false,
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        },
+        {
+          "index": 1,
+          "type_code": 46,
+          "type_name": "silhouette_edge",
+          "is_null": false,
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Arête silhouette 0 non résolue vers une arête de modèle.",
+        "Arête silhouette 1 non résolue vers une arête de modèle."
+      ]
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "annotation_name": "RD1",
+      "model_dimension_name": "RD1@Vue de mise en plan5@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue en coupe A-A",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        310.246206,
+        119.324112,
+        41.5
+      ],
+      "system_value": 0.005000000000000001,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1",
+              "parameters_available": true,
+              "axis_point_mm": [
+                -8.0,
+                5.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 4.05,
+              "candidate_id": "CF00008",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "annotation_name": "RD2",
+      "model_dimension_name": "RD2@Vue de mise en plan5@24-019-5298.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue en coupe A-A",
+      "view_kind": "model_view",
+      "model_file_name": "24-019-5298.SLDPRT",
+      "model_scope": "545830a821c8bab0db9a",
+      "configuration": "De base",
+      "position_mm": [
+        286.979023,
+        108.395158,
+        41.5
+      ],
+      "system_value": 0.00809999999999999,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 1,
+      "display_text_parts": {
+        "prefix": "<MOD-DIAM>",
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1",
+              "parameters_available": true,
+              "axis_point_mm": [
+                -8.0,
+                5.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 4.05,
+              "candidate_id": "CF00009",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 0,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1"
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "is_null": false,
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1",
+              "parameters_available": true,
+              "axis_point_mm": [
+                -8.0,
+                5.0,
+                5.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "radius_mm": 4.05,
+              "candidate_id": "CF00010",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1",
+              "adjacent_face_index": 1
+            }
+          ],
+          "reference_fingerprint_sha256": "5e8c046194ce2298c82ce198ab489b787699058924bb0a011ff036d8b3b9d9e1"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": []
+    }
+  ],
+  "cylindrical_face_comparisons": [
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00002",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan1",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00003",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan1",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00004",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan1",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD14",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00003",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan1",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00004",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan1",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD16",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00004",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "right_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan1",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD17",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD19",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00005",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00005",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00005",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00005",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00005",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00006",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue de mise en plan3",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00006",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00006",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00006",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD3",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00007",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00007",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00007",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue de mise en plan3/RD4",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan3",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00008",
+      "right_candidate_id": "CF00009",
+      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue en coupe A-A",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00008",
+      "right_candidate_id": "CF00010",
+      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue en coupe A-A",
+      "right_view": "Vue en coupe A-A",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    }
+  ],
+  "warnings": [],
+  "limitations": [
+    "Ce diagnostic ne conclut pas à lui seul qu'une annotation est un doublon.",
+    "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
+    "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
+    "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
+    "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues."
+  ],
+  "drawing_path_scope_sha256": "2ad94340930eb9c66c74b2f6c46da305f22f9243bc80f2b15b66d37199cee430",
+  "opened_by_probe": true,
+  "opened_readonly_by_probe": true
+}

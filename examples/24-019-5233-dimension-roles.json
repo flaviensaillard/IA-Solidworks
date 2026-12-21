@@ -1,0 +1,56 @@
+{
+  "schema_version": "0.1.0",
+  "drawing_file_name": "24-019-5233.slddrw",
+  "role_interpretations": [
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD1",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe A-A/RD1",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe A-A/RD2",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe A-A/RD3",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan5/RD1",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan5/RD2",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe B-B/RD2",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe B-B/RD3",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe B-B/RD4",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    },
+    {
+      "annotation_id": "Feuille1/Vue en coupe B-B/RD1",
+      "role": "driving",
+      "source": "PDF 24-019-5233.pdf, page 1 (SHA-256: 3e7d7403eb9d36c72cbabb51a79737f83eadfd662e94e29da538306c5011d2be): annotation visible sans parenthèses; interprétation visuelle spécifique à ce dessin, autorisée par l'utilisateur."
+    }
+  ]
+}
