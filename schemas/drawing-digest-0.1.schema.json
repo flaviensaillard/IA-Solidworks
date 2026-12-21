@@ -8,6 +8,12 @@
   "properties": {
     "schema_version": {"const": "0.1.0"},
     "origin": {"type": "string", "enum": ["solidworks_extractor", "synthetic_fixture"]},
+    "source_report": {
+      "type": ["object", "null"],
+      "description": "Résumé de provenance du rapport natif importé, sans chemin local.",
+      "additionalProperties": true
+    },
+    "extraction_warnings": {"type": "array", "items": {"type": "string"}},
     "drawing": {
       "type": "object",
       "required": ["file_name", "solidworks_version", "standard_note"],
@@ -23,9 +29,30 @@
       "type": "array",
       "items": {"$ref": "#/$defs/dimension"}
     },
+    "notes": {
+      "type": "array",
+      "description": "Annotations textuelles extraites sans interprétation normative.",
+      "items": {"$ref": "#/$defs/note"}
+    },
     "extraction_errors": {"type": "array", "items": {"type": "string"}}
   },
   "$defs": {
+    "note": {
+      "type": "object",
+      "required": ["note_id", "text"],
+      "properties": {
+        "note_id": {"type": "string", "minLength": 1},
+        "sheet": {"type": ["string", "null"]},
+        "view": {"type": ["string", "null"]},
+        "view_kind": {"type": ["string", "null"]},
+        "name": {"type": ["string", "null"]},
+        "text": {"type": ["string", "null"]},
+        "source_method": {"type": ["string", "null"]},
+        "status": {"type": ["string", "null"]},
+        "source_evidence": {"type": "object", "additionalProperties": true}
+      },
+      "additionalProperties": true
+    },
     "toleranceBounds": {
       "type": "object",
       "required": ["lower_deviation", "upper_deviation", "unit"],
@@ -77,7 +104,12 @@
         "value": {"type": "number"},
         "unit": {"enum": ["mm", "deg"]},
         "role": {"enum": ["driving", "reference", "unknown"]},
-        "pattern_count": {"type": "integer", "minimum": 1},
+        "pattern_count": {"type": ["integer", "null"], "minimum": 1},
+        "source_evidence": {
+          "type": "object",
+          "description": "Valeurs et références brutes conservées pour retracer la normalisation; elles ne constituent pas à elles seules une identité physique.",
+          "additionalProperties": true
+        },
         "physical_feature_ref": {
           "oneOf": [
             {"type": "null"},

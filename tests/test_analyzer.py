@@ -132,6 +132,16 @@ class DuplicateDimensionTests(unittest.TestCase):
         )
         self.assertEqual(result["findings"], [])
 
+    def test_unknown_pattern_count_does_not_create_a_duplicate_finding(self) -> None:
+        first = dimension("D1", feature="pattern-1", value=19.4)
+        second = dimension("D2", feature="pattern-1", value=19.4)
+        first["pattern_count"] = None
+        second["pattern_count"] = None
+        result = analyze_digest(digest([first, second]))
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["coverage"]["dimensions_with_pattern_count"], 0)
+        self.assertEqual(result["coverage"]["dimensions_without_pattern_count"], 2)
+
 
 class ToleranceComparisonTests(unittest.TestCase):
     def test_plus_minus_point_five_is_more_permissive_than_point_two(self) -> None:
@@ -213,6 +223,28 @@ class ToleranceComparisonTests(unittest.TestCase):
 
 
 class DigestContractTests(unittest.TestCase):
+    def test_note_records_are_validated_and_included_in_coverage(self) -> None:
+        data = digest([])
+        data["notes"] = [
+            {
+                "note_id": "N1",
+                "sheet": "Sheet1",
+                "view": None,
+                "view_kind": "title_block",
+                "text": "ISO 2768-mK",
+                "source_evidence": {"source_method": "ISheet.TitleBlock.GetNotes"},
+            }
+        ]
+        report = analyze_digest(data)
+        self.assertEqual(report["coverage"]["notes_total"], 1)
+        self.assertEqual(report["coverage"]["notes_with_text"], 1)
+        self.assertEqual(report["coverage"]["notes_scan_status"], "not_available")
+
+        malformed = digest([])
+        malformed["notes"] = [{"note_id": "N2"}]
+        with self.assertRaisesRegex(DigestValidationError, "text doit être présent"):
+            validate_digest(malformed)
+
     def test_synthetic_fixture_runs(self) -> None:
         data = json.loads(FIXTURE.read_text(encoding="utf-8"))
         result = analyze_digest(data)

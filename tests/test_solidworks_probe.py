@@ -339,25 +339,67 @@ class FakeAnnotation:
         return tuple(self.attached_entities)
 
 
+class FakeTolerance:
+    def __init__(
+        self,
+        type_code: int,
+        minimum: float | None,
+        maximum: float | None,
+        *,
+        minimum_status: int = 0,
+        maximum_status: int = 0,
+    ) -> None:
+        self.Type = type_code
+        self.minimum = minimum
+        self.maximum = maximum
+        self.minimum_status = minimum_status
+        self.maximum_status = maximum_status
+
+    def GetMinValue2(self):
+        return (self.minimum_status, self.minimum)
+
+    def GetMaxValue2(self):
+        return (self.maximum_status, self.maximum)
+
+
 class FakeDimension:
-    def __init__(self, name: str, value: float) -> None:
+    def __init__(
+        self,
+        name: str,
+        value: float,
+        *,
+        parameter_type: int = 1,
+        tolerance: FakeTolerance | None = None,
+    ) -> None:
         self.FullName = name
         self.value = value
+        self.parameter_type = parameter_type
+        self.Tolerance = tolerance
         self.DrivenState = 0
 
     def GetSystemValue2(self, _configuration: str):
         return self.value
 
     def GetType(self):
-        return 1
+        return self.parameter_type
 
 
 class FakeDisplayDimension:
-    def __init__(self, annotation: FakeAnnotation, model_dimension: FakeDimension, *, next_display=None) -> None:
+    def __init__(
+        self,
+        annotation: FakeAnnotation,
+        model_dimension: FakeDimension,
+        *,
+        next_display=None,
+        display_type: int = 2,
+        diametric: bool | None = True,
+    ) -> None:
         self.annotation = annotation
         self.model_dimension = model_dimension
         self.next_display = next_display
-        self.Diametric = True
+        self.display_type = display_type
+        self.Diametric = diametric
+        self.text_calls: list[int] = []
 
     def GetAnnotation(self):
         return self.annotation
@@ -366,9 +408,10 @@ class FakeDisplayDimension:
         return self.model_dimension
 
     def GetType(self):
-        return 2
+        return self.display_type
 
-    def GetText(self, _part: int):
+    def GetText(self, part: int):
+        self.text_calls.append(part)
         return None
 
     def GetNext5(self):
@@ -427,6 +470,54 @@ class FakeCenterMark:
         return self.annotation
 
 
+class FakeNote:
+    def __init__(
+        self,
+        name: str,
+        text: str | None,
+        *,
+        next_note=None,
+        text_error: Exception | None = None,
+        next_error: Exception | None = None,
+    ) -> None:
+        self.name = name
+        self.text = text
+        self.next_note = next_note
+        self.text_error = text_error
+        self.next_error = next_error
+
+    def GetName(self):
+        return self.name
+
+    def GetText(self):
+        if self.text_error is not None:
+            raise self.text_error
+        return self.text
+
+    def GetNext(self):
+        if self.next_error is not None:
+            raise self.next_error
+        return self.next_note
+
+
+class FakeTitleBlock:
+    def __init__(self, notes=(), notes_error: Exception | None = None) -> None:
+        self.notes = tuple(notes)
+        self.notes_error = notes_error
+        self.get_notes_calls = 0
+
+    def GetNotes(self):
+        self.get_notes_calls += 1
+        if self.notes_error is not None:
+            raise self.notes_error
+        return self.notes
+
+
+class FakeSheet:
+    def __init__(self, title_block: FakeTitleBlock | None = None) -> None:
+        self.TitleBlock = title_block
+
+
 class FakeView:
     def __init__(
         self,
@@ -435,6 +526,9 @@ class FakeView:
         configuration: str | None = None,
         display=None,
         *,
+        notes=(),
+        notes_error: Exception | None = None,
+        first_note_error: Exception | None = None,
         projected_polylines=None,
         display_mode: int = 1,
         xform=(0.1, 0.2, 2.0),
@@ -465,6 +559,10 @@ class FakeView:
         self.ReferencedConfiguration = configuration
         self.display = display
         self.display_dimension_reads = 0
+        self.notes = tuple(notes)
+        self.notes_error = notes_error
+        self.first_note_error = first_note_error
+        self.note_reads = 0
         self.projected_polylines = projected_polylines
         self.visible_components = visible_components
         self.visible_entities_by_component = visible_entities_by_component or {}
@@ -518,6 +616,17 @@ class FakeView:
     def GetFirstDisplayDimension5(self):
         self.display_dimension_reads += 1
         return self.display
+
+    def GetNotes(self):
+        self.note_reads += 1
+        if self.notes_error is not None:
+            raise self.notes_error
+        return self.notes
+
+    def GetFirstNote(self):
+        if self.first_note_error is not None:
+            raise self.first_note_error
+        return self.notes[0] if self.notes else None
 
     def GetDisplayMode2(self):
         return self.display_mode
@@ -588,6 +697,16 @@ class FakeDrawingDocument:
     def __init__(self, views_by_sheet: list[list[FakeView]]) -> None:
         self.views_by_sheet = views_by_sheet
         self.line_font_calls: list[tuple[str, int]] = []
+        self.sheet_lookups: list[str] = []
+        self.sheets = {
+            views[0].name: FakeSheet(FakeTitleBlock())
+            for views in views_by_sheet
+            if views
+        }
+
+    def Sheet(self, name: str):
+        self.sheet_lookups.append(name)
+        return self.sheets.get(name)
 
     def GetViews(self):
         return tuple(tuple(views) for views in self.views_by_sheet)
@@ -665,6 +784,82 @@ class SolidWorksProbeTests(unittest.TestCase):
             view_edge_visibility_only=True,
         )
         return result["view_line_evidence"][0]["edge_visibility_comparison"], model
+
+    def test_view_and_title_block_notes_are_extracted_as_read_only_text(self) -> None:
+        sheet_note = FakeNote("sheet-note", "Note générale de feuille")
+        model_note = FakeNote("view-note", "M6 x 1")
+        title_note = FakeNote("title-note", "ISO 2768-mK")
+        model = FakeModelDocument()
+        sheet_view = FakeView("Sheet1", notes=(sheet_note,))
+        model_view = FakeView("View1", model, "Default", notes=(model_note,))
+        drawing = FakeDrawingDocument([[sheet_view, model_view]])
+        title_block = FakeTitleBlock((title_note,))
+        drawing.sheets["Sheet1"].TitleBlock = title_block
+
+        result = extract_probe(drawing, typed=fake_typed)
+
+        self.assertTrue(result["read_only"])
+        self.assertTrue(result["notes_requested"])
+        self.assertEqual(result["note_scan_status"], "returned")
+        self.assertEqual(
+            [note["text"] for note in result["notes"]],
+            ["ISO 2768-mK", "Note générale de feuille", "M6 x 1"],
+        )
+        self.assertEqual(result["notes"][0]["view_kind"], "title_block")
+        self.assertEqual(
+            result["notes"][0]["source_method"],
+            "ISheet.TitleBlock.GetNotes -> INote.GetText",
+        )
+        self.assertEqual(len({note["note_id"] for note in result["notes"]}), 3)
+        self.assertEqual(drawing.sheet_lookups, ["Sheet1"])
+        self.assertEqual(title_block.get_notes_calls, 1)
+        self.assertEqual(result["note_view_evidence"][0]["status"], "returned")
+
+    def test_note_linked_list_fallback_preserves_partial_read_warning(self) -> None:
+        second = FakeNote("second", "deuxième")
+        first = FakeNote("first", "première", next_note=second)
+        model = FakeModelDocument()
+        model_view = FakeView(
+            "View1",
+            model,
+            "Default",
+            notes=(first, second),
+            notes_error=RuntimeError("GetNotes unavailable"),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+        )
+
+        fallback = next(item for item in result["note_view_evidence"] if item.get("view") == "View1")
+        self.assertEqual(fallback["status"], "fallback_returned")
+        self.assertEqual(fallback["extracted_note_count"], 2)
+        self.assertEqual(result["note_scan_status"], "partial")
+        self.assertEqual([note["text"] for note in result["notes"]], ["première", "deuxième"])
+        self.assertTrue(any("GetNotes unavailable" in warning for warning in result["warnings"]))
+
+    def test_individual_dimension_tolerance_is_read_with_bound_status_and_enum_names(self) -> None:
+        annotation = FakeAnnotation("D1", [0], [None])
+        tolerance = FakeTolerance(2, -0.0002, 0.0002)
+        dimension = FakeDimension("D1@Sketch", 0.01, parameter_type=0, tolerance=tolerance)
+        display = FakeDisplayDimension(annotation, dimension, display_type=2, diametric=False)
+        drawing = FakeDrawingDocument(
+            [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+        )
+        constants = type("FakeSwconst", (), {"swTolBILAT": 2})()
+
+        result = extract_probe(drawing, typed=fake_typed, constants=constants)
+
+        evidence = result["dimensions"][0]["dimension_tolerance_evidence"]
+        self.assertEqual(evidence["status"], "returned")
+        self.assertEqual(evidence["type_code"], 2)
+        self.assertEqual(evidence["type_names"], ["swTolBILAT"])
+        self.assertEqual(evidence["type_name_mapping_status"], "matched")
+        self.assertEqual(evidence["minimum"]["validity_status"], "valid")
+        self.assertEqual(evidence["bounds_value_semantics"], "signed_deviation_from_nominal")
+        self.assertEqual(evidence["minimum"]["system_value"], -0.0002)
+        self.assertEqual(evidence["maximum"]["system_value"], 0.0002)
+        self.assertEqual(display.text_calls, [1, 2, 3, 4])
 
     def test_hidden_line_style_preferences_are_read_only_and_report_their_scopes(self) -> None:
         constants = type(
@@ -2308,6 +2503,10 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(result["probe_scope"], "view_geometry_only")
         self.assertFalse(result["dimensions_requested"])
         self.assertEqual(result["dimensions"], [])
+        self.assertFalse(result["notes_requested"])
+        self.assertEqual(result["note_scan_status"], "not_requested")
+        self.assertEqual(result["notes"], [])
+        self.assertEqual(model_view.note_reads, 0)
         self.assertTrue(result["view_edge_visibility_only"])
         self.assertEqual(model_view.display_dimension_reads, 0)
 

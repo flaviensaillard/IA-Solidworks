@@ -1,0 +1,479 @@
+"""Importeur en lecture seule des rapports JSON de la sonde SolidWorks."""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any
+
+SUPPORTED_PROBE_SCHEMA_VERSION = "0.1.0"
+SUPPORTED_PROBE_KIND = "solidworks_drawing_attachment_diagnostic"
+SYSTEM_VALUE_UNIT_NOTE = "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles."
+
+# IDimension.GetType returns swDimensionParamType_e. The supported values are
+# swDimensionParamTypeDoubleLinear (0) and swDimensionParamTypeDoubleAngular (1);
+# the archived native report's unit note confirms meters/radians as system units.
+# See the SOLIDWORKS API enum and Get Dimension Values example:
+# https://help.solidworks.com/2023/english/api/swconst/SolidWorks.Interop.swconst~SolidWorks.Interop.swconst.swDimensionParamType_e.html
+# https://help.solidworks.com/2023/English/api/sldworksapi/Get_Dimension_Values_in_Drawing_Example_VB.htm
+_PARAM_TYPE_UNITS = {
+    0: ("mm", "m"),
+    1: ("deg", "rad"),
+}
+
+# swDimensionDrivenState_e: 1 = driven/reference, 2 = driving. The enum
+# values are also shown in the official SolidWorks API example:
+# https://help.solidworks.com/2023/english/api/swconst/SolidWorks.Interop.swconst~SolidWorks.Interop.swconst.swDimensionDrivenState_e.html
+_DRIVEN_STATE_ROLES = {1: "reference", 2: "driving"}
+
+# swDimensionType_e values 2/3/5/6/14/15 are the verified linear, angular,
+# radial, diameter, radial-linear and diametric-linear display types. For 14/15,
+# IDisplayDimension.Diametric is the explicit single/doubled-distance state;
+# when it is unavailable, use the enum's documented default rather than infer
+# from the numeric dimension value.
+# https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swDimensionType_e.html
+# https://help.solidworks.com/2023/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IModelDocExtension~AddSpecificDimension.html
+# https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDisplayDimension~Diametric.html
+
+_THREAD_DESIGNATION = re.compile(r"(?<![A-Z0-9])M\s*\d+(?:[.,]\d+)?", re.IGNORECASE)
+
+
+class SolidWorksProbeImportError(ValueError):
+    """Raised when a native report cannot be normalized without guessing."""
+
+
+def _finite_number(value: Any, *, context: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SolidWorksProbeImportError(f"{context} doit être un nombre fini")
+    number = float(value)
+    if not math.isfinite(number):
+        raise SolidWorksProbeImportError(f"{context} doit être un nombre fini")
+    return number
+
+
+def _enum_integer(value: Any, *, context: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise SolidWorksProbeImportError(f"{context} doit être un code entier lisible")
+    return value
+
+
+def _text_parts(record: dict[str, Any]) -> dict[str, str | None]:
+    raw_parts = record.get("display_text_parts")
+    if raw_parts is None:
+        return {}
+    if not isinstance(raw_parts, dict):
+        raise SolidWorksProbeImportError(
+            f"{record.get('annotation_id', '<sans identifiant>')}: display_text_parts doit être un objet"
+        )
+    result: dict[str, str | None] = {}
+    for name, value in raw_parts.items():
+        if value is not None and not isinstance(value, str):
+            raise SolidWorksProbeImportError(
+                f"{record.get('annotation_id', '<sans identifiant>')}: display_text_parts.{name} "
+                "doit être une chaîne ou null"
+            )
+        result[str(name)] = value
+    return result
+
+
+def _optional_bool(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in {0, 1}:
+        return bool(value)
+    return None
+
+
+def _measurement_kind(
+    record: dict[str, Any],
+    *,
+    parameter_type: int,
+    display_type: int | None,
+    text_parts: dict[str, str | None],
+) -> str:
+    if parameter_type == 1:
+        return "angle"
+
+    combined_text = " ".join(value for value in text_parts.values() if value).upper()
+    has_callout = any(text_parts.get(part) for part in ("callout_above", "callout_below"))
+    has_hole_marker = "<HOLE-" in combined_text
+    if _THREAD_DESIGNATION.search(combined_text):
+        return "thread"
+    if has_hole_marker or has_callout:
+        return "hole_callout"
+
+    diametric = _optional_bool(record.get("diametric"))
+    has_diameter_symbol = any(
+        marker in combined_text for marker in ("<MOD-DIAM>", "Ø", "∅")
+    )
+    if display_type == 3:  # swAngularDimension; inconsistent with a linear model parameter.
+        return "other"
+    if display_type == 6:  # swDiameterDimension.
+        return "diameter"
+    if display_type in {5, 14, 15}:
+        # swRadialDimension, swRadialLinearDimension, and swDiametricLinearDimension.
+        # Diametric is the API's explicit single-distance vs doubled-distance state.
+        if diametric is not None:
+            return "diameter" if diametric else "radius"
+        if has_diameter_symbol:
+            return "diameter"
+        if display_type == 15:
+            return "diameter"
+        return "radius"
+    if display_type == 2:  # swLinearDimension; may also be a linear diameter display.
+        if diametric is True or has_diameter_symbol:
+            return "diameter"
+        return "linear"
+    return "other"
+
+
+def _role(record: dict[str, Any]) -> str:
+    state = record.get("driven_state")
+    if isinstance(state, int) and not isinstance(state, bool):
+        return _DRIVEN_STATE_ROLES.get(state, "unknown")
+    return "unknown"
+
+
+def _individual_tolerance(
+    record: dict[str, Any],
+    *,
+    parameter_type: int,
+    context: str,
+) -> tuple[dict[str, Any] | None, str | None]:
+    evidence = record.get("dimension_tolerance_evidence")
+    if evidence is None:
+        return None, None
+    if not isinstance(evidence, dict):
+        raise SolidWorksProbeImportError(f"{context}.dimension_tolerance_evidence doit être un objet ou null")
+    if evidence.get("status") in {"dimension_unavailable", "null_return"}:
+        return None, None
+
+    type_code = evidence.get("type_code")
+    if isinstance(type_code, bool) or not isinstance(type_code, int):
+        return None, f"{context}: type de tolérance individuel absent ou illisible; bornes conservées en preuve brute."
+    # Verified swTolType_e values: 0 NONE, 1 BASIC, 2 BILAT, 3 LIMIT,
+    # 4 SYMMETRIC, 5 MIN, 6 MAX, 7 FIT/METRIC, 8 FITWITHTOL, 9 FITTOLONLY,
+    # 10 BLOCK, 11 General. Only the types with two valid numeric limits can
+    # be represented by DrawingDigest's lower/upper deviation pair.
+    if type_code not in {2, 3, 4, 5, 6, 7, 8, 9}:
+        return None, None
+    if evidence.get("bounds_value_semantics") != "signed_deviation_from_nominal":
+        return None, f"{context}: la sémantique des valeurs de tolérance n'est pas confirmée; bornes conservées en preuve brute."
+
+    minimum = evidence.get("minimum")
+    maximum = evidence.get("maximum")
+    if not isinstance(minimum, dict) or not isinstance(maximum, dict):
+        return None, f"{context}: les deux bornes de tolérance ne sont pas disponibles."
+
+    bound_values: list[float] = []
+    for label, bound in (("minimum", minimum), ("maximum", maximum)):
+        validity_code = bound.get("validity_code")
+        if bound.get("value_semantics") != "signed_deviation_from_nominal":
+            return None, f"{context}: la sémantique de la borne {label} n'est pas confirmée."
+        if (
+            bound.get("read_status") != "returned"
+            or bound.get("valid") is not True
+            or isinstance(validity_code, bool)
+            or validity_code != 0
+        ):
+            return None, f"{context}: SolidWorks ne confirme pas la validité de la borne {label}."
+        try:
+            bound_values.append(_finite_number(bound.get("system_value"), context=f"{context}.{label}"))
+        except SolidWorksProbeImportError:
+            return None, f"{context}: la valeur de la borne {label} est illisible."
+
+    minimum_value, maximum_value = bound_values
+    if minimum_value > maximum_value:
+        return None, f"{context}: la borne minimale dépasse la borne maximale."
+    unit, _system_unit = _PARAM_TYPE_UNITS[parameter_type]
+    factor = 1000.0 if parameter_type == 0 else 180.0 / math.pi
+    lower_deviation = minimum_value * factor
+    upper_deviation = maximum_value * factor
+    if not math.isfinite(lower_deviation) or not math.isfinite(upper_deviation):
+        return None, f"{context}: les écarts de tolérance dépassent la plage normalisable."
+    return {
+        "lower_deviation": round(lower_deviation, 9),
+        "upper_deviation": round(upper_deviation, 9),
+        "unit": unit,
+    }, None
+
+
+def _import_notes(report: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
+    raw_notes = report.get("notes")
+    if raw_notes is None:
+        return [], ["Le rapport source ne contient pas de champ de notes; leur absence dans le digest ne confirme pas qu'il n'y en a pas."]
+    if not isinstance(raw_notes, list):
+        raise SolidWorksProbeImportError("notes doit être une liste")
+    notes: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    seen_note_ids: set[str] = set()
+    for index, raw in enumerate(raw_notes):
+        context = f"notes[{index}]"
+        if not isinstance(raw, dict):
+            raise SolidWorksProbeImportError(f"{context} doit être un objet")
+        note_id = raw.get("note_id")
+        if not isinstance(note_id, str) or not note_id.strip():
+            raise SolidWorksProbeImportError(f"{context}.note_id doit être renseigné")
+        if note_id in seen_note_ids:
+            raise SolidWorksProbeImportError(f"note_id dupliqué: {note_id}")
+        seen_note_ids.add(note_id)
+        text = raw.get("text")
+        if text is not None and not isinstance(text, str):
+            raise SolidWorksProbeImportError(f"{context}.text doit être une chaîne ou null")
+        for key in ("sheet", "view", "view_kind", "name", "source_method", "status"):
+            if raw.get(key) is not None and not isinstance(raw.get(key), str):
+                raise SolidWorksProbeImportError(f"{context}.{key} doit être une chaîne ou null")
+        note_warnings = raw.get("warnings", [])
+        if not isinstance(note_warnings, list) or any(not isinstance(item, str) for item in note_warnings):
+            raise SolidWorksProbeImportError(f"{context}.warnings doit être une liste de chaînes")
+        if text is None:
+            warnings.append(f"{note_id}: le texte de la note n'a pas été extrait.")
+        warnings.extend(f"{note_id}: {warning}" for warning in note_warnings)
+        notes.append(
+            {
+                "note_id": note_id,
+                "sheet": raw.get("sheet"),
+                "view": raw.get("view"),
+                "view_kind": raw.get("view_kind"),
+                "name": raw.get("name"),
+                "text": text,
+                "source_method": raw.get("source_method"),
+                "status": raw.get("status"),
+                "source_evidence": raw,
+            }
+        )
+    return notes, warnings
+
+
+def _source_evidence(
+    record: dict[str, Any],
+    *,
+    system_value_unit: str,
+) -> dict[str, Any]:
+    """Keep the raw API values that justify normalization without promoting them to identity."""
+    keys = (
+        "annotation_name",
+        "model_dimension_name",
+        "model_file_name",
+        "model_scope",
+        "configuration",
+        "view_kind",
+        "position_mm",
+        "system_value",
+        "dimension_type_code",
+        "model_dimension_type_code",
+        "diametric",
+        "driven_state",
+        "display_text_parts",
+        "display_text_part_evidence",
+        "dimension_tolerance_evidence",
+        "attachment_status",
+        "attached_entities",
+        "warnings",
+    )
+    evidence = {key: record.get(key) for key in keys if key in record}
+    evidence["system_value_unit"] = system_value_unit
+    return evidence
+
+
+def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
+    """Convert a supported read-only probe JSON report into DrawingDigest 0.1.0.
+
+    The import is intentionally conservative: it normalizes numeric system
+    values and signed tolerance deviations only when their type, semantics, and
+    both API validity statuses are supported. Notes and raw fragments are copied
+    as evidence, not interpreted as a full display string or an ISO profile. It
+    does not derive physical feature identities from attached-entity fingerprints
+    or geometry, or invent text or tolerances absent from the source report.
+    """
+    if not isinstance(report, dict):
+        raise SolidWorksProbeImportError("Le rapport SolidWorks doit être un objet JSON")
+    if report.get("probe_schema_version") != SUPPORTED_PROBE_SCHEMA_VERSION:
+        raise SolidWorksProbeImportError(
+            "probe_schema_version non pris en charge: "
+            f"{report.get('probe_schema_version')!r}; attendu {SUPPORTED_PROBE_SCHEMA_VERSION!r}"
+        )
+    if report.get("probe_kind") != SUPPORTED_PROBE_KIND:
+        raise SolidWorksProbeImportError(
+            "probe_kind non pris en charge: "
+            f"{report.get('probe_kind')!r}; attendu {SUPPORTED_PROBE_KIND!r}"
+        )
+    if report.get("read_only") is not True:
+        raise SolidWorksProbeImportError("Le rapport source ne confirme pas read_only: true")
+    if report.get("system_value_unit_note") != SYSTEM_VALUE_UNIT_NOTE:
+        raise SolidWorksProbeImportError(
+            "La convention des unités système est absente ou inconnue; conversion refusée"
+        )
+
+    file_name = report.get("drawing_file_name")
+    if not isinstance(file_name, str) or not file_name.strip():
+        raise SolidWorksProbeImportError("drawing_file_name doit être renseigné")
+    raw_dimensions = report.get("dimensions")
+    if not isinstance(raw_dimensions, list):
+        raise SolidWorksProbeImportError("dimensions doit être une liste")
+
+    source_warnings: list[str] = []
+    root_warnings = report.get("warnings", [])
+    if not isinstance(root_warnings, list) or any(not isinstance(item, str) for item in root_warnings):
+        raise SolidWorksProbeImportError("warnings doit être une liste de chaînes")
+    source_warnings.extend(root_warnings)
+    source_limitations = report.get("limitations", [])
+    if not isinstance(source_limitations, list) or any(not isinstance(item, str) for item in source_limitations):
+        raise SolidWorksProbeImportError("limitations doit être une liste de chaînes")
+    notes, note_warnings = _import_notes(report)
+    source_warnings.extend(note_warnings)
+    notes_requested = report.get("notes_requested")
+    if notes_requested is not None and not isinstance(notes_requested, bool):
+        raise SolidWorksProbeImportError("notes_requested doit être un booléen ou null")
+    note_scan_status = report.get("note_scan_status")
+    if note_scan_status is not None and (
+        not isinstance(note_scan_status, str)
+        or note_scan_status not in {"not_requested", "partial", "returned"}
+    ):
+        raise SolidWorksProbeImportError("note_scan_status n'est pas reconnu")
+    note_view_evidence = report.get("note_view_evidence", [])
+    if not isinstance(note_view_evidence, list) or any(not isinstance(item, dict) for item in note_view_evidence):
+        raise SolidWorksProbeImportError("note_view_evidence doit être une liste d'objets")
+    if notes_requested is False or note_scan_status == "not_requested":
+        source_warnings.append("Le parcours des notes n'a pas été demandé dans le rapport source.")
+    elif note_scan_status == "partial":
+        source_warnings.append("L'extraction des notes est partielle; vérifier note_view_evidence dans source_report.")
+
+    dimensions: list[dict[str, Any]] = []
+    seen_annotation_ids: set[str] = set()
+    for index, raw in enumerate(raw_dimensions):
+        context = f"dimensions[{index}]"
+        if not isinstance(raw, dict):
+            raise SolidWorksProbeImportError(f"{context} doit être un objet")
+        annotation_id = raw.get("annotation_id")
+        if not isinstance(annotation_id, str) or not annotation_id.strip():
+            raise SolidWorksProbeImportError(f"{context}.annotation_id doit être renseigné")
+        if annotation_id in seen_annotation_ids:
+            raise SolidWorksProbeImportError(f"annotation_id dupliqué: {annotation_id}")
+        seen_annotation_ids.add(annotation_id)
+
+        model_parameter_type = _enum_integer(
+            raw.get("model_dimension_type_code"),
+            context=f"{context}.model_dimension_type_code",
+        )
+        if model_parameter_type not in _PARAM_TYPE_UNITS:
+            raise SolidWorksProbeImportError(
+                f"{context}.model_dimension_type_code={model_parameter_type} "
+                "n'a pas d'unité normalisée connue"
+            )
+        unit, system_unit = _PARAM_TYPE_UNITS[model_parameter_type]
+        system_value = _finite_number(raw.get("system_value"), context=f"{context}.system_value")
+        normalized_value = (
+            system_value * 1000.0 if model_parameter_type == 0 else math.degrees(system_value)
+        )
+        if not math.isfinite(normalized_value):
+            raise SolidWorksProbeImportError(f"{context}.system_value dépasse la plage normalisable")
+        normalized_value = round(normalized_value, 9)
+
+        display_type_raw = raw.get("dimension_type_code")
+        if display_type_raw is None:
+            display_type = None
+        else:
+            display_type = _enum_integer(display_type_raw, context=f"{context}.dimension_type_code")
+        text_parts = _text_parts(raw)
+
+        for name in ("sheet", "view"):
+            if raw.get(name) is not None and not isinstance(raw.get(name), str):
+                raise SolidWorksProbeImportError(f"{context}.{name} doit être une chaîne ou null")
+
+        dimension_warnings = raw.get("warnings", [])
+        if not isinstance(dimension_warnings, list) or any(not isinstance(item, str) for item in dimension_warnings):
+            raise SolidWorksProbeImportError(f"{context}.warnings doit être une liste de chaînes")
+        source_warnings.extend(f"{annotation_id}: {warning}" for warning in dimension_warnings)
+        individual_tolerance, tolerance_warning = _individual_tolerance(
+            raw,
+            parameter_type=model_parameter_type,
+            context=context,
+        )
+        if tolerance_warning:
+            source_warnings.append(tolerance_warning)
+
+        dimensions.append(
+            {
+                "annotation_id": annotation_id,
+                "sheet": raw.get("sheet"),
+                "view": raw.get("view"),
+                # GetText parts are fragments, not the complete formatted display string.
+                "displayed_text": None,
+                "measurement_kind": _measurement_kind(
+                    raw,
+                    parameter_type=model_parameter_type,
+                    display_type=display_type,
+                    text_parts=text_parts,
+                ),
+                "value": normalized_value,
+                "unit": unit,
+                "role": _role(raw),
+                "pattern_count": None,
+                "physical_feature_ref": None,
+                "individual_tolerance": individual_tolerance,
+                "general_tolerance_reference": {
+                    "status": "unresolved",
+                    "reason": "Aucune résolution explicite de tolérance générale n'est fournie; les notes restent brutes.",
+                },
+                "source_evidence": _source_evidence(raw, system_value_unit=system_unit),
+            }
+        )
+
+    source_report = {
+        "format": "solidworks_probe_json",
+        "probe_schema_version": report["probe_schema_version"],
+        "probe_kind": report["probe_kind"],
+        "read_only": True,
+        "solidworks_revision": report.get("solidworks_revision"),
+        "system_value_unit_note": report["system_value_unit_note"],
+        "drawing_path_scope_sha256": report.get("drawing_path_scope_sha256"),
+        "opened_by_probe": report.get("opened_by_probe"),
+        "opened_readonly_by_probe": report.get("opened_readonly_by_probe"),
+        "notes_requested": notes_requested,
+        "note_scan_status": note_scan_status,
+        "note_view_evidence": note_view_evidence,
+        "limitations": source_limitations,
+    }
+    tolerance_count = sum(dimension["individual_tolerance"] is not None for dimension in dimensions)
+    extraction_warnings = [
+        "Le rapport ne fournit pas le texte d'affichage complet; les fragments bruts sont "
+        "conservés dans source_evidence.",
+        "Aucune résolution explicite de tolérance générale n'est fournie; les notes ne sont "
+        "pas interprétées en profil ISO et aucune table ISO n'est appliquée.",
+        "Les entités attachées restent des éléments de preuve bruts; aucun "
+        "physical_feature_ref exact n'est inféré.",
+        "Les éventuels nombres de motif ne sont pas extraits; ils ne sont pas inférés "
+        "des noms d'annotations.",
+    ]
+    if tolerance_count < len(dimensions):
+        extraction_warnings.append(
+            f"Tolérances individuelles à deux bornes explicitement valides: {tolerance_count}/{len(dimensions)}; "
+            "les autres restent non résolues et ne sont pas déduites du texte ou d'une norme."
+        )
+    if notes_requested is False or note_scan_status == "not_requested":
+        extraction_warnings.append("Les notes n'ont pas été demandées à l'extracteur.")
+    elif report.get("notes") is None:
+        extraction_warnings.append("Le rapport source ne contient pas d'extraction de notes; leur absence n'est pas confirmée.")
+    else:
+        extraction_warnings.append(
+            f"{len(notes)} note(s) conservée(s) en texte brut; aucune n'est interprétée comme profil de tolérance générale."
+        )
+    if source_warnings:
+        extraction_warnings.extend(dict.fromkeys(source_warnings))
+
+    return {
+        "schema_version": "0.1.0",
+        "origin": "solidworks_extractor",
+        "source_report": source_report,
+        "notes": notes,
+        "drawing": {
+            "file_name": file_name,
+            "solidworks_version": report.get("solidworks_revision"),
+            "standard_note": None,
+            "units": None,
+        },
+        "dimensions": dimensions,
+        "extraction_errors": [],
+        "extraction_warnings": extraction_warnings,
+    }

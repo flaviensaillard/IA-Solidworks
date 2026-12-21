@@ -2,13 +2,13 @@
 
 Assistant d'aide à la revue de plans mécaniques SolidWorks (`.SLDDRW`), destiné à relire un plan avant validation par un responsable de bureau d'études.
 
-> **État : prototype du moteur d'analyse.** Le noyau Python vérifie des digest JSON synthétiques. Le BE confirme que `RD19` et `RD4` cotent le même alésage dans deux vues ; `RD3`, de même diamètre mais d'axe distinct, reste un contrôle négatif. L'essai ciblé natif du commit `3d94a03` a réussi les contrôles positifs dans les trois vues HLV : les 38 entités source mappables ont toutes été appariées aux arêtes de `GetVisibleEntities2`, avec zéro candidate absente. Douze sources (six dans chacune des vues 3 et 4) n'ont pas été mappées par `GetCorrespondingEntity2` et restent non résolues. Les polylignes HLV sont toutes de police `Visible`. **Ces résultats ne prouvent ni la présence ni l'absence des pointillés cachés.** Voir [le compte rendu](docs/VALIDATION-SOLIDWORKS-2023-SP5.md) ; le JSON ciblé fourni par l'utilisateur n'est pas archivé dans le dépôt.
-
-Le rapport `0167a26` exporte les coordonnées des courbes et permet un recalcul hors ligne. Celui-ci révèle que l'ancienne voie `IMathPoint.MultiplyTransform` ne concorde pas avec l'application affine directe de `ModelToViewTransform.ArrayData`; les contrôles visibles s'alignent beaucoup mieux après application directe et normalisation `GetXform`, mais quelques outliers restent. Huit des douze courbes silhouette s'alignent à moins de 0,001 mm avec leur polyligne d'indice identique; les quatre autres trouvent ce même ajustement avec une autre polyligne, sans correspondance bijective. La sonde applique maintenant `ArrayData` directement. Une exécution native ciblée doit recalculer les candidates de courbes de face et revérifier ces associations géométriques. Les 12 classifications restent `source_model_entity_unavailable`, sans conclusion d'identité, de lien topologique ou de rendu caché. Voir [le compte rendu détaillé](docs/VALIDATION-SOLIDWORKS-2023-SP5.md).
+> **État : première chaîne de données réelle en place, revue encore partielle.** Le moteur Python analyse des `DrawingDigest` JSON synthétiques et peut importer un rapport natif JSON pris en charge par la sonde SolidWorks. Sur le rapport v4 archivé (produit avant l'ajout de la lecture des notes et tolérances), 31 dimensions sont importées; 30 ont des entités attachées retournées et une a un retour `None`. Le code actuel conserve les notes de vues/blocs-titres en texte brut et les preuves de tolérances individuelles; il ne résout ni les profils généraux ni les tables ISO, et aucune identité physique exacte ou chaîne d'affichage complète n'est déduite. Ces nouvelles lectures n'ont pas encore été vérifiées sur une exécution native SolidWorks. **Un rapport sans constat n'est donc pas une preuve que le plan est conforme.**
+>
+> Le BE confirme que `RD19` et `RD4` cotent le même alésage dans deux vues, tandis que `RD3`, de même valeur, est un contrôle négatif d'axe distinct. Cette vérité terrain n'est pas transformée en règle spéciale ni en identité géométrique automatique. La recherche distincte sur le lien des sources silhouette à une `IEdge` est clôturée : la calibration n'a pas validé de repère réutilisable et les classifications restent non résolues. Elle ne permet aucune conclusion sur la présence ou l'absence des pointillés cachés. Voir le [compte rendu SolidWorks](docs/VALIDATION-SOLIDWORKS-2023-SP5.md).
 
 ## Objectif
 
-Repérer les erreurs probables d'un plan, les cotes redondantes ou surabondantes, les cotations possiblement manquantes et les incohérences de tolérances — avec des éléments de preuve liés au plan. La cible initiale comprend les tolérances générales **ISO 2768-mK**, sous réserve de confirmer l'édition et les règles applicables au dossier.
+Repérer les erreurs probables d'un plan, les cotes redondantes ou surabondantes, les cotations possiblement manquantes et les incohérences de tolérances — avec des éléments de preuve liés au plan. La cible initiale est **ISO 2768-mK, édition 1989** (partie 1, classe `m`, et partie 2, classe `K`), édition confirmée par l'utilisateur. Les sources autorisées pour valider les tables et les règles internes applicables restent à préciser.
 
 L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur. Les vérifications numériques et normatives seront faites par des règles déterministes et traçables ; le modèle servira surtout à expliquer les résultats et à examiner les cas ambigus.
 
@@ -22,9 +22,11 @@ L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur.
 
 ## Prototype actuel
 
-Le noyau analyse un `DrawingDigest` JSON, sans SolidWorks ni dépendance externe. Il sait repérer une cote répétée seulement si deux annotations ont le même repère physique marqué exact, comparer une tolérance individuelle avec une référence générale déjà résolue, et signaler la couverture/les données manquantes.
+Le cœur déterministe prend un `DrawingDigest` JSON v0.1. La commande `solidworks-review` accepte aussi le JSON d'un rapport natif de type `solidworks_drawing_attachment_diagnostic` : elle le normalise, lance les règles et peut enregistrer le digest intermédiaire.
 
-L'exemple `examples/digest-synthetic.json` est **entièrement synthétique** : les valeurs normatives qui y figurent ne sont pas calculées par le programme et ne constituent pas un référentiel ISO validé.
+L'import est volontairement conservateur : il ne transforme pas les empreintes d'entités attachées en identité de caractéristique physique et ne reconstruit pas le texte complet à partir des fragments. Les écarts individuels ne sont transférés que si le type est pris en charge et que les deux valeurs signées et leurs statuts de validité sont présents; l'interprétation des valeurs comme écarts signés reste à confirmer sur SolidWorks natif et l'ambiguïté d'énumération du code 7 reste visible. Les notes restent brutes, sans interprétation normative, et aucune tolérance générale n'est calculée. Les avertissements et la couverture incomplète paraissent dans le rapport. Les règles de redondance ne s'exécutent que si un digest fournit une référence physique marquée exacte.
+
+L'exemple `examples/digest-synthetic.json` est **entièrement synthétique** : les valeurs normatives qui y figurent servent aux tests et ne constituent pas un référentiel ISO validé.
 
 Pour exécuter les tests et l'exemple depuis le dépôt :
 
@@ -33,14 +35,25 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 PYTHONPATH=src python3 -m solidworks_review examples/digest-synthetic.json
 ```
 
-Sous PowerShell, définir d'abord `$env:PYTHONPATH = 'src'`.
+Pour importer le rapport natif v4 archivé, enregistrer le digest normalisé et le rapport d'analyse :
 
-## Principes envisagés
+```sh
+PYTHONPATH=src python3 -m solidworks_review \
+  reports/solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json \
+  --digest-output /tmp/drawing-digest.json \
+  --output /tmp/drawing-review.json
+```
+
+Le JSON source n'est jamais modifié; pour l'import natif, le programme exige que le rapport indique `read_only: true`, et les chemins de sortie ne peuvent pas remplacer l'entrée. Sous PowerShell, définir d'abord `$env:PYTHONPATH = 'src'`.
+
+La prochaine étape du MVP est d'exécuter la sonde mise à jour sous SOLIDWORKS 2023 SP5 et de vérifier les notes, les statuts et la sémantique des bornes de tolérance individuelle; il faudra ensuite identifier une source autorisée pour les profils généraux et les tables ISO 2768-mK:1989. L'API ne fournit pas nécessairement le texte d'affichage complet; les fragments ne seront pas assemblés en texte supposé. Aucun modèle IA ni changement automatique du dessin n'est activé.
+
+## Principes
 
 - Lire les informations structurées avec l'API SolidWorks autant que possible, plutôt que de déduire les cotes depuis une image ou un PDF.
 - Fonctionner en lecture seule par défaut ; ne jamais modifier ou enregistrer le dessin lors d'une revue.
 - Afficher la preuve, la référence normative et le niveau d'incertitude pour chaque constat ; dire « à vérifier » lorsque les données ne suffisent pas.
-- Privilégier l'exécution locale via Ollama ; tout envoi à un modèle distant, tel que Gemini, devra être explicite.
+- Privilégier l'exécution locale via Ollama ; tout envoi à un modèle distant devra être explicite.
 - Valider chaque règle contre une édition identifiée de la norme et des cas de test avant de la présenter comme un contrôle fiable.
 
 ## Modèles envisagés

@@ -1,0 +1,395 @@
+from __future__ import annotations
+
+import copy
+import json
+import unittest
+from pathlib import Path
+
+from solidworks_review.analyzer import DigestValidationError, analyze_digest, validate_digest
+from solidworks_review.probe_import import (
+    SolidWorksProbeImportError,
+    import_solidworks_probe_report,
+)
+
+
+ROOT = Path(__file__).parents[1]
+NATIVE_REPORT = ROOT / "reports" / "solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json"
+
+
+def read_native_report() -> dict:
+    return json.loads(NATIVE_REPORT.read_text(encoding="utf-8"))
+
+
+def find_dimension(digest: dict, *, view_suffix: str, annotation_name: str) -> dict:
+    return next(
+        dimension
+        for dimension in digest["dimensions"]
+        if dimension["view"].endswith(view_suffix)
+        and dimension["source_evidence"]["annotation_name"] == annotation_name
+    )
+
+
+class SolidWorksProbeImportTests(unittest.TestCase):
+    def test_archived_native_report_normalizes_values_and_keeps_uncertainty(self) -> None:
+        source = read_native_report()
+        digest = import_solidworks_probe_report(source)
+
+        self.assertEqual(digest["schema_version"], "0.1.0")
+        self.assertEqual(digest["origin"], "solidworks_extractor")
+        self.assertEqual(digest["drawing"]["file_name"], "24-019-5298.SLDDRW")
+        self.assertEqual(digest["drawing"]["solidworks_version"], "31.5.0")
+        self.assertIsNone(digest["drawing"]["standard_note"])
+        self.assertIsNone(digest["drawing"]["units"])
+        self.assertEqual(len(digest["dimensions"]), 31)
+        self.assertEqual(digest["source_report"]["read_only"], True)
+        self.assertEqual(
+            digest["source_report"]["system_value_unit_note"],
+            source["system_value_unit_note"],
+        )
+        self.assertEqual(
+            digest["source_report"]["drawing_path_scope_sha256"],
+            source["drawing_path_scope_sha256"],
+        )
+        self.assertEqual(digest["source_report"]["limitations"], source["limitations"])
+
+        diameter = find_dimension(
+            digest,
+            view_suffix="Vue de mise en plan1",
+            annotation_name="RD19",
+        )
+        self.assertEqual(diameter["measurement_kind"], "diameter")
+        self.assertAlmostEqual(diameter["value"], 8.1)
+        self.assertEqual(diameter["unit"], "mm")
+        self.assertEqual(diameter["role"], "reference")
+        self.assertIsNone(diameter["pattern_count"])
+        self.assertIsNone(diameter["displayed_text"])
+        self.assertIsNone(diameter["physical_feature_ref"])
+        self.assertIsNone(diameter["individual_tolerance"])
+        self.assertEqual(diameter["general_tolerance_reference"]["status"], "unresolved")
+        self.assertIn("attached_entities", diameter["source_evidence"])
+        self.assertAlmostEqual(diameter["source_evidence"]["system_value"], 0.0081)
+        self.assertEqual(diameter["source_evidence"]["system_value_unit"], "m")
+
+        angle = find_dimension(
+            digest,
+            view_suffix="Vue de mise en plan3",
+            annotation_name="RD2",
+        )
+        self.assertEqual(angle["measurement_kind"], "angle")
+        self.assertAlmostEqual(angle["value"], 135.0)
+        self.assertEqual(angle["unit"], "deg")
+        self.assertEqual(angle["source_evidence"]["system_value_unit"], "rad")
+
+        radius = find_dimension(
+            digest,
+            view_suffix="Vue de mise en plan1",
+            annotation_name="RD14",
+        )
+        self.assertEqual(radius["measurement_kind"], "radius")
+        self.assertAlmostEqual(radius["value"], 5.0)
+
+        thread = find_dimension(
+            digest,
+            view_suffix="Vue de mise en plan1",
+            annotation_name="RD16",
+        )
+        self.assertEqual(thread["measurement_kind"], "thread")
+
+        hole_callout = find_dimension(
+            digest,
+            view_suffix="Vue de mise en plan1",
+            annotation_name="RD17",
+        )
+        self.assertEqual(hole_callout["measurement_kind"], "hole_callout")
+
+        self.assertTrue(digest["extraction_warnings"])
+        validate_digest(digest)
+
+    def test_report_analysis_exposes_gaps_instead_of_claiming_compliance(self) -> None:
+        digest = import_solidworks_probe_report(read_native_report())
+        report = analyze_digest(digest)
+
+        self.assertEqual(report["origin"], "solidworks_extractor")
+        self.assertEqual(report["source_report"]["probe_kind"], "solidworks_drawing_attachment_diagnostic")
+        self.assertEqual(report["coverage"]["dimensions_total"], 31)
+        self.assertEqual(report["coverage"]["dimensions_with_exact_feature_ref"], 0)
+        self.assertEqual(report["coverage"]["dimensions_without_exact_feature_ref"], 31)
+        self.assertEqual(report["coverage"]["dimensions_with_resolved_general_tolerance_reference"], 0)
+        self.assertEqual(report["coverage"]["dimensions_with_unresolved_general_tolerance_reference"], 31)
+        self.assertEqual(report["coverage"]["dimensions_with_displayed_text"], 0)
+        self.assertEqual(report["coverage"]["dimensions_with_individual_tolerance"], 0)
+        self.assertEqual(report["coverage"]["notes_total"], 0)
+        self.assertEqual(report["coverage"]["notes_scan_status"], "not_available")
+        self.assertEqual(report["coverage"]["dimensions_without_pattern_count"], 31)
+        self.assertEqual(report["coverage"]["extraction_errors"], [])
+        self.assertTrue(report["coverage"]["extraction_warnings"])
+        self.assertEqual(report["findings"], [])
+        self.assertTrue(any("not proof" in item for item in report["limitations"]))
+
+    def test_import_does_not_mutate_the_source_report(self) -> None:
+        source = read_native_report()
+        before = copy.deepcopy(source)
+        import_solidworks_probe_report(source)
+        self.assertEqual(source, before)
+
+    def test_unknown_dimension_parameter_type_fails_closed(self) -> None:
+        source = read_native_report()
+        source["dimensions"][0]["model_dimension_type_code"] = 99
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "n'a pas d'unité normalisée connue"):
+            import_solidworks_probe_report(source)
+
+    def test_missing_or_nonfinite_system_value_fails_closed(self) -> None:
+        for value in (None, float("nan"), float("inf"), "0.01", True):
+            with self.subTest(value=value):
+                source = read_native_report()
+                source["dimensions"][0]["system_value"] = value
+                with self.assertRaises(SolidWorksProbeImportError):
+                    import_solidworks_probe_report(source)
+
+    def test_unsupported_or_non_read_only_report_is_rejected(self) -> None:
+        source = read_native_report()
+        source["read_only"] = False
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "read_only: true"):
+            import_solidworks_probe_report(source)
+
+        source = read_native_report()
+        source["probe_kind"] = "solidworks_drawing_view_edge_visibility_diagnostic"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "probe_kind non pris en charge"):
+            import_solidworks_probe_report(source)
+
+    def test_unknown_units_are_not_silently_converted(self) -> None:
+        source = read_native_report()
+        source["system_value_unit_note"] = "Unités inconnues"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "conversion refusée"):
+            import_solidworks_probe_report(source)
+
+    def test_duplicate_or_missing_annotation_ids_are_rejected(self) -> None:
+        source = read_native_report()
+        source["dimensions"][1]["annotation_id"] = source["dimensions"][0]["annotation_id"]
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "annotation_id dupliqué"):
+            import_solidworks_probe_report(source)
+
+        source = read_native_report()
+        source["dimensions"][0]["annotation_id"] = None
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "annotation_id doit être renseigné"):
+            import_solidworks_probe_report(source)
+
+    def test_unknown_display_type_is_kept_as_other_when_unit_type_is_known(self) -> None:
+        source = read_native_report()
+        source["dimensions"][0]["dimension_type_code"] = 987
+        digest = import_solidworks_probe_report(source)
+        self.assertEqual(digest["dimensions"][0]["measurement_kind"], "other")
+        self.assertEqual(digest["dimensions"][0]["unit"], "mm")
+        self.assertEqual(digest["dimensions"][0]["source_evidence"]["dimension_type_code"], 987)
+
+    def test_verified_diameter_and_linear_radial_display_types_are_classified(self) -> None:
+        cases = (
+            (6, False, "diameter"),
+            (14, False, "radius"),
+            (14, True, "diameter"),
+            (14, 1, "diameter"),
+            (15, None, "diameter"),
+            (15, False, "radius"),
+        )
+        for display_type, diametric, expected in cases:
+            with self.subTest(display_type=display_type, diametric=diametric):
+                source = read_native_report()
+                raw_dimension = source["dimensions"][0]
+                raw_dimension["dimension_type_code"] = display_type
+                raw_dimension["diametric"] = diametric
+                raw_dimension["display_text_parts"] = {}
+                digest = import_solidworks_probe_report(source)
+                self.assertEqual(digest["dimensions"][0]["measurement_kind"], expected)
+
+    def test_valid_individual_tolerance_limits_are_normalized_and_preserved(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["system_value"] = 0.01
+        raw_dimension["model_dimension_type_code"] = 0
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 2,
+            "type_names": ["swTolBILAT"],
+            "type_name_mapping_status": "matched",
+            "bounds_value_semantics": "signed_deviation_from_nominal",
+            "minimum": {
+                "method": "IDimensionTolerance.GetMinValue2",
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": -0.0002,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+            "maximum": {
+                "method": "IDimensionTolerance.GetMaxValue2",
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": 0.0002,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+        }
+
+        digest = import_solidworks_probe_report(source)
+
+        dimension = digest["dimensions"][0]
+        self.assertAlmostEqual(dimension["value"], 10.0)
+        self.assertEqual(dimension["individual_tolerance"]["unit"], "mm")
+        self.assertAlmostEqual(dimension["individual_tolerance"]["lower_deviation"], -0.2)
+        self.assertAlmostEqual(dimension["individual_tolerance"]["upper_deviation"], 0.2)
+        self.assertEqual(
+            dimension["source_evidence"]["dimension_tolerance_evidence"]["type_names"],
+            ["swTolBILAT"],
+        )
+        validate_digest(digest)
+
+    def test_angular_individual_tolerance_deviations_are_converted_to_degrees(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["model_dimension_type_code"] = 1
+        raw_dimension["system_value"] = 0.7853981633974483
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 2,
+            "bounds_value_semantics": "signed_deviation_from_nominal",
+            "minimum": {
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": -0.01,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+            "maximum": {
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": 0.02,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+        }
+
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+
+        self.assertEqual(dimension["individual_tolerance"]["unit"], "deg")
+        self.assertAlmostEqual(dimension["individual_tolerance"]["lower_deviation"], -0.572957795)
+        self.assertAlmostEqual(dimension["individual_tolerance"]["upper_deviation"], 1.14591559)
+
+    def test_ambiguous_fit_alias_is_kept_but_usable_valid_limits_are_imported(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["system_value"] = 0.01
+        raw_dimension["model_dimension_type_code"] = 0
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 7,
+            "type_names": ["swTolFIT", "swTolMETRIC"],
+            "type_name_mapping_status": "matched",
+            "bounds_value_semantics": "signed_deviation_from_nominal",
+            "minimum": {
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": -0.0001,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+            "maximum": {
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": 0.0001,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+        }
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertAlmostEqual(dimension["individual_tolerance"]["lower_deviation"], -0.1)
+        self.assertEqual(
+            dimension["source_evidence"]["dimension_tolerance_evidence"]["type_names"],
+            ["swTolFIT", "swTolMETRIC"],
+        )
+
+    def test_invalid_tolerance_bound_is_not_promoted_to_digest(self) -> None:
+        source = read_native_report()
+        source["dimensions"][0]["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 2,
+            "bounds_value_semantics": "signed_deviation_from_nominal",
+            "minimum": {
+                "read_status": "returned",
+                "validity_code": 1,
+                "system_value": -0.0002,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": False,
+            },
+            "maximum": {
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": 0.0002,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+        }
+        digest = import_solidworks_probe_report(source)
+        self.assertIsNone(digest["dimensions"][0]["individual_tolerance"])
+        self.assertTrue(any("borne minimum" in warning for warning in digest["extraction_warnings"]))
+
+    def test_notes_are_transferred_without_normative_interpretation(self) -> None:
+        source = read_native_report()
+        source["notes_requested"] = True
+        source["note_scan_status"] = "returned"
+        source["notes"] = [
+            {
+                "note_id": "N00001",
+                "sheet": "Feuille1",
+                "view": None,
+                "view_kind": "title_block",
+                "name": "GeneralTolerance",
+                "text": "ISO 2768-mK:1989",
+                "source_method": "ISheet.TitleBlock.GetNotes -> INote.GetText",
+                "status": "returned",
+                "warnings": [],
+            }
+        ]
+        source["note_view_evidence"] = [{"sheet": "Feuille1", "status": "returned"}]
+
+        digest = import_solidworks_probe_report(source)
+
+        self.assertEqual(digest["notes"][0]["text"], "ISO 2768-mK:1989")
+        self.assertEqual(digest["notes"][0]["view_kind"], "title_block")
+        self.assertEqual(digest["notes"][0]["source_evidence"], source["notes"][0])
+        self.assertIsNone(digest["drawing"]["standard_note"])
+        self.assertTrue(any("Aucune résolution explicite" in item for item in digest["extraction_warnings"]))
+        self.assertTrue(any("ne sont pas interprétées" in item for item in digest["extraction_warnings"]))
+        validate_digest(digest)
+        report = analyze_digest(digest)
+        self.assertEqual(report["coverage"]["notes_total"], 1)
+        self.assertEqual(report["coverage"]["notes_with_text"], 1)
+        self.assertEqual(report["coverage"]["notes_scan_status"], "returned")
+
+    def test_duplicate_or_malformed_notes_are_rejected(self) -> None:
+        source = read_native_report()
+        source["notes"] = [
+            {"note_id": "N1", "text": "A"},
+            {"note_id": "N1", "text": "B"},
+        ]
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "note_id dupliqué"):
+            import_solidworks_probe_report(source)
+
+        source["notes"] = [{"note_id": "N2", "text": 42}]
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "text doit être une chaîne"):
+            import_solidworks_probe_report(source)
+
+    def test_invalid_source_warnings_are_rejected(self) -> None:
+        source = read_native_report()
+        source["dimensions"][0]["warnings"] = "unexpected string"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "warnings doit être une liste"):
+            import_solidworks_probe_report(source)
+
+    def test_extraction_warning_contract_is_validated(self) -> None:
+        digest = import_solidworks_probe_report(read_native_report())
+        digest["extraction_warnings"] = ["ok", 1]
+        with self.assertRaises(DigestValidationError):
+            validate_digest(digest)
+
+
+if __name__ == "__main__":
+    unittest.main()

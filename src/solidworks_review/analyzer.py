@@ -111,8 +111,10 @@ def validate_digest(digest: Any) -> None:
             raise DigestValidationError(f"{context}.role n'est pas pris en charge")
 
         pattern_count = dimension.get("pattern_count", 1)
-        if isinstance(pattern_count, bool) or not isinstance(pattern_count, int) or pattern_count < 1:
-            raise DigestValidationError(f"{context}.pattern_count doit être un entier >= 1")
+        if pattern_count is not None and (
+            isinstance(pattern_count, bool) or not isinstance(pattern_count, int) or pattern_count < 1
+        ):
+            raise DigestValidationError(f"{context}.pattern_count doit être un entier >= 1 ou null")
 
         feature_ref = dimension.get("physical_feature_ref")
         if feature_ref is not None:
@@ -147,9 +149,40 @@ def validate_digest(digest: Any) -> None:
                     require_provenance=True,
                 )
 
+    notes = digest.get("notes", [])
+    if not isinstance(notes, list):
+        raise DigestValidationError("notes doit être une liste")
+    note_ids: set[str] = set()
+    for index, note in enumerate(notes):
+        context = f"notes[{index}]"
+        if not isinstance(note, dict):
+            raise DigestValidationError(f"{context} doit être un objet")
+        note_id = note.get("note_id")
+        if not isinstance(note_id, str) or not note_id.strip():
+            raise DigestValidationError(f"{context}.note_id doit être renseigné")
+        if note_id in note_ids:
+            raise DigestValidationError(f"note_id dupliqué dans le digest: {note_id}")
+        note_ids.add(note_id)
+        if "text" not in note:
+            raise DigestValidationError(f"{context}.text doit être présent, sous forme de chaîne ou null")
+        if note.get("text") is not None and not isinstance(note.get("text"), str):
+            raise DigestValidationError(f"{context}.text doit être une chaîne ou null")
+        for key in ("sheet", "view", "view_kind", "name", "source_method", "status"):
+            if note.get(key) is not None and not isinstance(note.get(key), str):
+                raise DigestValidationError(f"{context}.{key} doit être une chaîne ou null")
+        if "source_evidence" in note and not isinstance(note["source_evidence"], dict):
+            raise DigestValidationError(f"{context}.source_evidence doit être un objet")
+
     errors = digest.get("extraction_errors", [])
     if not isinstance(errors, list) or any(not isinstance(error, str) for error in errors):
         raise DigestValidationError("extraction_errors doit être une liste de chaînes")
+    warnings = digest.get("extraction_warnings", [])
+    if not isinstance(warnings, list) or any(not isinstance(warning, str) for warning in warnings):
+        raise DigestValidationError("extraction_warnings doit être une liste de chaînes")
+    for index, dimension in enumerate(dimensions):
+        source_evidence = dimension.get("source_evidence")
+        if source_evidence is not None and not isinstance(source_evidence, dict):
+            raise DigestValidationError(f"dimensions[{index}].source_evidence doit être un objet")
 
 
 def _close(left: float, right: float) -> bool:
@@ -188,7 +221,7 @@ def _tolerance_evidence(dimension: dict[str, Any]) -> dict[str, Any] | None:
 
 def _dimension_evidence(dimension: dict[str, Any]) -> dict[str, Any]:
     feature_ref = dimension.get("physical_feature_ref")
-    return {
+    evidence = {
         "annotation_id": dimension["annotation_id"],
         "sheet": dimension.get("sheet"),
         "view": dimension.get("view"),
@@ -196,9 +229,13 @@ def _dimension_evidence(dimension: dict[str, Any]) -> dict[str, Any]:
         "measurement_kind": dimension["measurement_kind"],
         "value": dimension["value"],
         "unit": dimension["unit"],
+        "pattern_count": dimension.get("pattern_count"),
         "effective_tolerance": _tolerance_evidence(dimension),
         "physical_feature_ref": feature_ref.get("id") if isinstance(feature_ref, dict) else None,
     }
+    if isinstance(dimension.get("source_evidence"), dict):
+        evidence["source_evidence"] = dimension["source_evidence"]
+    return evidence
 
 
 def _finding(
@@ -231,13 +268,15 @@ def _detect_same_feature_dimensions(dimensions: list[dict[str, Any]]) -> list[di
         if dimension.get("role", "driving") != "driving":
             continue
         feature_ref = dimension.get("physical_feature_ref")
-        # Inferred or absent links must never create a definitive duplicate finding.
-        if not isinstance(feature_ref, dict) or feature_ref.get("confidence") != "exact":
+        pattern_count = dimension.get("pattern_count", 1)
+        # Inferred or absent links and unknown pattern counts must never create
+        # a definitive duplicate finding.
+        if not isinstance(feature_ref, dict) or feature_ref.get("confidence") != "exact" or pattern_count is None:
             continue
         key = (
             feature_ref["id"],
             dimension["measurement_kind"],
-            dimension.get("pattern_count", 1),
+            pattern_count,
         )
         groups[key].append(dimension)
 
@@ -396,6 +435,7 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
     """Run deterministic prototype checks and return a JSON-serializable report."""
     validate_digest(digest)
     dimensions = digest["dimensions"]
+    notes = digest.get("notes", [])
 
     findings = _detect_same_feature_dimensions(dimensions)
     for dimension in dimensions:
@@ -422,6 +462,42 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         if isinstance(dimension.get("general_tolerance_reference"), dict)
         and dimension["general_tolerance_reference"].get("status") == "resolved"
     )
+    unresolved_general = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("general_tolerance_reference"), dict)
+        and dimension["general_tolerance_reference"].get("status") == "unresolved"
+    )
+    dimensions_with_displayed_text = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("displayed_text"), str) and dimension["displayed_text"].strip()
+    )
+    dimensions_with_individual_tolerance = sum(
+        1 for dimension in dimensions if isinstance(dimension.get("individual_tolerance"), dict)
+    )
+    dimensions_with_known_role = sum(
+        1 for dimension in dimensions if dimension.get("role", "driving") in {"driving", "reference"}
+    )
+    dimensions_with_pattern_count = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("pattern_count"), int)
+        and not isinstance(dimension.get("pattern_count"), bool)
+    )
+    notes_with_text = sum(
+        1 for note in notes if isinstance(note.get("text"), str) and note["text"].strip()
+    )
+    extraction_errors = digest.get("extraction_errors", [])
+    extraction_warnings = digest.get("extraction_warnings", [])
+    source_report = digest.get("source_report")
+    notes_scan_status = (
+        source_report.get("note_scan_status")
+        if isinstance(source_report, dict)
+        else None
+    )
+    if not isinstance(notes_scan_status, str) or not notes_scan_status:
+        notes_scan_status = "not_available"
     by_severity: dict[str, int] = defaultdict(int)
     for finding in findings:
         by_severity[finding["severity"]] += 1
@@ -429,14 +505,27 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
     report: dict[str, Any] = {
         "analysis_version": ANALYZER_VERSION,
         "source_schema_version": digest["schema_version"],
+        "origin": digest.get("origin"),
+        "source_report": digest.get("source_report"),
         "drawing": digest["drawing"],
         "coverage": {
             "dimensions_total": len(dimensions),
+            "dimensions_with_displayed_text": dimensions_with_displayed_text,
+            "dimensions_with_individual_tolerance": dimensions_with_individual_tolerance,
+            "dimensions_with_pattern_count": dimensions_with_pattern_count,
+            "dimensions_without_pattern_count": len(dimensions) - dimensions_with_pattern_count,
+            "dimensions_with_known_role": dimensions_with_known_role,
             "dimensions_with_exact_feature_ref": exact_refs,
             "dimensions_with_inferred_feature_ref": inferred_refs,
             "dimensions_without_exact_feature_ref": len(dimensions) - exact_refs,
             "dimensions_with_resolved_general_tolerance_reference": resolved_general,
-            "extraction_errors": digest.get("extraction_errors", []),
+            "dimensions_with_unresolved_general_tolerance_reference": unresolved_general,
+            "notes_total": len(notes),
+            "notes_with_text": notes_with_text,
+            "notes_without_text": len(notes) - notes_with_text,
+            "notes_scan_status": notes_scan_status,
+            "extraction_errors": extraction_errors,
+            "extraction_warnings": extraction_warnings,
         },
         "findings": findings,
         "summary": {
@@ -446,6 +535,7 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         "limitations": [
             "A same-feature duplicate is reported only when the extractor supplies an exact physical_feature_ref.",
             "The general-tolerance values are inputs from a standards resolver; this prototype does not compute ISO tables.",
+            "No finding means only that no implemented rule fired on the available data; it is not proof that the drawing is defect-free.",
             "This report is a partial review, not a declaration that the drawing conforms to all standards.",
         ],
     }

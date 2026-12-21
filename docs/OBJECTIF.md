@@ -39,12 +39,12 @@ Les cas spécifiques à une entreprise ou à un client devront passer par des pr
 
 ## 4. Normes et source de vérité
 
-La cible exprimée est **ISO 2768-mK**. Le programme devra traiter séparément les parties dimensionnelles et géométriques de cette désignation, ainsi que leurs conditions d'application. Il faudra confirmer avant développement :
+La cible exprimée est **ISO 2768-mK, édition 1989**, confirmée par l'utilisateur : partie 1, classe dimensionnelle `m`, et partie 2, classe géométrique `K`. Le programme devra traiter séparément ces parties et leurs conditions d'application. Avant de coder les tables, il reste à confirmer :
 
-- l'édition des normes visée et les mentions exactes présentes sur les plans de l'utilisateur ;
+- les mentions exactes présentes sur les plans de l'utilisateur ;
 - les normes de cotation, de tolérancement géométrique, de datums et de tolérances dimensionnelles requises en complément ;
 - les règles internes de l'entreprise qui peuvent compléter ou remplacer une règle générale ;
-- les droits d'utilisation des textes, tableaux et extraits normatifs qui seraient consultés ou redistribués.
+- les sources autorisées pour valider les valeurs, ainsi que les droits d'utilisation des textes, tableaux et extraits normatifs qui seraient consultés ou redistribués.
 
 Les normes ne seront pas « mises dans la tête » d'un modèle en comptant sur sa mémoire. Les contrôles normatifs devront reposer sur un **référentiel versionné, testé et traçable** : norme/édition, domaine d'application, règle ou tableau consulté, conditions, exceptions et jeux de tests. Le modèle de langage ne devra pas inventer une valeur normative ni transformer une absence de données en conformité.
 

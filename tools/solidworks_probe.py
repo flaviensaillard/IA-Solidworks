@@ -39,15 +39,35 @@ _SW_SEL_SILHOUETTES = 46
 _SW_OBJECT_NOT_SAME = 0
 _SW_OBJECT_SAME = 1
 _SW_OBJECT_UNSUPPORTED = 2
-# GetText(swDimensionTextAll) is not a valid read operation; these are the
-# four independently readable text fragments documented by SOLIDWORKS.
+# IDisplayDimension.GetText does not accept swDimensionTextAll; that enum member
+# is valid for SetText only. Preserve the four readable fragments without
+# reconstructing a complete display string.
 _TEXT_PARTS = {
     "prefix": 1,
     "suffix": 2,
     "callout_above": 3,
     "callout_below": 4,
 }
+# swTolType_e includes the alias code 7 for both FIT and METRIC; retain every
+# matching generated constant rather than choosing one by declaration order.
+# https://help.solidworks.com/2023/english/api/swconst/SOLIDWORKS.Interop.swconst~SOLIDWORKS.Interop.swconst.swTolType_e.html?format=P&value=
+_TOLERANCE_TYPE_CONSTANT_NAMES = (
+    "swTolNONE",
+    "swTolBASIC",
+    "swTolBILAT",
+    "swTolLIMIT",
+    "swTolSYMMETRIC",
+    "swTolMIN",
+    "swTolMAX",
+    "swTolFIT",
+    "swTolMETRIC",
+    "swTolFITWITHTOL",
+    "swTolFITTOLONLY",
+    "swTolBLOCK",
+    "swTolGeneral",
+)
 _MAX_DISPLAY_DIMENSIONS_PER_VIEW = 10_000
+_MAX_NOTES_PER_VIEW = 5_000
 _MAX_VIEW_POLYLINES_PER_VIEW = 50_000
 _MAX_VIEW_SKETCH_ENTITIES_PER_VIEW = 50_000
 _MAX_VIEW_COMPONENTS_PER_VIEW = 10_000
@@ -2435,6 +2455,138 @@ def _constant_integer(constants: Any, name: str) -> int | None:
     return None if error else _integer_code(raw_value)
 
 
+def _tolerance_type_names(type_code: int | None, constants: Any) -> list[str]:
+    if type_code is None or constants is None:
+        return []
+    return [
+        name
+        for name in _TOLERANCE_TYPE_CONSTANT_NAMES
+        if _constant_integer(constants, name) == type_code
+    ]
+
+
+def _tolerance_bound_evidence(tolerance: Any, method_name: str) -> dict[str, Any]:
+    """Read a signed tolerance deviation and its official validity status.
+
+    GetMinValue2/GetMaxValue2 return tolerance values, not absolute nominal
+    limits; each value is preserved in system units and normalized downstream.
+    https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDimensionTolerance~GetMinValue2.html
+    https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDimensionTolerance~GetMaxValue2.html
+    """
+    value, error = _try_method(tolerance, method_name)
+    record: dict[str, Any] = {
+        "method": f"IDimensionTolerance.{method_name}",
+        "read_status": "error" if error else "returned",
+        "validity_code": None,
+        "system_value": None,
+        "value_semantics": "signed_deviation_from_nominal",
+        "valid": False,
+    }
+    if error:
+        record["error"] = error
+        return record
+
+    values = _items(value)
+    if len(values) >= 2:
+        record["validity_code"] = _integer_code(values[0])
+        record["system_value"] = _finite_float(values[1])
+    elif len(values) == 1:
+        record["system_value"] = _finite_float(values[0])
+    if record["validity_code"] is not None:
+        record["validity_status"] = "valid" if record["validity_code"] == 0 else "invalid"
+        record["valid"] = record["validity_code"] == 0 and record["system_value"] is not None
+    else:
+        record["validity_status"] = "not_returned"
+    return record
+
+
+def _dimension_tolerance_evidence(
+    dimension: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    constants: Any,
+) -> tuple[dict[str, Any], list[str]]:
+    evidence: dict[str, Any] = {
+        "status": "dimension_unavailable" if dimension is None else "not_read",
+        "type_code": None,
+        "type_names": [],
+        "type_name_mapping_status": "unavailable" if constants is None else "not_read",
+        "minimum": None,
+        "maximum": None,
+        "bounds_value_semantics": "signed_deviation_from_nominal",
+        "bounds_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+        "source_methods": [
+            "IDimension.Tolerance",
+            "IDimensionTolerance.Type",
+            "IDimensionTolerance.GetMinValue2",
+            "IDimensionTolerance.GetMaxValue2",
+        ],
+    }
+    warnings: list[str] = []
+    if dimension is None:
+        return evidence, warnings
+
+    raw_tolerance, tolerance_error = _try_attribute(dimension, "Tolerance")
+    if tolerance_error:
+        evidence["status"] = "property_error"
+        evidence["error"] = tolerance_error
+        warnings.append(f"Lecture de IDimension.Tolerance impossible: {tolerance_error}")
+        return evidence, warnings
+    if raw_tolerance is None:
+        evidence["status"] = "null_return"
+        return evidence, warnings
+
+    try:
+        tolerance = typed(raw_tolerance, "IDimensionTolerance")
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {str(exc)[:180]}"
+        evidence["status"] = "interface_error"
+        evidence["error"] = error
+        warnings.append(f"Typage de IDimensionTolerance impossible: {error}")
+        return evidence, warnings
+
+    raw_type, type_error = _try_attribute(tolerance, "Type")
+    if type_error:
+        evidence["type_read_status"] = "error"
+        evidence["type_error"] = type_error
+        warnings.append(f"Lecture de IDimensionTolerance.Type impossible: {type_error}")
+    else:
+        evidence["type_read_status"] = "returned"
+        evidence["type_code"] = _integer_code(raw_type)
+        evidence["type_names"] = _tolerance_type_names(evidence["type_code"], constants)
+        evidence["type_name_mapping_status"] = (
+            "matched" if evidence["type_names"] else "not_found"
+        ) if constants is not None else "unavailable"
+
+    evidence["minimum"] = _tolerance_bound_evidence(tolerance, "GetMinValue2")
+    evidence["maximum"] = _tolerance_bound_evidence(tolerance, "GetMaxValue2")
+    bounds = (evidence["minimum"], evidence["maximum"])
+    evidence["status"] = (
+        "returned"
+        if evidence.get("type_read_status") == "returned"
+        and all(bound["read_status"] == "returned" for bound in bounds)
+        else "partial"
+    )
+
+    if any(bound["read_status"] == "error" for bound in bounds):
+        for bound in bounds:
+            if bound["read_status"] == "error":
+                warnings.append(f"Lecture de {bound['method']} impossible: {bound['error']}")
+    elif evidence["type_code"] is None and evidence.get("type_read_status") == "returned":
+        warnings.append("IDimensionTolerance.Type a retourné un code non entier ou illisible.")
+    elif evidence["type_names"] and not set(evidence["type_names"]).intersection(
+        {"swTolNONE", "swTolBASIC", "swTolBLOCK", "swTolGeneral"}
+    ) and not all(bound["valid"] for bound in bounds):
+        warnings.append(
+            "Type de tolérance présent, mais les deux bornes numériques ne sont pas déclarées valides par SolidWorks."
+        )
+    elif evidence["type_code"] is not None and not evidence["type_names"]:
+        warnings.append(
+            "Type de tolérance conservé comme code brut; aucun nom n'a pu être établi depuis les constantes swconst."
+        )
+    return evidence, warnings
+
+
 def _read_integer_user_preference(
     target: Any,
     *,
@@ -3847,6 +3999,284 @@ def _hlv_edge_visibility_comparison(
     return evidence
 
 
+def _note_record(
+    raw_note: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    note_id: str,
+    sheet: str,
+    view: str | None,
+    view_kind: str,
+    source_method: str = "IView.GetNotes -> INote.GetText",
+) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "note_id": note_id,
+        "sheet": sheet,
+        "view": view,
+        "view_kind": view_kind,
+        "name": None,
+        "name_read_status": "not_read",
+        "text": None,
+        "text_read_status": "not_read",
+        "source_method": source_method,
+        "warnings": [],
+    }
+    if raw_note is None:
+        record["status"] = "null_note"
+        record["warnings"].append(f"{source_method} a retourné un élément de note nul.")
+        return record
+    try:
+        note = typed(raw_note, "INote")
+    except Exception as exc:
+        record["status"] = "interface_error"
+        record["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        record["warnings"].append(f"INote illisible: {record['error']}")
+        return record
+
+    raw_name, name_error = _try_method(note, "GetName")
+    if name_error:
+        record["name_read_status"] = "error"
+        record["name_error"] = name_error
+        record["warnings"].append(f"Lecture de INote.GetName impossible: {name_error}")
+    else:
+        record["name_read_status"] = "returned"
+        record["name"] = _text(raw_name)
+
+    raw_text, text_error = _try_method(note, "GetText")
+    if text_error:
+        record["text_read_status"] = "error"
+        record["text_error"] = text_error
+        record["warnings"].append(f"Lecture de INote.GetText impossible: {text_error}")
+    elif raw_text is None:
+        record["text_read_status"] = "null_return"
+        record["warnings"].append("INote.GetText a retourné None; le texte de la note reste non résolu.")
+    elif isinstance(raw_text, str):
+        record["text_read_status"] = "returned"
+        record["text"] = raw_text
+    else:
+        converted_text = _text(raw_text)
+        record["text_read_status"] = "returned" if converted_text is not None else "conversion_error"
+        record["text"] = converted_text
+        if converted_text is None:
+            record["warnings"].append("INote.GetText a retourné une valeur non textuelle illisible.")
+    record["status"] = "returned" if record["text_read_status"] == "returned" else "partial"
+    return record
+
+
+def _view_note_evidence(
+    view_object: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    sheet: str,
+    view: str,
+    view_kind: str,
+    first_note_index: int,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
+    """Read note text from a view; fall back to the documented linked traversal."""
+    evidence: dict[str, Any] = {
+        "sheet": sheet,
+        "view": view,
+        "view_kind": view_kind,
+        "method": "IView.GetNotes",
+        "status": "not_read",
+        "reported_note_count": None,
+        "extracted_note_count": 0,
+        "truncated": False,
+        "warnings": [],
+    }
+    warnings: list[str] = []
+    raw_notes, read_error = _try_method(view_object, "GetNotes")
+    if read_error or raw_notes is None:
+        if read_error:
+            evidence["status"] = "get_notes_error"
+            evidence["get_notes_error"] = read_error
+            warnings.append(f"Lecture de IView.GetNotes impossible sur {sheet}/{view}: {read_error}")
+        else:
+            evidence["status"] = "get_notes_null_return"
+            warnings.append(
+                f"IView.GetNotes a retourné None sur {sheet}/{view}; essai du parcours alternatif."
+            )
+
+        evidence["method"] = "IView.GetFirstNote -> INote.GetNext"
+        raw_note, first_error = _try_method(view_object, "GetFirstNote")
+        if first_error:
+            evidence["status"] = "read_error"
+            evidence["fallback_error"] = first_error
+            warnings.append(f"Parcours de notes impossible sur {sheet}/{view}: {first_error}")
+            evidence["warnings"] = warnings.copy()
+            return [], evidence, warnings
+        if raw_note is None:
+            evidence["status"] = "fallback_empty"
+            evidence["reported_note_count"] = 0
+            evidence["warnings"] = warnings.copy()
+            return [], evidence, warnings
+
+        records: list[dict[str, Any]] = []
+        next_note = raw_note
+        while next_note is not None and len(records) < _MAX_NOTES_PER_VIEW:
+            note_index = first_note_index + len(records)
+            record = _note_record(
+                next_note,
+                typed=typed,
+                note_id=f"N{note_index:05d}",
+                sheet=sheet,
+                view=view,
+                view_kind=view_kind,
+                source_method="IView.GetFirstNote -> INote.GetNext/GetText",
+            )
+            records.append(record)
+            warnings.extend(f"{record['note_id']}: {warning}" for warning in record["warnings"])
+            try:
+                typed_note = typed(next_note, "INote")
+            except Exception as exc:
+                evidence["status"] = "partial"
+                warnings.append(f"Note suivante illisible sur {sheet}/{view}: {type(exc).__name__}.")
+                break
+            next_note, next_error = _try_method(typed_note, "GetNext")
+            if next_error:
+                evidence["status"] = "partial"
+                warnings.append(f"Lecture de INote.GetNext impossible sur {sheet}/{view}: {next_error}")
+                break
+        else:
+            if next_note is not None:
+                evidence["status"] = "truncated"
+                evidence["truncated"] = True
+                warnings.append(f"Limite de {_MAX_NOTES_PER_VIEW} notes atteinte sur {sheet}/{view}.")
+        if evidence["status"] in {"get_notes_error", "get_notes_null_return"}:
+            evidence["status"] = "fallback_returned"
+        evidence["extracted_note_count"] = len(records)
+        evidence["reported_note_count"] = len(records) if not evidence["truncated"] else None
+        evidence["warnings"] = warnings.copy()
+        return records, evidence, warnings
+
+    raw_items = _items(raw_notes)
+    evidence["reported_note_count"] = len(raw_items)
+    if len(raw_items) > _MAX_NOTES_PER_VIEW:
+        evidence["truncated"] = True
+        warnings.append(f"Limite de {_MAX_NOTES_PER_VIEW} notes atteinte sur {sheet}/{view}.")
+    records = []
+    for offset, raw_note in enumerate(raw_items[:_MAX_NOTES_PER_VIEW]):
+        note_index = first_note_index + offset
+        record = _note_record(
+            raw_note,
+            typed=typed,
+            note_id=f"N{note_index:05d}",
+            sheet=sheet,
+            view=view,
+            view_kind=view_kind,
+        )
+        records.append(record)
+        warnings.extend(f"{record['note_id']}: {warning}" for warning in record["warnings"])
+    evidence["extracted_note_count"] = len(records)
+    evidence["status"] = "truncated" if evidence["truncated"] else (
+        "partial" if any(record["status"] != "returned" for record in records) else "returned"
+    )
+    evidence["warnings"] = warnings.copy()
+    return records, evidence, warnings
+
+
+def _sheet_title_block_note_evidence(
+    drawing: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    sheet: str,
+    first_note_index: int,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[str]]:
+    """Read title-block notes without activating or editing the drawing sheet."""
+    method = "IDrawingDoc.Sheet -> ISheet.TitleBlock.GetNotes"
+    evidence: dict[str, Any] = {
+        "sheet": sheet,
+        "view": None,
+        "view_kind": "title_block",
+        "method": method,
+        "status": "not_read",
+        "reported_note_count": None,
+        "extracted_note_count": 0,
+        "truncated": False,
+        "warnings": [],
+    }
+    warnings: list[str] = []
+    raw_sheet, sheet_error = _try_method(drawing, "Sheet", sheet)
+    if sheet_error or raw_sheet is None:
+        error = sheet_error or "IDrawingDoc.Sheet a retourné None."
+        evidence["status"] = "read_error"
+        evidence["error"] = error
+        warnings.append(f"Accès à la feuille {sheet} pour lire son bloc-titre impossible: {error}")
+        evidence["warnings"] = warnings.copy()
+        return [], evidence, warnings
+    try:
+        sheet_object = typed(raw_sheet, "ISheet")
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {str(exc)[:180]}"
+        evidence["status"] = "interface_error"
+        evidence["error"] = error
+        warnings.append(f"ISheet illisible sur {sheet}: {error}")
+        evidence["warnings"] = warnings.copy()
+        return [], evidence, warnings
+
+    raw_title_block, title_block_error = _try_attribute(sheet_object, "TitleBlock")
+    if title_block_error:
+        evidence["status"] = "title_block_read_error"
+        evidence["error"] = title_block_error
+        warnings.append(f"Lecture de ISheet.TitleBlock impossible sur {sheet}: {title_block_error}")
+        evidence["warnings"] = warnings.copy()
+        return [], evidence, warnings
+    if raw_title_block is None:
+        evidence["status"] = "no_title_block"
+        evidence["reported_note_count"] = 0
+        return [], evidence, warnings
+    try:
+        title_block = typed(raw_title_block, "ITitleBlock")
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {str(exc)[:180]}"
+        evidence["status"] = "interface_error"
+        evidence["error"] = error
+        warnings.append(f"ITitleBlock illisible sur {sheet}: {error}")
+        evidence["warnings"] = warnings.copy()
+        return [], evidence, warnings
+
+    raw_notes, notes_error = _try_method(title_block, "GetNotes")
+    if notes_error:
+        evidence["status"] = "read_error"
+        evidence["error"] = notes_error
+        warnings.append(f"Lecture de ITitleBlock.GetNotes impossible sur {sheet}: {notes_error}")
+        evidence["warnings"] = warnings.copy()
+        return [], evidence, warnings
+    if raw_notes is None:
+        evidence["status"] = "null_return"
+        warnings.append(
+            f"ITitleBlock.GetNotes a retourné None sur {sheet}; l'absence de note de bloc-titre n'est pas confirmée."
+        )
+        evidence["warnings"] = warnings.copy()
+        return [], evidence, warnings
+
+    raw_items = _items(raw_notes)
+    evidence["reported_note_count"] = len(raw_items)
+    if len(raw_items) > _MAX_NOTES_PER_VIEW:
+        evidence["truncated"] = True
+        warnings.append(f"Limite de {_MAX_NOTES_PER_VIEW} notes atteinte dans le bloc-titre de {sheet}.")
+    records: list[dict[str, Any]] = []
+    for offset, raw_note in enumerate(raw_items[:_MAX_NOTES_PER_VIEW]):
+        note_index = first_note_index + offset
+        record = _note_record(
+            raw_note,
+            typed=typed,
+            note_id=f"N{note_index:05d}",
+            sheet=sheet,
+            view=None,
+            view_kind="title_block",
+            source_method="ISheet.TitleBlock.GetNotes -> INote.GetText",
+        )
+        records.append(record)
+        warnings.extend(f"{record['note_id']}: {warning}" for warning in record["warnings"])
+    evidence["extracted_note_count"] = len(records)
+    evidence["status"] = "truncated" if evidence["truncated"] else (
+        "partial" if any(record["status"] != "returned" for record in records) else "returned"
+    )
+    evidence["warnings"] = warnings.copy()
+    return records, evidence, warnings
+
+
 def _display_data_annotation(raw_annotation: Any, *, typed: Callable[[Any, str], Any]) -> dict[str, Any]:
     """Read an annotation's displayed line records, retaining raw API coordinates."""
     record: dict[str, Any] = {
@@ -4245,6 +4675,7 @@ def extract_probe(
     view_edge_visibility_only: bool = False,
     math_utility: Any = None,
     hidden_line_style_preferences: dict[str, Any] | None = None,
+    constants: Any = None,
 ) -> dict[str, Any]:
     """Extract read-only drawing evidence from an open drawing.
 
@@ -4271,6 +4702,9 @@ def extract_probe(
     drawing = typed(drawing_document, "IDrawingDoc")
     warnings: list[str] = []
     dimensions: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = []
+    note_view_evidence: list[dict[str, Any]] = []
+    note_scan_partial = False
     face_records: list[dict[str, Any]] = []
     view_line_records: list[dict[str, Any]] = []
     seen_annotation_ids: set[str] = set()
@@ -4280,18 +4714,43 @@ def extract_probe(
     sheet_groups = _items(raw_sheet_groups)
     if not sheet_groups:
         warnings.append("SOLIDWORKS n'a retourné aucune feuille/vue via IDrawingDoc.GetViews.")
+        if include_dimensions:
+            note_scan_partial = True
 
     for sheet_index, raw_group in enumerate(sheet_groups, start=1):
         raw_views = _items(raw_group)
         if not raw_views:
             warnings.append(f"Groupe de vues vide à l'index {sheet_index}.")
+            if include_dimensions:
+                note_scan_partial = True
             continue
         try:
             sheet_view = typed(raw_views[0], "IView")
         except Exception as exc:
             warnings.append(f"Impossible de lire la vue feuille {sheet_index}: {type(exc).__name__}.")
+            if include_dimensions:
+                note_scan_partial = True
             continue
         sheet_name = _text(_safe_method(sheet_view, "GetName2")) or f"sheet-{sheet_index}"
+        if include_dimensions:
+            title_block_notes, title_block_record, title_block_warnings = _sheet_title_block_note_evidence(
+                drawing,
+                typed=typed,
+                sheet=sheet_name,
+                first_note_index=len(notes) + 1,
+            )
+            notes.extend(title_block_notes)
+            note_view_evidence.append(title_block_record)
+            warnings.extend(title_block_warnings)
+            if title_block_record["status"] in {
+                "null_return",
+                "partial",
+                "read_error",
+                "title_block_read_error",
+                "interface_error",
+                "truncated",
+            }:
+                note_scan_partial = True
 
         # The first IView in each GetViews() group is the sheet view itself.
         # It can carry sheet-level dimensions, so it is included rather than
@@ -4301,9 +4760,35 @@ def extract_probe(
                 view = typed(raw_view, "IView")
             except Exception as exc:
                 warnings.append(f"Vue illisible sur {sheet_name}: {type(exc).__name__}.")
+                if include_dimensions:
+                    note_scan_partial = True
                 continue
             view_name = _text(_safe_method(view, "GetName2")) or f"view-{view_index}"
             view_kind = "sheet" if view_index == 0 else "model_view"
+
+            if include_dimensions:
+                view_notes, view_note_record, view_note_warnings = _view_note_evidence(
+                    view,
+                    typed=typed,
+                    sheet=sheet_name,
+                    view=view_name,
+                    view_kind=view_kind,
+                    first_note_index=len(notes) + 1,
+                )
+                notes.extend(view_notes)
+                note_view_evidence.append(view_note_record)
+                warnings.extend(view_note_warnings)
+                if view_note_record["status"] in {
+                    "get_notes_error",
+                    "get_notes_null_return",
+                    "fallback_empty",
+                    "fallback_returned",
+                    "null_return",
+                    "partial",
+                    "read_error",
+                    "truncated",
+                }:
+                    note_scan_partial = True
 
             model_document, config_view = _referenced_model(view, typed)
             model_path = None
@@ -4400,9 +4885,31 @@ def extract_probe(
                     position_mm = [round(float(item) * 1000, 6) for item in position_values[:3] if item is not None]
 
                 text_parts: dict[str, str | None] = {}
+                text_part_evidence: dict[str, dict[str, Any]] = {}
                 for part_name, part_code in _TEXT_PARTS.items():
-                    raw_text = _safe_method(display, "GetText", part_code)
-                    text_parts[part_name] = _text(raw_text)
+                    raw_text, text_error = _try_method(display, "GetText", part_code)
+                    text_parts[part_name] = _text(raw_text) if not text_error else None
+                    part_evidence: dict[str, Any] = {
+                        "part_code": part_code,
+                        "method": "IDisplayDimension.GetText",
+                        "text": None,
+                        "read_status": "error" if text_error else "null_return" if raw_text is None else "returned",
+                    }
+                    if text_error:
+                        part_evidence["error"] = text_error
+                        dimension_warnings.append(
+                            f"Lecture de IDisplayDimension.GetText({part_code}) impossible: {text_error}"
+                        )
+                    elif raw_text is not None:
+                        part_evidence["text"] = raw_text if isinstance(raw_text, str) else _text(raw_text)
+                    text_part_evidence[part_name] = part_evidence
+
+                tolerance_evidence, tolerance_warnings = _dimension_tolerance_evidence(
+                    dimension_object,
+                    typed=typed,
+                    constants=constants,
+                )
+                dimension_warnings.extend(tolerance_warnings)
 
                 dimension_record: dict[str, Any] = {
                     "annotation_id": annotation_id,
@@ -4420,7 +4927,9 @@ def extract_probe(
                     "model_dimension_type_code": _safe_method(dimension_object, "GetType") if dimension_object is not None else None,
                     "diametric": _safe_attribute(display, "Diametric"),
                     "driven_state": _safe_attribute(dimension_object, "DrivenState") if dimension_object is not None else None,
+                    "dimension_tolerance_evidence": tolerance_evidence,
                     "display_text_parts": text_parts,
+                    "display_text_part_evidence": text_part_evidence,
                     "attached_entities": [],
                     "attachment_status": "annotation_unavailable" if annotation is None else "not_read",
                     "warnings": dimension_warnings,
@@ -4618,6 +5127,10 @@ def extract_probe(
         "GetCenterLines/GetCenterMarks et leurs lignes IDisplayData, ainsi que GetLines4/GetArcs4, sont rapportés dans des catégories séparées; les derniers ne renvoient que les segments esquissés par l'utilisateur dans la vue.",
         "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues.",
     ]
+    if include_dimensions:
+        limitations.append(
+            "Les notes de vues et les notes accessibles du bloc-titre sont conservées comme texte brut; aucune note n'est interprétée comme profil ISO, exigence ou tolérance générale."
+        )
     if compare_visible_edges:
         limitations.append(
             "La comparaison GetPolylines7/GetVisibleEntities2 signale seulement des candidates non retournées comme entièrement visibles; elle ne prouve pas que ces segments sont rendus en HLV et ne localise pas les occultations partielles."
@@ -4649,6 +5162,12 @@ def extract_probe(
         "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
         "dimensions_requested": include_dimensions,
         "dimensions": dimensions,
+        "notes_requested": include_dimensions,
+        "note_scan_status": (
+            "not_requested" if not include_dimensions else "partial" if note_scan_partial else "returned"
+        ),
+        "notes": notes,
+        "note_view_evidence": note_view_evidence,
         "cylindrical_face_comparisons": comparisons,
         "view_line_evidence_requested": include_view_lines,
         "view_edge_visibility_comparison_requested": compare_visible_edges,
@@ -4725,9 +5244,10 @@ def run_probe(
             ) from exc
 
         view_diagnostics_requested = include_view_lines or compare_visible_edges or view_edge_visibility_only
+        constants_requested = include_dimensions or view_diagnostics_requested
         constants = None
         constants_error = None
-        if view_diagnostics_requested:
+        if constants_requested:
             try:
                 swconst_module = gencache.EnsureModule(*_SWCONST_TLB)
                 constants = getattr(swconst_module, "constants", None)
@@ -4790,7 +5310,13 @@ def run_probe(
             view_edge_visibility_only=view_edge_visibility_only,
             math_utility=math_utility,
             hidden_line_style_preferences=hidden_line_style_preferences,
+            constants=constants,
         )
+        if constants_error and include_dimensions:
+            output["warnings"].append(
+                "Les noms de types swTolType_e n'ont pas pu être chargés; seuls les codes bruts de tolérance seront conservés. "
+                f"({constants_error})"
+            )
         if math_utility_probe["status"] != "not_requested":
             output["math_utility_probe"] = math_utility_probe
         output["drawing_path_scope_sha256"] = hashlib.sha256(
