@@ -28,7 +28,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.0"
+PROBE_VERSION = "0.4.1"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -4225,19 +4225,49 @@ def _api_member_missing(error: str | None) -> bool:
     )
 
 
+def _api_requires_arguments(error: str | None) -> bool:
+    if error is None:
+        return False
+    lowered = error.lower()
+    return (
+        "-2147352561" in error
+        or "paramètre non facultatif" in lowered
+        or "parameter not optional" in lowered
+        or "required positional argument" in lowered
+        or "missing required argument" in lowered
+    )
+
+
 def _text_read_record(obj: Any, member: str, *, source: str, is_property: bool = False) -> dict[str, Any]:
+    access_mode = "property" if is_property else "method"
     raw_value, error = (
         _try_attribute(obj, member) if is_property else _try_method(obj, member)
     )
+    method_error = None
+    property_error = None
+    if error and not is_property and "'str' object is not callable" in error:
+        method_error = error
+        raw_value, property_error = _try_attribute(obj, member)
+        if property_error is None:
+            error = None
+            access_mode = "property_fallback"
+        else:
+            error = property_error
     record: dict[str, Any] = {
         "source": f"{source}.{member}",
+        "access_mode": access_mode,
         "read_status": (
             "method_unavailable" if error and _api_member_missing(error)
+            else "requires_arguments" if error and _api_requires_arguments(error)
             else "error" if error
             else "null_return" if raw_value is None
             else "returned"
         ),
     }
+    if method_error:
+        record["method_error"] = method_error
+    if property_error:
+        record["property_error"] = property_error
     if error and not _api_member_missing(error):
         record["error"] = error
     elif isinstance(raw_value, str):
@@ -4260,6 +4290,7 @@ def _callout_api_source(obj: Any, method: str, *, source: str) -> dict[str, Any]
         "source": f"{source}.{method}",
         "read_status": (
             "method_unavailable" if error and _api_member_missing(error)
+            else "requires_arguments" if error and _api_requires_arguments(error)
             else "error" if error
             else "null_return" if raw_value is None
             else "returned_text" if isinstance(raw_value, str)
@@ -4336,14 +4367,14 @@ def _dimension_callout_api_evidence(
         for source in sources
     )
     nested_read_error = any(
-        read.get("read_status") == "error"
+        read.get("read_status") in {"error", "requires_arguments"}
         for source in sources
         for read in source.get("text_reads", [])
         if isinstance(read, dict)
     )
     if text_returned:
         status = "text_returned"
-    elif any(source.get("read_status") == "error" for source in sources) or nested_read_error:
+    elif any(source.get("read_status") in {"error", "requires_arguments"} for source in sources) or nested_read_error:
         status = "partial"
     elif any(source.get("read_status") == "returned_object" for source in sources):
         status = "object_returned"
@@ -4453,11 +4484,12 @@ def _callout_text_characterization(
         for item in display_text_part_evidence.values()
         if isinstance(item, dict)
     ) or callout_api_evidence.get("status") == "partial"
+    tolerance_type_code = tolerance_evidence.get("type_code")
     return {
         "status": (
             "returned" if has_nonempty_text
-            else "returned_empty" if text_sources
             else "partial" if read_error
+            else "returned_empty" if text_sources
             else "no_text_returned"
         ),
         "text_sources": text_sources,
@@ -4467,7 +4499,8 @@ def _callout_text_characterization(
         "depth_marker_matches": matches(_DEPTH_CALLOUT_PATTERN),
         "multiplicity_marker_matches": matches(_MULTIPLICITY_CALLOUT_PATTERN),
         "hole_markup_matches": matches(_HOLE_MARKUP_PATTERN),
-        "fit_tolerance_type_code": tolerance_evidence.get("type_code"),
+        "tolerance_type_code": tolerance_type_code,
+        "fit_tolerance_type_code": tolerance_type_code if tolerance_type_code == 7 else None,
         "fit_tolerance_type_names": fit_type_names,
         "numeric_limits_inferred": False,
     }
@@ -4543,8 +4576,12 @@ def _view_annotation_record(
         and (isinstance(read.get("text"), str) or read.get("text_values"))
         for read in record["text_reads"]
     )
+    text_read_incomplete = any(
+        read.get("read_status") in {"error", "requires_arguments"}
+        for read in record["text_reads"]
+    )
     record["status"] = "returned_text" if has_text else (
-        "partial" if warnings else "returned"
+        "partial" if warnings or text_read_incomplete else "returned"
     )
     record["warnings"] = warnings.copy()
     return record, warnings
@@ -4685,7 +4722,13 @@ def _view_annotation_evidence(
         warnings.extend(f"Annotation {index} sur {sheet}/{view}: {warning}" for warning in record_warnings)
     evidence["annotations"] = records
     evidence["extracted_annotation_count"] = len(records)
-    evidence["status"] = "partial" if warnings or evidence["truncated"] else "returned"
+    evidence["status"] = (
+        "partial"
+        if warnings
+        or evidence["truncated"]
+        or any(record.get("status") in {"partial", "interface_error"} for record in records)
+        else "returned"
+    )
     evidence["warnings"] = warnings.copy()
     return evidence, warnings
 

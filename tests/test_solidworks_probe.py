@@ -962,6 +962,7 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertTrue(characterization["depth_marker_matches"])
         self.assertEqual(characterization["multiplicity_marker_matches"][0]["text"], "2×")
         self.assertIn("<HOLE-DEPTH>", [item["text"] for item in characterization["hole_markup_matches"]])
+        self.assertEqual(characterization["tolerance_type_code"], 7)
         self.assertEqual(characterization["fit_tolerance_type_code"], 7)
         self.assertEqual(characterization["fit_tolerance_type_names"], ["swTolFIT", "swTolMETRIC"])
         self.assertFalse(characterization["numeric_limits_inferred"])
@@ -969,6 +970,110 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertFalse(raw["dimension_tolerance_evidence"]["maximum"]["valid"])
         self.assertEqual(display.text_calls, [1, 2, 3, 4])
         self.assertEqual(display.hole_callout_reads, 1)
+
+    def test_specific_annotation_text_property_fallback_captures_literal_text(self) -> None:
+        class SpecificAnnotation:
+            @property
+            def GetText(self):
+                return "Annotation lue via propriété GetText"
+
+        annotation = FakeAnnotation(
+            "N1",
+            [0],
+            [None],
+            specific_annotation=SpecificAnnotation(),
+        )
+        view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            annotations=(annotation,),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=fake_typed,
+        )
+
+        view_evidence = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        record = view_evidence["annotations"][0]
+        get_text = next(
+            read for read in record["text_reads"]
+            if read["source"] == "IAnnotation.GetSpecificAnnotation.GetText"
+        )
+        self.assertEqual(get_text["access_mode"], "property_fallback")
+        self.assertEqual(get_text["read_status"], "returned")
+        self.assertEqual(get_text["text"], "Annotation lue via propriété GetText")
+        self.assertEqual(record["status"], "returned_text")
+        self.assertEqual(view_evidence["status"], "returned")
+        self.assertEqual(result["annotation_scan_status"], "returned")
+
+    def test_specific_annotation_text_getter_requiring_arguments_is_explicit(self) -> None:
+        class SpecificAnnotation:
+            def GetText(self, _text_part: int):
+                return "fragment"
+
+        annotation = FakeAnnotation(
+            "D1",
+            [0],
+            [None],
+            specific_annotation=SpecificAnnotation(),
+        )
+        dimension = FakeDimension("D1@Sketch", 0.005, parameter_type=0)
+        display = FakeDisplayDimension(
+            annotation,
+            dimension,
+            display_type=2,
+            diametric=False,
+        )
+        view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            display,
+            annotations=(annotation,),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=fake_typed,
+        )
+
+        dimension_callout = result["dimensions"][0]["callout_text_evidence"]
+        self.assertEqual(dimension_callout["api_evidence"]["status"], "partial")
+        self.assertEqual(dimension_callout["text_characterization"]["status"], "partial")
+        specific_source = dimension_callout["api_evidence"]["sources"][1]
+        get_text = next(
+            read for read in specific_source["text_reads"]
+            if read["source"].endswith(".GetText")
+        )
+        self.assertEqual(get_text["read_status"], "requires_arguments")
+        self.assertIn("required positional argument", get_text["error"])
+
+        view_evidence = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        self.assertEqual(view_evidence["status"], "partial")
+        self.assertEqual(view_evidence["annotations"][0]["status"], "partial")
+        self.assertEqual(result["annotation_scan_status"], "partial")
+
+    def test_non_fit_tolerance_type_code_is_not_labeled_as_fit(self) -> None:
+        annotation = FakeAnnotation("D1", [0], [None])
+        tolerance = FakeTolerance(1, 0.0, 0.0, minimum_status=1, maximum_status=1)
+        dimension = FakeDimension("D1@Sketch", 0.005, parameter_type=0, tolerance=tolerance)
+        display = FakeDisplayDimension(annotation, dimension, display_type=2, diametric=False)
+        result = extract_probe(
+            FakeDrawingDocument(
+                [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+            ),
+            typed=fake_typed,
+        )
+
+        characterization = result["dimensions"][0]["callout_text_evidence"]["text_characterization"]
+        self.assertEqual(characterization["tolerance_type_code"], 1)
+        self.assertIsNone(characterization["fit_tolerance_type_code"])
+        self.assertEqual(characterization["fit_tolerance_type_names"], [])
+        self.assertFalse(characterization["numeric_limits_inferred"])
 
     def test_optional_callout_api_errors_and_absent_values_are_explicit(self) -> None:
         annotation = FakeAnnotation(
