@@ -19,6 +19,7 @@ import json
 import math
 import ntpath
 import os
+import statistics
 import struct
 import sys
 from pathlib import Path
@@ -474,6 +475,294 @@ def _sample_curve_interval(
             return None, error or "Curve sample unavailable"
         points.append(point)
     return points, None
+
+
+def _face_point_proximity_evidence(
+    model_face: Any,
+    points: list[tuple[float, float, float]],
+) -> dict[str, Any]:
+    """Measure sample-to-face distance using IFace2.GetClosestPointOn, without classifying."""
+    evidence: dict[str, Any] = {
+        "status": "not_attempted",
+        "method": "IFace2.GetClosestPointOn",
+        "sample_count": len(points),
+        "compared_sample_count": 0,
+        "coordinate_units": "meters",
+        "distance_summary_m": None,
+        "distance_summary_mm": None,
+        "details": [],
+        "accepted": False,
+        "classification_effect": "none",
+    }
+    if not points:
+        evidence["status"] = "empty_samples"
+        return evidence
+
+    distances: list[float] = []
+    errors: list[dict[str, Any]] = []
+    for sample_index, point in enumerate(points):
+        raw_result, query_error = _try_method(model_face, "GetClosestPointOn", *point)
+        if query_error or raw_result is None:
+            errors.append(
+                {
+                    "sample_index": sample_index,
+                    "error": query_error or "IFace2.GetClosestPointOn returned None",
+                }
+            )
+            continue
+        values = [_finite_float(value) for value in _items(raw_result)]
+        if len(values) < 5 or any(value is None for value in values[:5]):
+            errors.append(
+                {
+                    "sample_index": sample_index,
+                    "error": "IFace2.GetClosestPointOn did not return five finite XYZUV values",
+                    "returned_value_count": len(values),
+                }
+            )
+            continue
+        closest_point = (float(values[0]), float(values[1]), float(values[2]))
+        distance = math.dist(point, closest_point)
+        if not math.isfinite(distance):
+            errors.append({"sample_index": sample_index, "error": "Face distance was non-finite"})
+            continue
+        distances.append(distance)
+        evidence["details"].append(
+            {
+                "sample_index": sample_index,
+                "sample_point_m": [round(value, 12) for value in point],
+                "closest_face_point_m": [round(value, 12) for value in closest_point],
+                "face_uv": [round(float(values[3]), 12), round(float(values[4]), 12)],
+                "distance_m": round(distance, 12),
+            }
+        )
+
+    evidence["compared_sample_count"] = len(distances)
+    if distances:
+        summary_m = {
+            "minimum": round(min(distances), 12),
+            "median": round(statistics.median(distances), 12),
+            "maximum": round(max(distances), 12),
+        }
+        evidence["distance_summary_m"] = summary_m
+        evidence["distance_summary_mm"] = {
+            key: round(value * 1000, 9) for key, value in summary_m.items()
+        }
+    if errors:
+        evidence["errors"] = errors
+    if len(distances) == len(points):
+        evidence["status"] = "returned"
+    elif distances:
+        evidence["status"] = "partial"
+    else:
+        evidence["status"] = "error"
+    return evidence
+
+
+def _silhouette_curve_model_face_proximity_evidence(
+    model_face: Any,
+    curve_samples: list[tuple[float, float, float]],
+    *,
+    view_to_model: Any,
+    math_utility: Any,
+    typed: Callable[[Any, str], Any],
+    view_to_sheet_transform: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Compare curve samples to their mapped face under explicit, unaccepted frame hypotheses."""
+    evidence: dict[str, Any] = {
+        "status": "diagnostic_only",
+        "method": "IFace2.GetClosestPointOn on uniformly sampled ISilhouetteEdge.GetCurve points",
+        "coordinate_units": "meters",
+        "sample_count": len(curve_samples),
+        "coordinate_frame_status": "unverified_hypotheses",
+        "accepted": False,
+        "classification_effect": "none",
+        "topological_identity_established": False,
+        "variants": {},
+        "limitations": [
+            "Proximity to the mapped face does not identify a model edge or establish a topological link.",
+            "Each result is based on sampled points and does not validate a continuous curve or drawing render.",
+            "No distance threshold is used to accept a frame or change a source classification.",
+        ],
+    }
+    variants = evidence["variants"]
+    raw_variant = _face_point_proximity_evidence(model_face, curve_samples)
+    raw_variant["coordinate_frame_hypothesis"] = "raw_GetCurve_values_are_model_coordinates"
+    raw_variant["transform_pipeline"] = []
+    variants["raw_GetCurve_as_model_space"] = raw_variant
+
+    if view_to_model is None or math_utility is None:
+        transform_error = "Inverse ModelToViewTransform or IMathUtility unavailable"
+        for variant_name, hypothesis, pipeline in (
+            (
+                "inverse_ModelToViewTransform",
+                "raw_GetCurve_values_are_view_coordinates",
+                ["inverse_ModelToViewTransform"],
+            ),
+            (
+                "inverse_GetXform_then_inverse_ModelToViewTransform",
+                "raw_GetCurve_values_are_drawing_sheet_coordinates",
+                ["inverse_GetXform", "inverse_ModelToViewTransform"],
+            ),
+        ):
+            variants[variant_name] = {
+                "status": "not_comparable_transform_unavailable",
+                "coordinate_frame_hypothesis": hypothesis,
+                "transform_pipeline": pipeline,
+                "error": transform_error,
+                "accepted": False,
+                "classification_effect": "none",
+            }
+        return evidence
+
+    model_samples, transform_error = _transform_sample_points(
+        curve_samples,
+        view_to_model,
+        math_utility,
+        typed,
+    )
+    if transform_error or model_samples is None:
+        variants["inverse_ModelToViewTransform"] = {
+            "status": "transform_error",
+            "coordinate_frame_hypothesis": "raw_GetCurve_values_are_view_coordinates",
+            "transform_pipeline": ["inverse_ModelToViewTransform"],
+            "error": transform_error or "Could not transform samples to model coordinates",
+            "accepted": False,
+            "classification_effect": "none",
+        }
+    else:
+        inverse_variant = _face_point_proximity_evidence(model_face, model_samples)
+        inverse_variant["coordinate_frame_hypothesis"] = "raw_GetCurve_values_are_view_coordinates"
+        inverse_variant["transform_pipeline"] = ["inverse_ModelToViewTransform"]
+        variants["inverse_ModelToViewTransform"] = inverse_variant
+
+    drawing_view_samples: list[tuple[float, float, float]] = []
+    localization_error = None
+    for point in curve_samples:
+        view_point, localization_error = _drawing_space_point_to_view_space(
+            point,
+            view_to_sheet_transform,
+        )
+        if localization_error or view_point is None:
+            break
+        drawing_view_samples.append(view_point)
+    if localization_error or len(drawing_view_samples) != len(curve_samples):
+        variants["inverse_GetXform_then_inverse_ModelToViewTransform"] = {
+            "status": "transform_error",
+            "coordinate_frame_hypothesis": "raw_GetCurve_values_are_drawing_sheet_coordinates",
+            "transform_pipeline": ["inverse_GetXform", "inverse_ModelToViewTransform"],
+            "error": localization_error or "Could not normalize all sheet-space samples",
+            "accepted": False,
+            "classification_effect": "none",
+        }
+    else:
+        sheet_model_samples, sheet_transform_error = _transform_sample_points(
+            drawing_view_samples,
+            view_to_model,
+            math_utility,
+            typed,
+        )
+        if sheet_transform_error or sheet_model_samples is None:
+            variants["inverse_GetXform_then_inverse_ModelToViewTransform"] = {
+                "status": "transform_error",
+                "coordinate_frame_hypothesis": "raw_GetCurve_values_are_drawing_sheet_coordinates",
+                "transform_pipeline": ["inverse_GetXform", "inverse_ModelToViewTransform"],
+                "error": sheet_transform_error or "Could not transform normalized samples to model coordinates",
+                "accepted": False,
+                "classification_effect": "none",
+            }
+        else:
+            sheet_variant = _face_point_proximity_evidence(model_face, sheet_model_samples)
+            sheet_variant["coordinate_frame_hypothesis"] = "raw_GetCurve_values_are_drawing_sheet_coordinates"
+            sheet_variant["transform_pipeline"] = ["inverse_GetXform", "inverse_ModelToViewTransform"]
+            variants["inverse_GetXform_then_inverse_ModelToViewTransform"] = sheet_variant
+    return evidence
+
+
+def _silhouette_curve_sampling_repeatability_evidence(
+    silhouette_edge: Any,
+    typed: Callable[[Any, str], Any],
+    *,
+    initial_start_point: tuple[float, float, float],
+    initial_end_point: tuple[float, float, float],
+    initial_interval: tuple[float, float],
+    initial_samples: list[tuple[float, float, float]],
+) -> dict[str, Any]:
+    """Repeat the silhouette getters and sampling to expose within-run variability."""
+    evidence: dict[str, Any] = {
+        "status": "not_attempted",
+        "method": "repeat ISilhouetteEdge.GetCurve, GetStartPoint, GetEndPoint and uniform Evaluate2 sampling",
+        "coordinate_units": "meters",
+        "coordinate_frame_status": "unverified",
+        "initial_parameter_interval": [round(value, 12) for value in initial_interval],
+        "initial_sample_count": len(initial_samples),
+        "accepted": False,
+        "classification_effect": "none",
+    }
+    raw_curve, curve_error = _try_method(silhouette_edge, "GetCurve")
+    if curve_error or raw_curve is None:
+        evidence["status"] = "repeat_curve_error"
+        evidence["error"] = curve_error or "Repeated GetCurve returned None"
+        return evidence
+    try:
+        repeat_curve = typed(raw_curve, "ICurve")
+    except Exception as exc:
+        evidence["status"] = "repeat_curve_interface_error"
+        evidence["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        return evidence
+
+    raw_start, start_error = _try_method(silhouette_edge, "GetStartPoint")
+    raw_end, end_error = _try_method(silhouette_edge, "GetEndPoint")
+    if start_error or end_error or raw_start is None or raw_end is None:
+        evidence["status"] = "repeat_endpoint_error"
+        evidence["error"] = start_error or end_error or "Repeated silhouette endpoint returned None"
+        return evidence
+    repeat_start, repeat_start_error = _point_coordinates(raw_start, typed)
+    repeat_end, repeat_end_error = _point_coordinates(raw_end, typed)
+    if repeat_start_error or repeat_end_error or repeat_start is None or repeat_end is None:
+        evidence["status"] = "repeat_endpoint_coordinate_error"
+        evidence["error"] = repeat_start_error or repeat_end_error or "Repeated silhouette endpoint XYZ unavailable"
+        return evidence
+
+    repeat_interval, interval_error = _silhouette_curve_parameter_interval(
+        repeat_curve,
+        repeat_start,
+        repeat_end,
+    )
+    if interval_error or repeat_interval is None:
+        evidence["status"] = "repeat_parameter_interval_error"
+        evidence["error"] = interval_error or "Repeated silhouette curve interval unavailable"
+        return evidence
+    repeat_samples, sample_error = _sample_curve_interval(repeat_curve, repeat_interval)
+    if sample_error or repeat_samples is None:
+        evidence["status"] = "repeat_sample_error"
+        evidence["error"] = sample_error or "Repeated silhouette samples unavailable"
+        return evidence
+    if len(initial_samples) != len(repeat_samples):
+        evidence["status"] = "sample_count_mismatch"
+        evidence["repeat_parameter_interval"] = [round(value, 12) for value in repeat_interval]
+        evidence["repeat_sample_count"] = len(repeat_samples)
+        return evidence
+
+    same_order_deltas = [math.dist(left, right) for left, right in zip(initial_samples, repeat_samples)]
+    reversed_order_deltas = [
+        math.dist(left, right) for left, right in zip(initial_samples, reversed(repeat_samples))
+    ]
+    evidence.update(
+        {
+            "status": "compared",
+            "repeat_start_point_m": [round(value, 12) for value in repeat_start],
+            "repeat_end_point_m": [round(value, 12) for value in repeat_end],
+            "repeat_parameter_interval": [round(value, 12) for value in repeat_interval],
+            "repeat_sample_count": len(repeat_samples),
+            "start_endpoint_delta_m": round(math.dist(initial_start_point, repeat_start), 12),
+            "end_endpoint_delta_m": round(math.dist(initial_end_point, repeat_end), 12),
+            "same_order_max_sample_delta_m": round(max(same_order_deltas), 12),
+            "same_order_median_sample_delta_m": round(statistics.median(same_order_deltas), 12),
+            "reversed_order_max_sample_delta_m": round(max(reversed_order_deltas), 12),
+            "reversed_order_median_sample_delta_m": round(statistics.median(reversed_order_deltas), 12),
+        }
+    )
+    return evidence
 
 
 def _within_parameter_interval(parameter: float, interval: tuple[float, float]) -> bool:
@@ -983,9 +1272,9 @@ def _silhouette_curve_face_edge_evidence(
     source_polyline: dict[str, Any] | None = None,
     view_to_sheet_transform: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Compare face-boundary curves using raw, transformed, and projected polylines.
+    """Collect face-edge, polyline-frame, model-face-proximity, and repeatability diagnostics.
 
-    Both comparisons are diagnostic only; neither changes the source-edge
+    Every geometric comparison is diagnostic only; none changes the source-edge
     classification or accepts a topological link automatically.
     """
     evidence: dict[str, Any] = {
@@ -1012,6 +1301,8 @@ def _silhouette_curve_face_edge_evidence(
         "curve_face_edge_view_transform_match_accepted": False,
         "source_curve_polyline_frame_status": "not_attempted",
         "source_curve_polyline_frame_details": {},
+        "curve_model_face_proximity": {"status": "not_attempted"},
+        "curve_sampling_repeatability": {"status": "not_attempted"},
         "curve_face_edge_polyline_match_status": "not_attempted",
         "curve_face_edge_polyline_match_tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
         "curve_face_edge_polyline_match_method": "bidirectional_sampled_curve_vs_GetPolylines7_source_polyline",
@@ -1069,6 +1360,15 @@ def _silhouette_curve_face_edge_evidence(
         evidence["curve_face_edge_match_error"] = sample_error or "Silhouette curve samples unavailable"
         return evidence
 
+    evidence["curve_sampling_repeatability"] = _silhouette_curve_sampling_repeatability_evidence(
+        silhouette_edge,
+        typed,
+        initial_start_point=start_point,
+        initial_end_point=end_point,
+        initial_interval=silhouette_interval,
+        initial_samples=silhouette_samples,
+    )
+
     model_to_view = None
     view_to_model = None
     view_transform_error = None
@@ -1090,6 +1390,14 @@ def _silhouette_curve_face_edge_evidence(
             evidence["curve_face_edge_view_transform_frame_status"] = "unverified_view_space_hypothesis"
 
     view_transform_ready = model_to_view is not None and view_to_model is not None and math_utility is not None
+    evidence["curve_model_face_proximity"] = _silhouette_curve_model_face_proximity_evidence(
+        model_face,
+        silhouette_samples,
+        view_to_model=view_to_model if view_transform_ready else None,
+        math_utility=math_utility if view_transform_ready else None,
+        typed=typed,
+        view_to_sheet_transform=view_to_sheet_transform,
+    )
     source_polyline_points, source_polyline_error = _polyline_points_m(source_polyline)
     if source_polyline_error or source_polyline_points is None:
         evidence["source_curve_polyline_frame_status"] = "polyline_unavailable"
@@ -1493,6 +1801,8 @@ def _silhouette_face_curve_evidence(
         "curve_face_edge_view_transform_match_accepted": False,
         "source_curve_polyline_frame_status": "not_attempted",
         "source_curve_polyline_frame_details": {},
+        "curve_model_face_proximity": {"status": "not_attempted"},
+        "curve_sampling_repeatability": {"status": "not_attempted"},
         "curve_face_edge_polyline_match_status": "not_attempted",
         "curve_face_edge_polyline_match_tolerance_m": None,
         "curve_face_edge_polyline_match_method": None,
@@ -2518,6 +2828,8 @@ def _hlv_edge_visibility_comparison(
             "source_silhouette_curve_face_edge_view_transform_match_accepted": False,
             "source_silhouette_curve_polyline_frame_status": "not_attempted",
             "source_silhouette_curve_polyline_frame_details": {},
+            "source_silhouette_curve_model_face_proximity": {"status": "not_attempted"},
+            "source_silhouette_curve_sampling_repeatability": {"status": "not_attempted"},
             "source_silhouette_curve_face_edge_polyline_match_status": "not_attempted",
             "source_silhouette_curve_face_edge_polyline_match_tolerance_m": None,
             "source_silhouette_curve_face_edge_polyline_match_method": None,
@@ -2651,6 +2963,8 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_face_edge_view_transform_match_accepted"] = face_curve_evidence["curve_face_edge_view_transform_match_accepted"]
                     record["source_silhouette_curve_polyline_frame_status"] = face_curve_evidence["source_curve_polyline_frame_status"]
                     record["source_silhouette_curve_polyline_frame_details"] = face_curve_evidence["source_curve_polyline_frame_details"]
+                    record["source_silhouette_curve_model_face_proximity"] = face_curve_evidence["curve_model_face_proximity"]
+                    record["source_silhouette_curve_sampling_repeatability"] = face_curve_evidence["curve_sampling_repeatability"]
                     record["source_silhouette_curve_face_edge_polyline_match_status"] = face_curve_evidence["curve_face_edge_polyline_match_status"]
                     record["source_silhouette_curve_face_edge_polyline_match_tolerance_m"] = face_curve_evidence["curve_face_edge_polyline_match_tolerance_m"]
                     record["source_silhouette_curve_face_edge_polyline_match_method"] = face_curve_evidence["curve_face_edge_polyline_match_method"]
@@ -2680,6 +2994,8 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_face_edge_view_transform_probe_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_face_edge_view_transform_match_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_polyline_frame_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_model_face_proximity"] = {"status": "not_attempted_view_unverified"}
+                    record["source_silhouette_curve_sampling_repeatability"] = {"status": "not_attempted_view_unverified"}
                     record["source_silhouette_curve_face_edge_polyline_match_status"] = "not_attempted_view_unverified"
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
@@ -3635,6 +3951,9 @@ def extract_probe(
         )
         limitations.append(
             "La comparaison échantillonnée d'une courbe silhouette aux courbes des arêtes de sa face modèle rapporte séparément les candidates en coordonnées brutes et sous l'hypothèse que la courbe silhouette est en espace de vue (IView.ModelToViewTransform). Le repère de GetCurve/GetStartPoint/GetEndPoint et le seuil restent à valider sur SOLIDWORKS natif. Aucune candidate n'est acceptée comme lien, identité persistante, style ou rendu, et la classification de la source ne change pas."
+        )
+        limitations.append(
+            "Les distances IFace2.GetClosestPointOn sous les hypothèses de repère et les répétitions de GetCurve/GetStartPoint/GetEndPoint sont des diagnostics d'échantillons seulement. Elles ne valident aucun repère, ne prouvent pas l'identité d'une arête, un lien topologique ou le rendu, et ne modifient aucune classification."
         )
     if not include_dimensions:
         limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")

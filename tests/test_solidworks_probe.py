@@ -7,7 +7,9 @@ import unittest
 from unittest.mock import patch
 
 from tools.solidworks_probe import (
+    _face_point_proximity_evidence,
     _sampled_geometry_pair_deviation_components,
+    _silhouette_curve_model_face_proximity_evidence,
     _transform_point_coordinates,
     _typed_factory,
     extract_probe,
@@ -100,15 +102,24 @@ class FakeFace:
         corresponding_entity=None,
         edges=(),
         edges_error: Exception | None = None,
+        closest_point_fn=None,
     ) -> None:
         self.reference = reference
         self.surface = surface
         self.corresponding_entity = corresponding_entity if corresponding_entity is not None else self
         self.edges = tuple(edges)
         self.edges_error = edges_error
+        self.closest_point_fn = closest_point_fn
+        self.closest_point_calls = []
 
     def GetSurface(self):
         return self.surface
+
+    def GetClosestPointOn(self, x: float, y: float, z: float):
+        self.closest_point_calls.append((x, y, z))
+        if self.closest_point_fn is not None:
+            return self.closest_point_fn(x, y, z)
+        return (x, y, z, 0.0, 0.0)
 
     def GetEdges(self):
         if self.edges_error is not None:
@@ -1365,8 +1376,18 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(record["source_silhouette_curve_face_edge_view_transform_match_count"], 0)
         self.assertFalse(record["source_silhouette_curve_face_edge_view_transform_match_accepted"])
         self.assertEqual(source_edge.silhouette_face_reads, 1)
-        self.assertEqual(source_edge.silhouette_curve_reads, 1)
+        self.assertEqual(source_edge.silhouette_curve_reads, 2)
         self.assertEqual(source_curve.identity_reads, 1)
+        proximity = record["source_silhouette_curve_model_face_proximity"]
+        self.assertEqual(proximity["classification_effect"], "none")
+        self.assertFalse(proximity["topological_identity_established"])
+        self.assertEqual(
+            proximity["variants"]["raw_GetCurve_as_model_space"]["status"],
+            "returned",
+        )
+        repeatability = record["source_silhouette_curve_sampling_repeatability"]
+        self.assertEqual(repeatability["status"], "compared")
+        self.assertEqual(repeatability["same_order_max_sample_delta_m"], 0.0)
         self.assertIn(source_face, model.Extension.corresponding_entity_calls)
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
@@ -1383,6 +1404,60 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertAlmostEqual(curve_to_polyline, 0.25)
         self.assertAlmostEqual(polyline_to_curve, 0.0)
         self.assertAlmostEqual(symmetric, 0.25)
+
+    def test_face_point_proximity_reports_xyzuv_distances_without_acceptance(self) -> None:
+        face = FakeFace(
+            b"face",
+            FakeSurface(cylindrical=False),
+            closest_point_fn=lambda x, y, z: (0.0, y, z, x, 0.0),
+        )
+        samples = [(0.001, 0.0, 0.0), (0.003, 0.0, 0.0), (0.005, 0.0, 0.0)]
+
+        evidence = _face_point_proximity_evidence(face, samples)
+
+        self.assertEqual(evidence["status"], "returned")
+        self.assertEqual(evidence["sample_count"], 3)
+        self.assertEqual(evidence["compared_sample_count"], 3)
+        self.assertEqual(evidence["distance_summary_m"]["minimum"], 0.001)
+        self.assertEqual(evidence["distance_summary_m"]["median"], 0.003)
+        self.assertEqual(evidence["distance_summary_m"]["maximum"], 0.005)
+        self.assertEqual(evidence["distance_summary_mm"]["maximum"], 5.0)
+        self.assertEqual(evidence["details"][0]["face_uv"], [0.001, 0.0])
+        self.assertFalse(evidence["accepted"])
+        self.assertEqual(evidence["classification_effect"], "none")
+        self.assertEqual(len(face.closest_point_calls), 3)
+
+    def test_face_proximity_keeps_coordinate_frames_as_unaccepted_hypotheses(self) -> None:
+        face = FakeFace(
+            b"face",
+            FakeSurface(cylindrical=False),
+            closest_point_fn=lambda x, y, z: (0.0, y, z, 0.0, 0.0),
+        )
+        evidence = _silhouette_curve_model_face_proximity_evidence(
+            face,
+            [(1.0, 0.0, 0.0), (1.0, 1.0, 0.0)],
+            view_to_model=FakeMathTransform(),
+            math_utility=FakeMathUtility(),
+            typed=fake_typed,
+            view_to_sheet_transform={"origin_sheet_mm": [1000.0, 0.0], "scale": 1.0},
+        )
+
+        variants = evidence["variants"]
+        self.assertEqual(
+            variants["raw_GetCurve_as_model_space"]["distance_summary_m"]["maximum"],
+            1.0,
+        )
+        self.assertEqual(
+            variants["inverse_ModelToViewTransform"]["distance_summary_m"]["maximum"],
+            1.0,
+        )
+        self.assertEqual(
+            variants["inverse_GetXform_then_inverse_ModelToViewTransform"]["distance_summary_m"]["maximum"],
+            0.0,
+        )
+        self.assertFalse(evidence["accepted"])
+        self.assertFalse(evidence["topological_identity_established"])
+        self.assertEqual(evidence["classification_effect"], "none")
 
     def test_hlv_known_visible_model_edge_calibrates_transform_against_its_polyline(self) -> None:
         component = FakeComponent("Part-1")

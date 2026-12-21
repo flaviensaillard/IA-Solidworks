@@ -355,3 +355,22 @@ Les comparaisons transformées des courbes candidates des arêtes de face dans c
 La sonde de travail applique désormais `IMathTransform.ArrayData` directement (`scale × R × point + translation`) et ne retombe sur `IMathPoint.MultiplyTransform` que si les données de matrice sont indisponibles ou inutilisables. Le même chemin est utilisé pour la transformation inverse dans les comparaisons de courbes. Les tests simulés couvrent l'application directe avec rotation, translation et échelle, le repli COM, la normalisation `GetXform` et les coordonnées exportées.
 
 La prochaine exécution, après récupération du nouveau commit, doit recalculer sous SOLIDWORKS les comparaisons des courbes des deux arêtes de face avec cette application corrigée. Elle est distincte de la sonde précédente : les valeurs directionnelles transformées et les résultats des candidates seront maintenant issus de `ArrayData` direct. Le nouvel export permettra aussi de revérifier les rapprochements courbe/polyligne entre indices avec les échantillons corrigés. Elle ne modifiera pas les classifications; toute coïncidence restera un constat géométrique, sans conclusion d'identité, de topologie ou de rendu caché.
+
+## Diagnostic ciblé préparé après le rapport `090564d`
+
+Le recalcul hors ligne du rapport natif `solidworks-hlv-edge-silhouette-arraydata-090564d.json` confirme que l'application directe de `ModelToViewTransform.ArrayData` reproduit les points transformés enregistrés pour les 15 contrôles de calibration de la vue 4. Ce contrôle confirme le calcul sur cet échantillon, pas l'étalonnage global : les écarts contrôle/polyligne atteignent 31,82 mm en vue 2, 150 mm en vue 3 et 31,82 mm en vue 4. Pour les silhouettes, neuf paires sur douze sont sous 0,001 mm au même indice dans les deux directions ; les trois exceptions ont une polyligne d'un autre indice à proximité échantillonnée nulle. Aucune de ces distances ne justifie une réassociation ou une identité.
+
+Les 12 sources non résolues des vues 3 et 4 ont une face mappée et une courbe `GetCurve`, mais les 24 comparaisons aux deux arêtes de face par source ne donnent aucune candidate acceptée. Le prochain diagnostic ajoute deux lectures en mode ciblé, sans écriture ni changement de mode :
+
+- `IFace2.GetClosestPointOn` sur les neuf points d'échantillonnage de `ISilhouetteEdge.GetCurve`, dans trois hypothèses séparées : coordonnées brutes déjà en espace modèle ; `inverse ModelToViewTransform` ; `inverse GetXform` puis `inverse ModelToViewTransform`. La méthode SolidWorks [`IFace2.GetClosestPointOn`](https://help.solidworks.com/2019/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IFace2~GetClosestPointOn.html) renvoie cinq doubles — XYZ du point le plus proche sur la face puis UV — et les distances sont consignées en mètres et millimètres. Aucun seuil ne décide qu'un repère est bon ; une proximité de face n'identifie pas une arête et ne prouve pas de lien topologique.
+- Un second appel à `ISilhouetteEdge.GetCurve`, `GetStartPoint` et `GetEndPoint`, suivi du même échantillonnage, afin de comparer les extrémités et les points entre deux lectures dans une même exécution. Cette comparaison ne décide pas si la courbe est stable au-delà des valeurs mesurées et ne modifie pas la classification.
+
+Les deux champs sont explicitement diagnostiques : `accepted` reste `false`, `classification_effect` vaut `none`, et les 12 sources restent `source_model_entity_unavailable`. Ils ne prouvent ni l'identité d'une arête, ni le rendu des pointillés. L'aide officielle indique aussi que les polylignes qui représentent des silhouettes ne correspondent pas nécessairement à une arête de modèle ; cela explique pourquoi les candidates de bord de face ne sont pas, à elles seules, une voie suffisante vers une identité topologique ([`GetPolylines7`](https://help.solidworks.com/2015/English/api/sldworksapi/SolidWorks.interop.sldworks~SolidWorks.Interop.sldworks.IView~GetPolylines7.html)).
+
+Commande ciblée à exécuter après mise à jour du clone Windows sur la branche de travail :
+
+```powershell
+py -3.11 "C:\Users\flavien.saillard\IA-Solidworks\tools\solidworks_probe.py" "C:\Users\flavien.saillard\IA-Solidworks\24-019-5298.SLDDRW" --view-edge-visibility-only --out "$env:TEMP\solidworks-hlv-edge-silhouette-face-frame-proximity.json"
+```
+
+Le rapport JSON produit dans `%TEMP%` pourra être joint ici pour l'analyse hors ligne. Il n'est pas nécessaire de joindre ni d'archiver la mise en plan dans le dépôt.
