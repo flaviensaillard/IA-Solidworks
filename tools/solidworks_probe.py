@@ -587,16 +587,39 @@ def _point_to_polyline_distance(
     return min(distances)
 
 
+def _sampled_geometry_pair_deviation_components(
+    left_points: list[tuple[float, float, float]],
+    right_points: list[tuple[float, float, float]],
+) -> tuple[float | None, float | None, float | None]:
+    """Return both directed sampled distances and their symmetric maximum."""
+    if not left_points or not right_points:
+        return None, None, None
+    left_to_right = max(_point_to_polyline_distance(point, right_points) for point in left_points)
+    right_to_left = max(_point_to_polyline_distance(point, left_points) for point in right_points)
+    return left_to_right, right_to_left, max(left_to_right, right_to_left)
+
+
 def _sampled_geometry_pair_deviation(
     left_points: list[tuple[float, float, float]],
     right_points: list[tuple[float, float, float]],
 ) -> float | None:
     """Approximate symmetric Hausdorff deviation between two sampled polylines."""
-    if not left_points or not right_points:
-        return None
-    left_to_right = max(_point_to_polyline_distance(point, right_points) for point in left_points)
-    right_to_left = max(_point_to_polyline_distance(point, left_points) for point in right_points)
-    return max(left_to_right, right_to_left)
+    return _sampled_geometry_pair_deviation_components(left_points, right_points)[2]
+
+
+def _curve_polyline_directional_deviation_record(
+    curve_to_polyline: float | None,
+    polyline_to_curve: float | None,
+) -> dict[str, float | None]:
+    """Name the two directions of the sampled curve/polyline comparison."""
+    return {
+        "curve_samples_to_polyline_max_deviation_m": (
+            None if curve_to_polyline is None else round(curve_to_polyline, 12)
+        ),
+        "polyline_points_to_curve_samples_max_deviation_m": (
+            None if polyline_to_curve is None else round(polyline_to_curve, 12)
+        ),
+    }
 
 
 def _drawing_space_point_to_view_space(
@@ -805,10 +828,21 @@ def _model_to_view_polyline_calibration(
             details.append(detail)
             continue
 
-        raw_deviation = _sampled_geometry_pair_deviation(samples, polyline_points)
+        curve_to_polyline, polyline_to_curve, raw_deviation = _sampled_geometry_pair_deviation_components(
+            samples,
+            polyline_points,
+        )
+        detail["curve_sample_count"] = len(samples)
+        detail["polyline_point_count"] = len(polyline_points)
         detail["raw_model_curve_vs_getpolylines7_max_deviation_m"] = (
             None if raw_deviation is None else round(raw_deviation, 12)
         )
+        detail["directional_max_deviations_m"] = {
+            "raw_model_curve_vs_getpolylines7": _curve_polyline_directional_deviation_record(
+                curve_to_polyline,
+                polyline_to_curve,
+            )
+        }
         transformed_samples, sample_transform_error = _transform_sample_points(
             samples,
             model_to_view,
@@ -820,9 +854,15 @@ def _model_to_view_polyline_calibration(
             detail["error"] = sample_transform_error or "Model-to-view samples unavailable"
             details.append(detail)
             continue
-        full_deviation = _sampled_geometry_pair_deviation(transformed_samples, polyline_points)
+        curve_to_polyline, polyline_to_curve, full_deviation = _sampled_geometry_pair_deviation_components(
+            transformed_samples,
+            polyline_points,
+        )
         detail["model_to_view_vs_getpolylines7_max_deviation_m"] = (
             None if full_deviation is None else round(full_deviation, 12)
+        )
+        detail["directional_max_deviations_m"]["model_to_view_vs_getpolylines7"] = (
+            _curve_polyline_directional_deviation_record(curve_to_polyline, polyline_to_curve)
         )
         localized_samples: list[tuple[float, float, float]] = []
         localization_error = None
@@ -835,11 +875,17 @@ def _model_to_view_polyline_calibration(
             detail["model_to_view_then_inverse_getxform_status"] = "not_available"
             detail["model_to_view_then_inverse_getxform_error"] = localization_error
         else:
-            local_deviation = _sampled_geometry_pair_deviation(localized_samples, polyline_points)
+            curve_to_polyline, polyline_to_curve, local_deviation = _sampled_geometry_pair_deviation_components(
+                localized_samples,
+                polyline_points,
+            )
             detail["model_to_view_then_inverse_getxform_status"] = "compared"
             detail["model_to_view_then_inverse_getxform_vs_getpolylines7_max_deviation_m"] = (
                 None if local_deviation is None else round(local_deviation, 12)
             )
+            detail["directional_max_deviations_m"][
+                "model_to_view_then_inverse_getxform_vs_getpolylines7"
+            ] = _curve_polyline_directional_deviation_record(curve_to_polyline, polyline_to_curve)
         detail["status"] = "compared"
         details.append(detail)
 
@@ -992,14 +1038,24 @@ def _silhouette_curve_face_edge_evidence(
         }
         evidence["curve_face_edge_polyline_match_status"] = "not_comparable_source_polyline_unavailable"
     else:
+        curve_to_polyline, polyline_to_curve, raw_source_deviation = _sampled_geometry_pair_deviation_components(
+            silhouette_samples,
+            source_polyline_points,
+        )
         frame_details: dict[str, Any] = {
             "method": "symmetric_sampled_curve_vs_own_GetPolylines7_polyline",
             "coordinate_units": "meters",
             "polyline_point_count": len(source_polyline_points),
-            "raw_GetCurve_vs_GetPolylines7_max_deviation_m": round(
-                _sampled_geometry_pair_deviation(silhouette_samples, source_polyline_points) or 0.0,
-                12,
+            "curve_sample_count": len(silhouette_samples),
+            "raw_GetCurve_vs_GetPolylines7_max_deviation_m": (
+                None if raw_source_deviation is None else round(raw_source_deviation, 12)
             ),
+            "directional_max_deviations_m": {
+                "raw_GetCurve_vs_GetPolylines7": _curve_polyline_directional_deviation_record(
+                    curve_to_polyline,
+                    polyline_to_curve,
+                )
+            },
         }
         if view_transform_ready:
             transformed_source_samples, source_transform_error = _transform_sample_points(
@@ -1012,13 +1068,18 @@ def _silhouette_curve_face_edge_evidence(
                 frame_details["ModelToViewTransform_status"] = "error"
                 frame_details["ModelToViewTransform_error"] = source_transform_error
             else:
-                transformed_source_deviation = _sampled_geometry_pair_deviation(
-                    transformed_source_samples,
-                    source_polyline_points,
+                curve_to_polyline, polyline_to_curve, transformed_source_deviation = (
+                    _sampled_geometry_pair_deviation_components(
+                        transformed_source_samples,
+                        source_polyline_points,
+                    )
                 )
                 frame_details["ModelToViewTransform_vs_GetPolylines7_max_deviation_m"] = (
                     None if transformed_source_deviation is None else round(transformed_source_deviation, 12)
                 )
+                frame_details["directional_max_deviations_m"][
+                    "ModelToViewTransform_vs_GetPolylines7"
+                ] = _curve_polyline_directional_deviation_record(curve_to_polyline, polyline_to_curve)
                 localized_source_samples: list[tuple[float, float, float]] = []
                 localization_error = None
                 for point in transformed_source_samples:
@@ -1033,13 +1094,18 @@ def _silhouette_curve_face_edge_evidence(
                     frame_details["ModelToViewTransform_then_inverse_GetXform_status"] = "not_available"
                     frame_details["ModelToViewTransform_then_inverse_GetXform_error"] = localization_error
                 else:
-                    localized_source_deviation = _sampled_geometry_pair_deviation(
-                        localized_source_samples,
-                        source_polyline_points,
+                    curve_to_polyline, polyline_to_curve, localized_source_deviation = (
+                        _sampled_geometry_pair_deviation_components(
+                            localized_source_samples,
+                            source_polyline_points,
+                        )
                     )
                     frame_details["ModelToViewTransform_then_inverse_GetXform_vs_GetPolylines7_max_deviation_m"] = (
                         None if localized_source_deviation is None else round(localized_source_deviation, 12)
                     )
+                    frame_details["directional_max_deviations_m"][
+                        "ModelToViewTransform_then_inverse_GetXform_vs_GetPolylines7"
+                    ] = _curve_polyline_directional_deviation_record(curve_to_polyline, polyline_to_curve)
         evidence["source_curve_polyline_frame_status"] = (
             "reported_frame_hypotheses" if view_transform_ready else "raw_only_transform_unavailable"
         )
@@ -1155,13 +1221,18 @@ def _silhouette_curve_face_edge_evidence(
                 polyline_details.append(polyline_detail)
                 continue
             _candidate_curve, _candidate_interval, candidate_samples = candidate_record
-            raw_polyline_deviation = _sampled_geometry_pair_deviation(
-                candidate_samples,
-                source_polyline_points,
+            curve_to_polyline, polyline_to_curve, raw_polyline_deviation = (
+                _sampled_geometry_pair_deviation_components(candidate_samples, source_polyline_points)
             )
             polyline_detail["raw_model_curve_vs_source_polyline_max_deviation_m"] = (
                 None if raw_polyline_deviation is None else round(raw_polyline_deviation, 12)
             )
+            polyline_detail["directional_max_deviations_m"] = {
+                "raw_model_curve_vs_source_polyline": _curve_polyline_directional_deviation_record(
+                    curve_to_polyline,
+                    polyline_to_curve,
+                )
+            }
             if raw_polyline_deviation is not None and raw_polyline_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M:
                 polyline_variant_indices["raw_model_curve"].append(edge_index)
 
@@ -1179,13 +1250,18 @@ def _silhouette_curve_face_edge_evidence(
                     polyline_variant_errors["model_to_view_then_inverse_getxform"] += 1
                     polyline_details.append(polyline_detail)
                     continue
-                full_polyline_deviation = _sampled_geometry_pair_deviation(
-                    transformed_candidate_samples,
-                    source_polyline_points,
+                curve_to_polyline, polyline_to_curve, full_polyline_deviation = (
+                    _sampled_geometry_pair_deviation_components(
+                        transformed_candidate_samples,
+                        source_polyline_points,
+                    )
                 )
                 polyline_detail["model_to_view_transform_vs_source_polyline_max_deviation_m"] = (
                     None if full_polyline_deviation is None else round(full_polyline_deviation, 12)
                 )
+                polyline_detail["directional_max_deviations_m"][
+                    "model_to_view_transform_vs_source_polyline"
+                ] = _curve_polyline_directional_deviation_record(curve_to_polyline, polyline_to_curve)
                 if (
                     full_polyline_deviation is not None
                     and full_polyline_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M
@@ -1207,14 +1283,19 @@ def _silhouette_curve_face_edge_evidence(
                     polyline_detail["model_to_view_then_inverse_getxform_error"] = localization_error
                     polyline_variant_errors["model_to_view_then_inverse_getxform"] += 1
                 else:
-                    localized_polyline_deviation = _sampled_geometry_pair_deviation(
-                        localized_candidate_samples,
-                        source_polyline_points,
+                    curve_to_polyline, polyline_to_curve, localized_polyline_deviation = (
+                        _sampled_geometry_pair_deviation_components(
+                            localized_candidate_samples,
+                            source_polyline_points,
+                        )
                     )
                     polyline_detail["model_to_view_then_inverse_getxform_status"] = "compared"
                     polyline_detail["model_to_view_then_inverse_getxform_vs_source_polyline_max_deviation_m"] = (
                         None if localized_polyline_deviation is None else round(localized_polyline_deviation, 12)
                     )
+                    polyline_detail["directional_max_deviations_m"][
+                        "model_to_view_then_inverse_getxform_vs_source_polyline"
+                    ] = _curve_polyline_directional_deviation_record(curve_to_polyline, polyline_to_curve)
                     if (
                         localized_polyline_deviation is not None
                         and localized_polyline_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M

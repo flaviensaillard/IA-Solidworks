@@ -6,7 +6,12 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from tools.solidworks_probe import _typed_factory, extract_probe, main
+from tools.solidworks_probe import (
+    _sampled_geometry_pair_deviation_components,
+    _typed_factory,
+    extract_probe,
+    main,
+)
 
 
 class FakeExtension:
@@ -1313,6 +1318,19 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
 
+    def test_sampled_directional_deviations_identify_partial_polyline_coverage(self) -> None:
+        curve_samples = [(0.0, 0.0, 0.0), (0.5, 0.0, 0.0), (1.0, 0.0, 0.0)]
+        polyline_segment = [(0.25, 0.0, 0.0), (0.75, 0.0, 0.0)]
+
+        curve_to_polyline, polyline_to_curve, symmetric = _sampled_geometry_pair_deviation_components(
+            curve_samples,
+            polyline_segment,
+        )
+
+        self.assertAlmostEqual(curve_to_polyline, 0.25)
+        self.assertAlmostEqual(polyline_to_curve, 0.0)
+        self.assertAlmostEqual(symmetric, 0.25)
+
     def test_hlv_known_visible_model_edge_calibrates_transform_against_its_polyline(self) -> None:
         component = FakeComponent("Part-1")
         model_edge = FakeEdge(
@@ -1350,8 +1368,13 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(calibration["control_edge_count"], 1)
         self.assertEqual(calibration["model_to_view_transform_array_data_status"], "returned")
         detail = calibration["details"][0]
+        self.assertEqual(detail["curve_sample_count"], 9)
+        self.assertEqual(detail["polyline_point_count"], 2)
         self.assertGreater(detail["raw_model_curve_vs_getpolylines7_max_deviation_m"], 1.0)
         self.assertAlmostEqual(detail["model_to_view_vs_getpolylines7_max_deviation_m"], 0.0)
+        model_to_view_directions = detail["directional_max_deviations_m"]["model_to_view_vs_getpolylines7"]
+        self.assertAlmostEqual(model_to_view_directions["curve_samples_to_polyline_max_deviation_m"], 0.0)
+        self.assertAlmostEqual(model_to_view_directions["polyline_points_to_curve_samples_max_deviation_m"], 0.0)
         self.assertGreater(
             detail["model_to_view_then_inverse_getxform_vs_getpolylines7_max_deviation_m"],
             0.1,
@@ -1419,6 +1442,8 @@ class SolidWorksProbeTests(unittest.TestCase):
         frame_details = record["source_silhouette_curve_polyline_frame_details"]
         self.assertEqual(record["source_silhouette_curve_polyline_frame_status"], "reported_frame_hypotheses")
         self.assertGreater(frame_details["raw_GetCurve_vs_GetPolylines7_max_deviation_m"], 0.01)
+        self.assertEqual(frame_details["curve_sample_count"], 9)
+        self.assertEqual(frame_details["polyline_point_count"], 2)
         self.assertGreater(frame_details["ModelToViewTransform_vs_GetPolylines7_max_deviation_m"], 0.1)
         self.assertAlmostEqual(
             frame_details[
@@ -1426,6 +1451,11 @@ class SolidWorksProbeTests(unittest.TestCase):
             ],
             0.0,
         )
+        combined_directions = frame_details["directional_max_deviations_m"][
+            "ModelToViewTransform_then_inverse_GetXform_vs_GetPolylines7"
+        ]
+        self.assertAlmostEqual(combined_directions["curve_samples_to_polyline_max_deviation_m"], 0.0)
+        self.assertAlmostEqual(combined_directions["polyline_points_to_curve_samples_max_deviation_m"], 0.0)
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertFalse(record["source_silhouette_curve_face_edge_polyline_match_accepted"])
 
