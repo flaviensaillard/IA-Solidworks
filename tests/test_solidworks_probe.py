@@ -1115,6 +1115,29 @@ class SolidWorksProbeTests(unittest.TestCase):
             ]
         )
 
+    def test_multiplicity_marker_before_quantity_is_preserved(self) -> None:
+        annotation = FakeAnnotation("D1", [0], [None])
+        dimension = FakeDimension("D1@Sketch", 0.003, parameter_type=0)
+        display = FakeDisplayDimension(
+            annotation,
+            dimension,
+            display_type=2,
+            diametric=False,
+            text_values={1: "", 2: "", 3: "", 4: "(×3 à 120°) (×4)"},
+        )
+        result = extract_probe(
+            FakeDrawingDocument(
+                [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+            ),
+            typed=fake_typed,
+        )
+
+        characterization = result["dimensions"][0]["callout_text_evidence"]["text_characterization"]
+        matches = characterization["multiplicity_marker_matches"]
+        self.assertEqual([match["text"] for match in matches], ["×3", "×4"])
+        self.assertTrue(all(match["fragment"] == "callout_below" for match in matches))
+        self.assertFalse(characterization["numeric_limits_inferred"])
+
     def test_optional_callout_api_errors_and_absent_values_are_explicit(self) -> None:
         annotation = FakeAnnotation(
             "D1",

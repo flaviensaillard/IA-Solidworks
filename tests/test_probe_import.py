@@ -804,6 +804,49 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         )
         validate_digest(digest)
 
+    def test_fit_with_tolerance_uses_only_valid_signed_api_deviations(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["system_value"] = 0.02
+        raw_dimension["model_dimension_type_code"] = 0
+        raw_dimension["dimension_tolerance_evidence"] = {
+            "status": "returned",
+            "type_code": 8,
+            "type_names": ["swTolFITWITHTOL"],
+            "type_name_mapping_status": "matched",
+            "bounds_value_semantics": "signed_deviation_from_nominal",
+            "minimum": {
+                "method": "IDimensionTolerance.GetMinValue2",
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": -0.00004,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+            "maximum": {
+                "method": "IDimensionTolerance.GetMaxValue2",
+                "read_status": "returned",
+                "validity_code": 0,
+                "system_value": -0.000007,
+                "value_semantics": "signed_deviation_from_nominal",
+                "valid": True,
+            },
+        }
+
+        digest = import_solidworks_probe_report(source)
+
+        dimension = digest["dimensions"][0]
+        self.assertAlmostEqual(dimension["value"], 20.0)
+        self.assertEqual(
+            dimension["individual_tolerance"],
+            {"lower_deviation": -0.04, "upper_deviation": -0.007, "unit": "mm"},
+        )
+        evidence = dimension["source_evidence"]["dimension_tolerance_evidence"]
+        self.assertEqual(evidence["type_code"], 8)
+        self.assertEqual(evidence["minimum"]["system_value"], -0.00004)
+        self.assertEqual(evidence["maximum"]["system_value"], -0.000007)
+        validate_digest(digest)
+
     def test_symmetric_tolerance_uses_valid_maximum_as_mirrored_magnitude(self) -> None:
         source = read_native_report()
         raw_dimension = source["dimensions"][0]
