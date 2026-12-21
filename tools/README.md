@@ -41,25 +41,32 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Mise à jour directe depuis PowerShell
 
-Cette commande télécharge une archive immuable du commit `1e693b0c5d8f0c1a706465e9e88fc317e45d0c32` depuis `codeload.github.com`; elle contourne l'API Contents qui a renvoyé 404 dans certaines sessions PowerShell. Elle ne suppose pas de dépôt cloné. Elle installe l'extracteur et le lanceur du lot sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak`, vérifie les versions avant remplacement et supprime l'archive temporaire.
+Cette commande télécharge une archive immuable du commit `1e693b0c5d8f0c1a706465e9e88fc317e45d0c32` depuis `codeload.github.com`; elle contourne l'API Contents qui a renvoyé 404 dans certaines sessions PowerShell. Elle ne suppose pas de dépôt cloné. Les points des extensions et de l'adresse sont assemblés dans PowerShell pour éviter l'auto-conversion des liens lors du copier/coller. Elle installe l'extracteur et le lanceur du lot sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak`, vérifie les versions avant remplacement et supprime l'archive temporaire.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $revision = '1e693b0c5d8f0c1a706465e9e88fc317e45d0c32'
 $expectedVersion = 'solidworks_probe 0.4.4'
+$dot = [char]46
+$probeName = 'solidworks_probe' + $dot + 'py'
+$batchName = 'Invoke-SolidWorksProbeLast19' + $dot + 'ps1'
+$zipName = 'source' + $dot + 'zip'
+$downloadSuffix = $dot + 'download'
+$scheme = 'https' + [char]58 + [char]47 + [char]47
+$hostName = 'codeload' + $dot + 'github' + $dot + 'com'
+$archiveUri = $scheme + $hostName + '/flaviensaillard/IA-Solidworks/zip/' + $revision
 $directory = Join-Path $env:USERPROFILE 'IA-Solidworks\tools'
-$probePath = Join-Path $directory 'solidworks_probe.py'
-$batchPath = Join-Path $directory 'Invoke-SolidWorksProbeLast19.ps1'
+$probePath = Join-Path $directory $probeName
+$batchPath = Join-Path $directory $batchName
 New-Item -ItemType Directory -Force -Path $directory | Out-Null
 $downloadRoot = Join-Path $env:TEMP ('IA-Solidworks-update-' + [guid]::NewGuid().ToString('N'))
-$archivePath = Join-Path $downloadRoot 'source.zip'
+$archivePath = Join-Path $downloadRoot $zipName
 $expandedPath = Join-Path $downloadRoot 'expanded'
-$tempProbe = "$probePath.download"
-$tempBatch = "$batchPath.download"
+$tempProbe = $probePath + $downloadSuffix
+$tempBatch = $batchPath + $downloadSuffix
 
 try {
     New-Item -ItemType Directory -Force -Path $expandedPath | Out-Null
-    $archiveUri = "https://codeload.github.com/flaviensaillard/IA-Solidworks/zip/$revision"
     Invoke-WebRequest -UseBasicParsing -Uri $archiveUri -OutFile $archivePath
     Expand-Archive -LiteralPath $archivePath -DestinationPath $expandedPath -Force
 
@@ -67,8 +74,9 @@ try {
     if ($repositoryFolders.Count -ne 1) {
         throw "Archive inattendue : $($repositoryFolders.Count) dossier(s) racine trouvé(s)."
     }
-    $sourceProbe = Join-Path $repositoryFolders[0].FullName 'tools\solidworks_probe.py'
-    $sourceBatch = Join-Path $repositoryFolders[0].FullName 'tools\Invoke-SolidWorksProbeLast19.ps1'
+    $toolsFolder = Join-Path $repositoryFolders[0].FullName 'tools'
+    $sourceProbe = Join-Path $toolsFolder $probeName
+    $sourceBatch = Join-Path $toolsFolder $batchName
     if (-not (Test-Path -LiteralPath $sourceProbe -PathType Leaf) -or
         -not (Test-Path -LiteralPath $sourceBatch -PathType Leaf)) {
         throw 'Les deux fichiers attendus sont absents de l’archive GitHub.'
