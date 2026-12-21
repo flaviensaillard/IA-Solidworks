@@ -240,7 +240,7 @@ class SolidWorksProbeImportTests(unittest.TestCase):
                 if not is_reference:
                     self.assertEqual(result["tolerance_notation"], "±0.2 mm")
 
-    def test_show_parenthesis_distinguishes_basic_dimension_from_cad_reference_flags(self) -> None:
+    def test_conflicting_reference_flags_leave_basic_dimension_role_unresolved(self) -> None:
         source = read_native_report()
         raw_dimension = source["dimensions"][0]
         raw_dimension.update(
@@ -268,8 +268,9 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         )
         digest = import_solidworks_probe_report(source)
         dimension = digest["dimensions"][0]
-        self.assertEqual(dimension["role"], "driving")
-        self.assertEqual(dimension["role_evidence"]["status"], "explicit_non_reference")
+        self.assertEqual(dimension["role"], "unknown")
+        self.assertEqual(dimension["role_evidence"]["status"], "conflict")
+        self.assertEqual(dimension["role_evidence"]["method"], "conflicting_reference_signals")
         digest["drawing"]["standard_note"] = "ISO 2768 mK"
         result = resolve_general_tolerances(digest)["dimensions"][0]["general_tolerance_reference"]
         self.assertEqual(result["status"], "not_applicable")

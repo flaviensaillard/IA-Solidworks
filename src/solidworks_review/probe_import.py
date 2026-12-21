@@ -232,21 +232,35 @@ def _role(
         "show_parenthesis": show_parenthesis,
     }
 
-    # The native validation showed IsReferenceDim/IsReference=True even for
-    # user-confirmed non-informational/basic dimensions. Use the actual display
-    # parentheses flag to determine drawing intent; retain the two API flags as
-    # evidence, but do not let them override that visual signal.
-    if show_parenthesis is not None:
-        if marker["status"] == "detected" and not show_parenthesis:
-            return "unknown", {
-                **evidence_base,
-                "status": "conflict",
-                "method": "conflicting_reference_signals",
-            }
-        return ("reference" if show_parenthesis else "driving"), {
+    api_signals = [
+        ("idisplaydimension_is_reference_dim", display_reference),
+        ("idimension_is_reference", dimension_reference),
+        ("idisplaydimension_show_parenthesis", show_parenthesis),
+    ]
+    observed_signals = [value for _method, value in api_signals if value is not None]
+    if marker["status"] == "detected":
+        observed_signals.append(True)
+    if len(set(observed_signals)) > 1:
+        return "unknown", {
             **evidence_base,
-            "status": "detected" if show_parenthesis else "explicit_non_reference",
-            "method": "idisplaydimension_show_parenthesis",
+            "status": "conflict",
+            "method": "conflicting_reference_signals",
+        }
+
+    # Native validation found IsReferenceDim/IsReference=True alongside
+    # ShowParenthesis=False on dimensions confirmed not to be informational.
+    # Preserve that contradiction instead of allowing either family of API
+    # flags to overrule the other. A false result is explicit non-reference
+    # evidence only when no returned signal says true.
+    available_api_signals = [
+        (method, value) for method, value in api_signals if value is not None
+    ]
+    if available_api_signals:
+        method, is_reference = available_api_signals[0]
+        return ("reference" if is_reference else "driving"), {
+            **evidence_base,
+            "status": "detected" if is_reference else "explicit_non_reference",
+            "method": method,
         }
 
     if marker["status"] == "detected":
