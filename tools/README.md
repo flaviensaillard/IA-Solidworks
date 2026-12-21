@@ -41,11 +41,11 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Mise à jour directe depuis PowerShell
 
-Cette commande télécharge l'extracteur et le lanceur du lot depuis la branche de travail directement depuis GitHub; elle ne suppose ni archive ZIP ni dépôt déjà cloné. Le nom de branche est laissé brut dans `ref` : encoder son `/` peut le faire réencoder par PowerShell et provoquer un 404 GitHub. Elle installe les deux fichiers sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak` de chaque fichier existant, vérifie la version de l'extracteur et la cohérence du lanceur avant remplacement, puis affiche la version installée.
+Cette commande télécharge l'extracteur et le lanceur du lot depuis le commit `1e693b0c5d8f0c1a706465e9e88fc317e45d0c32` de la branche de travail; l'API reçoit un SHA sans slash, ce qui évite l'ambiguïté de réencodage de `ref` par PowerShell. Elle ne suppose ni archive ZIP ni dépôt déjà cloné. Elle installe les deux fichiers sous `$env:USERPROFILE\IA-Solidworks\tools`, garde une copie `.bak` de chaque fichier existant, vérifie la version de l'extracteur et la cohérence du lanceur avant remplacement, puis affiche la version installée.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$ref = 'arena/2e00f5b8-ia-solidworks'
+$ref = '1e693b0c5d8f0c1a706465e9e88fc317e45d0c32'
 $expectedVersion = 'solidworks_probe 0.4.4'
 $directory = Join-Path $env:USERPROFILE 'IA-Solidworks\tools'
 $probePath = Join-Path $directory 'solidworks_probe.py'
