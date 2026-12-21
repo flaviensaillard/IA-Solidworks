@@ -51,6 +51,39 @@ class FakeMathPoint:
     def __init__(self, coordinates: tuple[float, float, float]) -> None:
         self.ArrayData = coordinates
 
+    def MultiplyTransform(self, transform):
+        return transform.apply(self.ArrayData)
+
+
+class FakeMathTransform:
+    def __init__(
+        self,
+        matrix=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        translation=(0.0, 0.0, 0.0),
+    ) -> None:
+        self.matrix = tuple(tuple(float(value) for value in row) for row in matrix)
+        self.translation = tuple(float(value) for value in translation)
+
+    def Inverse(self):
+        inverse_matrix = tuple(tuple(self.matrix[column][row] for column in range(3)) for row in range(3))
+        inverse_translation = tuple(
+            -sum(inverse_matrix[row][column] * self.translation[column] for column in range(3))
+            for row in range(3)
+        )
+        return FakeMathTransform(inverse_matrix, inverse_translation)
+
+    def apply(self, point):
+        rotated = tuple(
+            sum(self.matrix[row][column] * point[column] for column in range(3))
+            for row in range(3)
+        )
+        return FakeMathPoint(tuple(rotated[index] + self.translation[index] for index in range(3)))
+
+
+class FakeMathUtility:
+    def CreatePoint(self, coordinates):
+        return FakeMathPoint(tuple(coordinates))
+
 
 class FakeFace:
     def __init__(
@@ -365,6 +398,7 @@ class FakeView:
         display_mode: int = 1,
         xform=(0.1, 0.2, 2.0),
         view_xform=(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0),
+        model_to_view_transform=None,
         polyline_error: Exception | None = None,
         hidden_edges=(),
         hidden_edges_error: Exception | None = None,
@@ -400,6 +434,7 @@ class FakeView:
         self.display_mode = display_mode
         self.xform = xform
         self.view_xform = view_xform
+        self.ModelToViewTransform = model_to_view_transform
         self.polyline_error = polyline_error
         self.polyline_options = []
         self._hidden_edges = hidden_edges
@@ -1267,12 +1302,78 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(record["source_silhouette_curve_coordinate_frame_status"], "unverified_raw_coordinates")
         self.assertEqual(record["source_silhouette_curve_face_edge_match_tolerance_status"], "provisional_not_validated_by_native_probe")
         self.assertFalse(record["source_silhouette_curve_face_edge_match_accepted"])
+        self.assertEqual(record["source_silhouette_curve_face_edge_view_transform_probe_status"], "math_utility_unavailable")
+        self.assertEqual(record["source_silhouette_curve_face_edge_view_transform_match_count"], 0)
+        self.assertFalse(record["source_silhouette_curve_face_edge_view_transform_match_accepted"])
         self.assertEqual(source_edge.silhouette_face_reads, 1)
         self.assertEqual(source_edge.silhouette_curve_reads, 1)
         self.assertEqual(source_curve.identity_reads, 1)
         self.assertIn(source_face, model.Extension.corresponding_entity_calls)
         self.assertEqual(record["classification"], "source_model_entity_unavailable")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
+
+    def test_hlv_silhouette_face_edge_transform_hypothesis_finds_only_a_diagnostic_candidate(self) -> None:
+        rotation = ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+        model_to_view = FakeMathTransform(rotation, (2.0, 3.0, 0.0))
+        model_face_edge = FakeEdge(b"model-face-edge", edge_curve=FakeCurve(identity_code=7))
+        model_face = FakeFace(b"model-face", FakeSurface(cylindrical=True), edges=(model_face_edge,))
+        source_face = FakeFace(b"view-face", FakeSurface(cylindrical=True), corresponding_entity=model_face)
+        source_curve = FakeCurve(identity_code=5, start=(2.0, 3.0, 0.0), end=(2.0, 4.0, 0.0))
+        source_edge = FakeEdge(
+            b"source-view-proxy",
+            entity_type_code=46,
+            silhouette_face=source_face,
+            silhouette_curve=source_curve,
+        )
+        component = FakeComponent("Part-1")
+        visible_edge = FakeEdge(b"visible-edge", component=component)
+
+        class MissingSourceMappingExtension(FakeExtension):
+            def GetCorrespondingEntity2(self, entity):
+                if entity is source_edge:
+                    self.corresponding_entity_calls.append(entity)
+                    return None
+                return super().GetCorrespondingEntity2(entity)
+
+        model = FakeModelDocument()
+        model.Extension = MissingSourceMappingExtension()
+        model_view = FakeView(
+            "ViewHLV",
+            model,
+            "Default",
+            projected_polylines=((source_edge,), (0, 0, -1, 0, -1, 0, 0, 0, 2, 0.01, 0.0, 0.0, 0.02, 0.0, 0.0)),
+            display_mode=1,
+            visible_components=(component,),
+            visible_entities_by_component={"Part-1": (visible_edge,)},
+            model_to_view_transform=model_to_view,
+        )
+        source_edge.silhouette_view = model_view
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), model_view]]),
+            typed=fake_typed,
+            view_edge_visibility_only=True,
+            math_utility=FakeMathUtility(),
+        )
+
+        record = result["view_line_evidence"][0]["edge_visibility_comparison"]["records"][0]
+        self.assertEqual(record["source_silhouette_curve_face_edge_match_count"], 0)
+        self.assertEqual(record["source_silhouette_curve_face_edge_view_transform_probe_status"], "available")
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_view_transform_match_status"],
+            "unique_model_to_view_sample_candidate_unverified_frame_tolerance",
+        )
+        self.assertEqual(record["source_silhouette_curve_face_edge_view_transform_match_indices"], [0])
+        self.assertAlmostEqual(
+            record["source_silhouette_curve_face_edge_view_transform_match_details"][0]["max_sample_deviation_m"],
+            0.0,
+        )
+        self.assertEqual(
+            record["source_silhouette_curve_face_edge_view_transform_frame_status"],
+            "unverified_view_space_hypothesis",
+        )
+        self.assertFalse(record["source_silhouette_curve_face_edge_view_transform_match_accepted"])
+        self.assertEqual(record["classification"], "source_model_entity_unavailable")
 
     def test_hlv_silhouette_face_edge_match_remains_ambiguous_for_duplicate_curves(self) -> None:
         model_face_edges = (

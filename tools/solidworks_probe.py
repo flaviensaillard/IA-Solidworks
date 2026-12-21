@@ -504,16 +504,128 @@ def _curve_interval_match_deviation(
     return maximum_deviation, closest_points_within_trim, None
 
 
+def _view_model_transforms(
+    view: Any,
+    typed: Callable[[Any, str], Any],
+) -> tuple[Any, Any, str | None]:
+    """Read the documented model-to-view transform and its inverse."""
+    raw_transform, transform_error = _try_attribute(view, "ModelToViewTransform")
+    if transform_error:
+        return None, None, transform_error
+    if callable(raw_transform):
+        try:
+            raw_transform = raw_transform()
+        except Exception as exc:
+            return None, None, f"{type(exc).__name__}: {str(exc)[:180]}"
+    if raw_transform is None:
+        return None, None, "IView.ModelToViewTransform returned None"
+    try:
+        transform = typed(raw_transform, "IMathTransform")
+    except Exception as exc:
+        return None, None, f"{type(exc).__name__}: {str(exc)[:180]}"
+    raw_inverse, inverse_error = _try_method(transform, "Inverse")
+    if inverse_error or raw_inverse is None:
+        return None, None, inverse_error or "IMathTransform.Inverse returned None"
+    try:
+        inverse = typed(raw_inverse, "IMathTransform")
+    except Exception as exc:
+        return None, None, f"{type(exc).__name__}: {str(exc)[:180]}"
+    return transform, inverse, None
+
+
+def _transform_point_coordinates(
+    point: tuple[float, float, float],
+    transform: Any,
+    math_utility: Any,
+    typed: Callable[[Any, str], Any],
+) -> tuple[tuple[float, float, float] | None, str | None]:
+    """Apply an IMathTransform to a point through SOLIDWORKS IMathPoint."""
+    raw_point, point_error = _try_method(math_utility, "CreatePoint", point)
+    if point_error or raw_point is None:
+        return None, point_error or "IMathUtility.CreatePoint returned None"
+    try:
+        math_point = typed(raw_point, "IMathPoint")
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {str(exc)[:180]}"
+    raw_transformed_point, transform_error = _try_method(math_point, "MultiplyTransform", transform)
+    if transform_error or raw_transformed_point is None:
+        return None, transform_error or "IMathPoint.MultiplyTransform returned None"
+    return _point_coordinates(raw_transformed_point, typed)
+
+
+def _curve_interval_match_in_view_space(
+    source_curve: Any,
+    source_interval: tuple[float, float],
+    source_samples: list[tuple[float, float, float]],
+    candidate_curve: Any,
+    candidate_interval: tuple[float, float],
+    candidate_samples: list[tuple[float, float, float]],
+    model_to_view: Any,
+    view_to_model: Any,
+    math_utility: Any,
+    typed: Callable[[Any, str], Any],
+) -> tuple[float | None, bool, str | None]:
+    """Compare model-edge samples to a silhouette under the view-space hypothesis."""
+    maximum_deviation = 0.0
+    closest_points_within_trim = True
+
+    for source_point in source_samples:
+        model_query, transform_error = _transform_point_coordinates(
+            source_point,
+            view_to_model,
+            math_utility,
+            typed,
+        )
+        if transform_error or model_query is None:
+            return None, False, transform_error or "Could not transform silhouette sample to model space"
+        nearest_model, candidate_parameter, query_error = _curve_closest_point(candidate_curve, model_query)
+        if query_error or nearest_model is None or candidate_parameter is None:
+            return None, False, query_error or "Candidate curve closest-point query unavailable"
+        nearest_view, transform_error = _transform_point_coordinates(
+            nearest_model,
+            model_to_view,
+            math_utility,
+            typed,
+        )
+        if transform_error or nearest_view is None:
+            return None, False, transform_error or "Could not transform candidate closest point to view space"
+        deviation = math.sqrt(sum((a - b) ** 2 for a, b in zip(source_point, nearest_view)))
+        maximum_deviation = max(maximum_deviation, deviation)
+        if not _within_parameter_interval(candidate_parameter, candidate_interval):
+            closest_points_within_trim = False
+
+    for candidate_point in candidate_samples:
+        view_query, transform_error = _transform_point_coordinates(
+            candidate_point,
+            model_to_view,
+            math_utility,
+            typed,
+        )
+        if transform_error or view_query is None:
+            return None, False, transform_error or "Could not transform candidate sample to view space"
+        nearest_view, source_parameter, query_error = _curve_closest_point(source_curve, view_query)
+        if query_error or nearest_view is None or source_parameter is None:
+            return None, False, query_error or "Silhouette curve closest-point query unavailable"
+        deviation = math.sqrt(sum((a - b) ** 2 for a, b in zip(view_query, nearest_view)))
+        maximum_deviation = max(maximum_deviation, deviation)
+        if not _within_parameter_interval(source_parameter, source_interval):
+            closest_points_within_trim = False
+
+    return maximum_deviation, closest_points_within_trim, None
+
+
 def _silhouette_curve_face_edge_evidence(
     model_face: Any,
     silhouette_edge: Any,
     silhouette_curve: Any,
     typed: Callable[[Any, str], Any],
+    model_view: Any = None,
+    math_utility: Any = None,
 ) -> dict[str, Any]:
-    """Compare a silhouette curve with all boundary-edge curves of its mapped model face.
+    """Compare face-boundary curves in raw and model-to-view coordinate hypotheses.
 
-    A match is a bounded, bidirectional sample comparison in raw model coordinates;
-    it is diagnostic evidence only and never changes the source-edge classification.
+    Both comparisons are diagnostic only; neither changes the source-edge
+    classification or accepts a topological link automatically.
     """
     evidence: dict[str, Any] = {
         "face_edge_probe_status": "not_attempted",
@@ -528,6 +640,15 @@ def _silhouette_curve_face_edge_evidence(
         "curve_coordinate_frame_status": "unverified_raw_coordinates",
         "curve_face_edge_match_tolerance_status": "provisional_not_validated_by_native_probe",
         "curve_face_edge_match_accepted": False,
+        "curve_face_edge_view_transform_probe_status": "not_attempted",
+        "curve_face_edge_view_transform_match_status": "not_attempted",
+        "curve_face_edge_view_transform_match_count": 0,
+        "curve_face_edge_view_transform_match_indices": [],
+        "curve_face_edge_view_transform_match_details": [],
+        "curve_face_edge_view_transform_frame_status": "not_attempted",
+        "curve_face_edge_view_transform_tolerance_m": _SILHOUETTE_CURVE_MATCH_TOLERANCE_M,
+        "curve_face_edge_view_transform_tolerance_status": "provisional_not_validated_by_native_probe",
+        "curve_face_edge_view_transform_match_accepted": False,
         "face_edge_null_count": 0,
     }
     raw_edges, enumeration_error = _try_method(model_face, "GetEdges")
@@ -580,8 +701,30 @@ def _silhouette_curve_face_edge_evidence(
         evidence["curve_face_edge_match_error"] = sample_error or "Silhouette curve samples unavailable"
         return evidence
 
+    model_to_view = None
+    view_to_model = None
+    view_transform_error = None
+    if math_utility is None:
+        evidence["curve_face_edge_view_transform_probe_status"] = "math_utility_unavailable"
+        evidence["curve_face_edge_view_transform_match_status"] = "not_comparable_math_utility_unavailable"
+    elif model_view is None:
+        evidence["curve_face_edge_view_transform_probe_status"] = "view_unavailable"
+        evidence["curve_face_edge_view_transform_match_status"] = "not_comparable_view_unavailable"
+    else:
+        model_to_view, view_to_model, view_transform_error = _view_model_transforms(model_view, typed)
+        if view_transform_error:
+            evidence["curve_face_edge_view_transform_probe_status"] = "transform_error"
+            evidence["curve_face_edge_view_transform_match_status"] = "not_comparable_transform_error"
+            evidence["curve_face_edge_view_transform_error"] = view_transform_error
+        else:
+            evidence["curve_face_edge_view_transform_probe_status"] = "available"
+            evidence["curve_face_edge_view_transform_match_status"] = "not_attempted"
+            evidence["curve_face_edge_view_transform_frame_status"] = "unverified_view_space_hypothesis"
+
+    view_transform_ready = model_to_view is not None and view_to_model is not None and math_utility is not None
     details: list[dict[str, Any]] = []
     matches: list[int] = []
+    candidate_data: list[tuple[int, Any, tuple[float, float], list[tuple[float, float, float]]]] = []
     failed_edge_count = 0
     for edge_index, raw_edge in edges:
         edge_detail: dict[str, Any] = {"face_edge_index": edge_index, "status": "not_comparable"}
@@ -630,6 +773,7 @@ def _silhouette_curve_face_edge_evidence(
             failed_edge_count += 1
             continue
 
+        candidate_data.append((edge_index, candidate_curve, candidate_interval, candidate_samples))
         maximum_deviation, closest_points_within_trim, comparison_error = _curve_interval_match_deviation(
             silhouette_curve,
             silhouette_interval,
@@ -641,19 +785,18 @@ def _silhouette_curve_face_edge_evidence(
         if comparison_error:
             edge_detail["status"] = "curve_comparison_error"
             edge_detail["error"] = comparison_error
-            details.append(edge_detail)
             failed_edge_count += 1
-            continue
-        edge_detail["max_sample_deviation_m"] = None if maximum_deviation is None else round(maximum_deviation, 12)
-        if (
-            closest_points_within_trim
-            and maximum_deviation is not None
-            and maximum_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M
-        ):
-            edge_detail["status"] = "raw_sample_candidate"
-            matches.append(edge_index)
         else:
-            edge_detail["status"] = "different_curve_or_trim_in_raw_coordinates"
+            edge_detail["max_sample_deviation_m"] = None if maximum_deviation is None else round(maximum_deviation, 12)
+            if (
+                closest_points_within_trim
+                and maximum_deviation is not None
+                and maximum_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M
+            ):
+                edge_detail["status"] = "raw_sample_candidate"
+                matches.append(edge_index)
+            else:
+                edge_detail["status"] = "different_curve_or_trim_in_raw_coordinates"
         details.append(edge_detail)
 
     evidence["curve_face_edge_match_count"] = len(matches)
@@ -667,6 +810,65 @@ def _silhouette_curve_face_edge_evidence(
         evidence["curve_face_edge_match_status"] = "unique_raw_sample_candidate_unverified_frame_tolerance"
     else:
         evidence["curve_face_edge_match_status"] = "ambiguous_multiple_raw_sample_candidates_unverified_frame_tolerance"
+
+    if view_transform_ready:
+        view_transform_details: list[dict[str, Any]] = []
+        view_transform_matches: list[int] = []
+        view_transform_error_count = 0
+        candidate_data_by_index = {item[0]: item[1:] for item in candidate_data}
+        for edge_index, _raw_edge in edges:
+            candidate_record = candidate_data_by_index.get(edge_index)
+            if candidate_record is None:
+                view_transform_details.append(
+                    {
+                        "face_edge_index": edge_index,
+                        "status": "not_comparable_candidate_data_unavailable",
+                    }
+                )
+                view_transform_error_count += 1
+                continue
+            candidate_curve, candidate_interval, candidate_samples = candidate_record
+            view_deviation, view_points_within_trim, view_error = _curve_interval_match_in_view_space(
+                silhouette_curve,
+                silhouette_interval,
+                silhouette_samples,
+                candidate_curve,
+                candidate_interval,
+                candidate_samples,
+                model_to_view,
+                view_to_model,
+                math_utility,
+                typed,
+            )
+            view_detail: dict[str, Any] = {"face_edge_index": edge_index}
+            if view_error:
+                view_detail["status"] = "transform_comparison_error"
+                view_detail["error"] = view_error
+                view_transform_error_count += 1
+            else:
+                view_detail["max_sample_deviation_m"] = None if view_deviation is None else round(view_deviation, 12)
+                if (
+                    view_points_within_trim
+                    and view_deviation is not None
+                    and view_deviation <= _SILHOUETTE_CURVE_MATCH_TOLERANCE_M
+                ):
+                    view_detail["status"] = "model_to_view_sample_candidate"
+                    view_transform_matches.append(edge_index)
+                else:
+                    view_detail["status"] = "different_curve_or_trim_under_model_to_view_hypothesis"
+            view_transform_details.append(view_detail)
+
+        evidence["curve_face_edge_view_transform_match_count"] = len(view_transform_matches)
+        evidence["curve_face_edge_view_transform_match_indices"] = view_transform_matches
+        evidence["curve_face_edge_view_transform_match_details"] = view_transform_details
+        if null_edge_count or view_transform_error_count:
+            evidence["curve_face_edge_view_transform_match_status"] = "inconclusive_model_to_view_sample_comparison_errors"
+        elif not view_transform_matches:
+            evidence["curve_face_edge_view_transform_match_status"] = "no_model_to_view_sample_candidate_unverified_frame_tolerance"
+        elif len(view_transform_matches) == 1:
+            evidence["curve_face_edge_view_transform_match_status"] = "unique_model_to_view_sample_candidate_unverified_frame_tolerance"
+        else:
+            evidence["curve_face_edge_view_transform_match_status"] = "ambiguous_multiple_model_to_view_sample_candidates_unverified_frame_tolerance"
     return evidence
 
 
@@ -674,6 +876,8 @@ def _silhouette_face_curve_evidence(
     source_entity: Any,
     model_extension: Any,
     typed: Callable[[Any, str], Any],
+    model_view: Any = None,
+    math_utility: Any = None,
 ) -> dict[str, Any]:
     """Read the silhouette's associated face and curve, without reclassifying it."""
     evidence: dict[str, Any] = {
@@ -695,6 +899,15 @@ def _silhouette_face_curve_evidence(
         "curve_face_edge_match_tolerance_status": "not_attempted",
         "curve_face_edge_match_accepted": False,
         "face_edge_null_count": None,
+        "curve_face_edge_view_transform_probe_status": "not_attempted",
+        "curve_face_edge_view_transform_match_status": "not_attempted",
+        "curve_face_edge_view_transform_match_count": None,
+        "curve_face_edge_view_transform_match_indices": [],
+        "curve_face_edge_view_transform_match_details": [],
+        "curve_face_edge_view_transform_frame_status": "not_attempted",
+        "curve_face_edge_view_transform_tolerance_m": None,
+        "curve_face_edge_view_transform_tolerance_status": "not_attempted",
+        "curve_face_edge_view_transform_match_accepted": False,
     }
     model_face = None
     silhouette_curve = None
@@ -778,6 +991,8 @@ def _silhouette_face_curve_evidence(
                 silhouette_edge,
                 silhouette_curve,
                 typed,
+                model_view=model_view,
+                math_utility=math_utility,
             )
         )
     else:
@@ -1283,6 +1498,7 @@ def _hlv_edge_visibility_comparison(
     referenced_model_kind: str | None,
     model_extension: Any,
     typed: Callable[[Any, str], Any],
+    math_utility: Any = None,
     source_truncated: bool = False,
     unavailable_status: str | None = None,
 ) -> dict[str, Any]:
@@ -1695,6 +1911,15 @@ def _hlv_edge_visibility_comparison(
             "source_silhouette_curve_face_edge_match_tolerance_status": "not_attempted",
             "source_silhouette_curve_face_edge_match_accepted": False,
             "source_silhouette_model_face_edge_null_count": None,
+            "source_silhouette_curve_face_edge_view_transform_probe_status": "not_attempted",
+            "source_silhouette_curve_face_edge_view_transform_match_status": "not_attempted",
+            "source_silhouette_curve_face_edge_view_transform_match_count": None,
+            "source_silhouette_curve_face_edge_view_transform_match_indices": [],
+            "source_silhouette_curve_face_edge_view_transform_match_details": [],
+            "source_silhouette_curve_face_edge_view_transform_frame_status": "not_attempted",
+            "source_silhouette_curve_face_edge_view_transform_tolerance_m": None,
+            "source_silhouette_curve_face_edge_view_transform_tolerance_status": "not_attempted",
+            "source_silhouette_curve_face_edge_view_transform_match_accepted": False,
             "identity_control_status": None,
             "visibility_evidence_source": None,
             "classification": "unresolved",
@@ -1784,7 +2009,13 @@ def _hlv_edge_visibility_comparison(
                 if "error" in silhouette_evidence:
                     record["source_silhouette_view_probe_error"] = silhouette_evidence["error"]
                 if silhouette_evidence["status"] == "view_name_matches_source":
-                    face_curve_evidence = _silhouette_face_curve_evidence(raw_entity, model_extension, typed)
+                    face_curve_evidence = _silhouette_face_curve_evidence(
+                        raw_entity,
+                        model_extension,
+                        typed,
+                        model_view=view,
+                        math_utility=math_utility,
+                    )
                     record["source_silhouette_face_probe_status"] = face_curve_evidence["face_probe_status"]
                     record["source_silhouette_face_model_mapping_status"] = face_curve_evidence["face_model_mapping_status"]
                     record["source_silhouette_curve_probe_status"] = face_curve_evidence["curve_probe_status"]
@@ -1803,12 +2034,25 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_face_edge_match_tolerance_status"] = face_curve_evidence["curve_face_edge_match_tolerance_status"]
                     record["source_silhouette_curve_face_edge_match_accepted"] = face_curve_evidence["curve_face_edge_match_accepted"]
                     record["source_silhouette_model_face_edge_null_count"] = face_curve_evidence["face_edge_null_count"]
+                    record["source_silhouette_curve_face_edge_view_transform_probe_status"] = face_curve_evidence["curve_face_edge_view_transform_probe_status"]
+                    record["source_silhouette_curve_face_edge_view_transform_match_status"] = face_curve_evidence["curve_face_edge_view_transform_match_status"]
+                    record["source_silhouette_curve_face_edge_view_transform_match_count"] = face_curve_evidence["curve_face_edge_view_transform_match_count"]
+                    record["source_silhouette_curve_face_edge_view_transform_match_indices"] = face_curve_evidence["curve_face_edge_view_transform_match_indices"]
+                    record["source_silhouette_curve_face_edge_view_transform_match_details"] = face_curve_evidence["curve_face_edge_view_transform_match_details"]
+                    record["source_silhouette_curve_face_edge_view_transform_frame_status"] = face_curve_evidence["curve_face_edge_view_transform_frame_status"]
+                    record["source_silhouette_curve_face_edge_view_transform_tolerance_m"] = face_curve_evidence["curve_face_edge_view_transform_tolerance_m"]
+                    record["source_silhouette_curve_face_edge_view_transform_tolerance_status"] = face_curve_evidence["curve_face_edge_view_transform_tolerance_status"]
+                    record["source_silhouette_curve_face_edge_view_transform_match_accepted"] = face_curve_evidence["curve_face_edge_view_transform_match_accepted"]
                     for evidence_key, record_key in (
                         ("face_probe_error", "source_silhouette_face_probe_error"),
                         ("face_model_mapping_error", "source_silhouette_face_model_mapping_error"),
                         ("curve_probe_error", "source_silhouette_curve_probe_error"),
                         ("curve_identity_error", "source_silhouette_curve_identity_error"),
                         ("curve_face_edge_match_error", "source_silhouette_curve_face_edge_match_error"),
+                        (
+                            "curve_face_edge_view_transform_error",
+                            "source_silhouette_curve_face_edge_view_transform_error",
+                        ),
                     ):
                         if evidence_key in face_curve_evidence:
                             record[record_key] = face_curve_evidence[evidence_key]
@@ -1819,6 +2063,8 @@ def _hlv_edge_visibility_comparison(
                     record["source_silhouette_curve_identity_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_model_face_edge_probe_status"] = "not_attempted_view_unverified"
                     record["source_silhouette_curve_face_edge_match_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_face_edge_view_transform_probe_status"] = "not_attempted_view_unverified"
+                    record["source_silhouette_curve_face_edge_view_transform_match_status"] = "not_attempted_view_unverified"
                 record["classification"] = "source_model_entity_unavailable"
                 record["model_entity_mapping_error"] = mapping_error or "GetCorrespondingEntity2 a retourné None"
                 partial = True
@@ -2182,6 +2428,7 @@ def _view_line_evidence(
     model_scope: str | None,
     configuration: str | None,
     referenced_model_kind: str | None,
+    math_utility: Any = None,
     compare_visible_edges: bool = False,
     edge_comparison_only: bool = False,
 ) -> dict[str, Any]:
@@ -2219,6 +2466,7 @@ def _view_line_evidence(
                 referenced_model_kind=referenced_model_kind,
                 model_extension=model_extension,
                 typed=typed,
+                math_utility=math_utility,
                 unavailable_status=status,
             )
 
@@ -2356,6 +2604,7 @@ def _view_line_evidence(
             referenced_model_kind=referenced_model_kind,
             model_extension=model_extension,
             typed=typed,
+            math_utility=math_utility,
             source_truncated=truncated,
         )
     return evidence
@@ -2371,6 +2620,7 @@ def extract_probe(
     include_dimensions: bool = True,
     compare_visible_edges: bool = False,
     view_edge_visibility_only: bool = False,
+    math_utility: Any = None,
 ) -> dict[str, Any]:
     """Extract read-only drawing evidence from an open drawing.
 
@@ -2461,6 +2711,7 @@ def extract_probe(
                         model_scope=model_scope,
                         configuration=configuration,
                         referenced_model_kind=referenced_model_kind,
+                        math_utility=math_utility,
                         compare_visible_edges=compare_visible_edges,
                         edge_comparison_only=view_edge_visibility_only,
                     )
@@ -2744,7 +2995,7 @@ def extract_probe(
             "La comparaison GetPolylines7/GetVisibleEntities2 signale seulement des candidates non retournées comme entièrement visibles; elle ne prouve pas que ces segments sont rendus en HLV et ne localise pas les occultations partielles."
         )
         limitations.append(
-            "La comparaison échantillonnée d'une courbe silhouette aux courbes des arêtes de sa face modèle produit seulement des candidates dans les coordonnées brutes; repère et tolérance restent à valider sur SOLIDWORKS natif. Aucune candidate n'est acceptée comme lien, identité persistante, style ou rendu, et la classification de la source ne change pas."
+            "La comparaison échantillonnée d'une courbe silhouette aux courbes des arêtes de sa face modèle rapporte séparément les candidates en coordonnées brutes et sous l'hypothèse que la courbe silhouette est en espace de vue (IView.ModelToViewTransform). Le repère de GetCurve/GetStartPoint/GetEndPoint et le seuil restent à valider sur SOLIDWORKS natif. Aucune candidate n'est acceptée comme lien, identité persistante, style ou rendu, et la classification de la source ne change pas."
         )
     if not include_dimensions:
         limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")
@@ -2847,6 +3098,27 @@ def run_probe(
             opened_by_probe = True
 
         revision = _text(_safe_method(sw, "RevisionNumber"))
+        math_utility = None
+        math_utility_probe: dict[str, Any] = {
+            "status": "not_requested",
+            "method": "ISldWorks.GetMathUtility",
+        }
+        if compare_visible_edges or view_edge_visibility_only:
+            raw_math_utility, math_utility_error = _try_method(sw, "GetMathUtility")
+            if math_utility_error:
+                math_utility_probe["status"] = "error"
+                math_utility_probe["error"] = math_utility_error
+            elif raw_math_utility is None:
+                math_utility_probe["status"] = "null_return"
+            else:
+                try:
+                    math_utility = typed(raw_math_utility, "IMathUtility")
+                except Exception as exc:
+                    math_utility_probe["status"] = "interface_error"
+                    math_utility_probe["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+                else:
+                    math_utility_probe["status"] = "available"
+
         output = extract_probe(
             document,
             typed=typed,
@@ -2856,7 +3128,10 @@ def run_probe(
             include_dimensions=include_dimensions,
             compare_visible_edges=compare_visible_edges,
             view_edge_visibility_only=view_edge_visibility_only,
+            math_utility=math_utility,
         )
+        if math_utility_probe["status"] != "not_requested":
+            output["math_utility_probe"] = math_utility_probe
         output["drawing_path_scope_sha256"] = hashlib.sha256(
             ntpath.normcase(ntpath.normpath(str(path))).encode("utf-8", errors="replace")
         ).hexdigest()
@@ -2895,7 +3170,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--view-edge-visibility-only",
         action="store_true",
-        help="en HLV seulement, comparer GetPolylines7 à GetVisibleEntities2 et sonder les courbes silhouette contre les arêtes de leur face (candidates brutes non acceptées)",
+        help="en HLV seulement, comparer les sources aux arêtes visibles et sonder les courbes silhouette contre les arêtes de face en coordonnées brutes et sous l'hypothèse modèle-vue (candidates non acceptées)",
     )
     args = parser.parse_args(argv)
 
