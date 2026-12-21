@@ -155,15 +155,21 @@ def validate_digest(digest: Any) -> None:
             role_status = role_evidence.get("status")
             if not isinstance(role_status, str) or role_status not in {
                 "detected",
+                "explicit_non_reference",
                 "cad_state_only",
                 "unresolved",
+                "conflict",
             }:
                 raise DigestValidationError(f"{context}.role_evidence.status invalide")
             role_method = role_evidence.get("method")
             if not isinstance(role_method, str) or role_method not in {
+                "idisplaydimension_is_reference_dim",
+                "idimension_is_reference",
+                "idisplaydimension_show_parenthesis",
                 "parentheses_in_display_text_parts",
                 "solidworks_driven_state",
                 "no_explicit_drawing_reference_marker",
+                "conflicting_reference_signals",
             }:
                 raise DigestValidationError(f"{context}.role_evidence.method invalide")
             reference_marker_status = role_evidence.get("reference_marker_status")
@@ -172,9 +178,21 @@ def validate_digest(digest: Any) -> None:
                 or reference_marker_status not in {"detected", "not_detected", "unavailable"}
             ):
                 raise DigestValidationError(f"{context}.role_evidence.reference_marker_status invalide")
-            for field in ("opening_parenthesis_in_prefix", "closing_parenthesis_in_suffix"):
+            for field in (
+                "opening_parenthesis_in_prefix",
+                "closing_parenthesis_in_suffix",
+            ):
                 if field in role_evidence and not isinstance(role_evidence[field], bool):
                     raise DigestValidationError(f"{context}.role_evidence.{field} doit être booléen")
+            for field in (
+                "display_dimension_is_reference",
+                "dimension_is_reference",
+                "show_parenthesis",
+            ):
+                if field in role_evidence and role_evidence[field] is not None and not isinstance(
+                    role_evidence[field], bool
+                ):
+                    raise DigestValidationError(f"{context}.role_evidence.{field} doit être booléen ou null")
             driven_state = role_evidence.get("driven_state")
             if driven_state is not None and (
                 isinstance(driven_state, bool) or not isinstance(driven_state, int)

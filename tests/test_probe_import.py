@@ -172,6 +172,88 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(callout_only["role_evidence"]["status"], "cad_state_only")
         self.assertEqual(callout_only["role_evidence"]["reference_marker_status"], "not_detected")
 
+    def test_reference_api_flags_override_model_driven_state(self) -> None:
+        for is_reference in (False, True):
+            with self.subTest(is_reference=is_reference):
+                source = read_native_report()
+                raw_dimension = source["dimensions"][0]
+                raw_dimension.update(
+                    {
+                        "system_value": 0.015,
+                        "model_dimension_type_code": 0,
+                        "dimension_type_code": 2,
+                        "driven_state": 1,
+                        "dimension_tolerance_evidence": {
+                            "status": "returned",
+                            "type_code": 0,
+                            "type_read_status": "returned",
+                        },
+                        "reference_dimension_evidence": {
+                            "status": "returned",
+                            "display_dimension_is_reference": {
+                                "method": "IDisplayDimension.IsReferenceDim",
+                                "read_status": "returned",
+                                "value": is_reference,
+                            },
+                            "dimension_is_reference": {
+                                "method": "IDimension.IsReference",
+                                "read_status": "returned",
+                                "value": is_reference,
+                            },
+                            "show_parenthesis": {
+                                "method": "IDisplayDimension.ShowParenthesis getter",
+                                "read_status": "returned",
+                                "value": is_reference,
+                            },
+                        },
+                        "display_text_parts": {
+                            "prefix": "",
+                            "suffix": "",
+                            "callout_above": "",
+                            "callout_below": "",
+                        },
+                        "display_text_part_evidence": {
+                            "prefix": {"read_status": "returned", "text": ""},
+                            "suffix": {"read_status": "returned", "text": ""},
+                        },
+                    }
+                )
+                digest = import_solidworks_probe_report(source)
+                dimension = digest["dimensions"][0]
+                self.assertEqual(
+                    dimension["role"],
+                    "reference" if is_reference else "driving",
+                )
+                self.assertEqual(
+                    dimension["role_evidence"]["status"],
+                    "detected" if is_reference else "explicit_non_reference",
+                )
+                self.assertEqual(dimension["role_evidence"]["driven_state"], 1)
+                digest["drawing"]["standard_note"] = "ISO 2768 mK"
+                result = resolve_general_tolerances(digest)["dimensions"][0][
+                    "general_tolerance_reference"
+                ]
+                self.assertEqual(
+                    result["status"],
+                    "not_applicable" if is_reference else "resolved",
+                )
+                if not is_reference:
+                    self.assertEqual(result["tolerance_notation"], "±0.2 mm")
+
+    def test_conflicting_reference_api_signals_leave_role_unresolved(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["driven_state"] = 1
+        raw_dimension["reference_dimension_evidence"] = {
+            "display_dimension_is_reference": {"read_status": "returned", "value": False},
+            "dimension_is_reference": {"read_status": "returned", "value": True},
+            "show_parenthesis": {"read_status": "returned", "value": False},
+        }
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(dimension["role"], "unknown")
+        self.assertEqual(dimension["role_evidence"]["status"], "conflict")
+        self.assertEqual(dimension["role_evidence"]["method"], "conflicting_reference_signals")
+
     def test_report_analysis_exposes_gaps_instead_of_claiming_compliance(self) -> None:
         digest = import_solidworks_probe_report(read_native_report())
         report = analyze_digest(digest)

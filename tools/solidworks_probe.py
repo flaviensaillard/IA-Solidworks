@@ -2465,6 +2465,81 @@ def _tolerance_type_names(type_code: int | None, constants: Any) -> list[str]:
     ]
 
 
+def _boolean_api_evidence(
+    target: Any,
+    member_name: str,
+    *,
+    method_label: str,
+    is_method: bool,
+) -> dict[str, Any]:
+    """Read a boolean API member without losing COM failures or coercing guesses."""
+    evidence: dict[str, Any] = {
+        "method": method_label,
+        "read_status": "unavailable" if target is None else "not_read",
+        "value": None,
+    }
+    if target is None:
+        return evidence
+    if is_method:
+        value, error = _try_method(target, member_name)
+    else:
+        value, error = _try_attribute(target, member_name)
+    if error:
+        evidence["read_status"] = "error"
+        evidence["error"] = error
+        return evidence
+    if isinstance(value, bool):
+        evidence["read_status"] = "returned"
+        evidence["value"] = value
+        return evidence
+    if isinstance(value, int) and value in {-1, 0, 1}:
+        evidence["read_status"] = "returned"
+        evidence["value"] = value != 0
+        return evidence
+    evidence["read_status"] = "invalid_return"
+    evidence["returned_type"] = type(value).__name__
+    return evidence
+
+
+def _dimension_reference_evidence(display: Any, dimension: Any) -> dict[str, Any]:
+    """Read semantic reference and parenthesis indicators without changing them.
+
+    IsReferenceDim and IsReference answer the reference-dimension question
+    directly. ShowParenthesis is captured separately as visible-format evidence;
+    it is accessed through its getter only.
+
+    https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDisplayDimension~IsReferenceDim.html
+    https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDimension~IsReference.html
+    https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDisplayDimension~ShowParenthesis.html
+    """
+    reads = {
+        "display_dimension_is_reference": _boolean_api_evidence(
+            display,
+            "IsReferenceDim",
+            method_label="IDisplayDimension.IsReferenceDim",
+            is_method=True,
+        ),
+        "dimension_is_reference": _boolean_api_evidence(
+            dimension,
+            "IsReference",
+            method_label="IDimension.IsReference",
+            is_method=True,
+        ),
+        "show_parenthesis": _boolean_api_evidence(
+            display,
+            "ShowParenthesis",
+            method_label="IDisplayDimension.ShowParenthesis getter",
+            is_method=False,
+        ),
+    }
+    available = sum(item["read_status"] == "returned" for item in reads.values())
+    evidence = {
+        "status": "returned" if available == len(reads) else "partial" if available else "unavailable",
+        **reads,
+    }
+    return evidence
+
+
 def _tolerance_bound_evidence(tolerance: Any, method_name: str) -> dict[str, Any]:
     """Read a signed tolerance deviation and its official validity status.
 
@@ -4923,6 +4998,10 @@ def extract_probe(
                     constants=constants,
                 )
                 dimension_warnings.extend(tolerance_warnings)
+                reference_dimension_evidence = _dimension_reference_evidence(
+                    display,
+                    dimension_object,
+                )
 
                 dimension_record: dict[str, Any] = {
                     "annotation_id": annotation_id,
@@ -4941,6 +5020,7 @@ def extract_probe(
                     "diametric": _safe_attribute(display, "Diametric"),
                     "driven_state": _safe_attribute(dimension_object, "DrivenState") if dimension_object is not None else None,
                     "dimension_tolerance_evidence": tolerance_evidence,
+                    "reference_dimension_evidence": reference_dimension_evidence,
                     "display_text_parts": text_parts,
                     "display_text_part_evidence": text_part_evidence,
                     "attached_entities": [],

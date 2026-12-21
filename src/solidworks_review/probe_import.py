@@ -158,15 +158,15 @@ def _parenthesized_reference_evidence(
     record: dict[str, Any],
     text_parts: dict[str, str | None],
 ) -> dict[str, Any]:
-    """Detect an explicit reference-dimension marker in visible text fragments.
+    """Detect parenthesized display text as fallback reference evidence.
 
     SolidWorks' DrivenState describes whether a model dimension drives CAD
     geometry; it does not establish that the drawing shows an informational
-    reference dimension. The drawing convention used here is an explicit pair
-    of parentheses around the dimension text. Since GetText returns fragments,
-    accept either a balanced pair within one fragment or an opening parenthesis
-    in the prefix paired with a closing parenthesis in the suffix. Do not infer
-    a reference from a missing marker or from DrivenState alone.
+    reference dimension. Direct IsReferenceDim/IsReference API results are
+    evaluated separately in _role. Since GetText returns fragments, accept
+    either a balanced pair within one fragment or an opening parenthesis in the
+    prefix paired with a closing parenthesis in the suffix. Do not infer a
+    reference from a missing marker or from DrivenState alone.
     """
     prefix = text_parts.get("prefix") or ""
     suffix = text_parts.get("suffix") or ""
@@ -203,26 +203,86 @@ def _parenthesized_reference_evidence(
     }
 
 
+def _reference_api_value(record: dict[str, Any], field: str) -> bool | None:
+    evidence = record.get("reference_dimension_evidence")
+    if not isinstance(evidence, dict):
+        return None
+    item = evidence.get(field)
+    if not isinstance(item, dict) or item.get("read_status") != "returned":
+        return None
+    value = item.get("value")
+    return value if isinstance(value, bool) else None
+
+
 def _role(
     record: dict[str, Any],
     text_parts: dict[str, str | None],
 ) -> tuple[str, dict[str, Any]]:
-    reference_evidence = _parenthesized_reference_evidence(record, text_parts)
+    marker = _parenthesized_reference_evidence(record, text_parts)
     state = record.get("driven_state")
-    if reference_evidence["status"] == "detected":
-        return "reference", reference_evidence
-    if isinstance(state, int) and not isinstance(state, bool) and state == _DRIVING_STATE:
+    state = state if isinstance(state, int) and not isinstance(state, bool) else None
+    display_reference = _reference_api_value(record, "display_dimension_is_reference")
+    dimension_reference = _reference_api_value(record, "dimension_is_reference")
+    show_parenthesis = _reference_api_value(record, "show_parenthesis")
+    evidence_base = {
+        "driven_state": state,
+        "reference_marker_status": marker["status"],
+        "display_dimension_is_reference": display_reference,
+        "dimension_is_reference": dimension_reference,
+        "show_parenthesis": show_parenthesis,
+    }
+
+    direct_flags = [
+        value for value in (display_reference, dimension_reference) if value is not None
+    ]
+    all_flags = [*direct_flags]
+    if show_parenthesis is not None:
+        all_flags.append(show_parenthesis)
+    if marker["status"] == "detected":
+        all_flags.append(True)
+    if len(set(all_flags)) > 1:
+        return "unknown", {
+            **evidence_base,
+            "status": "conflict",
+            "method": "conflicting_reference_signals",
+        }
+
+    if direct_flags:
+        is_reference = direct_flags[0]
+        method = (
+            "idisplaydimension_is_reference_dim"
+            if display_reference is not None
+            else "idimension_is_reference"
+        )
+        return ("reference" if is_reference else "driving"), {
+            **evidence_base,
+            "status": "detected" if is_reference else "explicit_non_reference",
+            "method": method,
+        }
+
+    if show_parenthesis is not None:
+        return ("reference" if show_parenthesis else "driving"), {
+            **evidence_base,
+            "status": "detected" if show_parenthesis else "explicit_non_reference",
+            "method": "idisplaydimension_show_parenthesis",
+        }
+
+    if marker["status"] == "detected":
+        return "reference", {
+            **evidence_base,
+            "status": "detected",
+            "method": "parentheses_in_display_text_parts",
+        }
+    if state == _DRIVING_STATE:
         return "driving", {
+            **evidence_base,
             "status": "cad_state_only",
             "method": "solidworks_driven_state",
-            "driven_state": state,
-            "reference_marker_status": reference_evidence["status"],
         }
     return "unknown", {
+        **evidence_base,
         "status": "unresolved",
         "method": "no_explicit_drawing_reference_marker",
-        "driven_state": state if isinstance(state, int) and not isinstance(state, bool) else None,
-        "reference_marker_status": reference_evidence["status"],
     }
 
 
@@ -426,6 +486,7 @@ def _source_evidence(
         "display_text_parts",
         "display_text_part_evidence",
         "dimension_tolerance_evidence",
+        "reference_dimension_evidence",
         "attachment_status",
         "attached_entities",
         "warnings",

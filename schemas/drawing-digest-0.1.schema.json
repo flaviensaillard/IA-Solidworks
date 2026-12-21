@@ -168,14 +168,29 @@
           "type": "object",
           "required": ["status", "method"],
           "properties": {
-            "status": {"enum": ["detected", "cad_state_only", "unresolved"]},
-            "method": {
+            "status": {
               "enum": [
-                "parentheses_in_display_text_parts",
-                "solidworks_driven_state",
-                "no_explicit_drawing_reference_marker"
+                "detected",
+                "explicit_non_reference",
+                "cad_state_only",
+                "unresolved",
+                "conflict"
               ]
             },
+            "method": {
+              "enum": [
+                "idisplaydimension_is_reference_dim",
+                "idimension_is_reference",
+                "idisplaydimension_show_parenthesis",
+                "parentheses_in_display_text_parts",
+                "solidworks_driven_state",
+                "no_explicit_drawing_reference_marker",
+                "conflicting_reference_signals"
+              ]
+            },
+            "display_dimension_is_reference": {"type": ["boolean", "null"]},
+            "dimension_is_reference": {"type": ["boolean", "null"]},
+            "show_parenthesis": {"type": ["boolean", "null"]},
             "driven_state": {"type": ["integer", "null"]},
             "reference_marker_status": {"enum": ["detected", "not_detected", "unavailable"]},
             "opening_parenthesis_in_prefix": {"type": "boolean"},

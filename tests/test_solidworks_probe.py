@@ -370,18 +370,23 @@ class FakeDimension:
         *,
         parameter_type: int = 1,
         tolerance: FakeTolerance | None = None,
+        is_reference: bool = False,
     ) -> None:
         self.FullName = name
         self.value = value
         self.parameter_type = parameter_type
         self.Tolerance = tolerance
         self.DrivenState = 0
+        self.is_reference = is_reference
 
     def GetSystemValue2(self, _configuration: str):
         return self.value
 
     def GetType(self):
         return self.parameter_type
+
+    def IsReference(self):
+        return self.is_reference
 
 
 class FakeDisplayDimension:
@@ -393,12 +398,17 @@ class FakeDisplayDimension:
         next_display=None,
         display_type: int = 2,
         diametric: bool | None = True,
+        is_reference_dim: bool = False,
+        show_parenthesis: bool = False,
     ) -> None:
         self.annotation = annotation
         self.model_dimension = model_dimension
         self.next_display = next_display
         self.display_type = display_type
         self.Diametric = diametric
+        self.is_reference_dim = is_reference_dim
+        self.show_parenthesis = show_parenthesis
+        self.show_parenthesis_reads = 0
         self.text_calls: list[int] = []
 
     def GetAnnotation(self):
@@ -409,6 +419,14 @@ class FakeDisplayDimension:
 
     def GetType(self):
         return self.display_type
+
+    def IsReferenceDim(self):
+        return self.is_reference_dim
+
+    @property
+    def ShowParenthesis(self):
+        self.show_parenthesis_reads += 1
+        return self.show_parenthesis
 
     def GetText(self, part: int):
         self.text_calls.append(part)
@@ -860,6 +878,35 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(evidence["minimum"]["system_value"], -0.0002)
         self.assertEqual(evidence["maximum"]["system_value"], 0.0002)
         self.assertEqual(display.text_calls, [1, 2, 3, 4])
+
+    def test_reference_dimension_flags_are_read_with_getters_only(self) -> None:
+        annotation = FakeAnnotation("REF1", [0], [None])
+        dimension = FakeDimension(
+            "REF1@Sketch",
+            0.015,
+            parameter_type=0,
+            is_reference=True,
+        )
+        display = FakeDisplayDimension(
+            annotation,
+            dimension,
+            display_type=2,
+            diametric=False,
+            is_reference_dim=True,
+            show_parenthesis=True,
+        )
+        drawing = FakeDrawingDocument(
+            [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+        )
+
+        result = extract_probe(drawing, typed=fake_typed)
+        evidence = result["dimensions"][0]["reference_dimension_evidence"]
+
+        self.assertEqual(evidence["status"], "returned")
+        self.assertEqual(evidence["display_dimension_is_reference"]["value"], True)
+        self.assertEqual(evidence["dimension_is_reference"]["value"], True)
+        self.assertEqual(evidence["show_parenthesis"]["value"], True)
+        self.assertEqual(display.show_parenthesis_reads, 1)
 
     def test_symmetric_tolerance_keeps_valid_maximum_without_false_partial_warning(self) -> None:
         annotation = FakeAnnotation("D1", [0], [None])
