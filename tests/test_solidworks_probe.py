@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from tools.solidworks_probe import (
     _face_point_proximity_evidence,
+    _hidden_line_style_preferences,
     _sampled_geometry_pair_deviation_components,
     _silhouette_curve_model_face_proximity_evidence,
     _transform_point_coordinates,
@@ -643,6 +644,78 @@ class SolidWorksProbeTests(unittest.TestCase):
         )
         return result["view_line_evidence"][0]["edge_visibility_comparison"], model
 
+    def test_hidden_line_style_preferences_are_read_only_and_report_their_scopes(self) -> None:
+        constants = type(
+            "FakeSwconst",
+            (),
+            {
+                "swEdgesHiddenEdgeDisplay": 10,
+                "swEdgesHiddenEdgeDisplaySolid": 20,
+                "swEdgesHiddenEdgeDisplayDashed": 21,
+                "swLineFontHiddenEdgesStyle": 11,
+                "swLineFontVisibleEdgesStyle": 12,
+                "swDetailingNoOptionSpecified": 0,
+                "swLineCONTINUOUS": 0,
+                "swLineHIDDEN": 1,
+                "swLinePHANTOM": 2,
+                "swLineCHAIN": 3,
+                "swLineCENTER": 4,
+                "swLineSTITCH": 5,
+                "swLineCHAINTHICK": 6,
+                "swLineDEFAULT": 7,
+            },
+        )()
+
+        class Application:
+            def __init__(self) -> None:
+                self.preference_reads = []
+
+            def GetUserPreferenceIntegerValue(self, preference: int):
+                self.preference_reads.append(preference)
+                return 21
+
+            def SetUserPreferenceIntegerValue(self, *_args):
+                raise AssertionError("System preferences must only be read")
+
+        class DocumentExtension:
+            def __init__(self) -> None:
+                self.preference_reads = []
+
+            def GetUserPreferenceInteger(self, preference: int, option: int):
+                self.preference_reads.append((preference, option))
+                return {11: 1, 12: 0}[preference]
+
+            def SetUserPreferenceInteger(self, *_args):
+                raise AssertionError("Document preferences must only be read")
+
+        app = Application()
+        extension = DocumentExtension()
+        drawing = type("Drawing", (), {"Extension": extension})()
+
+        evidence = _hidden_line_style_preferences(
+            app,
+            drawing,
+            constants=constants,
+            typed=lambda obj, _interface: obj,
+        )
+
+        self.assertEqual(evidence["status"], "returned")
+        self.assertTrue(evidence["read_only"])
+        self.assertEqual(app.preference_reads, [10])
+        self.assertEqual(extension.preference_reads, [(11, 0), (12, 0)])
+        self.assertEqual(
+            evidence["application_system_option"]["value_name"],
+            "swEdgesHiddenEdgeDisplayDashed",
+        )
+        self.assertIn(
+            "not asserted to control drawing-view HLV rendering",
+            evidence["application_system_option"]["scope"],
+        )
+        document_defaults = evidence["drawing_document_defaults"]
+        self.assertEqual(document_defaults["hidden_edges_style"]["value_name"], "swLineHIDDEN")
+        self.assertEqual(document_defaults["visible_edges_style"]["value_name"], "swLineCONTINUOUS")
+        self.assertIn("overrides", document_defaults["scope"])
+
     def test_math_transform_array_data_is_applied_directly_with_scale(self) -> None:
         class Transform:
             ArrayData = (
@@ -922,6 +995,13 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(dashed["line_font_name_api"], "GetLineFontName")
         self.assertNotIn("line_style_name", dashed)
         self.assertTrue(dashed["source_entity_available"])
+        association = evidence["source_entity_association"]
+        self.assertEqual(association["status"], "documented_positional_alignment")
+        self.assertEqual(association["null_source_entity_entry_count"], 1)
+        self.assertEqual(evidence["polylines"][0]["source_entity_index"], 0)
+        self.assertEqual(evidence["polylines"][0]["source_entity_entry_status"], "entity_returned_at_index")
+        self.assertEqual(evidence["polylines"][1]["source_entity_index"], 1)
+        self.assertEqual(evidence["polylines"][1]["source_entity_entry_status"], "null_source_array_entry")
         self.assertEqual(model_view.polyline_options, [1])
         self.assertEqual(sheet_view.polyline_options, [])
 
@@ -1278,8 +1358,15 @@ class SolidWorksProbeTests(unittest.TestCase):
         comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
         self.assertEqual(comparison["positive_control"]["reference_api_check"]["status"], "passed")
         self.assertEqual(comparison["positive_control"]["known_visible_edge_match"]["status"], "not_found")
+        self.assertEqual(comparison["records"][0]["source_entity_index"], 0)
+        self.assertEqual(comparison["records"][0]["source_entity_association_status"], "documented_positional_alignment")
+        self.assertEqual(comparison["records"][0]["source_entity_entry_status"], "entity_returned_at_index")
         self.assertEqual(comparison["records"][0]["source_entity_type_code"], 46)
         self.assertEqual(comparison["records"][0]["source_entity_type_name"], "silhouette_edge")
+        self.assertEqual(
+            result["view_line_evidence"][0]["source_entity_association"]["silhouette_edge_entity_count_for_decoded_polylines"],
+            1,
+        )
         self.assertNotIn("source_entity_type_read_error", comparison["records"][0])
         self.assertEqual(comparison["records"][0]["source_dispatch_typeinfo_status"], "read")
         self.assertEqual(comparison["records"][0]["source_dispatch_typeinfo_count"], 1)
@@ -2089,7 +2176,7 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         evidence = result["view_line_evidence"][0]
         self.assertTrue(evidence["edge_comparison_only"])
-        self.assertNotIn("hidden_edges", evidence)
+        self.assertEqual(evidence["hidden_edges"]["status"], "empty")
         comparison = evidence["edge_visibility_comparison"]
         self.assertEqual(comparison["status"], "compared")
         self.assertEqual(comparison["visible_component_count"], 1)
@@ -2111,7 +2198,7 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertTrue(candidate["candidate_not_returned_as_visible"])
         self.assertEqual(model_view.visible_component_reads, 1)
         self.assertEqual(model_view.visible_entity_calls, [(component, 1)])
-        self.assertEqual(model_view.hidden_edge_reads, 0)
+        self.assertEqual(model_view.hidden_edge_reads, 1)
         self.assertEqual(model_view.hidden_edge_writes, 0)
 
     def test_hlv_comparison_distinguishes_missing_visible_component_from_edge_candidate(self) -> None:
@@ -2166,7 +2253,16 @@ class SolidWorksProbeTests(unittest.TestCase):
             view_edge_visibility_only=True,
         )
 
-        comparison = result["view_line_evidence"][0]["edge_visibility_comparison"]
+        view_evidence = result["view_line_evidence"][0]
+        comparison = view_evidence["edge_visibility_comparison"]
+        self.assertEqual(
+            view_evidence["source_entity_association"]["status"],
+            "not_proven_array_count_mismatch",
+        )
+        self.assertEqual(
+            [line["source_entity_association_status"] for line in view_evidence["polylines"]],
+            ["not_proven_array_count_mismatch", "not_proven_array_count_mismatch"],
+        )
         self.assertEqual(comparison["status"], "partial")
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
         self.assertEqual(

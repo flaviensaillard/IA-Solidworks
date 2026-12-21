@@ -28,6 +28,7 @@ from typing import Any, Callable
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
+_SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
 _OPEN_SILENT_READONLY = 1 | 2
 _SW_SEL_NOTHING = 0
@@ -72,6 +73,9 @@ _SW_LINE_STYLE_NAMES = {
     5: "swLineSTITCH",
     6: "swLineCHAINTHICK",
     7: "swLineDEFAULT",
+}
+_SW_LINE_STYLE_CONSTANT_NAMES = {
+    code: name for code, name in _SW_LINE_STYLE_NAMES.items()
 }
 _SW_LINE_WEIGHT_NAMES = {
     -1: "swLW_NONE",
@@ -2031,6 +2035,249 @@ def _integer_code(value: Any) -> int | None:
     return int(rounded) if abs(number - rounded) <= 1e-9 else None
 
 
+def _constant_integer(constants: Any, name: str) -> int | None:
+    """Read a SolidWorks constant from the generated swconst type-library module."""
+    if constants is None:
+        return None
+    raw_value, error = _try_attribute(constants, name)
+    return None if error else _integer_code(raw_value)
+
+
+def _read_integer_user_preference(
+    target: Any,
+    *,
+    method_name: str,
+    method_label: str,
+    preference_name: str,
+    constants: Any,
+    option_name: str | None = None,
+    value_constant_names: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Read one integer preference while preserving enum and COM read failures."""
+    record: dict[str, Any] = {
+        "method": method_label,
+        "preference_name": preference_name,
+        "preference_code": None,
+        "option_name": option_name,
+        "option_code": None,
+        "status": "not_read",
+        "value_code": None,
+        "value_name": None,
+    }
+    preference_code = _constant_integer(constants, preference_name)
+    if preference_code is None:
+        record["status"] = "preference_constant_unavailable"
+        return record
+    record["preference_code"] = preference_code
+
+    arguments = [preference_code]
+    if option_name is not None:
+        option_code = _constant_integer(constants, option_name)
+        if option_code is None:
+            record["status"] = "option_constant_unavailable"
+            return record
+        record["option_code"] = option_code
+        arguments.append(option_code)
+
+    raw_value, read_error = _try_method(target, method_name, *arguments)
+    if read_error:
+        record["status"] = "read_error"
+        record["read_error"] = read_error
+        return record
+    value_code = _integer_code(raw_value)
+    if value_code is None:
+        record["status"] = "invalid_value"
+        return record
+
+    record["status"] = "returned"
+    record["value_code"] = value_code
+    for constant_name in value_constant_names:
+        if _constant_integer(constants, constant_name) == value_code:
+            record["value_name"] = constant_name
+            break
+    return record
+
+
+def _hidden_line_style_preferences(
+    application: Any,
+    drawing_document: Any,
+    *,
+    constants: Any,
+    constants_error: str | None = None,
+    typed: Callable[[Any, str], Any],
+) -> dict[str, Any]:
+    """Read system and drawing-default hidden-line style preferences only."""
+    system_preference = _read_integer_user_preference(
+        application,
+        method_name="GetUserPreferenceIntegerValue",
+        method_label="ISldWorks.GetUserPreferenceIntegerValue",
+        preference_name="swEdgesHiddenEdgeDisplay",
+        constants=constants,
+        value_constant_names=(
+            "swEdgesHiddenEdgeDisplaySolid",
+            "swEdgesHiddenEdgeDisplayDashed",
+        ),
+    )
+    system_preference["scope"] = "SOLIDWORKS system option; not asserted to control drawing-view HLV rendering"
+
+    document_defaults: dict[str, Any] = {
+        "source_interface": "IModelDocExtension",
+        "option_name": "swDetailingNoOptionSpecified",
+        "scope": "drawing document defaults; component/entity-specific line-font overrides may differ",
+        "status": "not_read",
+        "hidden_edges_style": {},
+        "visible_edges_style": {},
+    }
+    raw_extension, extension_error = _try_attribute(drawing_document, "Extension")
+    extension = None
+    if extension_error:
+        document_defaults["status"] = "extension_read_error"
+        document_defaults["read_error"] = extension_error
+    elif raw_extension is None:
+        document_defaults["status"] = "extension_unavailable"
+    else:
+        try:
+            extension = typed(raw_extension, "IModelDocExtension")
+        except Exception as exc:
+            document_defaults["status"] = "extension_interface_error"
+            document_defaults["read_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+
+    if extension is not None:
+        document_defaults["hidden_edges_style"] = _read_integer_user_preference(
+            extension,
+            method_name="GetUserPreferenceInteger",
+            method_label="IModelDocExtension.GetUserPreferenceInteger",
+            preference_name="swLineFontHiddenEdgesStyle",
+            constants=constants,
+            option_name="swDetailingNoOptionSpecified",
+            value_constant_names=tuple(_SW_LINE_STYLE_CONSTANT_NAMES.values()),
+        )
+        document_defaults["visible_edges_style"] = _read_integer_user_preference(
+            extension,
+            method_name="GetUserPreferenceInteger",
+            method_label="IModelDocExtension.GetUserPreferenceInteger",
+            preference_name="swLineFontVisibleEdgesStyle",
+            constants=constants,
+            option_name="swDetailingNoOptionSpecified",
+            value_constant_names=tuple(_SW_LINE_STYLE_CONSTANT_NAMES.values()),
+        )
+        style_statuses = (
+            document_defaults["hidden_edges_style"]["status"],
+            document_defaults["visible_edges_style"]["status"],
+        )
+        document_defaults["status"] = (
+            "returned" if all(status == "returned" for status in style_statuses) else "partial"
+        )
+
+    if constants_error:
+        constants_status = "read_error"
+    elif constants is None:
+        constants_status = "unavailable"
+    else:
+        constants_status = "loaded"
+
+    statuses = [system_preference["status"], document_defaults["status"]]
+    if all(status == "returned" for status in statuses):
+        overall_status = "returned"
+    elif any(status == "returned" for status in statuses):
+        overall_status = "partial"
+    else:
+        overall_status = "unavailable"
+
+    evidence: dict[str, Any] = {
+        "read_only": True,
+        "status": overall_status,
+        "enum_source": "SOLIDWORKS Constant type library (swconst.tlb)",
+        "enum_library_status": constants_status,
+        "application_system_option": system_preference,
+        "drawing_document_defaults": document_defaults,
+        "limitations": [
+            "The system option swEdgesHiddenEdgeDisplay is reported separately and is not treated as proof of a drawing-view hidden-line rendering mode.",
+            "Document line-font preferences are defaults; component or entity overrides can differ. GetPolylines7 line styles remain the per-polyline API output.",
+            "A preference value does not identify which model edges are hidden, prove that a hidden edge is present, or establish what was rendered in the drawing view.",
+        ],
+    }
+    if constants_error:
+        evidence["enum_library_error"] = constants_error
+    return evidence
+
+
+def _polyline_source_association(
+    source_entities: list[Any],
+    polylines: list[dict[str, Any]],
+    *,
+    source_truncated: bool,
+    typed: Callable[[Any, str], Any],
+) -> dict[str, Any]:
+    """Expose GetPolylines7's documented positional entity/polyline association."""
+    if source_truncated:
+        association_status = "not_proven_source_buffer_truncated"
+    elif len(source_entities) == len(polylines):
+        association_status = "documented_positional_alignment"
+    else:
+        association_status = "not_proven_array_count_mismatch"
+
+    entity_type_counts: dict[str, int] = {}
+    null_entity_count = sum(raw_entity is None for raw_entity in source_entities)
+    silhouette_entity_count = 0
+    non_null_entity_count = sum(raw_entity is not None for raw_entity in source_entities)
+    for polyline_index, polyline in enumerate(polylines):
+        has_source_slot = polyline_index < len(source_entities)
+        raw_entity = source_entities[polyline_index] if has_source_slot else None
+        if not has_source_slot:
+            entry_status = "source_array_index_unavailable"
+            type_status = "not_attempted_no_source_slot"
+        elif raw_entity is None:
+            entry_status = "null_source_array_entry"
+            type_status = "not_applicable_null"
+        else:
+            entry_status = "entity_returned_at_index"
+            try:
+                source_ientity = typed(raw_entity, "IEntity")
+            except Exception as exc:
+                type_status = "interface_error"
+                type_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+            else:
+                raw_type_code, type_error = _try_method(source_ientity, "GetType")
+                type_code = _integer_code(raw_type_code)
+                if type_error:
+                    type_status = "read_error"
+                elif type_code is None:
+                    type_status = "invalid_value"
+                else:
+                    type_status = "returned"
+                    polyline["source_entity_type_code"] = type_code
+                    polyline["source_entity_type_name"] = _entity_type_name(type_code)
+                    type_key = str(type_code)
+                    entity_type_counts[type_key] = entity_type_counts.get(type_key, 0) + 1
+                    if type_code == _SW_SEL_SILHOUETTES:
+                        silhouette_entity_count += 1
+            if type_error:
+                polyline["source_entity_type_read_error"] = type_error
+
+        polyline["source_entity_index"] = polyline_index if has_source_slot else None
+        polyline["source_entity_association_status"] = association_status
+        polyline["source_entity_entry_status"] = entry_status
+        polyline["source_entity_available"] = bool(has_source_slot and raw_entity is not None)
+        polyline["source_entity_type_status"] = type_status
+
+    return {
+        "method": "IView.GetPolylines7",
+        "association_basis": "The returned source-entity array and polyline-data records correspond by array index, as documented; no geometric reassignment is used.",
+        "status": association_status,
+        "polyline_count": len(polylines),
+        "source_entity_count": len(source_entities),
+        "non_null_source_entity_count": non_null_entity_count,
+        "null_source_entity_entry_count": null_entity_count,
+        "source_entity_type_code_counts_for_decoded_polylines": entity_type_counts,
+        "silhouette_edge_entity_count_for_decoded_polylines": silhouette_entity_count,
+        "limitations": [
+            "The API documents null source-entity entries for some silhouette-rendering polylines; a null slot carries no source object or topological identity.",
+            "A returned ISilhouetteEdge is directly associated with its same-index polyline but is not thereby mapped to a persistent model IEdge.",
+        ],
+    }
+
+
 def _split_view_polyline_result(value: Any) -> tuple[Any, Any, str | None]:
     """Split GetPolylines7's returned entities and its polyline-data out value."""
     if not isinstance(value, (tuple, list)) or len(value) < 2:
@@ -2503,6 +2750,11 @@ def _hlv_edge_visibility_comparison(
                 "line_style_code": polyline.get("line_style_code"),
                 "line_font_name": polyline.get("line_font_name"),
                 "source_entity_available": index < len(source_entities) and source_entities[index] is not None,
+                "source_entity_index": polyline.get("source_entity_index"),
+                "source_entity_association_status": polyline.get("source_entity_association_status"),
+                "source_entity_entry_status": polyline.get("source_entity_entry_status"),
+                "source_entity_type_code": polyline.get("source_entity_type_code"),
+                "source_entity_type_name": polyline.get("source_entity_type_name"),
                 "source_component_name": None,
                 "visibility_evidence_source": None,
                 "classification": "source_polyline_entity_mapping_incomplete",
@@ -2786,8 +3038,11 @@ def _hlv_edge_visibility_comparison(
             "line_style_code": polyline.get("line_style_code"),
             "line_font_name": polyline.get("line_font_name"),
             "source_entity_available": index < len(source_entities) and source_entities[index] is not None,
-            "source_entity_type_code": None,
-            "source_entity_type_name": None,
+            "source_entity_index": polyline.get("source_entity_index"),
+            "source_entity_association_status": polyline.get("source_entity_association_status"),
+            "source_entity_entry_status": polyline.get("source_entity_entry_status"),
+            "source_entity_type_code": polyline.get("source_entity_type_code"),
+            "source_entity_type_name": polyline.get("source_entity_type_name"),
             "source_component_name": None,
             "component_mapping": None,
             "model_entity_mapping_status": "not_attempted",
@@ -2881,16 +3136,21 @@ def _hlv_edge_visibility_comparison(
             owner_name = _component2_name(raw_owner, typed) if raw_owner is not None else None
             record["source_component_name"] = owner_name
 
-        # GetType is an IEntity method; generated IEdge wrappers do not expose it.
+        # GetType is an IEntity method; reuse the read-only positional source
+        # metadata when available, otherwise retry here for a local error record.
         source_ientity = None
         try:
             source_ientity = typed(raw_entity, "IEntity")
         except Exception as exc:
-            raw_entity_type = None
             entity_type_error = f"IEntity: {type(exc).__name__}: {str(exc)[:180]}"
+            entity_type_code = None
         else:
-            raw_entity_type, entity_type_error = _try_method(source_ientity, "GetType")
-        entity_type_code = _integer_code(raw_entity_type)
+            if polyline.get("source_entity_type_status") == "returned":
+                entity_type_code = polyline.get("source_entity_type_code")
+                entity_type_error = None
+            else:
+                raw_entity_type, entity_type_error = _try_method(source_ientity, "GetType")
+                entity_type_code = _integer_code(raw_entity_type)
         record["source_entity_type_code"] = entity_type_code
         record["source_entity_type_name"] = _entity_type_name(entity_type_code)
         if entity_type_error:
@@ -3424,10 +3684,12 @@ def _view_line_evidence(
                 unavailable_status=status,
             )
 
+    # HiddenEdges is a getter-only diagnostic even in the narrowed HLV mode;
+    # it is reported separately from GetPolylines7 and visible model edges.
+    evidence["hidden_edges"] = _hidden_edge_evidence(
+        view, model_extension=model_extension, typed=typed
+    )
     if not edge_comparison_only:
-        evidence["hidden_edges"] = _hidden_edge_evidence(
-            view, model_extension=model_extension, typed=typed
-        )
         evidence["centerlines"] = _annotation_collection_evidence(
             view,
             collection_method="GetCenterLines",
@@ -3481,9 +3743,15 @@ def _view_line_evidence(
     polylines, parse_warnings, truncated = _parse_view_polyline_data(raw_data)
     evidence["polyline_count"] = len(polylines)
     evidence["warnings"].extend(parse_warnings)
-    if entities and len(entities) != len(polylines):
+    evidence["source_entity_association"] = _polyline_source_association(
+        entities,
+        polylines,
+        source_truncated=truncated,
+        typed=typed,
+    )
+    if evidence["source_entity_association"]["status"] != "documented_positional_alignment":
         evidence["warnings"].append(
-            "Le nombre d'entités retournées par GetPolylines7 diffère du nombre de polylignes décodées."
+            "L'association source GetPolylines7 / polyline par indice n'est pas confirmée pour ce résultat incomplet ou de compte différent."
         )
 
     style_counts: dict[str, int] = {}
@@ -3544,7 +3812,7 @@ def _view_line_evidence(
         )
     elif truncated:
         evidence["polyline_status"] = "truncated"
-    elif parse_warnings or (entities and len(entities) != len(polylines)):
+    elif parse_warnings or len(entities) != len(polylines):
         evidence["polyline_status"] = "partial"
     else:
         evidence["polyline_status"] = "returned"
@@ -3576,18 +3844,22 @@ def extract_probe(
     compare_visible_edges: bool = False,
     view_edge_visibility_only: bool = False,
     math_utility: Any = None,
+    hidden_line_style_preferences: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Extract read-only drawing evidence from an open drawing.
 
     ``include_dimensions=False`` keeps only per-view evidence. Set
-    ``view_edge_visibility_only=True`` to enable the narrow geometry comparison
-    without dimension, HiddenEdges, centerline, center-mark, or view-sketch
-    collection. ``compare_visible_edges=True`` adds a getter-only, HLV-only
-    comparison of GetPolylines7 source edges with GetVisibleEntities2 results.
-    The comparison is exploratory and does not prove that missing entities
-    render as hidden lines. ``typed`` converts COM objects to named SolidWorks
-    interfaces and is injectable so the traversal can be tested without
-    Windows or SolidWorks.
+    ``view_edge_visibility_only=True`` to enable the narrow HLV comparison
+    without dimensions, centerlines, center marks, or user-sketch collection;
+    the getter-only ``IView.HiddenEdges`` read remains enabled. The report also
+    exposes the documented positional association between the entity array and
+    polyline records from ``IView.GetPolylines7``. ``compare_visible_edges=True``
+    compares those source entities with ``GetVisibleEntities2`` results. This
+    comparison is exploratory and does not prove that missing entities render
+    as hidden lines. ``hidden_line_style_preferences`` is optional, read-only
+    preference evidence supplied by the native ``run_probe`` path. ``typed``
+    converts COM objects to named SolidWorks interfaces and is injectable so
+    the traversal can be tested without Windows or SolidWorks.
     """
     if view_edge_visibility_only:
         include_view_lines = True
@@ -3940,6 +4212,7 @@ def extract_probe(
         "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
         "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
         "L'évidence des polylignes, lorsqu'elle est demandée, décrit les lignes projetées exposées par l'API dans le mode d'affichage courant; leur présence, leur absence ou leur style ne prouve pas seul l'identité d'une caractéristique.",
+        "L'association par indice entre le tableau d'entités source et les enregistrements de polylignes GetPolylines7 suit le contrat documenté; elle ne constitue pas une identité persistante avec une arête topologique du modèle ni une preuve du rendu caché.",
         "GetPolylines7 peut ne rien renvoyer selon le mode d'affichage et l'état de génération des vues; la sonde ne change pas le mode et ne force pas ViewZoomtofit2.",
         "IView.HiddenEdges est lu exclusivement par son getter et reste distinct de la géométrie des arêtes occultées rendues en HLR/HLV; une liste vide ou nulle ne prouve pas l'absence de traits cachés.",
         "GetCenterLines/GetCenterMarks et leurs lignes IDisplayData, ainsi que GetLines4/GetArcs4, sont rapportés dans des catégories séparées; les derniers ne renvoient que les segments esquissés par l'utilisateur dans la vue.",
@@ -3958,7 +4231,7 @@ def extract_probe(
     if not include_dimensions:
         limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")
 
-    return {
+    result = {
         "probe_schema_version": "0.1.0",
         "probe_kind": (
             "solidworks_drawing_view_edge_visibility_diagnostic"
@@ -3980,6 +4253,9 @@ def extract_probe(
         "warnings": warnings,
         "limitations": limitations,
     }
+    if hidden_line_style_preferences is not None:
+        result["hidden_line_style_preferences"] = hidden_line_style_preferences
+    return result
 
 
 def _typed_factory(module: Any, pythoncom: Any) -> Callable[[Any, str], Any]:
@@ -4044,6 +4320,18 @@ def run_probe(
                 "Vérifier l'installation de SolidWorks 2023 et de pywin32."
             ) from exc
 
+        view_diagnostics_requested = include_view_lines or compare_visible_edges or view_edge_visibility_only
+        constants = None
+        constants_error = None
+        if view_diagnostics_requested:
+            try:
+                swconst_module = gencache.EnsureModule(*_SWCONST_TLB)
+                constants = getattr(swconst_module, "constants", None)
+                if constants is None:
+                    constants_error = "Le module swconst généré n'expose pas son objet constants."
+            except Exception as exc:
+                constants_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+
         existing = _safe_method(sw, "GetOpenDocumentByName", str(path))
         if existing is not None:
             document = typed(existing, "IModelDoc2")
@@ -4077,6 +4365,16 @@ def run_probe(
                 else:
                     math_utility_probe["status"] = "available"
 
+        hidden_line_style_preferences = None
+        if view_diagnostics_requested:
+            hidden_line_style_preferences = _hidden_line_style_preferences(
+                sw,
+                document,
+                constants=constants,
+                constants_error=constants_error,
+                typed=typed,
+            )
+
         output = extract_probe(
             document,
             typed=typed,
@@ -4087,6 +4385,7 @@ def run_probe(
             compare_visible_edges=compare_visible_edges,
             view_edge_visibility_only=view_edge_visibility_only,
             math_utility=math_utility,
+            hidden_line_style_preferences=hidden_line_style_preferences,
         )
         if math_utility_probe["status"] != "not_requested":
             output["math_utility_probe"] = math_utility_probe
@@ -4128,7 +4427,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--view-edge-visibility-only",
         action="store_true",
-        help="HLV seulement : comparer sources/arêtes visibles, étalonner le repère sur les arêtes appariées, puis comparer GetCurve aux polylignes en brut, après ModelToViewTransform et après normalisation par l'inverse de GetXform (diagnostic, aucune identité acceptée)",
+        help="HLV seulement : lire HiddenEdges par getter, les préférences de style, l'association directe des tableaux GetPolylines7 et comparer les arêtes sources/visibles; les diagnostics de courbe restent géométriques, sans identité acceptée",
     )
     args = parser.parse_args(argv)
 
