@@ -550,6 +550,11 @@ def _math_transform_array_data(transform: Any) -> tuple[list[float] | None, str 
     return [float(value) for value in values if value is not None], None
 
 
+def _coordinate_sample_points_m(points: list[tuple[float, float, float]]) -> list[list[float]]:
+    """Return sampled XYZ points as rounded JSON-safe rows in meters."""
+    return [[round(component, 12) for component in point] for point in points]
+
+
 def _polyline_points_m(polyline: dict[str, Any] | None) -> tuple[list[tuple[float, float, float]] | None, str | None]:
     """Read the reported GetPolylines7 points as XYZ tuples in meters."""
     if polyline is None:
@@ -834,6 +839,9 @@ def _model_to_view_polyline_calibration(
         )
         detail["curve_sample_count"] = len(samples)
         detail["polyline_point_count"] = len(polyline_points)
+        detail["curve_sample_points_by_frame_m"] = {
+            "raw_GetCurve": _coordinate_sample_points_m(samples)
+        }
         detail["raw_model_curve_vs_getpolylines7_max_deviation_m"] = (
             None if raw_deviation is None else round(raw_deviation, 12)
         )
@@ -854,6 +862,9 @@ def _model_to_view_polyline_calibration(
             detail["error"] = sample_transform_error or "Model-to-view samples unavailable"
             details.append(detail)
             continue
+        detail["curve_sample_points_by_frame_m"]["ModelToViewTransform"] = _coordinate_sample_points_m(
+            transformed_samples
+        )
         curve_to_polyline, polyline_to_curve, full_deviation = _sampled_geometry_pair_deviation_components(
             transformed_samples,
             polyline_points,
@@ -875,6 +886,9 @@ def _model_to_view_polyline_calibration(
             detail["model_to_view_then_inverse_getxform_status"] = "not_available"
             detail["model_to_view_then_inverse_getxform_error"] = localization_error
         else:
+            detail["curve_sample_points_by_frame_m"][
+                "ModelToViewTransform_then_inverse_GetXform"
+            ] = _coordinate_sample_points_m(localized_samples)
             curve_to_polyline, polyline_to_curve, local_deviation = _sampled_geometry_pair_deviation_components(
                 localized_samples,
                 polyline_points,
@@ -1047,6 +1061,9 @@ def _silhouette_curve_face_edge_evidence(
             "coordinate_units": "meters",
             "polyline_point_count": len(source_polyline_points),
             "curve_sample_count": len(silhouette_samples),
+            "curve_sample_points_by_frame_m": {
+                "raw_GetCurve": _coordinate_sample_points_m(silhouette_samples)
+            },
             "raw_GetCurve_vs_GetPolylines7_max_deviation_m": (
                 None if raw_source_deviation is None else round(raw_source_deviation, 12)
             ),
@@ -1068,6 +1085,9 @@ def _silhouette_curve_face_edge_evidence(
                 frame_details["ModelToViewTransform_status"] = "error"
                 frame_details["ModelToViewTransform_error"] = source_transform_error
             else:
+                frame_details["curve_sample_points_by_frame_m"]["ModelToViewTransform"] = (
+                    _coordinate_sample_points_m(transformed_source_samples)
+                )
                 curve_to_polyline, polyline_to_curve, transformed_source_deviation = (
                     _sampled_geometry_pair_deviation_components(
                         transformed_source_samples,
@@ -1094,6 +1114,9 @@ def _silhouette_curve_face_edge_evidence(
                     frame_details["ModelToViewTransform_then_inverse_GetXform_status"] = "not_available"
                     frame_details["ModelToViewTransform_then_inverse_GetXform_error"] = localization_error
                 else:
+                    frame_details["curve_sample_points_by_frame_m"][
+                        "ModelToViewTransform_then_inverse_GetXform"
+                    ] = _coordinate_sample_points_m(localized_source_samples)
                     curve_to_polyline, polyline_to_curve, localized_source_deviation = (
                         _sampled_geometry_pair_deviation_components(
                             localized_source_samples,

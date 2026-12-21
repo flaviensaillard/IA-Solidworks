@@ -6,6 +6,8 @@ Assistant d'aide à la revue de plans mécaniques SolidWorks (`.SLDDRW`), destin
 
 Le rapport natif directionnel du commit `c4d2fc4` conserve les 38 appariements de contrôles visibles et les 12 classifications `source_model_entity_unavailable` (six en vue 3, six en vue 4). Les deux directions de mesure restent proches pour les courbes `GetCurve` non résolues : l'écart médian absolu entre maxima dirigés varie de 0 à 2,605 mm selon la vue et la variante, avec un maximum isolé de 10,681 mm, alors que les résidus eux-mêmes sont de plusieurs dizaines à plusieurs centaines de millimètres. Cela ne fournit pas d'indice robuste de couverture partielle et ne valide aucun repère; les candidates de courbes d'arêtes de face ne sont acceptées dans aucune variante. Aucune conclusion d'identité ou de lien topologique ni sur le rendu caché n'est tirée. Voir [le compte rendu détaillé](docs/VALIDATION-SOLIDWORKS-2023-SP5.md).
 
+La sonde de travail exporte maintenant les neuf coordonnées échantillonnées de chaque courbe de contrôle et de silhouette sous les trois hypothèses de repère. Cette collecte additionnelle doit permettre d'étalonner la transformation depuis les contrôles mappés sans répéter le rapport précédent; elle ne change aucune classification.
+
 ## Objectif
 
 Repérer les erreurs probables d'un plan, les cotes redondantes ou surabondantes, les cotations possiblement manquantes et les incohérences de tolérances — avec des éléments de preuve liés au plan. La cible initiale comprend les tolérances générales **ISO 2768-mK**, sous réserve de confirmer l'édition et les règles applicables au dossier.

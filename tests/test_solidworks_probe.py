@@ -1370,6 +1370,14 @@ class SolidWorksProbeTests(unittest.TestCase):
         detail = calibration["details"][0]
         self.assertEqual(detail["curve_sample_count"], 9)
         self.assertEqual(detail["polyline_point_count"], 2)
+        coordinate_samples = detail["curve_sample_points_by_frame_m"]
+        self.assertEqual(len(coordinate_samples["raw_GetCurve"]), 9)
+        self.assertEqual(coordinate_samples["raw_GetCurve"][0], [0.0, 0.0, 0.0])
+        self.assertEqual(coordinate_samples["ModelToViewTransform"][0], [2.0, 3.0, 0.0])
+        self.assertEqual(
+            coordinate_samples["ModelToViewTransform_then_inverse_GetXform"][0],
+            [0.95, 1.4, 0.0],
+        )
         self.assertGreater(detail["raw_model_curve_vs_getpolylines7_max_deviation_m"], 1.0)
         self.assertAlmostEqual(detail["model_to_view_vs_getpolylines7_max_deviation_m"], 0.0)
         model_to_view_directions = detail["directional_max_deviations_m"]["model_to_view_vs_getpolylines7"]
@@ -1444,6 +1452,14 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertGreater(frame_details["raw_GetCurve_vs_GetPolylines7_max_deviation_m"], 0.01)
         self.assertEqual(frame_details["curve_sample_count"], 9)
         self.assertEqual(frame_details["polyline_point_count"], 2)
+        coordinate_samples = frame_details["curve_sample_points_by_frame_m"]
+        self.assertEqual(len(coordinate_samples["raw_GetCurve"]), 9)
+        self.assertEqual(coordinate_samples["raw_GetCurve"][0], [0.0, 0.0, 0.0])
+        self.assertEqual(coordinate_samples["ModelToViewTransform"][0], [0.12, 0.24, 0.0])
+        self.assertEqual(
+            coordinate_samples["ModelToViewTransform_then_inverse_GetXform"][0],
+            [0.01, 0.02, 0.0],
+        )
         self.assertGreater(frame_details["ModelToViewTransform_vs_GetPolylines7_max_deviation_m"], 0.1)
         self.assertAlmostEqual(
             frame_details[
