@@ -13,6 +13,7 @@ from .probe_import import (
     SolidWorksProbeImportError,
     apply_angular_shorter_side_inputs,
     apply_provided_dimension_interpretations,
+    apply_provided_dimension_role_interpretations,
     apply_provided_standard_note,
     import_solidworks_probe_report,
 )
@@ -43,12 +44,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--standard-note-input",
         type=Path,
-        help="sidecar JSON d'une désignation générale explicitement fournie, avec sa provenance",
+        help="sidecar JSON d'une désignation générale explicite (par exemple une exception au défaut projet), avec provenance",
     )
     parser.add_argument(
         "--dimension-interpretation-input",
         type=Path,
         help="sidecar JSON d'interprétations de mesure explicitement fournies par annotation_id, avec provenance",
+    )
+    parser.add_argument(
+        "--dimension-role-input",
+        type=Path,
+        help="sidecar JSON d'interprétations de rôle spécifiques au dessin, rattachées par annotation_id, avec provenance",
     )
     return parser
 
@@ -76,6 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.angular_shorter_side_lengths,
             args.standard_note_input,
             args.dimension_interpretation_input,
+            args.dimension_role_input,
         )
         if path is not None
     ]
@@ -112,6 +119,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             with args.dimension_interpretation_input.open("r", encoding="utf-8") as stream:
                 interpretation_payload = json.load(stream)
             digest = apply_provided_dimension_interpretations(digest, interpretation_payload)
+        if args.dimension_role_input is not None:
+            with args.dimension_role_input.open("r", encoding="utf-8") as stream:
+                role_payload = json.load(stream)
+            digest = apply_provided_dimension_role_interpretations(digest, role_payload)
         if args.angular_shorter_side_lengths is not None:
             with args.angular_shorter_side_lengths.open("r", encoding="utf-8") as stream:
                 sidecar_payload = json.load(stream)

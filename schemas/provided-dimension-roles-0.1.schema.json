@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ia-solidworks:provided-dimension-roles:0.1.0",
+  "title": "Provided dimension role interpretations 0.1.0",
+  "description": "Interprétations visuelles de rôle explicitement sourcées, rattachées à un dessin et à des annotation_id exacts. Les preuves API originales restent conservées.",
+  "type": "object",
+  "required": ["schema_version", "drawing_file_name", "role_interpretations"],
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "drawing_file_name": {"type": "string", "minLength": 1},
+    "role_interpretations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["annotation_id", "role", "source"],
+        "properties": {
+          "annotation_id": {"type": "string", "minLength": 1},
+          "role": {"enum": ["driving", "reference"]},
+          "source": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

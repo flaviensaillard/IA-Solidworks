@@ -17,6 +17,15 @@ from typing import Any
 ISO_2768_1_1989 = "ISO 2768-1:1989"
 ISO_2768_PROFILE_ID = "ISO 2768-mK:1989"
 DEFAULT_UNVERSIONED_EDITION = "1989"
+PROJECT_DEFAULT_STANDARD_NOTE = "ISO 2768 mK"
+PROJECT_DEFAULT_STANDARD_NOTE_PROVENANCE = (
+    "Valeur par défaut du projet confirmée par l'utilisateur : tous les dessins de ce projet "
+    "comportent ISO 2768 mK. Cette valeur n'est pas extraite du rapport natif courant."
+)
+PROJECT_DEFAULT_STANDARD_NOTE_WARNING = (
+    "La désignation ISO 2768 mK provient de la valeur par défaut du projet; "
+    "elle n'a pas été extraite du rapport natif courant."
+)
 
 SOURCE_URLS = [
     "https://www.h7g6.fr/data/article/35/les-tolerances-generales",
@@ -233,14 +242,16 @@ def _profile_resolution(digest: dict[str, Any]) -> dict[str, Any]:
     declarations: list[dict[str, Any]] = []
 
     standard_note = drawing.get("standard_note")
+    standard_note_source = drawing.get("standard_note_source")
     if (
-        drawing.get("standard_note_source") != "detected_notes"
+        standard_note_source != "detected_notes"
         and isinstance(standard_note, str)
         and standard_note.strip()
     ):
-        declarations.extend(
-            _extract_declarations(standard_note, source="drawing.standard_note")
+        declaration_source = (
+            "project_default" if standard_note_source == "project_default" else "drawing.standard_note"
         )
+        declarations.extend(_extract_declarations(standard_note, source=declaration_source))
 
     notes = digest.get("notes")
     unreadable_note_ids: list[str] = []
@@ -638,14 +649,21 @@ def _resolve_one_dimension(
     return reference
 
 
-def resolve_general_tolerances(digest: dict[str, Any]) -> dict[str, Any]:
+def resolve_general_tolerances(
+    digest: dict[str, Any],
+    *,
+    use_project_default: bool = True,
+) -> dict[str, Any]:
     """Return a copy of a digest with supported ISO 2768-1 references resolved.
 
-    Explicitly resolved references already present in the input are preserved.
-    A valid individual tolerance keeps the general value as a comparison baseline
-    marked ``applies_to_dimension: false``. Missing/ambiguous profiles, incomplete
-    individual-tolerance evidence, unknown roles, out-of-range values, and angular
-    dimensions without the shorter side remain unresolved rather than inferred.
+    If a native SolidWorks report has no usable ISO declaration, the project-wide
+    ISO 2768 mK default is recorded as provided configuration, never as extracted
+    note text. Synthetic inputs are not given this default. Explicitly resolved
+    references already present in the input are preserved. A valid individual
+    tolerance keeps the general value as a comparison baseline marked
+    ``applies_to_dimension: false``. Unknown roles, out-of-range values, and
+    angular dimensions without the shorter side remain unresolved rather than
+    inferred.
     """
     if not isinstance(digest, dict):
         raise TypeError("digest doit être un objet")
@@ -654,13 +672,45 @@ def resolve_general_tolerances(digest: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(drawing, dict):
         return result
 
+    previous_profile = drawing.get("general_tolerance_profile")
+    previous_reason = previous_profile.get("reason") if isinstance(previous_profile, dict) else None
     profile = _profile_resolution(result)
-    drawing["general_tolerance_profile"] = profile
+    notes = result.get("notes")
+    has_explicit_general_tolerance_note = isinstance(notes, list) and any(
+        isinstance(note, dict)
+        and isinstance(note.get("text"), str)
+        and _GENERAL_TOLERANCE_CONTEXT.search(note["text"]) is not None
+        for note in notes
+    )
+    project_default_applied = False
+    if (
+        use_project_default
+        and result.get("origin") == "solidworks_extractor"
+        and drawing.get("standard_note") is None
+        and drawing.get("standard_note_source") is None
+        and not profile.get("declarations")
+        and not has_explicit_general_tolerance_note
+    ):
+        drawing["standard_note"] = PROJECT_DEFAULT_STANDARD_NOTE
+        drawing["standard_note_source"] = "project_default"
+        drawing["standard_note_provenance"] = PROJECT_DEFAULT_STANDARD_NOTE_PROVENANCE
+        profile = _profile_resolution(result)
+        project_default_applied = True
+
     if profile.get("status") == "resolved" and drawing.get("standard_note") is None:
         # The original note remains available verbatim in notes[].text. This
         # field is the normalized designation used by the resolver.
         drawing["standard_note"] = ISO_2768_PROFILE_ID
         drawing["standard_note_source"] = "detected_notes"
+
+    warnings = result.get("extraction_warnings")
+    if isinstance(warnings, list):
+        if profile.get("status") == "resolved" and isinstance(previous_reason, str):
+            warnings[:] = [warning for warning in warnings if warning != previous_reason]
+        if project_default_applied and PROJECT_DEFAULT_STANDARD_NOTE_WARNING not in warnings:
+            warnings.append(PROJECT_DEFAULT_STANDARD_NOTE_WARNING)
+
+    drawing["general_tolerance_profile"] = profile
 
     dimensions = result.get("dimensions")
     if not isinstance(dimensions, list):
@@ -684,5 +734,7 @@ def resolve_general_tolerances(digest: dict[str, Any]) -> dict[str, Any]:
 __all__ = [
     "ISO_2768_1_1989",
     "ISO_2768_PROFILE_ID",
+    "PROJECT_DEFAULT_STANDARD_NOTE",
+    "PROJECT_DEFAULT_STANDARD_NOTE_PROVENANCE",
     "resolve_general_tolerances",
 ]

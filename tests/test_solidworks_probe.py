@@ -3,7 +3,9 @@ from __future__ import annotations
 import contextlib
 import io
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from tools.solidworks_probe import (
@@ -13,6 +15,7 @@ from tools.solidworks_probe import (
     _silhouette_curve_model_face_proximity_evidence,
     _transform_point_coordinates,
     _typed_factory,
+    PROBE_VERSION,
     extract_probe,
     main,
 )
@@ -902,6 +905,7 @@ class SolidWorksProbeTests(unittest.TestCase):
         result = extract_probe(drawing, typed=fake_typed)
         evidence = result["dimensions"][0]["reference_dimension_evidence"]
 
+        self.assertEqual(result["extractor_version"], PROBE_VERSION)
         self.assertEqual(evidence["status"], "returned")
         self.assertEqual(evidence["display_dimension_is_reference"]["value"], True)
         self.assertEqual(evidence["dimension_is_reference"]["value"], True)
@@ -2524,6 +2528,36 @@ class SolidWorksProbeTests(unittest.TestCase):
         )
         self.assertEqual(comparison["candidate_not_returned_as_visible_count"], 0)
         self.assertTrue(any("Plafond" in warning for warning in comparison["warnings"]))
+
+    def test_cli_version_flag_reports_the_downloadable_extractor_version(self) -> None:
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            with self.assertRaises(SystemExit) as exit_context:
+                main(["--version"])
+
+        self.assertEqual(exit_context.exception.code, 0)
+        self.assertIn(PROBE_VERSION, stdout.getvalue())
+
+    def test_cli_refuses_to_overwrite_solidworks_documents(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            drawing_path = directory / "input.SLDDRW"
+            drawing_path.write_bytes(b"CAD-DRAWING")
+            protected_part_path = directory / "part.SLDPRT"
+
+            for output_path in (drawing_path, protected_part_path):
+                with self.subTest(output=str(output_path)):
+                    stderr = io.StringIO()
+                    with patch("tools.solidworks_probe.run_probe") as run:
+                        with contextlib.redirect_stderr(stderr):
+                            exit_code = main(
+                                [str(drawing_path), "--out", str(output_path)]
+                            )
+
+                    self.assertEqual(exit_code, 2)
+                    self.assertIn("Erreur:", stderr.getvalue())
+                    run.assert_not_called()
+                    self.assertEqual(drawing_path.read_bytes(), b"CAD-DRAWING")
 
     def test_targeted_cli_uses_the_readonly_comparison_mode(self) -> None:
         with patch("tools.solidworks_probe.run_probe", return_value={"read_only": True}) as run:

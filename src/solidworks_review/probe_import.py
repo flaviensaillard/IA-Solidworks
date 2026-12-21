@@ -14,6 +14,7 @@ SUPPORTED_PROBE_KIND = "solidworks_drawing_attachment_diagnostic"
 SUPPORTED_ANGULAR_SIDE_INPUT_SCHEMA_VERSION = "0.1.0"
 SUPPORTED_STANDARD_NOTE_INPUT_SCHEMA_VERSION = "0.1.0"
 SUPPORTED_DIMENSION_INTERPRETATION_INPUT_SCHEMA_VERSION = "0.1.0"
+SUPPORTED_DIMENSION_ROLE_INPUT_SCHEMA_VERSION = "0.1.0"
 SYSTEM_VALUE_UNIT_NOTE = "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles."
 
 # IDimension.GetType returns swDimensionParamType_e. The supported values are
@@ -177,8 +178,9 @@ def _parenthesized_reference_evidence(
     reference dimension. Direct IsReferenceDim/IsReference API results are
     evaluated separately in _role. Since GetText returns fragments, accept
     either a balanced pair within one fragment or an opening parenthesis in the
-    prefix paired with a closing parenthesis in the suffix. Do not infer a
-    reference from a missing marker or from DrivenState alone.
+    prefix paired with a closing parenthesis in the suffix. Empty, null, or
+    unavailable fragments cannot establish that parentheses are absent; do
+    not infer a reference from a missing marker or from DrivenState alone.
     """
     prefix = text_parts.get("prefix") or ""
     suffix = text_parts.get("suffix") or ""
@@ -196,16 +198,17 @@ def _parenthesized_reference_evidence(
         if isinstance(raw_evidence, dict):
             prefix_evidence = raw_evidence.get("prefix")
             suffix_evidence = raw_evidence.get("suffix")
-            readable_statuses = {"returned", "null_return"}
-            fragments_read = all(
-                isinstance(evidence, dict) and evidence.get("read_status") in readable_statuses
+            fragments_returned = all(
+                isinstance(evidence, dict) and evidence.get("read_status") == "returned"
                 for evidence in (prefix_evidence, suffix_evidence)
             )
+            # Empty or null-returned fragments are not evidence that no marker
+            # exists elsewhere in the displayed dimension.
+            fragments_read = fragments_returned and bool(prefix.strip()) and bool(suffix.strip())
         else:
-            # Legacy reports may contain text fragments but not per-call status.
-            # Only two non-empty sides provide enough evidence to say the marker
-            # is absent; empty/missing fragments remain unavailable.
-            fragments_read = bool(prefix and suffix)
+            # Legacy reports have no per-call status. Treat only two non-empty
+            # fragments as a readable negative observation; blanks stay unknown.
+            fragments_read = bool(prefix.strip() and suffix.strip())
         marker_status = "not_detected" if fragments_read else "unavailable"
     return {
         "status": marker_status,
@@ -236,45 +239,102 @@ def _role(
     display_reference = _reference_api_value(record, "display_dimension_is_reference")
     dimension_reference = _reference_api_value(record, "dimension_is_reference")
     show_parenthesis = _reference_api_value(record, "show_parenthesis")
+    semantic_signals = [
+        ("idisplaydimension_is_reference_dim", display_reference),
+        ("idimension_is_reference", dimension_reference),
+    ]
+    semantic_values = [value for _method, value in semantic_signals if value is not None]
+    semantic_parenthesis_difference = (
+        None
+        if show_parenthesis is None
+        else any(
+            value is not None and value != show_parenthesis
+            for value in (display_reference, dimension_reference)
+        )
+    )
     evidence_base = {
         "driven_state": state,
         "reference_marker_status": marker["status"],
         "display_dimension_is_reference": display_reference,
         "dimension_is_reference": dimension_reference,
         "show_parenthesis": show_parenthesis,
+        "semantic_flags_differ_from_parenthesis_setting": semantic_parenthesis_difference,
     }
 
-    api_signals = [
-        ("idisplaydimension_is_reference_dim", display_reference),
-        ("idimension_is_reference", dimension_reference),
-        ("idisplaydimension_show_parenthesis", show_parenthesis),
-    ]
-    observed_signals = [value for _method, value in api_signals if value is not None]
-    if marker["status"] == "detected":
-        observed_signals.append(True)
-    if len(set(observed_signals)) > 1:
-        return "unknown", {
+    def conflict_evidence() -> dict[str, Any]:
+        return {
             **evidence_base,
             "status": "conflict",
             "method": "conflicting_reference_signals",
         }
 
-    # Native validation found IsReferenceDim/IsReference=True alongside
-    # ShowParenthesis=False on dimensions confirmed not to be informational.
-    # Preserve that contradiction instead of allowing either family of API
-    # flags to overrule the other. A false result is explicit non-reference
-    # evidence only when no returned signal says true.
-    available_api_signals = [
-        (method, value) for method, value in api_signals if value is not None
-    ]
-    if available_api_signals:
-        method, is_reference = available_api_signals[0]
-        return ("reference" if is_reference else "driving"), {
+    # Keep the independent reference APIs and formatting/text evidence
+    # separate. A visual marker can corroborate a positive semantic API result,
+    # but the APIs can agree on True even when the released drawing displays
+    # ordinary, basic, or individually-toleranced dimensions. Therefore a
+    # positive semantic consensus without a positive display marker is not
+    # enough to classify a drawing reference. Empty/unavailable GetText
+    # fragments are not negative evidence. Actual contradictions remain
+    # unresolved: the semantic APIs disagree, a positive marker conflicts with
+    # a semantic False, or returned parentheses conflict with ShowParenthesis.
+    semantic_conflict = len(set(semantic_values)) > 1
+    marker_setting_conflict = marker["status"] == "detected" and show_parenthesis is False
+    positive_visual_marker = show_parenthesis is True or marker["status"] == "detected"
+    semantic_non_reference_conflicts_with_visual = (
+        any(value is False for value in semantic_values) and positive_visual_marker
+    )
+    if semantic_conflict or marker_setting_conflict or semantic_non_reference_conflicts_with_visual:
+        return "unknown", conflict_evidence()
+
+    if semantic_values:
+        if all(value is False for value in semantic_values):
+            method = "reference_api_consensus" if len(semantic_values) == 2 else next(
+                method for method, value in semantic_signals if value is False
+            )
+            return "driving", {
+                **evidence_base,
+                "status": "explicit_non_reference",
+                "method": method,
+            }
+        if positive_visual_marker:
+            method = (
+                "reference_api_consensus"
+                if len(semantic_values) == 2
+                else "idisplaydimension_show_parenthesis"
+                if show_parenthesis is True
+                else "parentheses_in_display_text_parts"
+            )
+            return "reference", {
+                **evidence_base,
+                "status": "detected",
+                "method": method,
+            }
+        # The tested native drawings repeatedly return semantic True/True for
+        # ordinary, unparenthesized dimensions. Across the user-validated PDFs,
+        # ShowParenthesis=False matches the released display for this exact API
+        # consensus pattern. Treat that combination as driving; an explicit
+        # parenthesis marker above still takes precedence as a conflict.
+        if len(semantic_values) == 2 and all(semantic_values) and show_parenthesis is False:
+            return "driving", {
+                **evidence_base,
+                "status": "explicit_non_reference",
+                "method": "reference_consensus_with_parentheses_disabled",
+            }
+        # A True result, including agreement of both semantic APIs, establishes
+        # reference only when the drawing-level parenthesis marker is positive.
+        # When that marker is unavailable, retain unknown rather than guessing.
+        return "unknown", {
             **evidence_base,
-            "status": "detected" if is_reference else "explicit_non_reference",
-            "method": method,
+            "status": "unresolved",
+            "method": "no_explicit_drawing_reference_marker",
         }
 
+    if show_parenthesis is True:
+        return "reference", {
+            **evidence_base,
+            "status": "detected",
+            "method": "idisplaydimension_show_parenthesis",
+        }
     if marker["status"] == "detected":
         return "reference", {
             **evidence_base,
@@ -532,6 +592,11 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         )
     if report.get("read_only") is not True:
         raise SolidWorksProbeImportError("Le rapport source ne confirme pas read_only: true")
+    extractor_version = report.get("extractor_version")
+    if extractor_version is not None and (
+        not isinstance(extractor_version, str) or not extractor_version.strip()
+    ):
+        raise SolidWorksProbeImportError("extractor_version doit être une chaîne non vide ou absent")
     if report.get("system_value_unit_note") != SYSTEM_VALUE_UNIT_NOTE:
         raise SolidWorksProbeImportError(
             "La convention des unités système est absente ou inconnue; conversion refusée"
@@ -687,6 +752,8 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "note_view_evidence": note_view_evidence,
         "limitations": source_limitations,
     }
+    if extractor_version is not None:
+        source_report["extractor_version"] = extractor_version
     tolerance_count = sum(dimension["individual_tolerance"] is not None for dimension in dimensions)
     extraction_warnings = [
         "Le rapport ne fournit pas le texte d'affichage complet; les fragments bruts sont "
@@ -730,7 +797,7 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "extraction_errors": [],
         "extraction_warnings": extraction_warnings,
     }
-    digest = resolve_general_tolerances(digest)
+    digest = resolve_general_tolerances(digest, use_project_default=False)
     profile = digest["drawing"].get("general_tolerance_profile", {})
     if profile.get("status") != "resolved" and isinstance(profile.get("reason"), str):
         digest["extraction_warnings"].append(profile["reason"])
@@ -980,6 +1047,117 @@ def apply_provided_dimension_interpretations(digest: Any, sidecar: Any) -> dict[
             )
         source_evidence["measurement_interpretation_input"] = deepcopy(evidence)
         dimension["source_evidence"] = source_evidence
+    return result
+
+
+def apply_provided_dimension_role_interpretations(digest: Any, sidecar: Any) -> dict[str, Any]:
+    """Apply PDF-backed role interpretations by exact annotation ID and source.
+
+    The normalized role is added alongside the untouched SolidWorks API evidence.
+    This sidecar is accepted only for dimensions whose extracted role is unknown;
+    it cannot silently replace an existing driving/reference classification.
+    """
+    if not isinstance(digest, dict):
+        raise SolidWorksProbeImportError(
+            "Le digest doit être un objet avant l'application des interprétations de rôle"
+        )
+    if not isinstance(sidecar, dict):
+        raise SolidWorksProbeImportError("Le sidecar d'interprétation de rôle doit être un objet JSON")
+    if sidecar.get("schema_version") != SUPPORTED_DIMENSION_ROLE_INPUT_SCHEMA_VERSION:
+        raise SolidWorksProbeImportError(
+            "schema_version du sidecar de rôle non pris en charge: "
+            f"{sidecar.get('schema_version')!r}; attendu "
+            f"{SUPPORTED_DIMENSION_ROLE_INPUT_SCHEMA_VERSION!r}"
+        )
+    if set(sidecar) != {"schema_version", "drawing_file_name", "role_interpretations"}:
+        raise SolidWorksProbeImportError(
+            "Le sidecar de rôle doit contenir uniquement schema_version, drawing_file_name et role_interpretations"
+        )
+    drawing_file_name = sidecar.get("drawing_file_name")
+    if not isinstance(drawing_file_name, str) or not drawing_file_name.strip():
+        raise SolidWorksProbeImportError("drawing_file_name du sidecar de rôle doit être renseigné")
+    drawing = digest.get("drawing")
+    if not isinstance(drawing, dict):
+        raise SolidWorksProbeImportError("Le digest doit contenir un objet drawing pour le sidecar de rôle")
+    if drawing.get("file_name") != drawing_file_name:
+        raise SolidWorksProbeImportError(
+            "Le sidecar de rôle vise un autre dessin: "
+            f"{drawing_file_name!r} != {drawing.get('file_name')!r}"
+        )
+    records = sidecar.get("role_interpretations")
+    if not isinstance(records, list):
+        raise SolidWorksProbeImportError("role_interpretations doit être une liste")
+
+    result = deepcopy(digest)
+    dimensions = result.get("dimensions")
+    if not isinstance(dimensions, list):
+        raise SolidWorksProbeImportError(
+            "Le digest doit contenir une liste dimensions pour le sidecar de rôle"
+        )
+    dimensions_by_id: dict[str, dict[str, Any]] = {}
+    for index, dimension in enumerate(dimensions):
+        if not isinstance(dimension, dict):
+            raise SolidWorksProbeImportError(f"dimensions[{index}] doit être un objet")
+        annotation_id = dimension.get("annotation_id")
+        if not isinstance(annotation_id, str) or not annotation_id.strip():
+            raise SolidWorksProbeImportError(f"dimensions[{index}].annotation_id doit être renseigné")
+        if annotation_id in dimensions_by_id:
+            raise SolidWorksProbeImportError(
+                f"annotation_id non unique dans le digest; entrée sidecar ambiguë: {annotation_id}"
+            )
+        dimensions_by_id[annotation_id] = dimension
+
+    seen_annotation_ids: set[str] = set()
+    for index, record in enumerate(records):
+        context = f"role_interpretations[{index}]"
+        if not isinstance(record, dict):
+            raise SolidWorksProbeImportError(f"{context} doit être un objet")
+        if set(record) != {"annotation_id", "role", "source"}:
+            raise SolidWorksProbeImportError(
+                f"{context} doit contenir uniquement annotation_id, role et source"
+            )
+        annotation_id = record.get("annotation_id")
+        if not isinstance(annotation_id, str) or not annotation_id.strip():
+            raise SolidWorksProbeImportError(f"{context}.annotation_id doit être une chaîne non vide")
+        if annotation_id in seen_annotation_ids:
+            raise SolidWorksProbeImportError(f"annotation_id dupliqué dans le sidecar: {annotation_id}")
+        seen_annotation_ids.add(annotation_id)
+        dimension = dimensions_by_id.get(annotation_id)
+        if dimension is None:
+            raise SolidWorksProbeImportError(f"{context}: annotation_id absent du digest: {annotation_id}")
+        if dimension.get("role") != "unknown":
+            raise SolidWorksProbeImportError(
+                f"{context}: le rôle de {annotation_id} n'est pas unknown; aucun remplacement n'est fait"
+            )
+        if dimension.get("role_interpretation_evidence") is not None:
+            raise SolidWorksProbeImportError(
+                f"{context}: une interprétation de rôle existe déjà pour {annotation_id}; aucun remplacement n'est fait"
+            )
+        role = record.get("role")
+        if not isinstance(role, str) or role not in {"driving", "reference"}:
+            raise SolidWorksProbeImportError(f"{context}.role doit valoir 'driving' ou 'reference'")
+        source = record.get("source")
+        if not isinstance(source, str) or not source.strip():
+            raise SolidWorksProbeImportError(f"{context}.source doit décrire une provenance non vide")
+
+        evidence = {
+            "status": "provided",
+            "method": "external_sidecar",
+            "original_role": "unknown",
+            "provided_role": role,
+            "source": source.strip(),
+        }
+        dimension["role"] = role
+        dimension["role_interpretation_evidence"] = evidence
+
+    warnings = result.get("extraction_warnings")
+    if isinstance(warnings, list) and records:
+        warning = (
+            "Un sidecar externe fournit une interprétation visuelle de rôle pour "
+            f"{len(records)} annotation(s); les preuves API SolidWorks originales restent conservées séparément."
+        )
+        if warning not in warnings:
+            warnings.append(warning)
     return result
 
 

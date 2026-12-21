@@ -349,6 +349,149 @@ class GeneralToleranceResolverTests(unittest.TestCase):
                 self.assertEqual(reference["status"], "unresolved")
                 self.assertIn(expected_reason, reference["reason"])
 
+    def test_native_reports_use_project_default_only_when_no_iso_declaration_is_present(self) -> None:
+        native_dimension = self.make_dimension(value=12.0)
+        native_dimension["source_evidence"] = {
+            "dimension_tolerance_evidence": {
+                "status": "returned",
+                "type_code": 0,
+                "type_read_status": "returned",
+            }
+        }
+        native_report = self.make_digest(
+            [native_dimension],
+            standard_note=None,
+            notes=[],
+            origin="solidworks_extractor",
+            source_report={"note_scan_status": "returned", "notes_requested": True},
+        )
+        defaulted = resolve_general_tolerances(native_report)
+        self.assertEqual(defaulted["drawing"]["standard_note"], "ISO 2768 mK")
+        self.assertEqual(defaulted["drawing"]["standard_note_source"], "project_default")
+        self.assertIn("tous les dessins", defaulted["drawing"]["standard_note_provenance"])
+        self.assertEqual(
+            defaulted["drawing"]["general_tolerance_profile"]["declarations"][0]["source"],
+            "project_default",
+        )
+        self.assertEqual(defaulted["dimensions"][0]["general_tolerance_reference"]["status"], "resolved")
+        self.assertTrue(
+            any("valeur par défaut du projet" in warning for warning in defaulted["extraction_warnings"])
+        )
+
+        insufficient_evidence = copy.deepcopy(native_report)
+        insufficient_evidence["dimensions"][0]["source_evidence"] = {}
+        profile_without_dimension_proof = resolve_general_tolerances(insufficient_evidence)
+        self.assertEqual(
+            profile_without_dimension_proof["drawing"]["general_tolerance_profile"]["status"],
+            "resolved",
+        )
+        self.assertEqual(
+            profile_without_dimension_proof["dimensions"][0]["general_tolerance_reference"]["status"],
+            "unresolved",
+        )
+        self.assertIn(
+            "lecture de la tolérance individuelle",
+            profile_without_dimension_proof["dimensions"][0]["general_tolerance_reference"]["reason"],
+        )
+
+        unknown_role = copy.deepcopy(native_report)
+        unknown_role["dimensions"][0]["role"] = "unknown"
+        profile_with_unknown_role = resolve_general_tolerances(unknown_role)
+        self.assertEqual(
+            profile_with_unknown_role["drawing"]["general_tolerance_profile"]["status"],
+            "resolved",
+        )
+        self.assertEqual(
+            profile_with_unknown_role["dimensions"][0]["general_tolerance_reference"]["status"],
+            "unresolved",
+        )
+        self.assertIn(
+            "rôle de la cote",
+            profile_with_unknown_role["dimensions"][0]["general_tolerance_reference"]["reason"],
+        )
+
+        incomplete_scan = self.make_digest(
+            [self.make_dimension(value=12.0)],
+            standard_note=None,
+            notes=[],
+            origin="solidworks_extractor",
+            source_report={"note_scan_status": "partial", "notes_requested": True},
+        )
+        defaulted_after_incomplete_scan = resolve_general_tolerances(incomplete_scan)
+        self.assertEqual(
+            defaulted_after_incomplete_scan["drawing"]["general_tolerance_profile"]["status"],
+            "resolved",
+        )
+        self.assertEqual(defaulted_after_incomplete_scan["drawing"]["standard_note_source"], "project_default")
+        self.assertEqual(
+            defaulted_after_incomplete_scan["dimensions"][0]["general_tolerance_reference"]["status"],
+            "unresolved",
+        )
+        self.assertIn(
+            "tolérance individuelle",
+            defaulted_after_incomplete_scan["dimensions"][0]["general_tolerance_reference"]["reason"],
+        )
+
+        ambiguous_note = self.make_digest(
+            [self.make_dimension(value=12.0)],
+            standard_note=None,
+            notes=[
+                {
+                    "note_id": "N-AMBIGUOUS",
+                    "view_kind": "title_block",
+                    "text": "ISO 2768",
+                    "status": "returned",
+                }
+            ],
+            origin="solidworks_extractor",
+            source_report={"note_scan_status": "returned", "notes_requested": True},
+        )
+        not_defaulted_after_ambiguous_note = resolve_general_tolerances(ambiguous_note)
+        self.assertEqual(
+            not_defaulted_after_ambiguous_note["drawing"]["general_tolerance_profile"]["status"],
+            "unresolved",
+        )
+        self.assertNotEqual(
+            not_defaulted_after_ambiguous_note["drawing"].get("standard_note_source"),
+            "project_default",
+        )
+
+        conflicting_note = self.make_digest(
+            [self.make_dimension(value=12.0)],
+            standard_note=None,
+            notes=[
+                {
+                    "note_id": "N-OTHER",
+                    "view_kind": "title_block",
+                    "text": "ISO 2768-fH:1989",
+                    "status": "returned",
+                }
+            ],
+            origin="solidworks_extractor",
+            source_report={"note_scan_status": "returned", "notes_requested": True},
+        )
+        unresolved = resolve_general_tolerances(conflicting_note)
+        self.assertEqual(unresolved["drawing"]["general_tolerance_profile"]["status"], "unresolved")
+        self.assertNotEqual(unresolved["drawing"].get("standard_note_source"), "project_default")
+
+        other_general_note = self.make_digest(
+            [self.make_dimension(value=12.0)],
+            standard_note=None,
+            notes=[
+                {
+                    "note_id": "N-OTHER-GENERAL",
+                    "view_kind": "title_block",
+                    "text": "General tolerance: DIN 7168",
+                    "status": "returned",
+                }
+            ],
+            origin="solidworks_extractor",
+            source_report={"note_scan_status": "returned", "notes_requested": True},
+        )
+        not_overridden = resolve_general_tolerances(other_general_note)
+        self.assertEqual(not_overridden["drawing"]["general_tolerance_profile"]["status"], "not_found")
+        self.assertNotEqual(not_overridden["drawing"].get("standard_note_source"), "project_default")
+
     def test_unconfirmed_note_status_and_no_profile_do_not_apply_table(self) -> None:
         note = {"note_id": "N1", "text": "ISO 2768-mK:1989", "status": "error"}
         result = resolve_general_tolerances(
@@ -363,6 +506,7 @@ class GeneralToleranceResolverTests(unittest.TestCase):
 
         no_note = resolve_general_tolerances(self.make_digest([self.make_dimension()], standard_note=None))
         self.assertEqual(no_note["drawing"]["general_tolerance_profile"]["status"], "not_found")
+        self.assertNotEqual(no_note["drawing"].get("standard_note_source"), "project_default")
         self.assertEqual(no_note["dimensions"][0]["general_tolerance_reference"]["status"], "unresolved")
 
         notes_not_supplied = self.make_digest([self.make_dimension()], standard_note=None)

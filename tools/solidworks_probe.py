@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
+PROBE_VERSION = "0.2.0"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -2504,10 +2505,10 @@ def _boolean_api_evidence(
 def _dimension_reference_evidence(display: Any, dimension: Any) -> dict[str, Any]:
     """Read reference and parenthesis indicators without changing them.
 
-    IsReferenceDim and IsReference are retained as SolidWorks semantic flags;
-    ShowParenthesis is captured as the visible-format signal and is accessed
-    through its getter only. Native drawing validation is required to decide
-    which signal matches the drawing's informational-dimension convention.
+    IsReferenceDim and IsReference are retained as semantic role flags;
+    ShowParenthesis is a separate formatting setting indicating whether
+    parentheses are displayed and is accessed through its getter only. A
+    false formatting setting does not itself mean the dimension is non-reference.
 
     https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDisplayDimension~IsReferenceDim.html
     https://help.solidworks.com/2023/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDimension~IsReference.html
@@ -5243,6 +5244,7 @@ def extract_probe(
         limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")
 
     result = {
+        "extractor_version": PROBE_VERSION,
         "probe_schema_version": "0.1.0",
         "probe_kind": (
             "solidworks_drawing_view_edge_visibility_diagnostic"
@@ -5437,9 +5439,33 @@ def run_probe(
                 pass
 
 
+def _same_path(left: Path, right: Path) -> bool:
+    """Compare paths safely, including existing aliases and case-insensitive Windows paths."""
+    left = left.expanduser()
+    right = right.expanduser()
+    try:
+        if left.samefile(right):
+            return True
+    except OSError:
+        pass
+    try:
+        left_normalized = os.path.normcase(str(left.resolve(strict=False)))
+        right_normalized = os.path.normcase(str(right.resolve(strict=False)))
+    except OSError:
+        left_normalized = os.path.normcase(os.path.abspath(str(left)))
+        right_normalized = os.path.normcase(os.path.abspath(str(right)))
+    return left_normalized == right_normalized
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Sonde en lecture seule des dimensions ou de la géométrie d'un plan SolidWorks 2023."
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"solidworks_probe {PROBE_VERSION}",
+        help="afficher la version de la sonde et quitter",
     )
     parser.add_argument("drawing", help="chemin du fichier .SLDDRW")
     parser.add_argument("--out", type=Path, help="écrire le diagnostic JSON dans ce fichier (sinon stdout)")
@@ -5454,6 +5480,18 @@ def main(argv: list[str] | None = None) -> int:
         help="HLV seulement : lire HiddenEdges et les préférences, comparer sources/visibles, puis échantillonner les IEdge du corps des silhouettes non mappées (max. 5 000/source); aucune identité silhouette→IEdge n'est acceptée",
     )
     args = parser.parse_args(argv)
+    output_path = args.out.expanduser() if args.out is not None else None
+    if output_path is not None:
+        drawing_path = Path(args.drawing).expanduser()
+        if _same_path(drawing_path, output_path):
+            print("Erreur: le fichier de sortie ne peut pas écraser le dessin d'entrée.", file=sys.stderr)
+            return 2
+        if output_path.suffix.lower() in {".slddrw", ".sldprt", ".sldasm"}:
+            print(
+                "Erreur: le fichier de sortie ne peut pas avoir l'extension d'un document SolidWorks.",
+                file=sys.stderr,
+            )
+            return 2
 
     try:
         view_only = args.view_edge_visibility_only
@@ -5467,12 +5505,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     serialized = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
-    if args.out is None:
+    if output_path is None:
         print(serialized, end="")
     else:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(serialized, encoding="utf-8")
-        print(f"Diagnostic écrit dans: {args.out}")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(serialized, encoding="utf-8")
+        print(f"Diagnostic écrit dans: {output_path}")
     return 0
 
 

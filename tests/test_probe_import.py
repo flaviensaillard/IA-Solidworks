@@ -10,6 +10,7 @@ from solidworks_review.probe_import import (
     SolidWorksProbeImportError,
     apply_angular_shorter_side_inputs,
     apply_provided_dimension_interpretations,
+    apply_provided_dimension_role_interpretations,
     apply_provided_standard_note,
     import_solidworks_probe_report,
 )
@@ -115,6 +116,22 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertTrue(digest["extraction_warnings"])
         validate_digest(digest)
 
+    def test_extractor_version_is_preserved_as_source_provenance(self) -> None:
+        source = read_native_report()
+        source["extractor_version"] = "0.2.0"
+
+        digest = import_solidworks_probe_report(source)
+
+        self.assertEqual(digest["source_report"]["extractor_version"], "0.2.0")
+        validate_digest(digest)
+
+    def test_invalid_extractor_version_is_rejected(self) -> None:
+        source = read_native_report()
+        source["extractor_version"] = 2
+
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "extractor_version"):
+            import_solidworks_probe_report(source)
+
     def test_user_sidecar_corrects_rd2_value_and_unit_without_losing_api_evidence(self) -> None:
         source = read_native_report()
         source["drawing_file_name"] = "24-019-5298-copie.SLDDRW"
@@ -160,8 +177,13 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(raw_dimension_digest["measurement_kind"], "angle")
         self.assertAlmostEqual(raw_dimension_digest["value"], 135.0)
         self.assertEqual(raw_dimension_digest["unit"], "deg")
-        self.assertEqual(raw_dimension_digest["role"], "unknown")
-        self.assertEqual(raw_dimension_digest["role_evidence"]["status"], "conflict")
+        self.assertEqual(raw_dimension_digest["role"], "driving")
+        self.assertEqual(raw_dimension_digest["role_evidence"]["status"], "explicit_non_reference")
+        self.assertEqual(
+            raw_dimension_digest["role_evidence"]["method"],
+            "reference_consensus_with_parentheses_disabled",
+        )
+        self.assertTrue(raw_dimension_digest["role_evidence"]["semantic_flags_differ_from_parenthesis_setting"])
 
         sidecar = json.loads(DIMENSION_INTERPRETATION_SIDECAR.read_text(encoding="utf-8"))
         corrected_digest = apply_provided_dimension_interpretations(raw_digest, sidecar)
@@ -173,8 +195,12 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(corrected_dimension["measurement_kind"], "linear")
         self.assertEqual(corrected_dimension["value"], 135.0)
         self.assertEqual(corrected_dimension["unit"], "mm")
-        self.assertEqual(corrected_dimension["role"], "unknown")
-        self.assertEqual(corrected_dimension["role_evidence"]["status"], "conflict")
+        self.assertEqual(corrected_dimension["role"], "driving")
+        self.assertEqual(corrected_dimension["role_evidence"]["status"], "explicit_non_reference")
+        self.assertEqual(
+            corrected_dimension["role_evidence"]["method"],
+            "reference_consensus_with_parentheses_disabled",
+        )
         self.assertEqual(
             corrected_dimension["measurement_interpretation_evidence"]["original"],
             {"measurement_kind": "angle", "value": 135.0, "unit": "deg"},
@@ -194,8 +220,8 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         tolerance = resolve_general_tolerances(corrected_digest)["dimensions"][
             corrected_digest["dimensions"].index(corrected_dimension)
         ]["general_tolerance_reference"]
-        self.assertEqual(tolerance["status"], "unresolved")
-        self.assertIn("rôle de la cote", tolerance["reason"])
+        self.assertEqual(tolerance["status"], "resolved")
+        self.assertEqual(tolerance["tolerance_notation"], "±0.5 mm")
 
     def test_dimension_interpretation_sidecar_rejects_unknown_annotation_and_unit_mismatch(self) -> None:
         digest = import_solidworks_probe_report(read_native_report())
@@ -241,7 +267,16 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         without_marker = without_marker_digest["dimensions"][0]
         self.assertEqual(without_marker["role"], "unknown")
         self.assertEqual(without_marker["role_evidence"]["status"], "unresolved")
-        self.assertEqual(without_marker["role_evidence"]["reference_marker_status"], "not_detected")
+        self.assertEqual(without_marker["role_evidence"]["reference_marker_status"], "unavailable")
+        self.assertEqual(without_marker["role"], "unknown")
+        raw_dimension["display_text_parts"] = {"prefix": "", "suffix": ""}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "returned", "text": ""},
+            "suffix": {"read_status": "returned", "text": ""},
+        }
+        empty_fragments = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(empty_fragments["role"], "unknown")
+        self.assertEqual(empty_fragments["role_evidence"]["reference_marker_status"], "unavailable")
         without_marker_digest["drawing"]["standard_note"] = "ISO 2768 mK"
         unresolved = resolve_general_tolerances(without_marker_digest)["dimensions"][0][
             "general_tolerance_reference"
@@ -276,9 +311,9 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         callout_only = import_solidworks_probe_report(source)["dimensions"][0]
         self.assertEqual(callout_only["role"], "driving")
         self.assertEqual(callout_only["role_evidence"]["status"], "cad_state_only")
-        self.assertEqual(callout_only["role_evidence"]["reference_marker_status"], "not_detected")
+        self.assertEqual(callout_only["role_evidence"]["reference_marker_status"], "unavailable")
 
-    def test_reference_api_flags_override_model_driven_state(self) -> None:
+    def test_semantic_api_consensus_with_matching_display_evidence_classifies_role(self) -> None:
         for is_reference in (False, True):
             with self.subTest(is_reference=is_reference):
                 source = read_native_report()
@@ -346,7 +381,105 @@ class SolidWorksProbeImportTests(unittest.TestCase):
                 if not is_reference:
                     self.assertEqual(result["tolerance_notation"], "±0.2 mm")
 
-    def test_conflicting_reference_flags_leave_basic_dimension_role_unresolved(self) -> None:
+    def test_show_parenthesis_false_without_semantic_role_evidence_stays_unknown(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["driven_state"] = 1
+        raw_dimension["reference_dimension_evidence"] = {
+            "display_dimension_is_reference": {"read_status": "error", "value": None},
+            "dimension_is_reference": {"read_status": "error", "value": None},
+            "show_parenthesis": {"read_status": "returned", "value": False},
+        }
+        raw_dimension["display_text_parts"] = {"prefix": "", "suffix": ""}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "returned", "text": ""},
+            "suffix": {"read_status": "returned", "text": ""},
+        }
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(dimension["role"], "unknown")
+        self.assertEqual(dimension["role_evidence"]["status"], "unresolved")
+        self.assertEqual(dimension["role_evidence"]["reference_marker_status"], "unavailable")
+
+    def test_show_parenthesis_without_semantic_flags_classifies_the_display_only(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["driven_state"] = 1
+        raw_dimension["reference_dimension_evidence"] = {
+            "display_dimension_is_reference": {"read_status": "error", "value": None},
+            "dimension_is_reference": {"read_status": "error", "value": None},
+            "show_parenthesis": {"read_status": "returned", "value": True},
+        }
+        raw_dimension["display_text_parts"] = {"prefix": "", "suffix": ""}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "returned", "text": ""},
+            "suffix": {"read_status": "returned", "text": ""},
+        }
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(dimension["role"], "reference")
+        self.assertEqual(dimension["role_evidence"]["method"], "idisplaydimension_show_parenthesis")
+        self.assertEqual(dimension["role_evidence"]["reference_marker_status"], "unavailable")
+
+    def test_parenthesized_display_conflicting_with_semantic_false_stays_unresolved(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["driven_state"] = 1
+        raw_dimension["reference_dimension_evidence"] = {
+            "display_dimension_is_reference": {"read_status": "returned", "value": False},
+            "dimension_is_reference": {"read_status": "returned", "value": False},
+            "show_parenthesis": {"read_status": "returned", "value": True},
+        }
+        raw_dimension["display_text_parts"] = {"prefix": "", "suffix": ""}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "returned", "text": ""},
+            "suffix": {"read_status": "returned", "text": ""},
+        }
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(dimension["role"], "unknown")
+        self.assertEqual(dimension["role_evidence"]["status"], "conflict")
+        self.assertTrue(dimension["role_evidence"]["semantic_flags_differ_from_parenthesis_setting"])
+
+    def test_disagreeing_semantic_flags_without_display_evidence_stay_unresolved(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["reference_dimension_evidence"] = {
+            "display_dimension_is_reference": {"read_status": "returned", "value": True},
+            "dimension_is_reference": {"read_status": "returned", "value": False},
+            "show_parenthesis": {"read_status": "error", "value": None},
+        }
+        raw_dimension["display_text_parts"] = {"prefix": "18", "suffix": "mm"}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "returned", "text": "18"},
+            "suffix": {"read_status": "returned", "text": "mm"},
+        }
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(dimension["role"], "unknown")
+        self.assertEqual(dimension["role_evidence"]["status"], "conflict")
+        self.assertEqual(dimension["role_evidence"]["reference_marker_status"], "not_detected")
+
+    def test_agreeing_positive_semantic_flags_without_display_marker_stay_unknown(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension["driven_state"] = 1
+        raw_dimension["reference_dimension_evidence"] = {
+            "display_dimension_is_reference": {"read_status": "returned", "value": True},
+            "dimension_is_reference": {"read_status": "returned", "value": True},
+            "show_parenthesis": {"read_status": "error", "value": None},
+        }
+        raw_dimension["display_text_parts"] = {"prefix": None, "suffix": None}
+        raw_dimension["display_text_part_evidence"] = {
+            "prefix": {"read_status": "null_return"},
+            "suffix": {"read_status": "null_return"},
+        }
+        dimension = import_solidworks_probe_report(source)["dimensions"][0]
+        self.assertEqual(dimension["role"], "unknown")
+        self.assertEqual(dimension["role_evidence"]["status"], "unresolved")
+        self.assertEqual(
+            dimension["role_evidence"]["method"],
+            "no_explicit_drawing_reference_marker",
+        )
+        self.assertIsNone(dimension["role_evidence"]["semantic_flags_differ_from_parenthesis_setting"])
+
+    def test_semantic_consensus_true_with_parentheses_disabled_classifies_driving(self) -> None:
         source = read_native_report()
         raw_dimension = source["dimensions"][0]
         raw_dimension.update(
@@ -374,13 +507,59 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         )
         digest = import_solidworks_probe_report(source)
         dimension = digest["dimensions"][0]
-        self.assertEqual(dimension["role"], "unknown")
-        self.assertEqual(dimension["role_evidence"]["status"], "conflict")
-        self.assertEqual(dimension["role_evidence"]["method"], "conflicting_reference_signals")
+        self.assertEqual(dimension["role"], "driving")
+        self.assertEqual(dimension["role_evidence"]["status"], "explicit_non_reference")
+        self.assertEqual(
+            dimension["role_evidence"]["method"],
+            "reference_consensus_with_parentheses_disabled",
+        )
+        self.assertTrue(dimension["role_evidence"]["semantic_flags_differ_from_parenthesis_setting"])
         digest["drawing"]["standard_note"] = "ISO 2768 mK"
         result = resolve_general_tolerances(digest)["dimensions"][0]["general_tolerance_reference"]
         self.assertEqual(result["status"], "not_applicable")
         self.assertIn("dimension de base", result["reason"])
+
+    def test_positive_semantic_consensus_with_parentheses_disabled_resolves_general_tolerance(self) -> None:
+        source = read_native_report()
+        raw_dimension = source["dimensions"][0]
+        raw_dimension.update(
+            {
+                "system_value": 0.108,
+                "model_dimension_type_code": 0,
+                "dimension_type_code": 5,
+                "diametric": True,
+                "driven_state": 1,
+                "dimension_tolerance_evidence": {
+                    "status": "returned",
+                    "type_code": 0,
+                    "type_names": ["swTolNONE"],
+                    "type_read_status": "returned",
+                },
+                "reference_dimension_evidence": {
+                    "display_dimension_is_reference": {"read_status": "returned", "value": True},
+                    "dimension_is_reference": {"read_status": "returned", "value": True},
+                    "show_parenthesis": {"read_status": "returned", "value": False},
+                },
+                "display_text_parts": {"prefix": "<MOD-DIAM>", "suffix": ""},
+                "display_text_part_evidence": {
+                    "prefix": {"read_status": "returned", "text": "<MOD-DIAM>"},
+                    "suffix": {"read_status": "returned", "text": ""},
+                },
+            }
+        )
+        digest = import_solidworks_probe_report(source)
+        dimension = digest["dimensions"][0]
+        self.assertEqual(dimension["measurement_kind"], "diameter")
+        self.assertEqual(dimension["value"], 108.0)
+        self.assertEqual(dimension["role"], "driving")
+        self.assertEqual(
+            dimension["role_evidence"]["method"],
+            "reference_consensus_with_parentheses_disabled",
+        )
+        digest["drawing"]["standard_note"] = "ISO 2768 mK"
+        result = resolve_general_tolerances(digest)["dimensions"][0]["general_tolerance_reference"]
+        self.assertEqual(result["status"], "resolved")
+        self.assertEqual(result["tolerance_notation"], "±0.3 mm")
 
     def test_parenthesis_text_conflicting_with_show_flag_leaves_role_unresolved(self) -> None:
         source = read_native_report()
@@ -411,7 +590,10 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(report["coverage"]["dimensions_with_exact_feature_ref"], 0)
         self.assertEqual(report["coverage"]["dimensions_without_exact_feature_ref"], 31)
         self.assertEqual(report["coverage"]["dimensions_with_resolved_general_tolerance_reference"], 0)
-        self.assertEqual(report["coverage"]["dimensions_with_unresolved_general_tolerance_reference"], 31)
+        self.assertEqual(report["coverage"]["dimensions_with_unresolved_general_tolerance_reference"], 27)
+        self.assertEqual(report["coverage"]["dimensions_with_not_applicable_general_tolerance_reference"], 4)
+        self.assertEqual(report["drawing"]["general_tolerance_profile"]["status"], "resolved")
+        self.assertEqual(report["drawing"]["standard_note_source"], "project_default")
         self.assertEqual(report["coverage"]["dimensions_with_displayed_text"], 0)
         self.assertEqual(report["coverage"]["dimensions_with_individual_tolerance"], 0)
         self.assertEqual(report["coverage"]["notes_total"], 0)
@@ -901,6 +1083,64 @@ class SolidWorksProbeImportTests(unittest.TestCase):
             "explicit probe evidence",
         )
         validate_digest(digest)
+
+    def test_provided_dimension_role_sidecar_is_scoped_and_preserves_api_evidence(self) -> None:
+        digest = import_solidworks_probe_report(read_native_report())
+        target = find_dimension(
+            digest,
+            view_suffix="Vue de mise en plan1",
+            annotation_name="RD19",
+        )
+        self.assertEqual(target["role"], "unknown")
+        original_role_evidence = copy.deepcopy(target["role_evidence"])
+        original_digest = copy.deepcopy(digest)
+        sidecar = {
+            "schema_version": "0.1.0",
+            "drawing_file_name": digest["drawing"]["file_name"],
+            "role_interpretations": [
+                {
+                    "annotation_id": target["annotation_id"],
+                    "role": "driving",
+                    "source": "PDF de validation, page 1: dimension visible sans parenthèses.",
+                }
+            ],
+        }
+
+        interpreted = apply_provided_dimension_role_interpretations(digest, sidecar)
+        interpreted_target = next(
+            dimension for dimension in interpreted["dimensions"]
+            if dimension["annotation_id"] == target["annotation_id"]
+        )
+        self.assertEqual(digest, original_digest)
+        self.assertEqual(interpreted_target["role"], "driving")
+        self.assertEqual(interpreted_target["role_evidence"], original_role_evidence)
+        self.assertEqual(
+            interpreted_target["role_interpretation_evidence"],
+            {
+                "status": "provided",
+                "method": "external_sidecar",
+                "original_role": "unknown",
+                "provided_role": "driving",
+                "source": sidecar["role_interpretations"][0]["source"],
+            },
+        )
+        self.assertTrue(
+            any("interprétation visuelle de rôle" in warning for warning in interpreted["extraction_warnings"])
+        )
+        validate_digest(interpreted)
+
+        wrong_drawing = copy.deepcopy(sidecar)
+        wrong_drawing["drawing_file_name"] = "other-drawing.SLDDRW"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "vise un autre dessin"):
+            apply_provided_dimension_role_interpretations(digest, wrong_drawing)
+
+        wrong_annotation = copy.deepcopy(sidecar)
+        wrong_annotation["role_interpretations"][0]["annotation_id"] = "Sheet1/View1/Missing"
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "annotation_id absent du digest"):
+            apply_provided_dimension_role_interpretations(digest, wrong_annotation)
+
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "rôle.*n'est pas unknown"):
+            apply_provided_dimension_role_interpretations(interpreted, sidecar)
 
     def test_user_provided_standard_note_resolves_profile_with_explicit_provenance(self) -> None:
         source_digest = import_solidworks_probe_report(read_native_report())

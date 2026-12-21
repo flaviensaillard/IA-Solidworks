@@ -5,6 +5,7 @@ from .probe_import import (
     SolidWorksProbeImportError,
     apply_angular_shorter_side_inputs,
     apply_provided_dimension_interpretations,
+    apply_provided_dimension_role_interpretations,
     apply_provided_standard_note,
     import_solidworks_probe_report,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "analyze_digest",
     "apply_angular_shorter_side_inputs",
     "apply_provided_dimension_interpretations",
+    "apply_provided_dimension_role_interpretations",
     "apply_provided_standard_note",
     "import_solidworks_probe_report",
     "resolve_general_tolerances",

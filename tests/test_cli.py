@@ -42,6 +42,9 @@ class CommandLineTests(unittest.TestCase):
             digest = json.loads(digest_path.read_text(encoding="utf-8"))
             self.assertEqual(report["coverage"]["dimensions_total"], 31)
             self.assertEqual(report["coverage"]["dimensions_without_exact_feature_ref"], 31)
+            self.assertEqual(report["drawing"]["standard_note"], "ISO 2768 mK")
+            self.assertEqual(report["drawing"]["standard_note_source"], "project_default")
+            self.assertEqual(report["drawing"]["general_tolerance_profile"]["status"], "resolved")
             self.assertEqual(report["coverage"]["dimensions_with_resolved_general_tolerance_reference"], 0)
             self.assertEqual(report["findings"], [])
             self.assertEqual(digest["origin"], "solidworks_extractor")
@@ -108,12 +111,67 @@ class CommandLineTests(unittest.TestCase):
             digest = json.loads(digest_path.read_text(encoding="utf-8"))
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(digest["notes"][0]["text"], "ISO 2768-mK:1989")
+            self.assertEqual(digest["drawing"]["standard_note_source"], "detected_notes")
             self.assertEqual(digest["drawing"]["general_tolerance_profile"]["status"], "resolved")
             self.assertAlmostEqual(digest["dimensions"][0]["individual_tolerance"]["lower_deviation"], -0.2)
             self.assertEqual(digest["dimensions"][0]["general_tolerance_reference"]["status"], "resolved")
             self.assertFalse(digest["dimensions"][0]["general_tolerance_reference"]["applies_to_dimension"])
             self.assertEqual(report["coverage"]["notes_total"], 1)
             self.assertEqual(report["coverage"]["dimensions_with_individual_tolerance"], 1)
+
+    def test_role_sidecar_is_applied_by_cli_and_keeps_native_evidence(self) -> None:
+        source = json.loads(NATIVE_REPORT.read_text(encoding="utf-8"))
+        annotation_id = "Feuille1/Vue de mise en plan1/RD19"
+        sidecar = {
+            "schema_version": "0.1.0",
+            "drawing_file_name": source["drawing_file_name"],
+            "role_interpretations": [
+                {
+                    "annotation_id": annotation_id,
+                    "role": "driving",
+                    "source": "PDF fourni, page 1: annotation visible sans parenthèses.",
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            source_path = directory / "native.json"
+            sidecar_path = directory / "roles.json"
+            digest_path = directory / "digest.json"
+            report_path = directory / "analysis.json"
+            source_path.write_text(json.dumps(source), encoding="utf-8")
+            sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                status = main(
+                    [
+                        str(source_path),
+                        "--dimension-role-input",
+                        str(sidecar_path),
+                        "--digest-output",
+                        str(digest_path),
+                        "--output",
+                        str(report_path),
+                    ]
+                )
+
+            self.assertEqual(status, 0)
+            digest = json.loads(digest_path.read_text(encoding="utf-8"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            interpreted = next(d for d in digest["dimensions"] if d["annotation_id"] == annotation_id)
+            self.assertEqual(interpreted["role"], "driving")
+            self.assertEqual(interpreted["role_interpretation_evidence"]["source"], sidecar["role_interpretations"][0]["source"])
+            self.assertEqual(interpreted["role_evidence"]["status"], "unresolved")
+            self.assertEqual(interpreted["role_evidence"]["method"], "no_explicit_drawing_reference_marker")
+            reported = next(
+                item for item in report["general_tolerance_references"]
+                if item["annotation_id"] == annotation_id
+            )
+            self.assertEqual(
+                reported["role_interpretation_evidence"]["source"],
+                sidecar["role_interpretations"][0]["source"],
+            )
+            self.assertEqual(report["origin"], "solidworks_extractor")
+            self.assertEqual(report["coverage"]["dimensions_total"], 31)
 
     def test_angular_sidecar_resolves_by_annotation_id_without_mutating_inputs(self) -> None:
         import math
@@ -332,7 +390,12 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(dimension["measurement_kind"], "linear")
             self.assertEqual(dimension["value"], 135.0)
             self.assertEqual(dimension["unit"], "mm")
-            self.assertEqual(dimension["role"], "unknown")
+            self.assertEqual(dimension["role"], "driving")
+            self.assertEqual(dimension["role_evidence"]["status"], "explicit_non_reference")
+            self.assertEqual(
+                dimension["role_evidence"]["method"],
+                "reference_consensus_with_parentheses_disabled",
+            )
             self.assertEqual(dimension["source_evidence"]["system_value"], 2.356194490192346)
             self.assertEqual(dimension["source_evidence"]["system_value_unit"], "rad")
             self.assertEqual(
@@ -342,8 +405,9 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(reference["measurement_kind"], "linear")
             self.assertEqual(reference["value"], 135.0)
             self.assertEqual(reference["unit"], "mm")
-            self.assertEqual(reference["role"], "unknown")
-            self.assertEqual(reference["status"], "unresolved")
+            self.assertEqual(reference["role"], "driving")
+            self.assertEqual(reference["status"], "resolved")
+            self.assertEqual(reference["tolerance_notation"], "±0.5 mm")
             self.assertEqual(
                 reference["measurement_interpretation_evidence"]["source"],
                 "Cote 135 mm confirmée par l'utilisateur sur le PDF 24-019-5298-copie.pdf; les codes API de la dimension associée sont en conflit avec l'affichage.",

@@ -90,17 +90,26 @@ def validate_digest(digest: Any) -> None:
     if standard_note is not None and not isinstance(standard_note, str):
         raise DigestValidationError("drawing.standard_note doit être une chaîne ou null")
     standard_note_source = drawing.get("standard_note_source")
-    if standard_note_source is not None and standard_note_source not in {"detected_notes", "provided"}:
+    if standard_note_source is not None and standard_note_source not in {
+        "detected_notes",
+        "provided",
+        "project_default",
+    }:
         raise DigestValidationError("drawing.standard_note_source n'est pas pris en charge")
     standard_note_provenance = drawing.get("standard_note_provenance")
     if standard_note_provenance is not None and (
         not isinstance(standard_note_provenance, str) or not standard_note_provenance.strip()
     ):
         raise DigestValidationError("drawing.standard_note_provenance doit être une chaîne non vide")
-    if standard_note_source == "provided" and not isinstance(standard_note_provenance, str):
-        raise DigestValidationError(
-            "drawing.standard_note_provenance doit être renseignée pour une note fournie explicitement"
-        )
+    if standard_note_source in {"provided", "project_default"}:
+        if not isinstance(standard_note, str) or not standard_note.strip():
+            raise DigestValidationError(
+                "drawing.standard_note doit être renseignée pour une note fournie ou par défaut"
+            )
+        if not isinstance(standard_note_provenance, str) or not standard_note_provenance.strip():
+            raise DigestValidationError(
+                "drawing.standard_note_provenance doit être renseignée pour une note fournie ou par défaut"
+            )
     profile = drawing.get("general_tolerance_profile")
     if profile is not None:
         if not isinstance(profile, dict):
@@ -165,6 +174,8 @@ def validate_digest(digest: Any) -> None:
             if not isinstance(role_method, str) or role_method not in {
                 "idisplaydimension_is_reference_dim",
                 "idimension_is_reference",
+                "reference_api_consensus",
+                "reference_consensus_with_parentheses_disabled",
                 "idisplaydimension_show_parenthesis",
                 "parentheses_in_display_text_parts",
                 "solidworks_driven_state",
@@ -188,6 +199,7 @@ def validate_digest(digest: Any) -> None:
                 "display_dimension_is_reference",
                 "dimension_is_reference",
                 "show_parenthesis",
+                "semantic_flags_differ_from_parenthesis_setting",
             ):
                 if field in role_evidence and role_evidence[field] is not None and not isinstance(
                     role_evidence[field], bool
@@ -198,6 +210,45 @@ def validate_digest(digest: Any) -> None:
                 isinstance(driven_state, bool) or not isinstance(driven_state, int)
             ):
                 raise DigestValidationError(f"{context}.role_evidence.driven_state doit être entier ou null")
+
+        role_interpretation = dimension.get("role_interpretation_evidence")
+        if role_interpretation is not None:
+            if not isinstance(role_interpretation, dict):
+                raise DigestValidationError(f"{context}.role_interpretation_evidence doit être un objet")
+            if role_interpretation.get("status") != "provided":
+                raise DigestValidationError(f"{context}.role_interpretation_evidence.status doit valoir 'provided'")
+            if role_interpretation.get("method") != "external_sidecar":
+                raise DigestValidationError(
+                    f"{context}.role_interpretation_evidence.method doit valoir 'external_sidecar'"
+                )
+            if role_interpretation.get("original_role") != "unknown":
+                raise DigestValidationError(
+                    f"{context}.role_interpretation_evidence.original_role doit valoir 'unknown'"
+                )
+            provided_role = role_interpretation.get("provided_role")
+            if (
+                not isinstance(provided_role, str)
+                or provided_role not in {"driving", "reference"}
+                or role != provided_role
+            ):
+                raise DigestValidationError(
+                    f"{context}.role_interpretation_evidence.provided_role doit correspondre au rôle fourni"
+                )
+            role_source = role_interpretation.get("source")
+            if not isinstance(role_source, str) or not role_source.strip():
+                raise DigestValidationError(
+                    f"{context}.role_interpretation_evidence.source doit être une chaîne non vide"
+                )
+            if set(role_interpretation) != {
+                "status",
+                "method",
+                "original_role",
+                "provided_role",
+                "source",
+            }:
+                raise DigestValidationError(
+                    f"{context}.role_interpretation_evidence contient des champs non pris en charge"
+                )
 
         pattern_count = dimension.get("pattern_count", 1)
         if pattern_count is not None and (
@@ -745,6 +796,11 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
                 "unit": dimension.get("unit"),
                 "role": dimension.get("role", "unknown"),
                 "role_evidence": dimension.get("role_evidence"),
+                **(
+                    {"role_interpretation_evidence": dimension["role_interpretation_evidence"]}
+                    if isinstance(dimension.get("role_interpretation_evidence"), dict)
+                    else {}
+                ),
                 **(
                     {"measurement_interpretation_evidence": dimension["measurement_interpretation_evidence"]}
                     if isinstance(dimension.get("measurement_interpretation_evidence"), dict)

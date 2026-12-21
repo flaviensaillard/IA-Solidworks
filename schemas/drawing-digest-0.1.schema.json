@@ -11,6 +11,9 @@
     "source_report": {
       "type": ["object", "null"],
       "description": "Résumé de provenance du rapport natif importé, sans chemin local.",
+      "properties": {
+        "extractor_version": {"type": "string", "minLength": 1}
+      },
       "additionalProperties": true
     },
     "extraction_warnings": {"type": "array", "items": {"type": "string"}},
@@ -21,7 +24,7 @@
         "file_name": {"type": "string", "minLength": 1},
         "solidworks_version": {"type": ["string", "null"]},
         "standard_note": {"type": ["string", "null"]},
-        "standard_note_source": {"enum": ["detected_notes", "provided"]},
+        "standard_note_source": {"enum": ["detected_notes", "provided", "project_default"]},
         "standard_note_provenance": {"type": "string", "minLength": 1},
         "general_tolerance_profile": {
           "type": ["object", "null"],
@@ -46,7 +49,7 @@
         {
           "if": {
             "required": ["standard_note_source"],
-            "properties": {"standard_note_source": {"const": "provided"}}
+            "properties": {"standard_note_source": {"enum": ["provided", "project_default"]}}
           },
           "then": {"required": ["standard_note", "standard_note_provenance"]}
         }
@@ -193,7 +196,22 @@
           },
           "additionalProperties": true
         },
-        "role": {"enum": ["driving", "reference", "unknown"]},
+        "role": {
+          "enum": ["driving", "reference", "unknown"],
+          "description": "A matching IsReferenceDim=true and IsReference=true consensus with ShowParenthesis=false is classified as driving (reference_consensus_with_parentheses_disabled). Positive parenthesis evidence can classify a reference; conflicting or insufficient evidence remains unknown."
+        },
+        "role_interpretation_evidence": {
+          "type": "object",
+          "required": ["status", "method", "original_role", "provided_role", "source"],
+          "properties": {
+            "status": {"const": "provided"},
+            "method": {"const": "external_sidecar"},
+            "original_role": {"const": "unknown"},
+            "provided_role": {"enum": ["driving", "reference"]},
+            "source": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
         "role_evidence": {
           "type": "object",
           "required": ["status", "method"],
@@ -211,6 +229,8 @@
               "enum": [
                 "idisplaydimension_is_reference_dim",
                 "idimension_is_reference",
+                "reference_api_consensus",
+                "reference_consensus_with_parentheses_disabled",
                 "idisplaydimension_show_parenthesis",
                 "parentheses_in_display_text_parts",
                 "solidworks_driven_state",
@@ -221,6 +241,7 @@
             "display_dimension_is_reference": {"type": ["boolean", "null"]},
             "dimension_is_reference": {"type": ["boolean", "null"]},
             "show_parenthesis": {"type": ["boolean", "null"]},
+            "semantic_flags_differ_from_parenthesis_setting": {"type": ["boolean", "null"]},
             "driven_state": {"type": ["integer", "null"]},
             "reference_marker_status": {"enum": ["detected", "not_detected", "unavailable"]},
             "opening_parenthesis_in_prefix": {"type": "boolean"},
