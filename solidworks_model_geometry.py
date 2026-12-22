@@ -454,7 +454,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                     if dim is not None:
                                         val = _com_value(dim, "SystemValue")
                                         if isinstance(val, (int, float)):
-                                            target_desc = f"cote {float(val) * 1000.0:.2f} mm ({aname})"
+                                            target_desc = f"cote {float(val) * 1000.0:.2f} mm"
                                             break
                             except Exception:
                                 pass
@@ -466,7 +466,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                     if curve is not None and bool(curve.IsCircle()):
                                         cp = _safe_float_list(_com_value(curve, "CircleParams"), 7)
                                         if cp is not None:
-                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm ({aname})"
+                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm"
                                             break
                             except Exception:
                                 pass
@@ -478,7 +478,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                     if surf is not None and bool(surf.IsCylinder()):
                                         cp = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
                                         if cp is not None:
-                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm ({aname})"
+                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm"
                                             break
                             except Exception:
                                 continue
