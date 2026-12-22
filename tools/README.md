@@ -56,29 +56,29 @@ Ces JSON ont aussi montré une différence COM importante : `IDisplayDimension.G
 
 Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices littéraux de filetage (M3/M4), dix marqueurs de profondeur et neuf marqueurs de multiplicité; un fragment `3×` isolé était manqué en bordure et est maintenant conservé comme indice. Aucun texte H7/FIT n'a été trouvé. Sept cotes portent le code de type FIT/METRIC aliasé `7`; aucune limite numérique n'en est inférée. Les références `IsReferenceDim`, `IsReference` et `ShowParenthesis` restent des signaux distincts.
 
-## Mise à jour directe depuis PowerShell — archive historique v0.4.4
+## Mise à jour directe depuis PowerShell — v0.4.5
 
-**Cette séquence épinglée au commit `ab31bbe61413901d91ace7f2c392cae647f70d50` installe uniquement la v0.4.4. Elle ne met pas à jour vers la v0.4.5 décrite ci-dessus; ne l'utilise pas pour installer cette version.** Le SHA de l'archive v0.4.5 sera renseigné lorsque le nouveau code aura été publié. Pour cette ancienne installation, le collage précédent de la très longue ligne n'a pas été fiable dans ta console; `>>` indique qu'elle attend encore une saisie, donc ne la relance pas. Appuie sur Ctrl+C, puis exécute les trois lignes **une par une, dans le même PowerShell**. Chaque étape est courte et autonome; arrête-toi à la première erreur. La première télécharge l'archive directement depuis Codeload (pas l'API Contents et pas un fichier du volet), la deuxième l'extrait et vérifie les versions, la troisième sauvegarde les fichiers actuels et installe les deux scripts. Ces commandes n'exécutent pas l'audit SolidWorks.
+La séquence est épinglée au commit `1a2fdedae4dde75e2c3d61208deb30866fc13cd8`. Ouvre un seul PowerShell et exécute les trois commandes **une par une**, dans l'ordre; attends le résultat d'une étape avant la suivante et arrête-toi à la première erreur. Si la console affiche `>>`, appuie sur Ctrl+C et ne relance pas la ligne incomplète. Le téléchargement vient directement de Codeload; ces étapes installent les deux scripts et ne lancent pas l'audit SolidWorks.
 
-1. Téléchargement : la sortie doit afficher un chemin sous `%TEMP%` et une taille non nulle.
-
-```powershell
-$ErrorActionPreference='Stop'; $revision='ab31bbe61413901d91ace7f2c392cae647f70d50'; $dot=[char]46; $url='https'+[char]58+[char]47+[char]47+'codeload'+$dot+'github'+$dot+'com/flaviensaillard/IA-Solidworks/zip/'+$revision; $zip=Join-Path $env:TEMP 'sw-probe.zip'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 60; Get-Item -LiteralPath $zip | Select-Object FullName,Length
-```
-
-2. Extraction et contrôle : la sortie attendue est `Archive vérifiée : solidworks_probe 0.4.4`.
+1. **Téléchargement** — le résultat doit afficher un chemin sous `%TEMP%` et une taille non nulle.
 
 ```powershell
-$dot=[char]46; $work=Join-Path $env:TEMP ('sw-probe-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $work | Out-Null; Expand-Archive -LiteralPath (Join-Path $env:TEMP 'sw-probe.zip') -DestinationPath $work -Force; $tools=Join-Path (Join-Path $work 'IA-Solidworks-ab31bbe61413901d91ace7f2c392cae647f70d50') 'tools'; $probe=Join-Path $tools ('solidworks_probe'+$dot+'py'); $batch=Join-Path $tools ('Invoke-SolidWorksProbeLast19'+$dot+'ps1'); $version=(& py -3.11 $probe --version | Out-String).Trim(); if ($LASTEXITCODE -ne 0 -or $version -ne 'solidworks_probe 0.4.4') { throw "Extracteur invalide : $version" }; if (-not (Select-String -LiteralPath $batch -Pattern 'solidworks_probe 0\.4\.4' -Quiet)) { throw 'Lanceur invalide.' }; Write-Host "Archive vérifiée : $version"
+$ErrorActionPreference='Stop'; $revision='1a2fdedae4dde75e2c3d61208deb30866fc13cd8'; $dot=[char]46; $url='https'+[char]58+[char]47+[char]47+'codeload'+$dot+'github'+$dot+'com/flaviensaillard/IA-Solidworks/zip/'+$revision; $zip=Join-Path $env:TEMP 'sw-probe-v045.zip'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 60; Get-Item -LiteralPath $zip | Select-Object FullName,Length
 ```
 
-3. Installation : la sortie attendue est `Installé : solidworks_probe 0.4.4` et le chemin du lanceur.
+2. **Extraction et contrôle** — la sortie attendue est `Archive vérifiée : solidworks_probe 0.4.5`.
 
 ```powershell
-$dest=Join-Path $env:USERPROFILE 'IA-Solidworks\tools'; New-Item -ItemType Directory -Force -Path $dest | Out-Null; $destProbe=Join-Path $dest ('solidworks_probe'+$dot+'py'); $destBatch=Join-Path $dest ('Invoke-SolidWorksProbeLast19'+$dot+'ps1'); $suffix=$dot+'bak-'+(Get-Date -Format 'yyyyMMdd-HHmmss'); if (Test-Path -LiteralPath $destProbe) { Copy-Item -LiteralPath $destProbe -Destination ($destProbe+$suffix) }; if (Test-Path -LiteralPath $destBatch) { Copy-Item -LiteralPath $destBatch -Destination ($destBatch+$suffix) }; Copy-Item -LiteralPath $probe -Destination $destProbe -Force; Copy-Item -LiteralPath $batch -Destination $destBatch -Force; Unblock-File -LiteralPath $destBatch -ErrorAction SilentlyContinue; $installed=(& py -3.11 $destProbe --version | Out-String).Trim(); if ($LASTEXITCODE -ne 0 -or $installed -ne 'solidworks_probe 0.4.4') { throw "Installation non valide : $installed" }; Write-Host "Installé : $installed"; Write-Host "Lanceur : $destBatch"; Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+$work=Join-Path $env:TEMP ('sw-probe-v045-'+[guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $work | Out-Null; Expand-Archive -LiteralPath $zip -DestinationPath $work -Force; $tools=Join-Path (Join-Path $work 'IA-Solidworks-1a2fdedae4dde75e2c3d61208deb30866fc13cd8') 'tools'; $probe=Join-Path $tools ('solidworks_probe'+$dot+'py'); $batch=Join-Path $tools ('Invoke-SolidWorksProbeLast19'+$dot+'ps1'); $version=(& py -3.11 $probe --version | Out-String).Trim(); if ($LASTEXITCODE -ne 0 -or $version -ne 'solidworks_probe 0.4.5') { throw "Extracteur invalide : $version" }; if (-not (Select-String -LiteralPath $batch -Pattern 'solidworks_probe 0\.4\.5' -Quiet)) { throw 'Lanceur invalide.' }; Write-Host "Archive vérifiée : $version"
 ```
 
-La source Codeload et le contenu ZIP ont été vérifiés dans l'environnement de développement; les commandes n'ont pas été exécutées sur le PC Windows cible. Après la ligne 3, envoie-moi sa sortie avant de lancer l'audit.
+3. **Installation** — la sortie attendue est `Installé : solidworks_probe 0.4.5` et le chemin du lanceur. Les scripts actuels sont sauvegardés avec un suffixe horodaté avant leur remplacement.
+
+```powershell
+$dest=Join-Path $env:USERPROFILE 'IA-Solidworks\tools'; New-Item -ItemType Directory -Force -Path $dest | Out-Null; $destProbe=Join-Path $dest ('solidworks_probe'+$dot+'py'); $destBatch=Join-Path $dest ('Invoke-SolidWorksProbeLast19'+$dot+'ps1'); $suffix=$dot+'bak-'+(Get-Date -Format 'yyyyMMdd-HHmmss'); if (Test-Path -LiteralPath $destProbe) { Copy-Item -LiteralPath $destProbe -Destination ($destProbe+$suffix) }; if (Test-Path -LiteralPath $destBatch) { Copy-Item -LiteralPath $destBatch -Destination ($destBatch+$suffix) }; Copy-Item -LiteralPath $probe -Destination $destProbe -Force; Copy-Item -LiteralPath $batch -Destination $destBatch -Force; Unblock-File -LiteralPath $destBatch -ErrorAction SilentlyContinue; $installed=(& py -3.11 $destProbe --version | Out-String).Trim(); if ($LASTEXITCODE -ne 0 -or $installed -ne 'solidworks_probe 0.4.5') { throw "Installation non valide : $installed" }; if (-not (Select-String -LiteralPath $destBatch -Pattern 'solidworks_probe 0\.4\.5' -Quiet)) { throw 'Lanceur installé invalide.' }; Write-Host "Installé : $installed"; Write-Host "Lanceur : $destBatch"; Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+```
+
+La séquence n'a pas encore été exécutée sur le PC Windows cible. Après la ligne 3, vérifie `--version` puis envoie-moi la sortie avant de lancer l'audit.
 
 Exécution standard dans PowerShell :
 
