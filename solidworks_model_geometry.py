@@ -383,20 +383,28 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                 parts: dict[str, str] = {}
                 try:
                     spec = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "IGtol")
-                    # IGtol.GetText(WhichText): 0=all, 1=tolerance, 2=datum1, 3=datum2, 4=datum3, etc.
-                    for idx_key, idx in (("tol_1", 1), ("datum_1", 2), ("datum_2", 3), ("datum_3", 4)):
-                        try:
-                            parts[idx_key] = str(spec.GetText(idx) or "").strip()
-                        except Exception:
-                            parts[idx_key] = ""
+                    # IGtol frames are 1-based in SolidWorks API
                     try:
-                        parts["frame_symbol_0"] = str(spec.GetFrameSymbols(0) or "").strip()
+                        sym = spec.GetFrameSymbols2(1)
+                        parts["frame_symbol_1"] = str(sym or "").strip()
                     except Exception:
-                        parts["frame_symbol_0"] = ""
+                        parts["frame_symbol_1"] = ""
                     try:
-                        parts["frame_values_0"] = str(spec.GetFrameValues(0) or "")
+                        vals = spec.GetFrameValues(1)
+                        if isinstance(vals, (list, tuple)):
+                            parts["tol_1"] = str(vals[0] or "").strip() if len(vals) > 0 else ""
+                            parts["tol_2"] = str(vals[1] or "").strip() if len(vals) > 1 else ""
+                            parts["datum_1"] = str(vals[2] or "").strip() if len(vals) > 2 else ""
+                            parts["datum_2"] = str(vals[3] or "").strip() if len(vals) > 3 else ""
+                            parts["datum_3"] = str(vals[4] or "").strip() if len(vals) > 4 else ""
+                        else:
+                            parts["frame_values_1"] = str(vals or "")
                     except Exception:
-                        parts["frame_values_0"] = ""
+                        parts["frame_values_1"] = ""
+                    try:
+                        parts["raw_text"] = str(_com_value(spec, "GetFrameDiameterSymbols") or "")
+                    except Exception:
+                        pass
                 except Exception as exc:
                     warnings.append(f"IGtol extraction failed on '{aname}': {exc}")
                 gtols.append({"view": view_name, "annotation_name": aname, "parts": parts})
