@@ -85,7 +85,19 @@ def _extract_part_box(model_doc: Any, warnings: list[str]) -> dict[str, Any]:
     }
 
 
-def _extract_brep_faces(model_doc: Any, warnings: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _cast(typed: Any, obj: Any, interface: str) -> Any:
+    if obj is None or typed is None:
+        return obj
+    try:
+        res = typed(obj, interface)
+        return res if res is not None else obj
+    except Exception:
+        return obj
+
+
+def _extract_brep_faces(
+    model_doc: Any, warnings: list[str], *, typed: Any = None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Extract cylindrical and planar faces from solid bodies (swSolidBody = 0)."""
     cylinders: list[dict[str, Any]] = []
     planes: list[dict[str, Any]] = []
@@ -99,7 +111,8 @@ def _extract_brep_faces(model_doc: Any, warnings: list[str]) -> tuple[list[dict[
 
     cyl_idx = 0
     pln_idx = 0
-    for body in bodies:
+    for body_raw in bodies:
+        body = _cast(typed, body_raw, "IBody2")
         try:
             faces = body.GetFaces()
         except Exception as exc:
@@ -107,9 +120,10 @@ def _extract_brep_faces(model_doc: Any, warnings: list[str]) -> tuple[list[dict[
             continue
         if not faces:
             continue
-        for face in faces:
+        for face_raw in faces:
+            face = _cast(typed, face_raw, "IFace2")
             try:
-                surf = face.GetSurface()
+                surf = _cast(typed, face.GetSurface(), "ISurface")
                 if surf is None:
                     continue
                 area_m2 = None
@@ -153,11 +167,13 @@ def _extract_brep_faces(model_doc: Any, warnings: list[str]) -> tuple[list[dict[
     return cylinders, planes
 
 
-def _extract_sketch_relations(model_doc: Any, warnings: list[str]) -> list[dict[str, Any]]:
+def _extract_sketch_relations(
+    model_doc: Any, warnings: list[str], *, typed: Any = None
+) -> list[dict[str, Any]]:
     """Walk feature tree and extract sketch relations from 2D/3D sketches."""
     relations: list[dict[str, Any]] = []
     try:
-        feat = _com_value(model_doc, "FirstFeature")
+        feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
     except Exception as exc:
         warnings.append(f"FirstFeature failed: {exc}")
         return relations
@@ -169,13 +185,14 @@ def _extract_sketch_relations(model_doc: Any, warnings: list[str]) -> list[dict[
             type_name = str(_com_value(feat, "GetTypeName2") or "")
             feat_name = str(_com_value(feat, "Name") or "")
             if type_name in ("ProfileFeature", "3DProfileFeature"):
-                sketch = _com_value(feat, "GetSpecificFeature2")
+                sketch = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
                 if sketch is not None:
-                    rel_mgr = _com_value(sketch, "RelationManager")
+                    rel_mgr = _cast(typed, _com_value(sketch, "RelationManager"), "ISketchRelationManager")
                     if rel_mgr is not None:
                         rels = rel_mgr.GetRelations(0)  # 0 = swAll
                         if rels:
-                            for rel in rels:
+                            for rel_raw in rels:
+                                rel = _cast(typed, rel_raw, "ISketchRelation")
                                 try:
                                     rtype = int(_com_value(rel, "GetRelationType"))
                                 except Exception:
@@ -189,7 +206,7 @@ def _extract_sketch_relations(model_doc: Any, warnings: list[str]) -> list[dict[
         except Exception as exc:
             warnings.append(f"Sketch relation scan warning on feature {seen_features}: {exc}")
         try:
-            feat = _com_value(feat, "GetNextFeature")
+            feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
         except Exception:
             break
     return relations
@@ -200,17 +217,10 @@ def extract_model_geometry_evidence(
 ) -> dict[str, Any]:
     """Extract read-only 3D B-Rep geometry and sketch relations for Phases 1+2."""
     warnings: list[str] = []
-    part_doc = model_doc
-    if typed is not None:
-        try:
-            casted = typed(model_doc, "IPartDoc")
-            if casted is not None:
-                part_doc = casted
-        except Exception as exc:
-            warnings.append(f"Cast to IPartDoc skipped: {exc}")
+    part_doc = _cast(typed, model_doc, "IPartDoc")
     bbox = _extract_part_box(part_doc, warnings)
-    cylinders, planes = _extract_brep_faces(part_doc, warnings)
-    sketch_relations = _extract_sketch_relations(model_doc, warnings)
+    cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
+    sketch_relations = _extract_sketch_relations(model_doc, warnings, typed=typed)
 
     # Summarize relation counts
     rel_counts: dict[str, int] = {}
