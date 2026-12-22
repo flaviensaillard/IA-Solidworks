@@ -62,11 +62,45 @@ Ces JSON ont aussi montré une différence COM importante : `IDisplayDimension.G
 
 Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices littéraux de filetage (M3/M4), dix marqueurs de profondeur et neuf marqueurs de multiplicité; un fragment `3×` isolé était manqué en bordure et est maintenant conservé comme indice. Aucun texte H7/FIT n'a été trouvé. Sept cotes portent le code de type FIT/METRIC aliasé `7`; aucune limite numérique n'en est inférée. Les références `IsReferenceDim`, `IsReference` et `ShowParenthesis` restent des signaux distincts.
 
+## Installation et essai PowerShell — v0.4.6
+
+Le code v0.4.6 est publié sur la branche `arena/2e00f5b8-ia-solidworks`, commit `7011b6eb485e065a60103c91880640cb8c992414`. L'archive Codeload épinglée ci-dessous a été téléchargée et vérifiée : son SHA-256 est `e245e8462a5dd8a81e54622d5f88fd2c601edb31a18d631e46183bd1bdeed768`; elle contient bien l'extracteur et le lanceur v0.4.6. Ouvre un seul PowerShell et exécute les étapes dans l'ordre, en attendant et vérifiant la sortie à chaque fois. Arrête-toi à la première erreur. Si la console affiche `>>`, appuie sur Ctrl+C et ne relance pas la ligne incomplète. La séquence sauvegarde les anciens scripts, installe la sonde et le lanceur, vérifie Python/pywin32, teste d'abord un plan puis lance le lot de 19. Ferme les plans concernés dans SolidWorks avant chaque extraction afin que la sonde les ouvre en lecture seule. Le manifeste de lot contient des chemins locaux absolus : conserve-le localement.
+
+1. **Téléchargement et empreinte** — le résultat doit afficher `Archive v0.4.6 vérifiée` et une taille non nulle.
+
+```powershell
+$ErrorActionPreference='Stop'; $revision='7011b6eb485e065a60103c91880640cb8c992414'; $runId=[guid]::NewGuid().ToString('N'); $zip=Join-Path $env:TEMP ("sw-probe-v046-$runId.zip"); $work=Join-Path $env:TEMP ("sw-probe-v046-$runId"); [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $url="https://codeload.github.com/flaviensaillard/IA-Solidworks/zip/$revision"; Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 60; $actualHash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant(); if ($actualHash -ne 'e245e8462a5dd8a81e54622d5f88fd2c601edb31a18d631e46183bd1bdeed768') { throw "SHA-256 inattendu : $actualHash" }; Write-Host 'Archive v0.4.6 vérifiée'; Get-Item -LiteralPath $zip | Select-Object FullName,Length
+```
+
+2. **Extraction et précontrôles** — la sortie attendue inclut `Archive vérifiée : solidworks_probe 0.4.6` et `Python 64 bits avec pywin32 : OK`.
+
+```powershell
+New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null; Expand-Archive -LiteralPath $zip -DestinationPath $work; $root=Join-Path $work ("IA-Solidworks-"+$revision); $probe=Join-Path $root 'tools\solidworks_probe.py'; $batch=Join-Path $root 'tools\Invoke-SolidWorksProbeLast19.ps1'; if (-not (Test-Path -LiteralPath $probe -PathType Leaf) -or -not (Test-Path -LiteralPath $batch -PathType Leaf)) { throw 'Fichiers v0.4.6 absents de l’archive.' }; $versionOutput=& py -3.11 $probe --version 2>&1; $versionExitCode=$LASTEXITCODE; $version=($versionOutput | Out-String).Trim(); if ($versionExitCode -ne 0 -or $version -ne 'solidworks_probe 0.4.6') { throw "Extracteur invalide : $version" }; if (-not (Select-String -LiteralPath $batch -Pattern 'solidworks_probe 0\.4\.6' -Quiet)) { throw 'Lanceur invalide.' }; $runtimeOutput=& py -3.11 -c 'import struct, pythoncom, win32com.client; print(struct.calcsize(chr(80))*8)' 2>&1; $runtimeExitCode=$LASTEXITCODE; if ($runtimeExitCode -ne 0 -or (($runtimeOutput | Out-String).Trim() -ne '64')) { throw "Python 3.11 64 bits ou pywin32 indisponible : $runtimeOutput" }; Write-Host "Archive vérifiée : $version"; Write-Host 'Python 64 bits avec pywin32 : OK'
+```
+
+3. **Installation avec sauvegarde** — les fichiers existants reçoivent un suffixe `.bak-` horodaté. La sortie doit afficher `Installé : solidworks_probe 0.4.6`.
+
+```powershell
+$dest=Join-Path $env:USERPROFILE 'IA-Solidworks\tools'; New-Item -ItemType Directory -Force -Path $dest | Out-Null; $destProbe=Join-Path $dest 'solidworks_probe.py'; $destBatch=Join-Path $dest 'Invoke-SolidWorksProbeLast19.ps1'; $suffix='.bak-'+(Get-Date -Format 'yyyyMMdd-HHmmss'); if (Test-Path -LiteralPath $destProbe) { Copy-Item -LiteralPath $destProbe -Destination ($destProbe+$suffix) }; if (Test-Path -LiteralPath $destBatch) { Copy-Item -LiteralPath $destBatch -Destination ($destBatch+$suffix) }; Copy-Item -LiteralPath $probe -Destination $destProbe -Force; Copy-Item -LiteralPath $batch -Destination $destBatch -Force; Unblock-File -LiteralPath $destBatch -ErrorAction SilentlyContinue; $installedOutput=& py -3.11 $destProbe --version 2>&1; $installedExitCode=$LASTEXITCODE; $installed=($installedOutput | Out-String).Trim(); if ($installedExitCode -ne 0 -or $installed -ne 'solidworks_probe 0.4.6') { throw "Installation non valide : $installed" }; if (-not (Select-String -LiteralPath $destBatch -Pattern 'solidworks_probe 0\.4\.6' -Quiet)) { throw 'Lanceur installé invalide.' }; Write-Host "Installé : $installed"; Write-Host "Lanceur : $destBatch"
+```
+
+4. **Essai d'un seul plan** — vérifie l'unité retournée par `GetUnits` avant de lancer le lot. Ferme ce plan dans SolidWorks au préalable; l'unité réelle affichée dépend du document et n'est pas supposée ici.
+
+```powershell
+$smokeDrawing='R:\2024\2024 Affaires\M24-019 SCHNEIDER Aubenas VI\Technique\Mecanique\3D\24-019-4000 Ampoules\24-019-4100 SE4\24-019-4111.SLDDRW'; if (-not (Test-Path -LiteralPath $smokeDrawing -PathType Leaf)) { throw "Plan d'essai introuvable : $smokeDrawing" }; $smokeOut=Join-Path $env:TEMP ('solidworks-probe-v046-smoke-'+[guid]::NewGuid().ToString('N')+'.json'); & py -3.11 $destProbe $smokeDrawing --out $smokeOut; if ($LASTEXITCODE -ne 0) { throw "Échec de la sonde (code $LASTEXITCODE)." }; $report=Get-Content -LiteralPath $smokeOut -Raw | ConvertFrom-Json; $units=$report.document_units_evidence; $units | Select-Object status,length_unit_code,length_unit_name,length_unit_symbol,raw_values | Format-List; if ($units.status -ne 'returned') { throw "GetUnits n'a pas été confirmé; consulte $smokeOut" }; Write-Host "Rapport d'essai : $smokeOut"
+```
+
+5. **Lot complet des 19 plans** — ferme aussi les 18 autres plans ciblés. Le lanceur résout et contrôle tous les chemins avant d'en ouvrir un; il arrête si un nom manque ou est ambigu. Les rapports et le manifeste sont écrits dans un nouveau dossier horodaté sous `%TEMP%`.
+
+```powershell
+& $destBatch
+```
+
+Les anciennes instructions d'installation v0.4.5, épinglées à leur commit d'origine, restent ci-dessous pour référence historique; elles n'installent pas l'extracteur v0.4.6.
+
 ## Installation PowerShell historique — v0.4.5
 
-Cette procédure documente l'installation précédente et son archive est épinglée. Elle **n'installe pas** le lanceur v0.4.6 attendu par la version de travail actuelle; ne la relance pas pour obtenir les nouvelles lectures d'unités. Une archive v0.4.6 vérifiée et publiée sera nécessaire avant de fournir une nouvelle procédure ligne par ligne.
-
-La séquence historique est épinglée au commit `1a2fdedae4dde75e2c3d61208deb30866fc13cd8`. Ouvre un seul PowerShell et exécute les trois commandes **une par une**, dans l'ordre; attends le résultat d'une étape avant la suivante et arrête-toi à la première erreur. Si la console affiche `>>`, appuie sur Ctrl+C et ne relance pas la ligne incomplète. Le téléchargement vient directement de Codeload; ces étapes installent les deux scripts et ne lancent pas l'audit SolidWorks.
+La séquence historique est épinglée au commit `1a2fdedae4dde75e2c3d61208deb30866fc13cd8`. Elle avait installé les deux scripts sans lancer l'audit SolidWorks. Pour une ancienne installation uniquement, exécute les commandes une par une, dans l'ordre; arrête-toi à la première erreur. La version 0.4.5 ne consigne pas les unités du document.
 
 1. **Téléchargement** — le résultat doit afficher un chemin sous `%TEMP%` et une taille non nulle.
 
