@@ -42,7 +42,7 @@ def find_dimension(digest: dict, *, view_suffix: str, annotation_name: str) -> d
 
 
 class SolidWorksProbeImportTests(unittest.TestCase):
-    def test_anonymized_fit_case_preserves_text_and_does_not_infer_numeric_limits(self) -> None:
+    def test_anonymized_fit_case_preserves_text_and_rejects_ambiguous_designations(self) -> None:
         digest = import_solidworks_probe_report(read_anonymized_edge_case_fixture())
         fit = find_dimension(digest, view_suffix="VIEW-A", annotation_name="D-FIT")
         raw_tolerance = fit["source_evidence"]["dimension_tolerance_evidence"]
@@ -60,9 +60,10 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertFalse(raw_tolerance["minimum"]["valid"])
         self.assertEqual(raw_tolerance["minimum"]["system_value"], 0.0)
         self.assertIsNone(fit["individual_tolerance"])
-        self.assertEqual(fit["general_tolerance_reference"]["status"], "not_applicable")
+        self.assertIsNone(fit["individual_limit"])
+        self.assertNotEqual(fit["general_tolerance_reference"]["status"], "resolved")
         self.assertTrue(
-            any("limites numériques du type swTolFIT/swTolMETRIC" in item for item in digest["extraction_warnings"])
+            any("exactement une désignation FIT non vide" in item for item in digest["extraction_warnings"])
         )
         validate_digest(digest)
 
@@ -76,10 +77,94 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(raw_tolerance["minimum"]["system_value"], 0.0)
         self.assertIsNone(minimum["individual_tolerance"])
         self.assertEqual(minimum["general_tolerance_reference"]["status"], "unresolved")
+        self.assertIsNone(minimum["individual_limit"])
         self.assertTrue(
             any("swTolMIN est présent" in item and "tolérance nulle" in item for item in digest["extraction_warnings"])
         )
         validate_digest(digest)
+
+    def test_supported_fit_designation_resolves_from_iso286_without_using_invalid_api_zeros(self) -> None:
+        report = copy.deepcopy(read_anonymized_edge_case_fixture())
+        report["drawing_file_name"] = "FIT-TEST.SLDDRW"
+        raw = next(item for item in report["dimensions"] if item.get("annotation_name") == "D-FIT")
+        raw["system_value"] = 0.008
+        raw["display_text_parts"]["prefix"] = "<MOD-DIAM>"
+        fit_evidence = raw["dimension_tolerance_evidence"]["fit_designation_evidence"]
+        fit_evidence["hole_fit"]["designation"] = "H7"
+        fit_evidence["shaft_fit"]["designation"] = ""
+
+        digest = import_solidworks_probe_report(report)
+        fit = find_dimension(digest, view_suffix="VIEW-A", annotation_name="D-FIT")
+
+        self.assertEqual(fit["measurement_kind"], "diameter")
+        self.assertEqual(fit["individual_tolerance"]["lower_deviation"], 0.0)
+        self.assertEqual(fit["individual_tolerance"]["upper_deviation"], 0.014)
+        self.assertEqual(fit["individual_tolerance"]["designation"], "H7")
+        self.assertEqual(fit["individual_tolerance"]["normalization_method"], "iso286_designation_resolved")
+        self.assertEqual(fit["source_evidence"]["dimension_tolerance_evidence"]["minimum"]["system_value"], 0.0)
+        self.assertFalse(fit["source_evidence"]["dimension_tolerance_evidence"]["minimum"]["valid"])
+        validate_digest(digest)
+
+    def test_exact_user_confirmed_sw_tol_min_case_is_a_resolved_one_sided_limit(self) -> None:
+        report = copy.deepcopy(read_anonymized_edge_case_fixture())
+        report["drawing_file_name"] = "24-019-4122.SLDDRW"
+        raw = next(item for item in report["dimensions"] if item.get("annotation_name") == "D-MIN")
+        raw["annotation_id"] = "Feuille1/Vue en coupe G-G/RD2"
+        raw["annotation_name"] = "RD2"
+        raw["system_value"] = 0.007
+        reference = raw["reference_dimension_evidence"]
+        reference["display_dimension_is_reference"]["value"] = True
+        reference["dimension_is_reference"]["value"] = True
+        reference["show_parenthesis"]["value"] = False
+
+        digest = import_solidworks_probe_report(report)
+        minimum = next(item for item in digest["dimensions"] if item["annotation_id"] == raw["annotation_id"])
+        limit = minimum["individual_limit"]
+
+        self.assertEqual(minimum["value"], 7.0)
+        self.assertEqual(minimum["role"], "driving")
+        self.assertEqual(limit["status"], "resolved")
+        self.assertEqual(limit["limit_type"], "minimum")
+        self.assertEqual(limit["limit_value"], 7.0)
+        self.assertIsNone(limit["opposite_limit"])
+        self.assertEqual(limit["opposite_limit_status"], "not_specified")
+        self.assertEqual(limit["application_status"], "user_confirmed_applicable")
+        self.assertEqual(minimum["general_tolerance_reference"]["status"], "not_applicable")
+        self.assertTrue(minimum["source_evidence"]["dimension_tolerance_evidence"]["minimum"]["system_value"] == 0.0)
+        validate_digest(digest)
+
+        analysis = analyze_digest(digest)
+        self.assertEqual(len(analysis["individual_limits"]), 1)
+        self.assertEqual(analysis["individual_limits"][0]["limit_value"], 7.0)
+        self.assertEqual(analysis["coverage"]["dimensions_with_resolved_individual_limit"], 1)
+
+        tampered = copy.deepcopy(digest)
+        tampered_dimension = next(
+            item for item in tampered["dimensions"] if item["annotation_id"] == raw["annotation_id"]
+        )
+        tampered_dimension["individual_limit"]["source_provenance"]["annotation_id"] = "Feuille1/Vue/RD3"
+        with self.assertRaisesRegex(DigestValidationError, "ne correspond pas à la cote"):
+            validate_digest(tampered)
+
+    def test_sw_tol_min_confirmation_does_not_apply_to_another_drawing_or_annotation(self) -> None:
+        for drawing_name, annotation_id in (
+            ("another-drawing.SLDDRW", "Feuille1/Vue en coupe G-G/RD2"),
+            ("24-019-4122.SLDDRW", "Feuille1/Vue en coupe G-G/RD3"),
+        ):
+            with self.subTest(drawing_name=drawing_name, annotation_id=annotation_id):
+                report = copy.deepcopy(read_anonymized_edge_case_fixture())
+                report["drawing_file_name"] = drawing_name
+                raw = next(item for item in report["dimensions"] if item.get("annotation_name") == "D-MIN")
+                raw["annotation_id"] = annotation_id
+                raw["annotation_name"] = annotation_id.rsplit("/", 1)[-1]
+                raw["system_value"] = 0.007
+
+                digest = import_solidworks_probe_report(report)
+                minimum = next(item for item in digest["dimensions"] if item["annotation_id"] == annotation_id)
+
+                self.assertIsNone(minimum["individual_limit"])
+                self.assertEqual(minimum["source_evidence"]["dimension_tolerance_evidence"]["minimum"]["system_value"], 0.0)
+                validate_digest(digest)
 
     def test_anonymized_attachment_types_are_preserved_without_resolving_nulls(self) -> None:
         digest = import_solidworks_probe_report(read_anonymized_edge_case_fixture())
@@ -101,19 +186,24 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertIsNone(dimension["physical_feature_ref"])
         validate_digest(digest)
 
-    def test_anonymized_gtol_k_case_remains_raw_and_not_evaluated(self) -> None:
+    def test_anonymized_gtol_k_case_resolves_rules_and_individual_precedence_without_geometry_verdict(self) -> None:
         digest = import_solidworks_probe_report(read_anonymized_edge_case_fixture())
         review = build_geometric_tolerance_review(digest)
 
         self.assertEqual(digest["drawing"]["general_tolerance_profile"]["geometric_class"], "K")
-        self.assertEqual(review["status"], "not_evaluated")
-        self.assertEqual(review["normative_table_status"], "not_implemented_not_verified_against_official_iso_text")
-        self.assertFalse(review["source_provenance"]["official_1989_table_text_verified"])
+        self.assertEqual(review["status"], "evaluated")
+        self.assertEqual(review["normative_table_status"], "resolved_from_user_confirmed_csv")
+        self.assertEqual(review["coverage"]["class_k_rules_total"], 20)
+        self.assertEqual(review["coverage"]["class_k_rules_with_numeric_thresholds"], 15)
         self.assertEqual(review["frames"][0]["primary_tolerance_value_raw"], "0.4")
         self.assertEqual(review["frames"][0]["value_interpretation_status"], "raw_string_not_parsed_or_converted")
         self.assertNotIn("lower_deviation", review["frames"][0])
         self.assertNotIn("upper_deviation", review["frames"][0])
-        self.assertEqual(review["compliance_status"], "not_assessed")
+        self.assertEqual(review["compliance_status"], "indeterminate")
+        self.assertEqual(
+            review["frames"][0]["applicability_assessment"]["status"],
+            "excluded_from_general_default_by_individual_tolerance",
+        )
         validate_digest(digest)
 
     def test_archived_native_report_normalizes_values_and_keeps_uncertainty(self) -> None:
@@ -1337,7 +1427,7 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(digest["notes"][0]["source_evidence"], source["notes"][0])
         self.assertEqual(digest["drawing"]["standard_note"], "ISO 2768-mK:1989")
         self.assertEqual(digest["drawing"]["general_tolerance_profile"]["status"], "resolved")
-        self.assertTrue(any("Le résolveur général ne couvre que" in item for item in digest["extraction_warnings"]))
+        self.assertTrue(any("Le résolveur dimensionnel applique" in item for item in digest["extraction_warnings"]))
         self.assertTrue(
             any(
                 "seules les désignations ISO 2768-mK:1989" in item

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .analyzer import DigestValidationError, analyze_digest, validate_digest
+from .feature_links import FeatureLinkInputError, apply_provided_feature_links
 from .probe_import import (
     SolidWorksProbeImportError,
     apply_angular_shorter_side_inputs,
@@ -56,6 +57,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="sidecar JSON d'interprétations de rôle spécifiques au dessin, rattachées par annotation_id, avec provenance",
     )
+    parser.add_argument(
+        "--feature-link-input",
+        type=Path,
+        help="sidecar JSON de liens humains exacts entre cotes/cadres GTol et caractéristiques du modèle",
+    )
     return parser
 
 
@@ -83,6 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.standard_note_input,
             args.dimension_interpretation_input,
             args.dimension_role_input,
+            args.feature_link_input,
         )
         if path is not None
     ]
@@ -127,6 +134,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             with args.angular_shorter_side_lengths.open("r", encoding="utf-8") as stream:
                 sidecar_payload = json.load(stream)
             digest = apply_angular_shorter_side_inputs(digest, sidecar_payload)
+        if args.feature_link_input is not None:
+            with args.feature_link_input.open("r", encoding="utf-8") as stream:
+                feature_link_payload = json.load(stream)
+            digest = apply_provided_feature_links(digest, feature_link_payload)
         validate_digest(digest)
         digest = resolve_general_tolerances(digest)
         validate_digest(digest)
@@ -136,6 +147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         UnicodeDecodeError,
         json.JSONDecodeError,
         DigestValidationError,
+        FeatureLinkInputError,
         SolidWorksProbeImportError,
     ) as exc:
         print(f"Erreur: {exc}", file=sys.stderr)

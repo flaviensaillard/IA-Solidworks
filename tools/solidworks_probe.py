@@ -30,7 +30,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.7"
+PROBE_VERSION = "0.4.8"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -6210,6 +6210,7 @@ def extract_probe(
             view_kind = "sheet" if view_index == 0 else "model_view"
             view_context_id = f"S{sheet_index:03d}/V{view_index:03d}"
 
+            view_annotations: dict[str, Any] | None = None
             if include_dimensions:
                 view_notes, view_note_record, view_note_warnings = _view_note_evidence(
                     view,
@@ -6261,6 +6262,10 @@ def extract_probe(
                     except Exception:
                         model_extension = None
             model_scope = _model_scope(model_path, configuration)
+            if view_annotations is not None:
+                view_annotations["model_file_name"] = ntpath.basename(model_path) if model_path else None
+                view_annotations["configuration"] = configuration
+                view_annotations["model_scope"] = model_scope
             referenced_extension = ntpath.splitext(model_path or "")[1].lower()
             referenced_model_kind = {".sldprt": "part", ".sldasm": "assembly"}.get(referenced_extension)
             model_file_name = ntpath.basename(model_path) if model_path else None

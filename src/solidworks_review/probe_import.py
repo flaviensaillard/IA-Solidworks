@@ -7,6 +7,7 @@ import math
 import re
 from typing import Any
 
+from .iso286 import ISO286ResolutionError, resolve_iso286_fit
 from .standards import resolve_general_tolerances
 
 SUPPORTED_PROBE_SCHEMA_VERSION = "0.1.0"
@@ -62,6 +63,23 @@ _CHAMFER_CALLOUT = re.compile(
     r"(?<![A-Z0-9])\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:°|<MOD-DEG>|DEG(?:REES?)?)",
     re.IGNORECASE,
 )
+
+# One narrow user-confirmed interpretation for the exact swTolMIN case in the
+# targeted batch. It is deliberately keyed to the drawing and annotation, not
+# generalized to other MIN dimensions. The API's invalid zero bounds remain in
+# source_evidence and are never used as the 7 mm limit.
+_USER_CONFIRMED_MINIMUM_LIMITS = {
+    (
+        "24-019-4122.SLDDRW",
+        "Feuille1/Vue en coupe G-G/RD2",
+    ): {
+        "limit_value_mm": 7.0,
+        "confirmation": (
+            "L'utilisateur confirme que le nominal 7 mm est la limite minimale applicable "
+            "au cas swTolMIN observé."
+        ),
+    }
+}
 
 
 class SolidWorksProbeImportError(ValueError):
@@ -191,13 +209,35 @@ def _measurement_kind(
         return "angle"
     if _THREAD_DESIGNATION.search(combined_text):
         return "thread"
-    if has_fit_tolerance_type or _FIT_HOLE_DESIGNATION.search(combined_text):
-        # FIT/METRIC is an aliased SolidWorks tolerance code and H7/FIT text
-        # is a fit designation, not evidence for the general linear table.
+    if has_fit_tolerance_type:
+        fit_evidence = (
+            tolerance_evidence.get("fit_designation_evidence")
+            if isinstance(tolerance_evidence, dict)
+            else None
+        )
+        fit_getter_designations = []
+        if isinstance(fit_evidence, dict):
+            for getter in ("hole_fit", "shaft_fit"):
+                item = fit_evidence.get(getter)
+                designation = item.get("designation") if isinstance(item, dict) else None
+                if isinstance(designation, str) and designation.strip():
+                    fit_getter_designations.append(designation.strip())
+        if len(fit_getter_designations) != 1:
+            return "other"
+    fit_text_present = _FIT_HOLE_DESIGNATION.search(combined_text) is not None
+    if fit_text_present and not has_fit_tolerance_type:
+        # A text fragment such as H7/FIT is not enough to infer a numeric zone;
+        # keep it out of the general linear table unless the typed FIT getter
+        # confirms the ISO 286 resolution path.
         return "other"
-    if has_hole_marker or has_callout or has_hole_callout_object:
+    is_fit_dimension = has_fit_tolerance_type or fit_text_present
+    if (has_hole_marker or has_callout or has_hole_callout_object) and not is_fit_dimension:
         return "hole_callout"
 
+    # A FIT designation describes the size tolerance, not the display kind.
+    # Continue through the dimension-type/diameter-symbol evidence so a true
+    # diameter remains a diameter; its individual ISO 286 tolerance still keeps
+    # the ISO 2768 general rule from being applied to it.
     diametric = _optional_bool(record.get("diametric"))
     has_diameter_symbol = any(
         marker in combined_text for marker in ("<MOD-DIAM>", "Ø", "∅")
@@ -522,6 +562,145 @@ def _individual_tolerance(
     }, None
 
 
+def _fit_designation_tolerance(
+    record: dict[str, Any],
+    *,
+    nominal_value: float,
+    parameter_type: int,
+    context: str,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Resolve a returned FIT designation only when both API numeric limits are invalid."""
+    evidence = record.get("dimension_tolerance_evidence")
+    if not isinstance(evidence, dict) or evidence.get("type_code") != 7:
+        return None, None
+    if parameter_type != 0:
+        return None, f"{context}: la résolution ISO 286 FIT/METRIC n'est prise en charge ici que pour une cote en mm."
+    if evidence.get("status") != "returned" or evidence.get("type_read_status") != "returned":
+        return None, f"{context}: la preuve du type FIT/METRIC n'est pas complète."
+    if evidence.get("bounds_value_semantics") != "signed_deviation_from_nominal":
+        return None, f"{context}: la sémantique des bornes FIT/METRIC n'est pas confirmée."
+
+    minimum = evidence.get("minimum")
+    maximum = evidence.get("maximum")
+    if not isinstance(minimum, dict) or not isinstance(maximum, dict):
+        return None, f"{context}: les bornes FIT/METRIC ne sont pas disponibles pour contrôler leur validité."
+    both_invalid = all(
+        bound.get("read_status") == "returned"
+        and bound.get("valid") is False
+        and not isinstance(bound.get("validity_code"), bool)
+        and bound.get("validity_code") == 1
+        and bound.get("value_semantics") == "signed_deviation_from_nominal"
+        for bound in (minimum, maximum)
+    )
+    if not both_invalid:
+        return None, (
+            f"{context}: les bornes FIT/METRIC ne correspondent pas au motif natif validé "
+            "de deux valeurs invalides; les désignations restent en preuve brute."
+        )
+
+    fit_evidence = evidence.get("fit_designation_evidence")
+    if not isinstance(fit_evidence, dict) or fit_evidence.get("status") != "returned":
+        return None, f"{context}: la lecture des désignations FIT côté trou/arbre est absente ou incomplète."
+    candidates: list[tuple[str, str]] = []
+    for getter, feature_type in (("hole_fit", "hole"), ("shaft_fit", "shaft")):
+        item = fit_evidence.get(getter)
+        if not isinstance(item, dict) or item.get("read_status") != "returned":
+            return None, f"{context}: le getter SolidWorks {getter} n'a pas retourné une désignation."
+        designation = item.get("designation")
+        if not isinstance(designation, str):
+            return None, f"{context}: la désignation retournée par {getter} n'est pas une chaîne."
+        if designation.strip():
+            candidates.append((designation.strip(), feature_type))
+    if len(candidates) != 1:
+        return None, f"{context}: il faut exactement une désignation FIT non vide côté trou ou arbre."
+
+    designation, feature_type = candidates[0]
+    try:
+        return resolve_iso286_fit(
+            designation,
+            feature_type=feature_type,
+            nominal_mm=nominal_value,
+        ), None
+    except ISO286ResolutionError as error:
+        return None, f"{context}: résolution ISO 286 refusée — {error}"
+
+
+def _user_confirmed_minimum_limit(
+    record: dict[str, Any],
+    *,
+    drawing_file_name: str,
+    annotation_id: str,
+    nominal_value: float,
+    parameter_type: int,
+) -> dict[str, Any] | None:
+    """Apply the one explicit user confirmation without generalizing swTolMIN."""
+    if parameter_type != 0:
+        return None
+    confirmation_case = _USER_CONFIRMED_MINIMUM_LIMITS.get(
+        (drawing_file_name, annotation_id)
+    )
+    if confirmation_case is None:
+        return None
+    limit_value = float(confirmation_case["limit_value_mm"])
+    if not math.isclose(nominal_value, limit_value, rel_tol=0.0, abs_tol=1e-9):
+        return None
+    evidence = record.get("dimension_tolerance_evidence")
+    if not isinstance(evidence, dict):
+        return None
+    type_names = evidence.get("type_names")
+    if (
+        evidence.get("status") != "returned"
+        or evidence.get("type_read_status") != "returned"
+        or evidence.get("type_code") != 5
+        or type_names != ["swTolMIN"]
+    ):
+        return None
+    bounds = (evidence.get("minimum"), evidence.get("maximum"))
+    if not all(
+        isinstance(bound, dict)
+        and bound.get("read_status") == "returned"
+        and bound.get("valid") is False
+        and not isinstance(bound.get("validity_code"), bool)
+        and bound.get("validity_code") == 1
+        and bound.get("value_semantics") == "signed_deviation_from_nominal"
+        for bound in bounds
+    ):
+        return None
+
+    reference = record.get("reference_dimension_evidence")
+    reference_flags = {}
+    if isinstance(reference, dict):
+        for key in ("display_dimension_is_reference", "dimension_is_reference", "show_parenthesis"):
+            item = reference.get(key)
+            if isinstance(item, dict) and item.get("read_status") == "returned":
+                reference_flags[key] = item.get("value")
+    return {
+        "status": "resolved",
+        "limit_type": "minimum",
+        "limit_value": limit_value,
+        "unit": "mm",
+        "inclusive": True,
+        "opposite_limit": None,
+        "opposite_limit_status": "not_specified",
+        "applies_to_dimension": True,
+        "application_status": "user_confirmed_applicable",
+        "standard": "SolidWorks swTolMIN",
+        "normalization_method": "user_confirmed_swTolMIN_minimum",
+        "rule_ref": (
+            f"Confirmation utilisateur ciblée : {drawing_file_name}, {annotation_id}; "
+            f"le nominal {limit_value:g} mm est la limite minimale applicable."
+        ),
+        "source_provenance": {
+            "source_type": "explicit_user_confirmation",
+            "confirmation": confirmation_case["confirmation"],
+            "scope": "exact_drawing_and_annotation_only",
+            "drawing_file_name": drawing_file_name,
+            "annotation_id": annotation_id,
+        },
+        "source_role_flags_preserved": reference_flags,
+    }
+
+
 def _angular_shorter_side_length(
     record: dict[str, Any],
     *,
@@ -643,11 +822,14 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     swTolSYMMETRIC validity pattern. Notes and raw fragments are copied as
     evidence, not interpreted as a full display string; the standards resolver
     recognizes only its supported ISO 2768-mK:1989 profile and keeps incomplete
-    cases unresolved. Document-unit and annotation evidence, including raw GTol
-    XML, remain in source_report; the analyzer inventories those frames without
-    resolving class K. The importer does not derive physical feature identities
-    from attached-entity fingerprints or geometry, or invent text or tolerances
-    absent from the source report.
+    cases unresolved. Supported FIT/METRIC designations are resolved from the
+    bundled user-supplied ISO 286 tables only when the API returned one
+    unambiguous hole/shaft designation and both numeric bounds are explicitly
+    invalid. One exact swTolMIN case uses a separate, narrowly scoped user
+    confirmation for its minimum limit. Document-unit and annotation evidence,
+    including raw GTol XML, remain in source_report; the analyzer resolves the
+    user-confirmed ISO 2768-2 class K table rules and applicability without
+    inventing physical-feature identities or claiming measured conformity.
     """
     if not isinstance(report, dict):
         raise SolidWorksProbeImportError("Le rapport SolidWorks doit être un objet JSON")
@@ -799,17 +981,41 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
             parameter_type=model_parameter_type,
             context=context,
         )
-        symmetric_bounds_normalized = (
-            isinstance(individual_tolerance, dict)
-            and individual_tolerance.get("normalization_method") == "symmetric_maximum_mirrored"
+        if individual_tolerance is None:
+            fit_tolerance, fit_warning = _fit_designation_tolerance(
+                raw,
+                nominal_value=normalized_value,
+                parameter_type=model_parameter_type,
+                context=context,
+            )
+            if fit_tolerance is not None:
+                individual_tolerance = fit_tolerance
+                tolerance_warning = None
+            elif fit_warning is not None:
+                tolerance_warning = fit_warning
+        individual_limit = _user_confirmed_minimum_limit(
+            raw,
+            drawing_file_name=file_name,
+            annotation_id=annotation_id,
+            nominal_value=normalized_value,
+            parameter_type=model_parameter_type,
         )
-        expected_symmetric_warning = (
+        normalized_method = (
+            individual_tolerance.get("normalization_method")
+            if isinstance(individual_tolerance, dict)
+            else None
+        )
+        bounds_resolved_from_supported_source = normalized_method in {
+            "symmetric_maximum_mirrored",
+            "iso286_designation_resolved",
+        }
+        expected_invalid_bounds_warning = (
             "Type de tolérance présent, mais les deux bornes numériques ne sont pas déclarées valides par SolidWorks."
         )
         source_warnings.extend(
             f"{annotation_id}: {warning}"
             for warning in dimension_warnings
-            if not (symmetric_bounds_normalized and warning == expected_symmetric_warning)
+            if not (bounds_resolved_from_supported_source and warning == expected_invalid_bounds_warning)
         )
         if tolerance_warning:
             source_warnings.append(tolerance_warning)
@@ -828,6 +1034,7 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
             "pattern_count": None,
             "physical_feature_ref": None,
             "individual_tolerance": individual_tolerance,
+            "individual_limit": individual_limit,
             "general_tolerance_reference": {
                 "status": "unresolved",
                 "reason": (
@@ -873,21 +1080,28 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         source_report["view_context_evidence"] = view_context_evidence
     if extractor_version is not None:
         source_report["extractor_version"] = extractor_version
-    tolerance_count = sum(dimension["individual_tolerance"] is not None for dimension in dimensions)
+    resolved_individual_count = sum(
+        dimension.get("individual_tolerance") is not None
+        or isinstance(dimension.get("individual_limit"), dict)
+        and dimension["individual_limit"].get("status") == "resolved"
+        for dimension in dimensions
+    )
     extraction_warnings = [
         "Le rapport ne fournit pas le texte d'affichage complet; les fragments bruts sont "
         "conservés dans source_evidence.",
-        "Le résolveur général ne couvre que ISO 2768-1:1989 classe m pour les dimensions "
-        "linéaires et angulaires admissibles; les cas ambigus ou incomplets restent non résolus.",
+        "Le résolveur dimensionnel applique ISO 2768-1:1989 classe m dans son périmètre; "
+        "les désignations FIT/METRIC prises en charge utilisent les tables ISO 286 fournies. "
+        "Les règles ISO 2768-2 classe K sont examinées séparément avec leurs références et applicabilité.",
         "Les entités attachées restent des éléments de preuve bruts; aucun "
         "physical_feature_ref exact n'est inféré.",
         "Les éventuels nombres de motif ne sont pas extraits; ils ne sont pas inférés "
         "des noms d'annotations.",
     ]
-    if tolerance_count < len(dimensions):
+    if resolved_individual_count < len(dimensions):
         extraction_warnings.append(
-            f"Tolérances individuelles normalisées avec preuves suffisantes: {tolerance_count}/{len(dimensions)}; "
-            "les autres restent non résolues et ne sont pas déduites du texte ou d'une norme."
+            f"Tolérances/limites individuelles résolues avec preuves suffisantes: "
+            f"{resolved_individual_count}/{len(dimensions)}; les autres restent visibles comme non résolues "
+            "ou hors périmètre, sans déduction à partir des seuls zéros invalides."
         )
     if notes_requested is False or note_scan_status == "not_requested":
         extraction_warnings.append("Les notes n'ont pas été demandées à l'extracteur.")
@@ -896,7 +1110,7 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     else:
         extraction_warnings.append(
             f"{len(notes)} note(s) conservée(s) en texte brut; seules les désignations ISO 2768-mK:1989 "
-            "non ambiguës sont reconnues, sans interpréter la classe géométrique K."
+            "non ambiguës sont reconnues; les règles K sont évaluées séparément des notes brutes."
         )
     if source_warnings:
         extraction_warnings.extend(dict.fromkeys(source_warnings))

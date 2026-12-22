@@ -15,3 +15,6 @@ solidworks-review = "solidworks_review.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+solidworks_review = ["data/*.csv"]

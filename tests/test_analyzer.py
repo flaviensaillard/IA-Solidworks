@@ -293,8 +293,8 @@ class DigestContractTests(unittest.TestCase):
 
         report = analyze_digest(data)
 
-        self.assertEqual(report["geometric_tolerance_review"]["status"], "not_evaluated")
-        self.assertEqual(report["geometric_tolerance_review"]["compliance_status"], "not_assessed")
+        self.assertEqual(report["geometric_tolerance_review"]["status"], "evaluated")
+        self.assertEqual(report["geometric_tolerance_review"]["compliance_status"], "indeterminate")
         self.assertEqual(report["geometric_tolerance_review"]["frames"][0]["symbol"], "IGTOL-SYMMETRY")
         self.assertEqual(report["geometric_tolerance_review"]["frames"][0]["primary_tolerance_value_raw"], "0,6")
         self.assertEqual(report["coverage"]["geometric_tolerance_annotations_total"], 1)

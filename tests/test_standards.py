@@ -80,17 +80,20 @@ class GeneralToleranceResolverTests(unittest.TestCase):
         self.assertEqual(profile["edition_resolution"], "unversioned_shorthand_resolved_to_project_target_1989")
         self.assertEqual(profile["geometric_class_resolution"]["standard"], "ISO 2768-2:1989")
         self.assertEqual(profile["geometric_class_resolution"]["class"], "K")
-        self.assertEqual(profile["geometric_class_resolution"]["status"], "not_implemented")
-        self.assertEqual(profile["geometric_class_resolution"]["thresholds_status"], "not_calculated")
+        self.assertEqual(profile["geometric_class_resolution"]["status"], "resolved_from_user_confirmed_csv")
         self.assertEqual(
-            profile["geometric_class_resolution"]["evaluation_blockers"],
-            [
-                "official_iso_2768_2_1989_table_text_not_verified",
-                "reference_dimensions_and_applicability_not_established",
-                "individual_geometric_tolerance_precedence_not_implemented",
-            ],
+            profile["geometric_class_resolution"]["thresholds_status"],
+            "table_rules_resolved_and_conditional_rules_explicit",
         )
-        self.assertIn("pas vérifiées contre le texte ISO officiel", profile["geometric_class_resolution"]["reason"])
+        self.assertEqual(
+            profile["geometric_class_resolution"]["applicability_status"],
+            "general_rule_only_for_features_without_individual_geometric_tolerance",
+        )
+        self.assertEqual(
+            profile["geometric_class_resolution"]["source_provenance"]["verification_status"],
+            "user_confirmed_transcription_and_table_references",
+        )
+        self.assertIn("conformité du modèle", profile["geometric_class_resolution"]["reason"])
         self.assertIn("not_verified_against_official_iso_text", reference["source_provenance"]["verification_status"])
         self.assertTrue(reference["source_provenance"]["urls"])
         self.assertEqual(digest["dimensions"][0]["general_tolerance_reference"]["reason"], "initial")

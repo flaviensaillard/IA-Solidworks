@@ -173,6 +173,52 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(report["origin"], "solidworks_extractor")
             self.assertEqual(report["coverage"]["dimensions_total"], 31)
 
+    def test_feature_link_sidecar_is_applied_by_cli_with_provenance(self) -> None:
+        source = json.loads(NATIVE_REPORT.read_text(encoding="utf-8"))
+        raw_dimension = source["dimensions"][0]
+        sidecar = {
+            "schema_version": "0.1.0",
+            "drawing_file_name": source["drawing_file_name"],
+            "links": [
+                {
+                    "target": "dimension",
+                    "annotation_id": raw_dimension["annotation_id"],
+                    "feature_id": "24-019-5298.SLDPRT@Default::Feature1",
+                    "model_file_name": raw_dimension["model_file_name"],
+                    "configuration": raw_dimension["configuration"],
+                    "source": "Lien vérifié manuellement dans le modèle CAO de test.",
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            source_path = directory / "native.json"
+            sidecar_path = directory / "feature-links.json"
+            digest_path = directory / "digest.json"
+            report_path = directory / "analysis.json"
+            source_path.write_text(json.dumps(source), encoding="utf-8")
+            sidecar_path.write_text(json.dumps(sidecar), encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                status = main(
+                    [
+                        str(source_path),
+                        "--feature-link-input",
+                        str(sidecar_path),
+                        "--digest-output",
+                        str(digest_path),
+                        "--output",
+                        str(report_path),
+                    ]
+                )
+
+            self.assertEqual(status, 0)
+            digest = json.loads(digest_path.read_text(encoding="utf-8"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            linked = next(item for item in digest["dimensions"] if item["annotation_id"] == raw_dimension["annotation_id"])
+            self.assertEqual(linked["physical_feature_ref"]["id"], sidecar["links"][0]["feature_id"])
+            self.assertEqual(linked["physical_feature_ref"]["resolution_method"], "external_sidecar")
+            self.assertEqual(report["coverage"]["dimensions_with_exact_feature_ref"], 1)
+
     def test_angular_sidecar_resolves_by_annotation_id_without_mutating_inputs(self) -> None:
         import math
 

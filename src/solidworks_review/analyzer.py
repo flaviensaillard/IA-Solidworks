@@ -67,12 +67,67 @@ def _validate_tolerance_bounds(
         raise DigestValidationError(f"{context}: lower_deviation doit être <= upper_deviation")
     if tolerance.get("unit") != expected_unit:
         raise DigestValidationError(f"{context}.unit doit valoir {expected_unit!r}")
-    if "normalization_method" in tolerance and tolerance["normalization_method"] != "symmetric_maximum_mirrored":
+    normalization_method = tolerance.get("normalization_method")
+    if "normalization_method" in tolerance and normalization_method not in {
+        "symmetric_maximum_mirrored",
+        "iso286_designation_resolved",
+    }:
         raise DigestValidationError(f"{context}.normalization_method n'est pas pris en charge")
+    if normalization_method == "iso286_designation_resolved":
+        for key in ("standard", "designation", "feature_type", "position", "IT_grade", "rule_ref"):
+            if not isinstance(tolerance.get(key), str) or not tolerance[key].strip():
+                raise DigestValidationError(f"{context}.{key} doit être renseigné pour une résolution ISO 286")
+        provenance = tolerance.get("source_provenance")
+        if not isinstance(provenance, dict) or provenance.get("source_type") != "user_supplied_csv":
+            raise DigestValidationError(f"{context}.source_provenance doit identifier les tables CSV fournies")
+        sources = provenance.get("sources")
+        if not isinstance(sources, list) or len(sources) != 2 or any(not isinstance(source, dict) for source in sources):
+            raise DigestValidationError(f"{context}.source_provenance.sources doit contenir les deux tables ISO 286")
     if require_provenance:
         for key in ("standard", "class", "rule_ref"):
             if not isinstance(tolerance.get(key), str) or not tolerance[key].strip():
                 raise DigestValidationError(f"{context}.{key} doit être renseigné")
+
+
+def _validate_individual_limit(
+    limit: Any,
+    *,
+    context: str,
+    expected_unit: str,
+    drawing_file_name: str,
+    annotation_id: str,
+) -> None:
+    if not isinstance(limit, dict):
+        raise DigestValidationError(f"{context} doit être un objet de limite individuelle")
+    if limit.get("status") != "resolved" or limit.get("limit_type") != "minimum":
+        raise DigestValidationError(f"{context} doit être une limite minimale explicitement résolue")
+    _require_number(limit, "limit_value", context)
+    if limit.get("unit") != expected_unit:
+        raise DigestValidationError(f"{context}.unit doit valoir {expected_unit!r}")
+    if limit.get("inclusive") is not True:
+        raise DigestValidationError(f"{context}.inclusive doit confirmer une borne minimale inclusive")
+    if limit.get("opposite_limit") is not None or limit.get("opposite_limit_status") != "not_specified":
+        raise DigestValidationError(f"{context} ne doit pas inventer la borne opposée absente")
+    if limit.get("applies_to_dimension") is not True or limit.get("application_status") != "user_confirmed_applicable":
+        raise DigestValidationError(f"{context} doit conserver la confirmation d'applicabilité utilisateur")
+    if limit.get("standard") != "SolidWorks swTolMIN":
+        raise DigestValidationError(f"{context}.standard doit identifier swTolMIN")
+    if limit.get("normalization_method") != "user_confirmed_swTolMIN_minimum":
+        raise DigestValidationError(f"{context}.normalization_method n'est pas pris en charge")
+    if not isinstance(limit.get("rule_ref"), str) or not limit["rule_ref"].strip():
+        raise DigestValidationError(f"{context}.rule_ref doit être renseigné")
+    provenance = limit.get("source_provenance")
+    if not isinstance(provenance, dict) or provenance.get("source_type") != "explicit_user_confirmation":
+        raise DigestValidationError(f"{context}.source_provenance doit préserver la confirmation utilisateur")
+    for key in ("confirmation", "scope", "drawing_file_name", "annotation_id"):
+        if not isinstance(provenance.get(key), str) or not provenance[key].strip():
+            raise DigestValidationError(f"{context}.source_provenance.{key} doit être renseigné")
+    if provenance.get("scope") != "exact_drawing_and_annotation_only":
+        raise DigestValidationError(f"{context}.source_provenance.scope doit limiter la confirmation au cas exact")
+    if provenance.get("drawing_file_name") != drawing_file_name:
+        raise DigestValidationError(f"{context}.source_provenance.drawing_file_name ne correspond pas au dessin")
+    if provenance.get("annotation_id") != annotation_id:
+        raise DigestValidationError(f"{context}.source_provenance.annotation_id ne correspond pas à la cote")
 
 
 def validate_digest(digest: Any) -> None:
@@ -274,6 +329,15 @@ def validate_digest(digest: Any) -> None:
                 context=f"{context}.individual_tolerance",
                 expected_unit=unit,
             )
+        individual_limit = dimension.get("individual_limit")
+        if individual_limit is not None:
+            _validate_individual_limit(
+                individual_limit,
+                context=f"{context}.individual_limit",
+                expected_unit=unit,
+                drawing_file_name=drawing["file_name"],
+                annotation_id=annotation_id,
+            )
 
         general = dimension.get("general_tolerance_reference")
         if general is not None:
@@ -427,6 +491,23 @@ def _tolerance_evidence(dimension: dict[str, Any]) -> dict[str, Any] | None:
     for key in (
         "rule_id",
         "rule_ref",
+        "designation",
+        "feature_type",
+        "position",
+        "IT_grade",
+        "fundamental_deviation_symbol",
+        "fundamental_deviation_um",
+        "tolerance_width_um",
+        "lower_deviation_um",
+        "upper_deviation_um",
+        "nominal_value",
+        "nominal_unit",
+        "lower_limit_value",
+        "upper_limit_value",
+        "limit_values_unit",
+        "size_range",
+        "tolerance_notation",
+        "source_provenance",
         "applies_to_dimension",
         "application_status",
         "range",
@@ -456,6 +537,7 @@ def _dimension_evidence(dimension: dict[str, Any]) -> dict[str, Any]:
         "unit": dimension["unit"],
         "pattern_count": dimension.get("pattern_count"),
         "effective_tolerance": _tolerance_evidence(dimension),
+        "individual_limit": dimension.get("individual_limit"),
         "physical_feature_ref": feature_ref.get("id") if isinstance(feature_ref, dict) else None,
     }
     if isinstance(dimension.get("measurement_interpretation_evidence"), dict):
@@ -611,11 +693,7 @@ def _compare_individual_to_general(dimension: dict[str, Any]) -> dict[str, Any] 
             norm_reference[key] = general[key]
     evidence = {
         "dimension": _dimension_evidence(dimension),
-        "individual_tolerance": {
-            "lower_deviation": individual["lower_deviation"],
-            "upper_deviation": individual["upper_deviation"],
-            "unit": individual["unit"],
-        },
+        "individual_tolerance": _tolerance_evidence(dimension),
         "general_tolerance_reference": {
             "lower_deviation": general["lower_deviation"],
             "upper_deviation": general["upper_deviation"],
@@ -751,6 +829,18 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
     dimensions_with_individual_tolerance = sum(
         1 for dimension in dimensions if isinstance(dimension.get("individual_tolerance"), dict)
     )
+    dimensions_with_resolved_individual_limit = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("individual_limit"), dict)
+        and dimension["individual_limit"].get("status") == "resolved"
+    )
+    dimensions_with_iso286_fit_resolution = sum(
+        1
+        for dimension in dimensions
+        if isinstance(dimension.get("individual_tolerance"), dict)
+        and dimension["individual_tolerance"].get("normalization_method") == "iso286_designation_resolved"
+    )
     dimensions_with_known_role = sum(
         1 for dimension in dimensions if dimension.get("role", "driving") in {"driving", "reference"}
     )
@@ -791,6 +881,27 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         "source_report": digest.get("source_report"),
         "drawing": digest["drawing"],
         "geometric_tolerance_review": geometric_tolerance_review,
+        "individual_tolerances": [
+            {
+                "annotation_id": dimension["annotation_id"],
+                "value": dimension["value"],
+                "nominal_unit": dimension["unit"],
+                **dimension["individual_tolerance"],
+            }
+            for dimension in dimensions
+            if isinstance(dimension.get("individual_tolerance"), dict)
+        ],
+        "individual_limits": [
+            {
+                "annotation_id": dimension["annotation_id"],
+                "value": dimension["value"],
+                "unit": dimension["unit"],
+                **dimension["individual_limit"],
+            }
+            for dimension in dimensions
+            if isinstance(dimension.get("individual_limit"), dict)
+            and dimension["individual_limit"].get("status") == "resolved"
+        ],
         "general_tolerance_references": [
             {
                 "annotation_id": dimension["annotation_id"],
@@ -818,6 +929,8 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
             "dimensions_total": len(dimensions),
             "dimensions_with_displayed_text": dimensions_with_displayed_text,
             "dimensions_with_individual_tolerance": dimensions_with_individual_tolerance,
+            "dimensions_with_resolved_individual_limit": dimensions_with_resolved_individual_limit,
+            "dimensions_with_iso286_fit_resolution": dimensions_with_iso286_fit_resolution,
             "dimensions_with_pattern_count": dimensions_with_pattern_count,
             "dimensions_without_pattern_count": len(dimensions) - dimensions_with_pattern_count,
             "dimensions_with_known_role": dimensions_with_known_role,

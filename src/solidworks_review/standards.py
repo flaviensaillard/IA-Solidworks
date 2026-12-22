@@ -14,6 +14,8 @@ import math
 import re
 from typing import Any
 
+from .iso2768_2 import class_k_source_provenance
+
 ISO_2768_1_1989 = "ISO 2768-1:1989"
 ISO_2768_2_1989 = "ISO 2768-2:1989"
 ISO_2768_PROFILE_ID = "ISO 2768-mK:1989"
@@ -416,27 +418,29 @@ def _profile_resolution(digest: dict[str, Any]) -> dict[str, Any]:
                 else "unversioned_shorthand_resolved_to_project_target_1989"
             ),
             "scope": ["linear", "diameter", "depth", "angle"],
-            "out_of_scope": ["radii", "chamfers", "geometrical_class_K"],
+            "out_of_scope": ["radii", "chamfers", "geometrical_class_K_in_part_1_dimension_solver"],
             "geometric_class_resolution": {
                 "standard": ISO_2768_2_1989,
                 "class": "K",
-                "status": "not_implemented",
-                "source_verification_status": "secondary_sources_only_not_verified_against_official_iso_text",
-                "thresholds_status": "not_calculated",
-                "evaluation_blockers": [
-                    "official_iso_2768_2_1989_table_text_not_verified",
-                    "reference_dimensions_and_applicability_not_established",
-                    "individual_geometric_tolerance_precedence_not_implemented",
+                "status": "resolved_from_user_confirmed_csv",
+                "thresholds_status": "table_rules_resolved_and_conditional_rules_explicit",
+                "applicability_status": "general_rule_only_for_features_without_individual_geometric_tolerance",
+                "source_provenance": class_k_source_provenance(),
+                "compliance_status": "indeterminate_without_linked_feature_geometry",
+                "evaluation_limitations": [
+                    "Les dimensions de référence doivent être reliées à une caractéristique physique identifiée.",
+                    "Les tolérances géométriques individuelles prévalent; les cadres GTol ne sont pas remplacés par la classe K.",
+                    "Une conformité géométrique réelle nécessite les mesures du modèle, non présentes dans le rapport d'annotations.",
                 ],
                 "reason": (
-                    "Les valeurs de classe K disponibles ne sont pas vérifiées contre le texte ISO officiel. "
-                    "Une application exige aussi les dimensions de référence et la confirmation qu'aucune "
-                    "tolérance individuelle ne s'applique; aucun seuil K n'est calculé à partir des cadres GTol bruts."
+                    "Les règles tabulaires K du CSV fourni et confirmé par l'utilisateur sont résolues, avec "
+                    "leurs dimensions de référence et leur priorité d'applicabilité. L'évaluation de conformité "
+                    "du modèle reste indéterminée sans lien de caractéristique et mesures géométriques."
                 ),
             },
             "reason": (
-                "Profil reconnu pour la classe dimensionnelle m de la partie 1. "
-                "La classe géométrique K de la partie 2 est reconnue comme désignation, mais non résolue."
+                "Profil reconnu pour la classe dimensionnelle m de la partie 1 et tables d'applicabilité "
+                "de classe K résolues à partir du CSV fourni; la conformité géométrique réelle reste à établir."
             ),
         }
     )
@@ -456,6 +460,9 @@ def _individual_tolerance_state(
 ) -> tuple[str, str | None]:
     """Return none/present/basic/unknown without guessing from missing bounds."""
     if isinstance(dimension.get("individual_tolerance"), dict):
+        return "present", None
+    individual_limit = dimension.get("individual_limit")
+    if isinstance(individual_limit, dict) and individual_limit.get("status") == "resolved":
         return "present", None
 
     source_evidence = dimension.get("source_evidence")
@@ -539,14 +546,25 @@ def _resolve_one_dimension(
             "Le type de mesure est hors du périmètre linéaire/angulaire de ce résolveur."
         )
 
+    individual_limit = dimension.get("individual_limit")
+    if isinstance(individual_limit, dict) and individual_limit.get("status") == "resolved":
+        return _not_applicable(
+            "Une limite minimale individuelle confirmée est déjà enregistrée; la tolérance générale "
+            "n'est pas substituée et aucune borne supérieure absente n'est inventée."
+        )
+
     individual_state, individual_reason = _individual_tolerance_state(digest, dimension)
     individual_overrides = False
     if individual_state == "present":
-        if dimension.get("individual_tolerance") is None:
+        resolved_limit = (
+            isinstance(dimension.get("individual_limit"), dict)
+            and dimension["individual_limit"].get("status") == "resolved"
+        )
+        if dimension.get("individual_tolerance") is None and not resolved_limit:
             return _unresolved(individual_reason or "Une tolérance individuelle est présente mais non résolue.")
-        # Keep the table value as a traceable baseline so the analyzer can
-        # compare the individual interval against it. It is not the effective
-        # tolerance on this dimension.
+        # Keep the table value as a traceable baseline. For a complete two-sided
+        # tolerance it supports comparison; for a one-sided confirmed limit it
+        # is only a non-applicable reference and must not invent the missing side.
         individual_overrides = True
     if individual_state == "basic":
         return _not_applicable(
@@ -740,6 +758,15 @@ def resolve_general_tolerances(
         if isinstance(existing, dict) and existing.get("status") in {"resolved", "not_applicable"}:
             continue
         if profile.get("status") != "resolved":
+            if (
+                isinstance(dimension.get("individual_limit"), dict)
+                and dimension["individual_limit"].get("status") == "resolved"
+            ):
+                dimension["general_tolerance_reference"] = _not_applicable(
+                    "Une limite minimale individuelle confirmée est déjà enregistrée; la tolérance générale "
+                    "n'est pas substituée et aucune borne supérieure absente n'est inventée."
+                )
+                continue
             reason = profile.get("reason") or "Le profil de tolérance générale n'a pas été résolu."
             dimension["general_tolerance_reference"] = _unresolved(
                 f"Tolérance générale non résolue: {reason}"

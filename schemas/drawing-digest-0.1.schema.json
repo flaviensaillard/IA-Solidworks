@@ -91,7 +91,7 @@
         "lower_deviation": {"type": "number"},
         "upper_deviation": {"type": "number"},
         "unit": {"enum": ["mm", "deg"]},
-        "normalization_method": {"enum": ["symmetric_maximum_mirrored"]}
+        "normalization_method": {"enum": ["symmetric_maximum_mirrored", "iso286_designation_resolved"]}
       },
       "additionalProperties": true
     },
@@ -273,6 +273,57 @@
           "oneOf": [
             {"type": "null"},
             {"$ref": "#/$defs/toleranceBounds"}
+          ]
+        },
+        "individual_limit": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": [
+                "status",
+                "limit_type",
+                "limit_value",
+                "unit",
+                "inclusive",
+                "opposite_limit",
+                "opposite_limit_status",
+                "applies_to_dimension",
+                "application_status",
+                "standard",
+                "normalization_method",
+                "rule_ref",
+                "source_provenance"
+              ],
+              "properties": {
+                "status": {"const": "resolved"},
+                "limit_type": {"const": "minimum"},
+                "limit_value": {"type": "number"},
+                "unit": {"enum": ["mm", "deg"]},
+                "inclusive": {"const": true},
+                "opposite_limit": {"type": "null"},
+                "opposite_limit_status": {"const": "not_specified"},
+                "applies_to_dimension": {"const": true},
+                "application_status": {"const": "user_confirmed_applicable"},
+                "standard": {"const": "SolidWorks swTolMIN"},
+                "normalization_method": {"const": "user_confirmed_swTolMIN_minimum"},
+                "rule_ref": {"type": "string", "minLength": 1},
+                "source_provenance": {
+                  "type": "object",
+                  "required": ["source_type", "confirmation", "scope", "drawing_file_name", "annotation_id"],
+                  "properties": {
+                    "source_type": {"const": "explicit_user_confirmation"},
+                    "confirmation": {"type": "string", "minLength": 1},
+                    "scope": {"const": "exact_drawing_and_annotation_only"},
+                    "drawing_file_name": {"type": "string", "minLength": 1},
+                    "annotation_id": {"type": "string", "minLength": 1}
+                  },
+                  "additionalProperties": true
+                },
+                "source_role_flags_preserved": {"type": "object", "additionalProperties": true}
+              },
+              "additionalProperties": true
+            }
           ]
         },
         "general_tolerance_reference": {"$ref": "#/$defs/generalToleranceReference"}

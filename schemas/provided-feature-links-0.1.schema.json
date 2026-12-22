@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ia-solidworks:provided-feature-links:0.1.0",
+  "title": "Liens d'annotations vers caractéristiques CAO SolidWorks 0.1.0",
+  "type": "object",
+  "required": ["schema_version", "drawing_file_name", "links"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "drawing_file_name": {"type": "string", "minLength": 1},
+    "links": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/dimension_link"},
+          {"$ref": "#/$defs/gtol_frame_link"}
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "dimension_link": {
+      "type": "object",
+      "required": ["target", "feature_id", "model_file_name", "configuration", "source", "annotation_id"],
+      "additionalProperties": false,
+      "properties": {
+        "target": {"const": "dimension"},
+        "feature_id": {"type": "string", "minLength": 1},
+        "model_file_name": {"type": "string", "minLength": 1},
+        "configuration": {"type": "string", "minLength": 1},
+        "source": {"type": "string", "minLength": 1},
+        "annotation_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "gtol_frame_link": {
+      "type": "object",
+      "required": ["target", "feature_id", "model_file_name", "configuration", "source", "source_locator"],
+      "additionalProperties": false,
+      "properties": {
+        "target": {"const": "geometric_tolerance_frame"},
+        "feature_id": {"type": "string", "minLength": 1},
+        "model_file_name": {"type": "string", "minLength": 1},
+        "configuration": {"type": "string", "minLength": 1},
+        "source": {"type": "string", "minLength": 1},
+        "source_locator": {"$ref": "#/$defs/source_locator"}
+      }
+    },
+    "source_locator": {
+      "type": "object",
+      "required": [
+        "sheet", "view", "view_kind", "view_evidence_index",
+        "annotation_name", "annotation_index", "frame_index"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sheet": {"type": "string", "minLength": 1},
+        "view": {"type": "string", "minLength": 1},
+        "view_kind": {"enum": ["sheet", "model_view"]},
+        "view_evidence_index": {"type": "integer", "minimum": 0},
+        "annotation_name": {"type": "string", "minLength": 1},
+        "annotation_index": {"type": "integer", "minimum": 0},
+        "frame_index": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}

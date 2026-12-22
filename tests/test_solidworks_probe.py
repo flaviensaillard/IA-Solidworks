@@ -1088,6 +1088,9 @@ class SolidWorksProbeTests(unittest.TestCase):
         )
         self.assertEqual(record["status"], "returned_text")
         self.assertEqual(view_evidence["status"], "returned")
+        self.assertEqual(view_evidence["model_file_name"], "part.sldprt")
+        self.assertEqual(view_evidence["configuration"], "Default")
+        self.assertIsInstance(view_evidence["model_scope"], str)
         self.assertEqual(result["annotation_scan_status"], "returned")
 
     def test_specific_annotation_text_getter_requiring_arguments_is_explicit(self) -> None:
