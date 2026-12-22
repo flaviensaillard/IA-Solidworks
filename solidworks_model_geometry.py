@@ -246,16 +246,43 @@ def _extract_custom_properties(
     return {"config_name": config_name, "property_count": len(props), "properties": props}
 
 
+def _extract_material_and_config_props(
+    model_doc: Any, part_doc: Any, warnings: list[str], *, typed: Any = None
+) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Read-only extraction of material name and configuration-specific custom properties."""
+    materials: dict[str, str] = {}
+    config_props: dict[str, dict[str, Any]] = {}
+    try:
+        m_doc = _cast(typed, model_doc, "IModelDoc2")
+        cfg_names = _com_value(m_doc, "GetConfigurationNames") or []
+    except Exception as exc:
+        warnings.append(f"GetConfigurationNames failed: {exc}")
+        cfg_names = []
+
+    for cfg in cfg_names:
+        cfg_s = str(cfg)
+        try:
+            mat = part_doc.GetMaterialPropertyName2(cfg_s, "")
+            materials[cfg_s] = str(mat or "")
+        except Exception as exc:
+            warnings.append(f"GetMaterialPropertyName2('{cfg_s}') failed: {exc}")
+        config_props[cfg_s] = _extract_custom_properties(
+            model_doc, warnings, typed=typed, config_name=cfg_s
+        )
+    return materials, config_props
+
+
 def extract_model_geometry_evidence(
     model_doc: Any, model_file_name: str = "", *, typed: Any = None
 ) -> dict[str, Any]:
-    """Extract read-only 3D B-Rep geometry, sketch relations, and custom properties for Phases 1+2."""
+    """Extract read-only 3D B-Rep geometry, sketch relations, material, and custom properties."""
     warnings: list[str] = []
     part_doc = _cast(typed, model_doc, "IPartDoc")
     bbox = _extract_part_box(part_doc, warnings)
     cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
     sketch_relations = _extract_sketch_relations(model_doc, warnings, typed=typed)
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
+    materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
 
     # Summarize relation counts
     rel_counts: dict[str, int] = {}
@@ -264,7 +291,7 @@ def extract_model_geometry_evidence(
         rel_counts[name] = rel_counts.get(name, 0) + 1
 
     return {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "model_file_name": model_file_name,
         "read_only": True,
         "bounding_box": bbox,
@@ -276,5 +303,7 @@ def extract_model_geometry_evidence(
         "sketch_relation_summary": rel_counts,
         "sketch_relations": sketch_relations,
         "custom_properties": custom_props,
+        "materials_by_config": materials,
+        "config_custom_properties": config_props,
         "warnings": warnings,
     }
