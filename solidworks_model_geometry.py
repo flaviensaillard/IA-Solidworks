@@ -326,17 +326,29 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
         except Exception:
             view_name = ""
 
+        anns = []
         try:
-            anns = view_obj.GetAnnotations() or []
+            raw_anns = view_obj.GetAnnotations()
+            if raw_anns:
+                anns = list(raw_anns)
         except Exception as exc:
-            anns = []
             warnings.append(f"GetAnnotations failed on '{view_name}': {exc}")
+        if not anns:
+            try:
+                cur = _com_value(view_obj, "GetFirstAnnotation3")
+                while cur is not None and len(anns) < 2000:
+                    anns.append(cur)
+                    cur_ann = _cast(typed, cur, "IAnnotation")
+                    cur = _com_value(cur_ann, "GetNext3")
+            except Exception as exc:
+                warnings.append(f"GetFirstAnnotation3 fallback failed on '{view_name}': {exc}")
 
         for ann_raw in anns:
             ann = _cast(typed, ann_raw, "IAnnotation")
             try:
                 atype = int(_com_value(ann, "GetType"))
-            except Exception:
+            except Exception as exc:
+                warnings.append(f"IAnnotation.GetType failed on '{view_name}': {exc}")
                 continue
             try:
                 aname = str(_com_value(ann, "GetName") or "")
