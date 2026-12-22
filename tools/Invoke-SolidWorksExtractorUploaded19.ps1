@@ -62,17 +62,29 @@ if ($null -eq $pythonApplication) {
     throw "Lanceur Python introuvable : $PythonLauncher"
 }
 $pythonExecutable = $pythonApplication.Source
-$versionOutput = & $pythonExecutable "-$PythonVersion" $extractor --version 2>&1
-$versionExitCode = $LASTEXITCODE
-$reportedVersion = ($versionOutput | Out-String).Trim()
-if ($versionExitCode -ne 0 -or $reportedVersion -ne 'solidworks_extractor 1.0.0') {
-    throw "Version de l'extracteur inattendue : '$reportedVersion'; attendu 'solidworks_extractor 1.0.0'."
+$previousErrorActionPreference = $ErrorActionPreference
+try {
+    # Prevent Windows PowerShell 5.1 from terminating on redirected native stderr;
+    # the exit code and captured details are checked explicitly below.
+    $ErrorActionPreference = 'Continue'
+    $versionOutput = & $pythonExecutable "-$PythonVersion" $extractor --version 2>&1
+    $versionExitCode = $LASTEXITCODE
+    $reportedVersion = ($versionOutput | Out-String).Trim()
+    if ($versionExitCode -ne 0 -or $reportedVersion -ne 'solidworks_extractor 1.0.0') {
+        throw "Version de l'extracteur inattendue : '$reportedVersion'; attendu 'solidworks_extractor 1.0.0'."
+    }
+
+    # Avoid nested quotes in the -c argument: Windows PowerShell 5.1 strips them
+    # when invoking py.exe, which otherwise turns this preflight into invalid Python.
+    $runtimeOutput = & $pythonExecutable "-$PythonVersion" -c 'import struct, pythoncom, win32com.client; print(64 if struct.calcsize(chr(80)) == 8 else 32)' 2>&1
+    $runtimeExitCode = $LASTEXITCODE
+    if ($runtimeExitCode -ne 0 -or (($runtimeOutput | Out-String).Trim() -ne '64')) {
+        $runtimeDetail = ($runtimeOutput | Out-String).Trim()
+        throw "Python $PythonVersion 64 bits avec pywin32 requis. Installation: $PythonLauncher -$PythonVersion -m pip install pywin32. $runtimeDetail"
+    }
 }
-$runtimeOutput = & $pythonExecutable "-$PythonVersion" -c 'import struct, pythoncom, win32com.client; print("64" if struct.calcsize("P") == 8 else "32")' 2>&1
-$runtimeExitCode = $LASTEXITCODE
-if ($runtimeExitCode -ne 0 -or (($runtimeOutput | Out-String).Trim() -ne '64')) {
-    $runtimeDetail = ($runtimeOutput | Out-String).Trim()
-    throw "Python $PythonVersion 64 bits avec pywin32 requis. Installation: $PythonLauncher -$PythonVersion -m pip install pywin32. $runtimeDetail"
+finally {
+    $ErrorActionPreference = $previousErrorActionPreference
 }
 
 if (-not (Test-Path -LiteralPath $OutputRoot -PathType Container)) {

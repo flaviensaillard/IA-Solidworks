@@ -919,6 +919,18 @@ def fake_drawing(attachments: list[tuple[str, FakeEdge | None, str]], *, values:
 
 
 class SolidWorksProbeTests(unittest.TestCase):
+    def test_windows_batch_launcher_python_preflight_is_compatible_with_powershell_51(self) -> None:
+        launcher_path = (
+            Path(__file__).resolve().parents[1]
+            / "tools"
+            / "Invoke-SolidWorksExtractorUploaded19.ps1"
+        )
+        launcher = launcher_path.read_text(encoding="utf-8")
+
+        self.assertIn("struct.calcsize(chr(80))", launcher)
+        self.assertNotIn('struct.calcsize("P")', launcher)
+        self.assertIn("$ErrorActionPreference = 'Continue'", launcher)
+
     def test_supported_extractor_entrypoint_reports_its_product_version(self) -> None:
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
