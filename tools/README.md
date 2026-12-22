@@ -62,7 +62,7 @@ Exécution, après mise à jour de l'extracteur et du script de lot :
 & "$env:USERPROFILE\IA-Solidworks\tools\Invoke-SolidWorksProbeLast19.ps1"
 ```
 
-Les rapports et le manifeste sont écrits dans un nouveau dossier horodaté sous `%TEMP%` (ou `-OutputRoot`). Fermer les plans ciblés dans SolidWorks avant l'exécution afin que la sonde les ouvre elle-même en lecture seule. Le code et le lanceur v0.4.7 n'ont pas été exécutés sous Windows/SOLIDWORKS dans l'environnement de développement; la validation native reste à réaliser.
+Les rapports et le manifeste sont écrits dans un nouveau dossier horodaté sous `%TEMP%` (ou `-OutputRoot`). Fermer les plans ciblés dans SolidWorks avant l'exécution afin que la sonde les ouvre elle-même en lecture seule. La validation native v0.4.7 sur les 19 plans ciblés a réussi : manifeste 19/19 terminés, zéro échec, toutes les ouvertures déclarées en lecture seule, révision SolidWorks `31.5.0`; les détails et limites sont consignés dans [`docs/VALIDATION-SOLIDWORKS-2023-SP5.md`](../docs/VALIDATION-SOLIDWORKS-2023-SP5.md). Cela ne constitue pas une évaluation de la conformité K.
 
 ## Retour des rapports natifs v0.4.0
 

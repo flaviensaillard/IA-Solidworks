@@ -4,6 +4,18 @@
 
 **Essais :** 20 décembre 2026, plan `24-019-5298.SLDDRW` et pièce référencée `24-019-5298.SLDPRT`.
 
+## Lot natif v0.4.7 — 19 plans ciblés
+
+Le lot de 19 rapports natifs de la sonde v0.4.7 a été reçu et rapproché de son manifeste par noms de dessins et SHA-256. Les 19 empreintes de rapport concordent; les 19 entrées sont `completed`, `opened_by_probe: true` et `opened_readonly_by_probe: true`, avec `failed_count: 0`. Les rapports portent tous `extractor_version: 0.4.7`, `read_only: true` et la révision SolidWorks `31.5.0`. Les fichiers natifs et le manifeste contenant les chemins absolus ne sont pas archivés dans le dépôt.
+
+- **Cotes et tolérances :** 377 dimensions. Codes de tolérance : 0 = 233; 1 = 74; 2 = 15; 4 = 26; 5 = 1; 7 (alias FIT/METRIC) = 24; 8 = 4. Les 19 rapports indiquent aussi `document_units_evidence` retourné, unité de longueur `swMM` (code 0); cette preuve décrit l'unité du document, pas l'unité des chaînes XML GTol.
+- **FIT/METRIC :** les deux getters `GetHoleFitValue` et `GetShaftFitValue` sont retournés pour les 24 cotes. Les désignations brutes comprennent 19 `H7`, 4 `E8` et un `g6` côté arbre. `numeric_limits_inferred` reste `false` pour les 24 cotes; leurs bornes numériques retournées sont invalides et les zéros bruts ne sont pas interprétés comme tolérances nulles.
+- **MIN :** l'unique cote de type 5 avec bornes invalides conserve les valeurs brutes `0.0` et le statut `invalid`; aucune tolérance nulle n'en est déduite.
+- **Entités attachées :** 620 références au total : code 1 = 434; 24 = 93; 10 = 47; 39 = 18; 46 = 14; 0 = 7; 103 = 4; 3 = 3. Les sept objets nuls de code 0 restent `ambiguous_null_entity`; aucun `physical_feature_ref` exact n'est inféré à partir des autres types.
+- **Cadres géométriques/K :** 54 annotations GTol ont une preuve de cadre; 54/54 cadres ont un XML retourné et analysable. L'import des 19 rapports et `validate_digest` réussissent sans erreur d'import; 369 avertissements d'extraction/import sont conservés dans les digests et ne sont pas supprimés. L'analyse laisse la classe K `not_evaluated`, la conformité `not_assessed`, et conserve les trois blocages : texte officiel ISO 2768-2:1989 non vérifié, applicabilité/dimensions de référence non établies, priorité des tolérances géométriques individuelles non implémentée. Les valeurs XML restent brutes.
+
+Le manifeste reçu annonce `created_at_utc: 2026-12-22T08:43:34Z`, soit une date postérieure de deux jours à la date de référence de cette session (20 décembre 2026 UTC). Ce décalage d'horloge est à vérifier avant d'utiliser l'horodatage comme preuve chronologique; il ne change pas la concordance des empreintes ou les comptages ci-dessus. Les tests de dépôt exécutés après l'import restent verts : 182 tests.
+
 ## Autorisation et traçabilité
 
 L'utilisateur, technicien de bureau d'études et chargé du développement du projet, déclare disposer des autorisations nécessaires et donne son accord explicite pour analyser les fichiers fournis et consigner les résultats avec le projet. Il confirme aussi que `RD19` et `RD4` désignent le même alésage dans deux vues différentes et constituent la cotation redondante qu'il souhaitait voir détecter. Cette confirmation est une déclaration du BE, pas une vérification indépendante de notre part.
