@@ -164,6 +164,19 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
             iso2768_mentions.append(m.strip())
 
+    # Detect multi-configuration / multi-state drawings
+    model_ids = data.get("model_identity_evidence") or []
+    configs = sorted({
+        str(m.get("configuration"))
+        for m in model_ids
+        if isinstance(m, dict) and m.get("configuration")
+    } | {
+        str(d.get("configuration"))
+        for d in dims
+        if isinstance(d, dict) and d.get("configuration")
+    })
+    is_multi_config = len(configs) > 1
+
     report: dict[str, Any] = {
         "drawing_file_name": data.get("drawing_file_name"),
         "solidworks_revision": data.get("solidworks_revision"),
@@ -178,10 +191,22 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             "unattached_dimension_ids": unattached_dims,
             "driven_dimension_ids": driven_dims,
             "reference_dimension_ids": ref_dims,
+            "is_multi_configuration": is_multi_config,
+            "configurations": configs,
         },
         "phase_3d_checks": None,
         "findings": [],
     }
+
+    if is_multi_config:
+        report["findings"].append({
+            "severity": "info",
+            "rule": "MULTI_CONFIGURATION_DRAWING",
+            "message": (
+                f"Plan multi-configurations détecté ({len(configs)} configs : {', '.join(configs)}). "
+                "Les écarts 3D/2D sont passés en 'warning' tant que chaque configuration n'est pas extraite séparément."
+            ),
+        })
 
     if not iso2768_mentions:
         report["findings"].append({
@@ -213,7 +238,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             bbox_missing.append(round(sz_f, 3))
             is_non_integer = abs(sz_f - round(sz_f)) > 0.01
             report["findings"].append({
-                "severity": "warning" if is_non_integer else "error",
+                "severity": "warning" if (is_non_integer or is_multi_config) else "error",
                 "rule": "BBOX_DIM_MISSING",
                 "message": (
                     f"Cote hors-tout {sz_f:.2f} mm absente des cotes extraites du plan"
@@ -231,7 +256,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if not _value_present(diam, dim_values_mm) and not _value_present(diam / 2.0, dim_values_mm):
             missing_diameters.append(diam)
             report["findings"].append({
-                "severity": "error",
+                "severity": "warning" if is_multi_config else "error",
                 "rule": "CYLINDER_DIAMETER_MISSING",
                 "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
             })
