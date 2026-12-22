@@ -7073,7 +7073,9 @@ def extract_probe(
         result["hidden_line_style_preferences"] = hidden_line_style_preferences
     if include_model_geometry:
         try:
-            from solidworks_model_geometry import extract_model_geometry_evidence
+            from solidworks_model_geometry import extract_gdt_evidence, extract_model_geometry_evidence
+
+            result["gdt_evidence"] = extract_gdt_evidence(drawing_document, typed=typed)
 
             ref_doc = None
             ref_name = ""

@@ -219,22 +219,36 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
     referenced_datums: set[str] = set()
     findings: list[dict[str, Any]] = []
 
-    for view_ev in data.get("annotation_view_evidence") or []:
-        for ann in view_ev.get("annotations") or []:
-            code = ann.get("annotation_type_code")
-            texts = _extract_texts_from_annotation(ann)
-            if code == 2:  # swDatumTag
-                for t in texts:
-                    m = re.fullmatch(r"\s*([A-Z]{1,2})\s*", t)
-                    if m:
-                        declared_datums.add(m.group(1))
-            elif code == 5:  # swGTol
-                gtol_count += 1
-                joined = " ".join(texts)
-                # Standalone uppercase single-letter tokens (excluding common modifiers like M, L, P, S, F, E, U)
-                for tok in re.findall(r"\b([A-HJKN-OQRT-Z])\b", joined):
-                    if tok in declared_datums or len(tok) == 1:
+    gdt_ev = data.get("gdt_evidence")
+    if isinstance(gdt_ev, dict):
+        for dm in gdt_ev.get("datums") or []:
+            lbl = str(dm.get("label") or "").strip().upper()
+            if lbl:
+                declared_datums.add(lbl)
+        for gt in gdt_ev.get("gtols") or []:
+            gtol_count += 1
+            parts = gt.get("parts") or {}
+            for dk in ("datum_1", "datum_2", "datum_3"):
+                dv = str(parts.get(dk) or "").strip().upper()
+                for tok in re.findall(r"\b([A-Z]{1,2})\b", dv):
+                    if tok not in ("M", "L", "S", "P", "F", "E", "U", "CZ"):
                         referenced_datums.add(tok)
+    else:
+        for view_ev in data.get("annotation_view_evidence") or []:
+            for ann in view_ev.get("annotations") or []:
+                code = ann.get("annotation_type_code")
+                texts = _extract_texts_from_annotation(ann)
+                if code == 2:  # swDatumTag
+                    for t in texts:
+                        m = re.fullmatch(r"\s*([A-Z]{1,2})\s*", t)
+                        if m:
+                            declared_datums.add(m.group(1))
+                elif code == 5:  # swGTol
+                    gtol_count += 1
+                    joined = " ".join(texts)
+                    for tok in re.findall(r"\b([A-HJKN-OQRT-Z])\b", joined):
+                        if tok in declared_datums or len(tok) == 1:
+                            referenced_datums.add(tok)
 
     missing_datums = sorted(referenced_datums - declared_datums)
     unused_datums = sorted(declared_datums - referenced_datums)

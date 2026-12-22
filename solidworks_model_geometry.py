@@ -305,6 +305,89 @@ def _extract_material_and_config_props(
     return materials, config_props
 
 
+def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[str, Any]:
+    """Read-only extraction of DatumTag labels and GTol frames from all drawing views."""
+    warnings: list[str] = []
+    datums: list[dict[str, Any]] = []
+    gtols: list[dict[str, Any]] = []
+
+    try:
+        drawing_doc = _cast(typed, drawing_document, "IDrawingDoc")
+        v_iter = drawing_doc.GetFirstView()
+    except Exception as exc:
+        return {"schema_version": "1.0.0", "datums": [], "gtols": [], "warnings": [f"GetFirstView failed: {exc}"]}
+
+    seen_views = 0
+    while v_iter is not None and seen_views < 500:
+        seen_views += 1
+        view_obj = _cast(typed, v_iter, "IView")
+        try:
+            view_name = str(_com_value(view_obj, "Name") or "")
+        except Exception:
+            view_name = ""
+
+        try:
+            anns = view_obj.GetAnnotations() or []
+        except Exception as exc:
+            anns = []
+            warnings.append(f"GetAnnotations failed on '{view_name}': {exc}")
+
+        for ann_raw in anns:
+            ann = _cast(typed, ann_raw, "IAnnotation")
+            try:
+                atype = int(_com_value(ann, "GetType"))
+            except Exception:
+                continue
+            try:
+                aname = str(_com_value(ann, "GetName") or "")
+            except Exception:
+                aname = ""
+            if atype == 2:  # swDatumTag
+                label = ""
+                try:
+                    spec = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "IDatumTag")
+                    label = str(_com_value(spec, "GetLabel") or "").strip()
+                except Exception as exc:
+                    warnings.append(f"IDatumTag.GetLabel failed on '{aname}': {exc}")
+                datums.append({"view": view_name, "annotation_name": aname, "label": label})
+            elif atype == 5:  # swGTol
+                parts: dict[str, str] = {}
+                try:
+                    spec = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "IGtol")
+                    # IGtol.GetText(WhichText): 0=all, 1=tolerance, 2=datum1, 3=datum2, 4=datum3, etc.
+                    for idx_key, idx in (("tol_1", 1), ("datum_1", 2), ("datum_2", 3), ("datum_3", 4)):
+                        try:
+                            parts[idx_key] = str(spec.GetText(idx) or "").strip()
+                        except Exception:
+                            parts[idx_key] = ""
+                    try:
+                        parts["frame_symbol_0"] = str(spec.GetFrameSymbols(0) or "").strip()
+                    except Exception:
+                        parts["frame_symbol_0"] = ""
+                    try:
+                        parts["frame_values_0"] = str(spec.GetFrameValues(0) or "")
+                    except Exception:
+                        parts["frame_values_0"] = ""
+                except Exception as exc:
+                    warnings.append(f"IGtol extraction failed on '{aname}': {exc}")
+                gtols.append({"view": view_name, "annotation_name": aname, "parts": parts})
+
+        try:
+            nxt = view_obj.GetNextView
+            v_iter = nxt() if callable(nxt) else nxt
+        except Exception:
+            break
+
+    return {
+        "schema_version": "1.0.0",
+        "datum_count": len(datums),
+        "datums": datums,
+        "gtol_count": len(gtols),
+        "gtols": gtols,
+        "warnings": warnings,
+    }
+
+
 def extract_model_geometry_evidence(
     model_doc: Any, model_file_name: str = "", *, typed: Any = None
 ) -> dict[str, Any]:
