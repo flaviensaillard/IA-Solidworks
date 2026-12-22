@@ -283,13 +283,23 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
 
     for d in dims:
         aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+        ref_ev = d.get("reference_dimension_evidence") or {}
+        parts = d.get("display_text_parts")
+        prefix_s = str(parts.get("prefix") or "").strip() if isinstance(parts, dict) else ""
+        suffix_s = str(parts.get("suffix") or "").strip() if isinstance(parts, dict) else ""
+        is_ref_parens = prefix_s.startswith("(") and suffix_s.endswith(")")
+        is_reference = (isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True) or is_ref_parens
+        if is_reference:
+            ref_dims.append(aid)
+            # Reference dimensions (in parentheses) are indicative only and do not count for coverage
+            continue
+
         v = _dim_value_mm(d)
         if v is not None:
             dim_values_mm.append(round(v, 4))
             if d.get("diametric"):
                 diametric_values_mm.append(round(v, 4))
         # Also collect diameters/values embedded in hole callout display_text_parts
-        parts = d.get("display_text_parts")
         if isinstance(parts, dict):
             combined = " ".join(str(x) for x in parts.values() if x)
             for num_str in re.findall(r"<MOD-DIAM>\s*(\d+(?:[.,]\d+)?)", combined):
@@ -305,9 +315,6 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             unattached_dims.append(aid)
         if d.get("driven_state") is True:
             driven_dims.append(aid)
-        ref_ev = d.get("reference_dimension_evidence") or {}
-        if isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True:
-            ref_dims.append(aid)
 
     # ISO 2768 mention check in notes and part custom properties (title block)
     iso2768_mentions: list[str] = []
@@ -429,7 +436,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 "severity": "warning" if (is_non_integer or is_multi_config) else "error",
                 "rule": "BBOX_DIM_MISSING",
                 "message": (
-                    f"Cote hors-tout {sz_f:.2f} mm absente des cotes extraites du plan"
+                    f"Cote hors-tout {sz_f:.2f} mm absente des cotes contrôlées du plan : il faut l'ajouter sur le plan"
                     + (" (valeur non entière : vérifier si pièce inclinée/congé/chanfrein)." if is_non_integer else ".")
                 ),
             })
