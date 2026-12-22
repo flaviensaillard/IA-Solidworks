@@ -276,6 +276,72 @@ def _find_topological_chain(
     return None
 
 
+def _check_overdimensioning_chains(
+    dims: list[dict[str, Any]],
+    tol_mm: float = TOL_MM,
+    max_hops: int = 5,
+) -> list[dict[str, Any]]:
+    """Detect closed topological chains of non-reference linear dimensions in the same view."""
+    findings: list[dict[str, Any]] = []
+    by_view: dict[str, list[tuple[str, str, float, str, dict[str, Any]]]] = {}
+    for d in dims:
+        if d.get("diametric") or d.get("is_reference_dimension") or _is_parenthesized_reference(d):
+            continue
+        v = _dim_value_mm(d)
+        if v is None or v <= 0:
+            continue
+        ae = d.get("attached_entities") or []
+        if len(ae) != 2:
+            continue
+        fp0 = ae[0].get("reference_fingerprint_sha256")
+        fp1 = ae[1].get("reference_fingerprint_sha256")
+        if not fp0 or not fp1 or fp0 == fp1:
+            continue
+        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+        by_view.setdefault(view_key, []).append((fp0, fp1, v, aid, d))
+
+    seen_loops: set[frozenset[str]] = set()
+    for view_key, edges in by_view.items():
+        if len(edges) < 3:
+            continue
+        adj: dict[str, list[tuple[str, float, str]]] = {}
+        for fp0, fp1, v, aid, _ in edges:
+            adj.setdefault(fp0, []).append((fp1, v, aid))
+            adj.setdefault(fp1, []).append((fp0, v, aid))
+        for fp0, fp1, target_v, target_aid, _ in edges:
+            stack: list[tuple[str, float, set[str], list[tuple[str, float]]]] = [
+                (fp0, 0.0, {fp0}, [])
+            ]
+            while stack:
+                node, total, visited, path = stack.pop()
+                if node == fp1 and len(path) >= 2 and abs(total - target_v) <= tol_mm:
+                    loop_ids = frozenset([target_aid] + [p[0] for p in path])
+                    if loop_ids not in seen_loops:
+                        seen_loops.add(loop_ids)
+                        vals_str = " ; ".join(
+                            f'"{p[1]:.2f} mm"' for p in path
+                        ) + f' ; "{target_v:.2f} mm"'
+                        findings.append({
+                            "severity": "error",
+                            "rule": "OVERDIMENSIONED_CHAIN",
+                            "message": (
+                                f"Sur la vue '{view_key}', le plan est surcoté, "
+                                f"une de ces cotes est en trop : {vals_str}"
+                            ),
+                        })
+                    break
+                if len(path) >= max_hops or total >= target_v + tol_mm:
+                    continue
+                for nxt, val, aid in adj.get(node, []):
+                    if aid == target_aid or nxt in visited:
+                        continue
+                    nxt_total = total + val
+                    if nxt_total <= target_v + tol_mm:
+                        stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
+    return findings
+
+
 def _find_sum_pair(target_mm: float, values_mm: list[float], tol_mm: float = TOL_MM) -> tuple[float, float] | None:
     """Return (a, b) if target_mm equals a + b for two dimensions already on the drawing."""
     n = len(values_mm)
@@ -681,6 +747,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     report["findings"].extend(gdt_findings)
     report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
     report["findings"].extend(_check_material_treatment_compatibility(model_geom))
+    report["findings"].extend(_check_overdimensioning_chains(dims))
 
     return report
 
