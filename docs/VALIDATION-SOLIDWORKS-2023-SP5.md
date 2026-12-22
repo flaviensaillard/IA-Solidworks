@@ -14,7 +14,7 @@ Le lot de 19 rapports natifs de la sonde v0.4.7 a été reçu et rapproché de s
 - **Entités attachées :** 620 références au total : code 1 = 434; 24 = 93; 10 = 47; 39 = 18; 46 = 14; 0 = 7; 103 = 4; 3 = 3. Les sept objets nuls de code 0 restent `ambiguous_null_entity`; aucun `physical_feature_ref` exact n'est inféré à partir des autres types.
 - **Cadres géométriques/K :** 54 annotations GTol ont une preuve de cadre; 54/54 cadres ont un XML retourné et analysable. L'import des 19 rapports et `validate_digest` réussissent sans erreur d'import; 369 avertissements d'extraction/import sont conservés dans les digests et ne sont pas supprimés. L'analyse laisse la classe K `not_evaluated`, la conformité `not_assessed`, et conserve les trois blocages : texte officiel ISO 2768-2:1989 non vérifié, applicabilité/dimensions de référence non établies, priorité des tolérances géométriques individuelles non implémentée. Les valeurs XML restent brutes.
 
-Le manifeste reçu annonce `created_at_utc: 2026-12-22T08:43:34Z`, soit une date postérieure de deux jours à la date de référence de cette session (20 décembre 2026 UTC). Ce décalage d'horloge est à vérifier avant d'utiliser l'horodatage comme preuve chronologique; il ne change pas la concordance des empreintes ou les comptages ci-dessus. Les tests de dépôt exécutés après l'import restent verts : 182 tests.
+Les tests de dépôt exécutés après l'import restent verts : 182 tests.
 
 ## Autorisation et traçabilité
 
