@@ -30,10 +30,23 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.5"
+PROBE_VERSION = "0.4.6"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
+_DOCUMENT_LENGTH_UNITS = {
+    0: {"name": "swMM", "symbol": "mm"},
+    1: {"name": "swCM", "symbol": "cm"},
+    2: {"name": "swMETER", "symbol": "m"},
+    3: {"name": "swINCHES", "symbol": "in"},
+    4: {"name": "swFEET", "symbol": "ft"},
+    5: {"name": "swFEETINCHES", "symbol": "ft-in"},
+    6: {"name": "swANGSTROM", "symbol": "Å"},
+    7: {"name": "swNANOMETER", "symbol": "nm"},
+    8: {"name": "swMICRON", "symbol": "µm"},
+    9: {"name": "swMIL", "symbol": "mil"},
+    10: {"name": "swUIN", "symbol": "µin"},
+}
 _OPEN_SILENT_READONLY = 1 | 2
 _SW_SEL_NOTHING = 0
 _SW_SEL_EDGES = 1
@@ -2505,6 +2518,72 @@ def _integer_code(value: Any) -> int | None:
         return None
     rounded = round(number)
     return int(rounded) if abs(number - rounded) <= 1e-9 else None
+
+
+def _document_units_evidence(document: Any) -> dict[str, Any]:
+    """Read the document's display-unit settings without converting measurements."""
+    evidence: dict[str, Any] = {
+        "method": "IModelDoc2.GetUnits",
+        "status": "not_read",
+        "returned_value_count": None,
+        "raw_values": None,
+        "field_order": [
+            "length_unit_code",
+            "fraction_base_code",
+            "fraction_value_code",
+            "significant_digits",
+            "round_to_fraction_code",
+        ],
+        "display_units_only": True,
+        "api_reference": (
+            "https://help.solidworks.com/2023/English/api/sldworksapi/"
+            "SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IModelDoc2~GetUnits.html"
+        ),
+        "unit_code_enum_reference": (
+            "https://help.solidworks.com/2018/English/api/swconst/"
+            "SolidWorks.Interop.swconst~SolidWorks.Interop.swconst.swLengthUnit_e.html"
+        ),
+    }
+    raw_units, error = _try_method(document, "GetUnits")
+    if error:
+        evidence["status"] = "method_unavailable" if _api_member_missing(error) else "error"
+        if evidence["status"] == "error":
+            evidence["error"] = error
+        return evidence
+    if raw_units is None:
+        evidence["status"] = "null_return"
+        return evidence
+
+    values = _items(raw_units)
+    evidence["returned_value_count"] = len(values)
+    evidence["raw_values"] = [
+        value if value is None or isinstance(value, (str, int, float, bool)) else _text(value)
+        for value in values
+    ]
+    if len(values) != 5:
+        evidence["status"] = "invalid_return_count"
+        return evidence
+
+    integer_values = [_integer_code(value) for value in values]
+    if any(value is None for value in integer_values):
+        evidence["status"] = "invalid_return_value"
+        return evidence
+
+    length_unit_code = integer_values[0]
+    length_unit = _DOCUMENT_LENGTH_UNITS.get(length_unit_code)
+    evidence.update(
+        {
+            "status": "returned",
+            "length_unit_code": length_unit_code,
+            "length_unit_name": length_unit["name"] if length_unit is not None else None,
+            "length_unit_symbol": length_unit["symbol"] if length_unit is not None else None,
+            "fraction_base_code": integer_values[1],
+            "fraction_value_code": integer_values[2],
+            "significant_digits": integer_values[3],
+            "round_to_fraction_code": integer_values[4],
+        }
+    )
+    return evidence
 
 
 def _constant_integer(constants: Any, name: str) -> int | None:
@@ -5964,6 +6043,7 @@ def extract_probe(
         include_view_lines = True
 
     drawing = typed(drawing_document, "IDrawingDoc")
+    document_units_evidence = _document_units_evidence(drawing_document)
     warnings: list[str] = []
     dimensions: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
@@ -6493,6 +6573,9 @@ def extract_probe(
         limitations.append(
             "Le parcours IView.GetAnnotations/GetFirstAnnotation* est optionnel et rapporte uniquement les membres effectivement disponibles; il n'applique aucune transformation de position ni ne modifie le dessin."
         )
+        limitations.append(
+            "IModelDoc2.GetUnits consigne les unités d'affichage du document; cela ne prouve pas l'unité associée aux chaînes de valeurs GTol du XML. Les valeurs GTol restent brutes et non converties."
+        )
     if compare_visible_edges:
         limitations.append(
             "La comparaison GetPolylines7/GetVisibleEntities2 signale seulement des candidates non retournées comme entièrement visibles; elle ne prouve pas que ces segments sont rendus en HLV et ne localise pas les occultations partielles."
@@ -6523,6 +6606,7 @@ def extract_probe(
         "drawing_file_name": drawing_name,
         "solidworks_revision": solidworks_revision,
         "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+        "document_units_evidence": document_units_evidence,
         "dimensions_requested": include_dimensions,
         "dimensions": dimensions,
         "annotations_requested": include_dimensions,

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.solidworks_probe import (
+    _document_units_evidence,
     _face_point_proximity_evidence,
     _hidden_line_style_preferences,
     _sampled_geometry_pair_deviation_components,
@@ -870,6 +871,47 @@ def fake_drawing(attachments: list[tuple[str, FakeEdge | None, str]], *, values:
 
 
 class SolidWorksProbeTests(unittest.TestCase):
+    def test_document_units_evidence_keeps_display_unit_codes_without_conversion(self) -> None:
+        class UnitDocument:
+            def GetUnits(self):
+                return (0, 3, 2, 3, 1)
+
+        evidence = _document_units_evidence(UnitDocument())
+
+        self.assertEqual(evidence["method"], "IModelDoc2.GetUnits")
+        self.assertEqual(evidence["status"], "returned")
+        self.assertEqual(evidence["raw_values"], [0, 3, 2, 3, 1])
+        self.assertEqual(evidence["length_unit_code"], 0)
+        self.assertEqual(evidence["length_unit_name"], "swMM")
+        self.assertEqual(evidence["length_unit_symbol"], "mm")
+        self.assertEqual(evidence["fraction_base_code"], 3)
+        self.assertEqual(evidence["fraction_value_code"], 2)
+        self.assertEqual(evidence["significant_digits"], 3)
+        self.assertEqual(evidence["round_to_fraction_code"], 1)
+        self.assertTrue(evidence["display_units_only"])
+
+    def test_document_units_evidence_marks_bad_or_unavailable_getunits_results(self) -> None:
+        class ShortUnitsDocument:
+            def GetUnits(self):
+                return (0, 0, 0)
+
+        class InvalidUnitsDocument:
+            def GetUnits(self):
+                return (0, 0, 0, "unknown", 0)
+
+        self.assertEqual(_document_units_evidence(ShortUnitsDocument())["status"], "invalid_return_count")
+        self.assertEqual(_document_units_evidence(InvalidUnitsDocument())["status"], "invalid_return_value")
+        self.assertEqual(_document_units_evidence(object())["status"], "method_unavailable")
+
+        class UnknownLengthUnitDocument:
+            def GetUnits(self):
+                return (99, 0, 0, 2, 0)
+
+        unknown_unit = _document_units_evidence(UnknownLengthUnitDocument())
+        self.assertEqual(unknown_unit["status"], "returned")
+        self.assertEqual(unknown_unit["length_unit_code"], 99)
+        self.assertIsNone(unknown_unit["length_unit_symbol"])
+
     def _unmapped_silhouette_comparison(self, source_edge: FakeEdge, model_extension: FakeExtension):
         component = FakeComponent("Part-1")
         visible_edge = FakeEdge(b"visible-edge", component=component)
@@ -900,11 +942,13 @@ class SolidWorksProbeTests(unittest.TestCase):
         sheet_view = FakeView("Sheet1", notes=(sheet_note,))
         model_view = FakeView("View1", model, "Default", notes=(model_note,))
         drawing = FakeDrawingDocument([[sheet_view, model_view]])
+        drawing.GetUnits = lambda: (0, 0, 0, 2, 0)
         title_block = FakeTitleBlock((title_note,))
         drawing.sheets["Sheet1"].TitleBlock = title_block
 
         result = extract_probe(drawing, typed=fake_typed)
 
+        self.assertEqual(result["document_units_evidence"]["length_unit_symbol"], "mm")
         self.assertTrue(result["read_only"])
         self.assertTrue(result["notes_requested"])
         self.assertEqual(result["note_scan_status"], "returned")

@@ -633,9 +633,11 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
     swTolSYMMETRIC validity pattern. Notes and raw fragments are copied as
     evidence, not interpreted as a full display string; the standards resolver
     recognizes only its supported ISO 2768-mK:1989 profile and keeps incomplete
-    cases unresolved. The importer does not derive physical feature identities from attached-entity
-    fingerprints or geometry, or invent text or tolerances absent from the source
-    report.
+    cases unresolved. Document-unit and annotation evidence, including raw GTol
+    XML, remain in source_report; the analyzer inventories those frames without
+    resolving class K. The importer does not derive physical feature identities
+    from attached-entity fingerprints or geometry, or invent text or tolerances
+    absent from the source report.
     """
     if not isinstance(report, dict):
         raise SolidWorksProbeImportError("Le rapport SolidWorks doit être un objet JSON")
@@ -695,6 +697,9 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         not isinstance(item, dict) for item in view_context_evidence
     ):
         raise SolidWorksProbeImportError("view_context_evidence doit être une liste d'objets")
+    document_units_evidence = report.get("document_units_evidence")
+    if document_units_evidence is not None and not isinstance(document_units_evidence, dict):
+        raise SolidWorksProbeImportError("document_units_evidence doit être un objet ou absent")
     annotations_requested = report.get("annotations_requested")
     if annotations_requested is not None and not isinstance(annotations_requested, bool):
         raise SolidWorksProbeImportError("annotations_requested doit être un booléen ou null")
@@ -842,6 +847,12 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "note_view_evidence": note_view_evidence,
         "limitations": source_limitations,
     }
+    if document_units_evidence is not None:
+        source_report["document_units_evidence"] = document_units_evidence
+        if document_units_evidence.get("status") != "returned":
+            source_warnings.append(
+                "Les unités d'affichage du document n'ont pas été confirmées; les chaînes de valeurs GTol restent brutes."
+            )
     if "annotations_requested" in report:
         source_report["annotations_requested"] = annotations_requested
     if "annotation_scan_status" in report:

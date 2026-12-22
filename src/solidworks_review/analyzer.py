@@ -11,6 +11,7 @@ from collections import defaultdict
 from math import isclose, isfinite
 from typing import Any
 
+from .geometric_tolerances import build_geometric_tolerance_review
 from .standards import resolve_general_tolerances
 
 ANALYZER_VERSION = "0.1.0"
@@ -778,6 +779,7 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         if isinstance(general_tolerance_profile, dict)
         else "not_available"
     )
+    geometric_tolerance_review = build_geometric_tolerance_review(digest)
     by_severity: dict[str, int] = defaultdict(int)
     for finding in findings:
         by_severity[finding["severity"]] += 1
@@ -788,6 +790,7 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         "origin": digest.get("origin"),
         "source_report": digest.get("source_report"),
         "drawing": digest["drawing"],
+        "geometric_tolerance_review": geometric_tolerance_review,
         "general_tolerance_references": [
             {
                 "annotation_id": dimension["annotation_id"],
@@ -827,6 +830,10 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
             "dimensions_with_unresolved_general_tolerance_reference": unresolved_general,
             "dimensions_with_not_applicable_general_tolerance_reference": not_applicable_general,
             "general_tolerance_profile_status": general_tolerance_profile_status,
+            "geometric_tolerance_review_status": geometric_tolerance_review["status"],
+            "geometric_tolerance_raw_evidence_status": geometric_tolerance_review["raw_evidence_status"],
+            "geometric_tolerance_annotations_total": geometric_tolerance_review["coverage"]["gtol_annotations_total"],
+            "geometric_tolerance_frames_total": geometric_tolerance_review["coverage"]["extracted_frames_total"],
             "notes_total": len(notes),
             "notes_with_text": notes_with_text,
             "notes_without_text": len(notes) - notes_with_text,
@@ -842,9 +849,14 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
         "limitations": [
             "A same-feature duplicate is reported only when the extractor supplies an exact physical_feature_ref.",
             (
-                "General tolerances are resolved only for ISO 2768-1:1989 class m linear/angular "
+                "General dimensional tolerances are resolved only for ISO 2768-1:1989 class m "
                 "dimensions in the implemented scope; radii, chamfers, and geometric class K "
                 "are not checked."
+            ),
+            (
+                "ISO 2768-2:1989 class K is inventoried as raw evidence only: no K value or "
+                "conformity finding is produced until the official table text, units, feature "
+                "dimensions, applicability, and individual-tolerance precedence are verified."
             ),
             (
                 "Angular ranges require an explicitly supplied shorter-side length; the nominal "

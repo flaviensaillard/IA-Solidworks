@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 ISO_2768_1_1989 = "ISO 2768-1:1989"
+ISO_2768_2_1989 = "ISO 2768-2:1989"
 ISO_2768_PROFILE_ID = "ISO 2768-mK:1989"
 DEFAULT_UNVERSIONED_EDITION = "1989"
 PROJECT_DEFAULT_STANDARD_NOTE = "ISO 2768 mK"
@@ -416,9 +417,20 @@ def _profile_resolution(digest: dict[str, Any]) -> dict[str, Any]:
             ),
             "scope": ["linear", "diameter", "depth", "angle"],
             "out_of_scope": ["radii", "chamfers", "geometrical_class_K"],
+            "geometric_class_resolution": {
+                "standard": ISO_2768_2_1989,
+                "class": "K",
+                "status": "not_implemented",
+                "source_verification_status": "secondary_sources_only_not_verified_against_official_iso_text",
+                "reason": (
+                    "Les valeurs de classe K disponibles ne sont pas vérifiées contre le texte ISO officiel. "
+                    "Une application exige aussi les dimensions de référence et la confirmation qu'aucune "
+                    "tolérance individuelle ne s'applique; aucun seuil K n'est calculé à partir des cadres GTol bruts."
+                ),
+            },
             "reason": (
-                "Profil reconnu; seule la classe dimensionnelle m de la partie 1 est résolue. "
-                "La classe géométrique K reste hors périmètre."
+                "Profil reconnu pour la classe dimensionnelle m de la partie 1. "
+                "La classe géométrique K de la partie 2 est reconnue comme désignation, mais non résolue."
             ),
         }
     )
@@ -733,6 +745,7 @@ def resolve_general_tolerances(
 
 __all__ = [
     "ISO_2768_1_1989",
+    "ISO_2768_2_1989",
     "ISO_2768_PROFILE_ID",
     "PROJECT_DEFAULT_STANDARD_NOTE",
     "PROJECT_DEFAULT_STANDARD_NOTE_PROVENANCE",

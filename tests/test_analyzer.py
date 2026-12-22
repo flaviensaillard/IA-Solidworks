@@ -247,6 +247,60 @@ class DigestContractTests(unittest.TestCase):
         with self.assertRaisesRegex(DigestValidationError, "text doit être présent"):
             validate_digest(malformed)
 
+    def test_native_gtol_frames_are_exposed_without_a_k_conformity_verdict(self) -> None:
+        data = digest([])
+        data["origin"] = "solidworks_extractor"
+        data["source_report"] = {
+            "annotations_requested": True,
+            "annotation_scan_status": "returned",
+            "annotation_view_evidence": [
+                {
+                    "sheet": "Sheet1",
+                    "view": "Sheet1",
+                    "view_kind": "sheet",
+                    "status": "returned",
+                    "annotations": [
+                        {
+                            "index": 1,
+                            "annotation_name": "GTol1",
+                            "annotation_type_code": 5,
+                            "specific_annotation_read_status": "returned_object",
+                            "specific_annotation_text_evidence": {
+                                "frame_evidence": {
+                                    "format_name": "GTOL_SW2022",
+                                    "status": "returned",
+                                    "reported_frame_count": 1,
+                                    "truncated": False,
+                                    "frames": [
+                                        {
+                                            "index": 1,
+                                            "status": "returned",
+                                            "symbol_xml_read": {"read_status": "returned"},
+                                            "symbol_xml": (
+                                                "<GtolFrame><ToleranceSymbol>IGTOL-SYMMETRY</ToleranceSymbol>"
+                                                "<ToleranceRangeInfo><PrimaryToleranceValue>0,6</PrimaryToleranceValue>"
+                                                "</ToleranceRangeInfo></GtolFrame>"
+                                            ),
+                                        }
+                                    ],
+                                }
+                            },
+                        }
+                    ],
+                }
+            ],
+        }
+
+        report = analyze_digest(data)
+
+        self.assertEqual(report["geometric_tolerance_review"]["status"], "not_evaluated")
+        self.assertEqual(report["geometric_tolerance_review"]["compliance_status"], "not_assessed")
+        self.assertEqual(report["geometric_tolerance_review"]["frames"][0]["symbol"], "IGTOL-SYMMETRY")
+        self.assertEqual(report["geometric_tolerance_review"]["frames"][0]["primary_tolerance_value_raw"], "0,6")
+        self.assertEqual(report["coverage"]["geometric_tolerance_annotations_total"], 1)
+        self.assertEqual(report["coverage"]["geometric_tolerance_frames_total"], 1)
+        self.assertEqual(report["findings"], [])
+
     def test_synthetic_fixture_runs(self) -> None:
         data = json.loads(FIXTURE.read_text(encoding="utf-8"))
         result = analyze_digest(data)

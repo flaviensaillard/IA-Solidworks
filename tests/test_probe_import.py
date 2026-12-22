@@ -155,6 +155,15 @@ class SolidWorksProbeImportTests(unittest.TestCase):
             "transformation_applied": False,
             "coordinate_frame_status": "not_determined_by_probe",
         }
+        source["document_units_evidence"] = {
+            "method": "IModelDoc2.GetUnits",
+            "status": "returned",
+            "length_unit_code": 0,
+            "length_unit_name": "swMM",
+            "length_unit_symbol": "mm",
+            "raw_values": [0, 0, 0, 2, 0],
+            "display_units_only": True,
+        }
         source["annotations_requested"] = True
         source["annotation_scan_status"] = "returned"
         source["annotation_view_evidence"] = [
@@ -177,6 +186,10 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(digest["source_report"]["annotations_requested"], True)
         self.assertEqual(digest["source_report"]["annotation_scan_status"], "returned")
         self.assertEqual(digest["source_report"]["annotation_view_evidence"], source["annotation_view_evidence"])
+        self.assertEqual(
+            digest["source_report"]["document_units_evidence"],
+            source["document_units_evidence"],
+        )
         self.assertEqual(digest["dimensions"][0]["source_evidence"]["view_context_id"], "S001/V001")
         self.assertEqual(
             digest["dimensions"][0]["source_evidence"]["position_evidence"],
@@ -189,6 +202,13 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         source["extractor_version"] = 2
 
         with self.assertRaisesRegex(SolidWorksProbeImportError, "extractor_version"):
+            import_solidworks_probe_report(source)
+
+    def test_document_units_evidence_must_be_an_object(self) -> None:
+        source = read_native_report()
+        source["document_units_evidence"] = [0, 0, 0, 2, 0]
+
+        with self.assertRaisesRegex(SolidWorksProbeImportError, "document_units_evidence"):
             import_solidworks_probe_report(source)
 
     def test_user_sidecar_corrects_rd2_value_and_unit_without_losing_api_evidence(self) -> None:
