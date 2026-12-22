@@ -1,0 +1,224 @@
+"""Read-only 3D model geometry and sketch relation extractor for SOLIDWORKS.
+
+Designed to be called optionally from ``solidworks_probe`` without modifying
+existing 2D drawing extraction behavior. Extracts:
+- Part bounding box (L x W x H in mm)
+- Solid body cylindrical faces (diameter, axis, origin, area)
+- Solid body planar faces (normal, origin, signed offset, area)
+- Sketch relations (concentric, collinear, midpoint, parallel, symmetric, equal...)
+
+All SOLIDWORKS COM values are read-only; no save, rebuild, or edit calls are made.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+# SolidWorks swConstraintType_e (subset of most relevant sketch relations)
+SW_CONSTRAINT_TYPE_NAMES: dict[int, str] = {
+    0: "sgINVALID",
+    1: "sgDISTANCE",
+    2: "sgANGLE",
+    3: "sgRADIUS",
+    4: "sgDIAMETER",
+    5: "sgOFFSET",
+    6: "sgHORIZONTAL",
+    7: "sgVERTICAL",
+    8: "sgCOLINEAR",
+    9: "sgPERPENDICULAR",
+    10: "sgPARALLEL",
+    11: "sgTANGENT",
+    12: "sgCONCENTRIC",
+    13: "sgCORADIAL",
+    14: "sgMIDPOINT",
+    15: "sgSYMMETRIC",
+    16: "sgCOINCIDENT",
+    17: "sgEQUAL",
+    18: "sgFIXED",
+    19: "sgATMIDDLE",
+    20: "sgATINTERSECT",
+    21: "sgATPIERCE",
+}
+
+
+def _com_value(obj: Any, attr: str) -> Any:
+    """Safely read a SOLIDWORKS COM property or zero-arg method."""
+    val = getattr(obj, attr)
+    return val() if callable(val) else val
+
+
+def _safe_float_list(seq: Any, expected_len: int | None = None) -> list[float] | None:
+    if seq is None:
+        return None
+    try:
+        vals = [float(x) for x in seq]
+    except Exception:
+        return None
+    if expected_len is not None and len(vals) != expected_len:
+        return None
+    if not all(math.isfinite(v) for v in vals):
+        return None
+    return vals
+
+
+def _extract_part_box(model_doc: Any, warnings: list[str]) -> dict[str, Any]:
+    """Extract part bounding box in mm using IPartDoc.GetPartBox(True)."""
+    try:
+        box = model_doc.GetPartBox(True)
+    except Exception as exc:
+        warnings.append(f"GetPartBox(True) failed: {exc}")
+        return {"status": "error", "error": str(exc)}
+    vals = _safe_float_list(box, 6)
+    if vals is None:
+        return {"status": "unavailable", "raw": None}
+    # SolidWorks returns meters: [x_min, y_min, z_min, x_max, y_max, z_max]
+    x0, y0, z0, x1, y1, z1 = (v * 1000.0 for v in vals)
+    dims = sorted([abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)], reverse=True)
+    return {
+        "status": "returned",
+        "unit": "mm",
+        "min_mm": [round(x0, 6), round(y0, 6), round(z0, 6)],
+        "max_mm": [round(x1, 6), round(y1, 6), round(z1, 6)],
+        "size_xyz_mm": [round(abs(x1 - x0), 6), round(abs(y1 - y0), 6), round(abs(z1 - z0), 6)],
+        "size_sorted_desc_mm": [round(d, 6) for d in dims],
+    }
+
+
+def _extract_brep_faces(model_doc: Any, warnings: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Extract cylindrical and planar faces from solid bodies (swSolidBody = 0)."""
+    cylinders: list[dict[str, Any]] = []
+    planes: list[dict[str, Any]] = []
+    try:
+        bodies = model_doc.GetBodies2(0, True)  # 0 = swSolidBody, True = visible only
+    except Exception as exc:
+        warnings.append(f"GetBodies2(0, True) failed: {exc}")
+        return cylinders, planes
+    if not bodies:
+        return cylinders, planes
+
+    cyl_idx = 0
+    pln_idx = 0
+    for body in bodies:
+        try:
+            faces = body.GetFaces()
+        except Exception as exc:
+            warnings.append(f"body.GetFaces() failed: {exc}")
+            continue
+        if not faces:
+            continue
+        for face in faces:
+            try:
+                surf = face.GetSurface()
+                if surf is None:
+                    continue
+                area_m2 = None
+                try:
+                    area_m2 = float(face.GetArea())
+                except Exception:
+                    pass
+                is_cyl = bool(surf.IsCylinder()) if hasattr(surf, "IsCylinder") else False
+                is_pln = bool(surf.IsPlane()) if hasattr(surf, "IsPlane") else False
+                if is_cyl:
+                    params = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
+                    if params is not None:
+                        ox, oy, oz, ax, ay, az, rad_m = params
+                        cyl_idx += 1
+                        cylinders.append({
+                            "face_id": f"cyl_{cyl_idx:04d}",
+                            "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
+                            "axis": [round(ax, 8), round(ay, 8), round(az, 8)],
+                            "radius_mm": round(rad_m * 1000.0, 6),
+                            "diameter_mm": round(rad_m * 2000.0, 6),
+                            "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                        })
+                elif is_pln:
+                    params = _safe_float_list(_com_value(surf, "PlaneParams"), 6)
+                    if params is not None:
+                        nx, ny, nz, ox, oy, oz = params
+                        n_len = math.sqrt(nx * nx + ny * ny + nz * nz)
+                        if n_len > 0:
+                            nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
+                        offset_mm = (nx * ox + ny * oy + nz * oz) * 1000.0
+                        pln_idx += 1
+                        planes.append({
+                            "face_id": f"pln_{pln_idx:04d}",
+                            "normal": [round(nx, 8), round(ny, 8), round(nz, 8)],
+                            "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
+                            "signed_offset_mm": round(offset_mm, 6),
+                            "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                        })
+            except Exception as exc:
+                warnings.append(f"Face inspection failed: {exc}")
+    return cylinders, planes
+
+
+def _extract_sketch_relations(model_doc: Any, warnings: list[str]) -> list[dict[str, Any]]:
+    """Walk feature tree and extract sketch relations from 2D/3D sketches."""
+    relations: list[dict[str, Any]] = []
+    try:
+        feat = _com_value(model_doc, "FirstFeature")
+    except Exception as exc:
+        warnings.append(f"FirstFeature failed: {exc}")
+        return relations
+
+    seen_features = 0
+    while feat is not None and seen_features < 5000:
+        seen_features += 1
+        try:
+            type_name = str(_com_value(feat, "GetTypeName2") or "")
+            feat_name = str(_com_value(feat, "Name") or "")
+            if type_name in ("ProfileFeature", "3DProfileFeature"):
+                sketch = _com_value(feat, "GetSpecificFeature2")
+                if sketch is not None:
+                    rel_mgr = _com_value(sketch, "RelationManager")
+                    if rel_mgr is not None:
+                        rels = rel_mgr.GetRelations(0)  # 0 = swAll
+                        if rels:
+                            for rel in rels:
+                                try:
+                                    rtype = int(_com_value(rel, "GetRelationType"))
+                                except Exception:
+                                    rtype = 0
+                                relations.append({
+                                    "sketch_name": feat_name,
+                                    "sketch_type": type_name,
+                                    "relation_type_code": rtype,
+                                    "relation_type_name": SW_CONSTRAINT_TYPE_NAMES.get(rtype, f"sgCODE_{rtype}"),
+                                })
+        except Exception as exc:
+            warnings.append(f"Sketch relation scan warning on feature {seen_features}: {exc}")
+        try:
+            feat = _com_value(feat, "GetNextFeature")
+        except Exception:
+            break
+    return relations
+
+
+def extract_model_geometry_evidence(model_doc: Any, model_file_name: str = "") -> dict[str, Any]:
+    """Extract read-only 3D B-Rep geometry and sketch relations for Phases 1+2."""
+    warnings: list[str] = []
+    bbox = _extract_part_box(model_doc, warnings)
+    cylinders, planes = _extract_brep_faces(model_doc, warnings)
+    sketch_relations = _extract_sketch_relations(model_doc, warnings)
+
+    # Summarize relation counts
+    rel_counts: dict[str, int] = {}
+    for r in sketch_relations:
+        name = r["relation_type_name"]
+        rel_counts[name] = rel_counts.get(name, 0) + 1
+
+    return {
+        "schema_version": "1.0.0",
+        "model_file_name": model_file_name,
+        "read_only": True,
+        "bounding_box": bbox,
+        "cylindrical_face_count": len(cylinders),
+        "cylindrical_faces": cylinders,
+        "planar_face_count": len(planes),
+        "planar_faces": planes,
+        "sketch_relation_count": len(sketch_relations),
+        "sketch_relation_summary": rel_counts,
+        "sketch_relations": sketch_relations,
+        "warnings": warnings,
+    }

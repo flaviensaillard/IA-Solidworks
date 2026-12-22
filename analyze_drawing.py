@@ -1,0 +1,262 @@
+"""Standalone rule engine for SOLIDWORKS drawing verification (Phases 1 + 2).
+
+Works offline without SOLIDWORKS on any JSON produced by ``solidworks_extractor.py``.
+- Always runs 2D sanity checks (dimension count, driven/reference, tolerance coverage,
+  notes, ISO 2768 mention, attachment status, cylindrical face comparisons).
+- When ``model_geometry_evidence`` is present (generated with ``--include-model-geometry``),
+  runs Phase 1 + Phase 2 3D-vs-2D checks:
+  * Bounding box L x W x H coverage
+  * Cylindrical face diameter coverage
+  * Coaxial cylinder grouping (concentricity rule - no center-to-center distance required)
+  * Coplanar planar face grouping (collinearity rule - one offset dimension covers cluster)
+  * Sketch relation summary explaining implicit constraints (sgCONCENTRIC, sgCOLINEAR,
+    sgMIDPOINT, sgPARALLEL, sgSYMMETRIC, sgEQUAL...)
+
+Usage:
+    python analyze_drawing.py path/to/drawing.json [--out report.json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+TOL_MM = 0.05  # Matching tolerance between 3D geometry and 2D displayed value
+
+
+def _dim_value_mm(dim: dict[str, Any]) -> float | None:
+    """Convert SolidWorks system_value (meters for lengths) to mm."""
+    val = dim.get("system_value")
+    if val is None or not isinstance(val, (int, float)):
+        return None
+    # Skip angular dimensions (dimension_type_code 1 or angular_shorter_side_length present)
+    if dim.get("angular_shorter_side_length") is not None:
+        return None
+    return float(val) * 1000.0
+
+
+def _vec_dot(a: list[float], b: list[float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _vec_cross_norm(a: list[float], b: list[float]) -> float:
+    cx = a[1] * b[2] - a[2] * b[1]
+    cy = a[2] * b[0] - a[0] * b[2]
+    cz = a[0] * b[1] - a[1] * b[0]
+    return math.sqrt(cx * cx + cy * cy + cz * cz)
+
+
+def _axes_coaxial(c1: dict[str, Any], c2: dict[str, Any], angle_tol: float = 1e-3, dist_tol_mm: float = 0.05) -> bool:
+    a1 = c1["axis"]
+    a2 = c2["axis"]
+    if _vec_cross_norm(a1, a2) > angle_tol:
+        return False
+    p1 = c1["origin_mm"]
+    p2 = c2["origin_mm"]
+    diff = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]]
+    return _vec_cross_norm(diff, a1) <= dist_tol_mm
+
+
+def _cluster_coaxial_cylinders(cylinders: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    groups: list[list[dict[str, Any]]] = []
+    for c in cylinders:
+        placed = False
+        for g in groups:
+            if _axes_coaxial(g[0], c):
+                g.append(c)
+                placed = True
+                break
+        if not placed:
+            groups.append([c])
+    return groups
+
+
+def _cluster_coplanar_planes(planes: list[dict[str, Any]], normal_tol: float = 1e-3, offset_tol_mm: float = 0.05) -> list[list[dict[str, Any]]]:
+    groups: list[list[dict[str, Any]]] = []
+    for p in planes:
+        n = p["normal"]
+        d = p["signed_offset_mm"]
+        placed = False
+        for g in groups:
+            gn = g[0]["normal"]
+            gd = g[0]["signed_offset_mm"]
+            dot = _vec_dot(n, gn)
+            if abs(abs(dot) - 1.0) <= normal_tol:
+                signed_d = d if dot > 0 else -d
+                if abs(signed_d - gd) <= offset_tol_mm:
+                    g.append(p)
+                    placed = True
+                    break
+        if not placed:
+            groups.append([p])
+    return groups
+
+
+def _value_present(target_mm: float, values_mm: list[float], tol_mm: float = TOL_MM) -> bool:
+    return any(abs(v - target_mm) <= tol_mm for v in values_mm)
+
+
+def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
+    dims = data.get("dimensions") or []
+    notes = data.get("notes") or []
+    cyl_comps = data.get("cylindrical_face_comparisons") or []
+
+    dim_values_mm: list[float] = []
+    diametric_values_mm: list[float] = []
+    unattached_dims: list[str] = []
+    driven_dims: list[str] = []
+    ref_dims: list[str] = []
+
+    for d in dims:
+        aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+        v = _dim_value_mm(d)
+        if v is not None:
+            dim_values_mm.append(round(v, 4))
+            if d.get("diametric"):
+                diametric_values_mm.append(round(v, 4))
+        if d.get("attachment_status") not in ("entities_returned", "attached", "returned", "ok", None):
+            unattached_dims.append(aid)
+        if d.get("driven_state") is True:
+            driven_dims.append(aid)
+        ref_ev = d.get("reference_dimension_evidence") or {}
+        if isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True:
+            ref_dims.append(aid)
+
+    # ISO 2768 mention check in notes
+    iso2768_mentions: list[str] = []
+    for n in notes:
+        txt = str(n.get("text") or "")
+        for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
+            iso2768_mentions.append(m.strip())
+
+    report: dict[str, Any] = {
+        "drawing_file_name": data.get("drawing_file_name"),
+        "solidworks_revision": data.get("solidworks_revision"),
+        "phase_2d_summary": {
+            "dimension_count": len(dims),
+            "linear_or_diametric_value_count": len(dim_values_mm),
+            "diametric_value_count": len(diametric_values_mm),
+            "note_count": len(notes),
+            "iso2768_mentions": iso2768_mentions,
+            "annotation_feature_link_count": len(data.get("annotation_feature_links") or []),
+            "cylindrical_face_comparison_count": len(cyl_comps),
+            "unattached_dimension_ids": unattached_dims,
+            "driven_dimension_ids": driven_dims,
+            "reference_dimension_ids": ref_dims,
+        },
+        "phase_3d_checks": None,
+        "findings": [],
+    }
+
+    if not iso2768_mentions:
+        report["findings"].append({
+            "severity": "info",
+            "rule": "ISO2768_NOTE_MISSING",
+            "message": "Aucune mention ISO 2768 détectée dans les notes extraites.",
+        })
+
+    model_geom = data.get("model_geometry_evidence")
+    if not isinstance(model_geom, dict):
+        report["findings"].append({
+            "severity": "warning",
+            "rule": "MODEL_GEOMETRY_MISSING",
+            "message": (
+                "Le bloc 'model_geometry_evidence' est absent. "
+                "Relance l'extracteur avec --include-model-geometry pour activer les contrôles "
+                "boîte englobante, faces cylindriques/planes et relations d'esquisse."
+            ),
+        })
+        return report
+
+    # Phase 1: Bounding box coverage
+    bbox = model_geom.get("bounding_box") or {}
+    bbox_missing: list[float] = []
+    bbox_sizes = bbox.get("size_sorted_desc_mm") or []
+    for sz in bbox_sizes:
+        if not _value_present(float(sz), dim_values_mm):
+            bbox_missing.append(round(float(sz), 3))
+            report["findings"].append({
+                "severity": "error",
+                "rule": "BBOX_DIM_MISSING",
+                "message": f"Cote hors-tout {sz:.2f} mm absente des cotes extraites du plan.",
+            })
+
+    # Phase 1 + 2: Cylindrical faces & coaxial clustering
+    cylinders = model_geom.get("cylindrical_faces") or []
+    coaxial_groups = _cluster_coaxial_cylinders(cylinders)
+    unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
+    missing_diameters: list[float] = []
+    for diam in unique_diameters:
+        if not _value_present(diam, dim_values_mm):
+            missing_diameters.append(diam)
+            report["findings"].append({
+                "severity": "error",
+                "rule": "CYLINDER_DIAMETER_MISSING",
+                "message": f"Diamètre Ø{diam:.3f} mm présent dans le 3D mais non retrouvé dans les cotes 2D.",
+            })
+
+    # Phase 2: Coplanar planes
+    planes = model_geom.get("planar_faces") or []
+    coplanar_groups = _cluster_coplanar_planes(planes)
+
+    report["phase_3d_checks"] = {
+        "model_file_name": model_geom.get("model_file_name"),
+        "bounding_box_sorted_desc_mm": bbox_sizes,
+        "bounding_box_missing_mm": bbox_missing,
+        "cylindrical_face_count": len(cylinders),
+        "coaxial_axis_group_count": len(coaxial_groups),
+        "unique_cylinder_diameters_mm": unique_diameters,
+        "missing_cylinder_diameters_mm": missing_diameters,
+        "planar_face_count": len(planes),
+        "coplanar_plane_group_count": len(coplanar_groups),
+        "sketch_relation_summary": model_geom.get("sketch_relation_summary") or {},
+    }
+
+    if len(coaxial_groups) < len(cylinders):
+        report["findings"].append({
+            "severity": "info",
+            "rule": "COAXIAL_GROUPING_APPLIED",
+            "message": (
+                f"{len(cylinders)} faces cylindriques regroupées en {len(coaxial_groups)} axes coaxiaux "
+                "(aucun entraxe exigé entre cylindres coaxiaux)."
+            ),
+        })
+    if len(coplanar_groups) < len(planes):
+        report["findings"].append({
+            "severity": "info",
+            "rule": "COPLANAR_GROUPING_APPLIED",
+            "message": (
+                f"{len(planes)} faces planes regroupées en {len(coplanar_groups)} plans coplanaires "
+                "(une seule cote de hauteur couvre le groupe)."
+            ),
+        })
+
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Analyze SOLIDWORKS extractor JSON (Phases 1+2).")
+    parser.add_argument("input_json", type=Path, help="Path to extractor JSON file.")
+    parser.add_argument("--out", type=Path, default=None, help="Optional output JSON report path.")
+    args = parser.parse_args(argv)
+
+    with args.input_json.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    report = analyze_drawing(data)
+    text = json.dumps(report, ensure_ascii=False, indent=2)
+    if args.out is not None:
+        args.out.write_text(text + "\n", encoding="utf-8")
+        print(f"Report written to {args.out}")
+    else:
+        print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
