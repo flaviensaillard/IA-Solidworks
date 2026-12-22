@@ -62,21 +62,54 @@ def _safe_float_list(seq: Any, expected_len: int | None = None) -> list[float] |
     return vals
 
 
-def _extract_part_box(model_doc: Any, warnings: list[str]) -> dict[str, Any]:
-    """Extract part bounding box in mm using IPartDoc.GetPartBox(True)."""
+def _extract_part_box(part_doc: Any, warnings: list[str], *, typed: Any = None) -> dict[str, Any]:
+    """Extract TRUE solid-body bounding box in mm (excludes hidden sketches/axes).
+
+    Uses union of ``IBody2.GetBodyBox()`` across all visible solid bodies (swSolidBody = 0),
+    falling back to ``IPartDoc.GetPartBox(True)`` only if no solid body box is returned.
+    """
+    min_xyz = [float("inf"), float("inf"), float("inf")]
+    max_xyz = [float("-inf"), float("-inf"), float("-inf")]
+    source = "IBody2.GetBodyBox"
+    body_count = 0
+
     try:
-        box = model_doc.GetPartBox(True)
+        bodies = part_doc.GetBodies2(0, True)  # 0 = swSolidBody, True = visible only
+        if bodies:
+            for body_raw in bodies:
+                body = _cast(typed, body_raw, "IBody2")
+                try:
+                    bb = _safe_float_list(_com_value(body, "GetBodyBox"), 6)
+                except Exception:
+                    bb = None
+                if bb is not None:
+                    body_count += 1
+                    for i in range(3):
+                        min_xyz[i] = min(min_xyz[i], bb[i])
+                        max_xyz[i] = max(max_xyz[i], bb[i + 3])
     except Exception as exc:
-        warnings.append(f"GetPartBox(True) failed: {exc}")
-        return {"status": "error", "error": str(exc)}
-    vals = _safe_float_list(box, 6)
-    if vals is None:
-        return {"status": "unavailable", "raw": None}
-    # SolidWorks returns meters: [x_min, y_min, z_min, x_max, y_max, z_max]
-    x0, y0, z0, x1, y1, z1 = (v * 1000.0 for v in vals)
+        warnings.append(f"GetBodies2(0, True) for body box failed: {exc}")
+
+    if body_count == 0:
+        source = "IPartDoc.GetPartBox(True)"
+        try:
+            box = part_doc.GetPartBox(True)
+        except Exception as exc:
+            warnings.append(f"GetPartBox(True) failed: {exc}")
+            return {"status": "error", "error": str(exc)}
+        vals = _safe_float_list(box, 6)
+        if vals is None:
+            return {"status": "unavailable", "raw": None}
+        min_xyz = vals[:3]
+        max_xyz = vals[3:]
+
+    x0, y0, z0 = (v * 1000.0 for v in min_xyz)
+    x1, y1, z1 = (v * 1000.0 for v in max_xyz)
     dims = sorted([abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)], reverse=True)
     return {
         "status": "returned",
+        "source": source,
+        "solid_body_count": body_count,
         "unit": "mm",
         "min_mm": [round(x0, 6), round(y0, 6), round(z0, 6)],
         "max_mm": [round(x1, 6), round(y1, 6), round(z1, 6)],
@@ -278,7 +311,7 @@ def extract_model_geometry_evidence(
     """Extract read-only 3D B-Rep geometry, sketch relations, material, and custom properties."""
     warnings: list[str] = []
     part_doc = _cast(typed, model_doc, "IPartDoc")
-    bbox = _extract_part_box(part_doc, warnings)
+    bbox = _extract_part_box(part_doc, warnings, typed=typed)
     cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
     sketch_relations = _extract_sketch_relations(model_doc, warnings, typed=typed)
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
