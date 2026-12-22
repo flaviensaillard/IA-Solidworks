@@ -454,7 +454,22 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                     if dim is not None:
                                         val = _com_value(dim, "SystemValue")
                                         if isinstance(val, (int, float)):
-                                            target_desc = f"cote {float(val) * 1000.0:.2f} mm"
+                                            is_diam = False
+                                            try:
+                                                prefix = str(_com_value(dd, "GetText", 0) or "")
+                                                if "<MOD-DIAM>" in prefix or "Ø" in prefix or "⌀" in prefix:
+                                                    is_diam = True
+                                            except Exception:
+                                                pass
+                                            if not is_diam:
+                                                try:
+                                                    # swDimensionType_e: swDiameterDimension = 4
+                                                    if int(_com_value(dd, "Type2")) == 4:
+                                                        is_diam = True
+                                                except Exception:
+                                                    pass
+                                            label = "Ø" if is_diam else "cote "
+                                            target_desc = f"{label}{float(val) * 1000.0:.2f} mm"
                                             break
                             except Exception:
                                 pass
