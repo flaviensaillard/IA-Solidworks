@@ -228,11 +228,39 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
         for gt in gdt_ev.get("gtols") or []:
             gtol_count += 1
             parts = gt.get("parts") or {}
+            sym = str(parts.get("frame_symbol_1") or "").strip().upper()
+            gt_datums: list[str] = []
             for dk in ("datum_1", "datum_2", "datum_3"):
                 dv = str(parts.get(dk) or "").strip().upper()
                 for tok in re.findall(r"\b([A-Z]{1,2})\b", dv):
                     if tok not in ("M", "L", "S", "P", "F", "E", "U", "CZ"):
                         referenced_datums.add(tok)
+                        gt_datums.append(tok)
+            gname = str(gt.get("annotation_name") or "?")
+            if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
+                if gt_datums and "RUN" not in sym:
+                    findings.append({
+                        "severity": "warning",
+                        "rule": "GTOL_FORM_WITH_DATUM",
+                        "message": f"GTol '{gname}' ({sym}) : tolérance de forme avec référence ({', '.join(gt_datums)}).",
+                    })
+            elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
+                if not gt_datums:
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_MISSING_REQUIRED_DATUM",
+                        "message": f"GTol '{gname}' ({sym}) : aucune référence indiquée alors qu'elle est requise.",
+                    })
+            elif sym and "POSI" in sym:
+                if len(gt_datums) < 2:
+                    findings.append({
+                        "severity": "warning",
+                        "rule": "GTOL_POSITION_INCOMPLETE_DATUMS",
+                        "message": (
+                            f"GTol '{gname}' ({sym}) : localisation définie avec {len(gt_datums)} référence(s) "
+                            f"({', '.join(gt_datums) if gt_datums else 'aucune'}). Vérifier si B/C sont nécessaires."
+                        ),
+                    })
     else:
         for view_ev in data.get("annotation_view_evidence") or []:
             for ann in view_ev.get("annotations") or []:
@@ -347,6 +375,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
                         iso2768_mentions.append(f"{prop_name}: {m.strip()}")
 
+    gdt_for_notes = data.get("gdt_evidence")
+    if isinstance(gdt_for_notes, dict):
+        for sfn in gdt_for_notes.get("sheet_format_notes") or []:
+            txt = str(sfn.get("text") or "")
+            for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
+                iso2768_mentions.append(f"sheet_format: {m.strip()}")
+
     # Detect multi-configuration / multi-state drawings
     model_ids = data.get("model_identity_evidence") or []
     configs = sorted({
@@ -411,6 +446,18 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         })
         return report
 
+    is_weldment = bool(model_geom.get("is_weldment"))
+    if is_weldment:
+        report["findings"].append({
+            "severity": "info",
+            "rule": "WELDMENT_PART_DETECTED",
+            "message": (
+                "Pièce mécano-soudée (construction soudée / liste des pièces soudées) détectée : "
+                "les écarts BBox/cylindres sont passés en 'warning' (règles pièce usinée non bloquantes)."
+            ),
+        })
+    downgrade_machined_errors = is_multi_config or is_weldment
+
     # Phase 1: Bounding box coverage
     bbox = model_geom.get("bounding_box") or {}
     bbox_missing: list[float] = []
@@ -447,7 +494,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             bbox_missing.append(round(sz_f, 3))
             is_non_integer = abs(sz_f - round(sz_f)) > 0.01
             report["findings"].append({
-                "severity": "warning" if (is_non_integer or is_multi_config) else "error",
+                "severity": "warning" if (is_non_integer or downgrade_machined_errors) else "error",
                 "rule": "BBOX_DIM_MISSING",
                 "message": (
                     f"Cote hors-tout {sz_f:.2f} mm absente des cotes contrôlées du plan : il faut l'ajouter sur le plan"
@@ -477,7 +524,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             else:
                 missing_diameters.append(diam)
                 report["findings"].append({
-                    "severity": "warning" if is_multi_config else "error",
+                    "severity": "warning" if downgrade_machined_errors else "error",
                     "rule": "CYLINDER_DIAMETER_MISSING",
                     "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
                 })

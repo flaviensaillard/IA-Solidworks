@@ -200,16 +200,17 @@ def _extract_brep_faces(
     return cylinders, planes
 
 
-def _extract_sketch_relations(
+def _extract_sketch_relations_and_weldment(
     model_doc: Any, warnings: list[str], *, typed: Any = None
-) -> list[dict[str, Any]]:
-    """Walk feature tree and extract sketch relations from 2D/3D sketches."""
+) -> tuple[list[dict[str, Any]], bool, list[str]]:
+    """Walk feature tree and extract sketch relations + weldment detection."""
     relations: list[dict[str, Any]] = []
+    weldment_features: list[str] = []
     try:
         feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
     except Exception as exc:
         warnings.append(f"FirstFeature failed: {exc}")
-        return relations
+        return relations, False, weldment_features
 
     seen_features = 0
     while feat is not None and seen_features < 5000:
@@ -217,6 +218,9 @@ def _extract_sketch_relations(
         try:
             type_name = str(_com_value(feat, "GetTypeName2") or "")
             feat_name = str(_com_value(feat, "Name") or "")
+            if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat", "SolidBodyFolder"):
+                if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat"):
+                    weldment_features.append(f"{type_name}:{feat_name}")
             if type_name in ("ProfileFeature", "3DProfileFeature"):
                 sketch = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
                 if sketch is not None:
@@ -242,7 +246,7 @@ def _extract_sketch_relations(
             feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
         except Exception:
             break
-    return relations
+    return relations, bool(weldment_features), weldment_features
 
 
 def _extract_custom_properties(
@@ -310,6 +314,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
     warnings: list[str] = []
     datums: list[dict[str, Any]] = []
     gtols: list[dict[str, Any]] = []
+    sheet_format_notes: list[dict[str, str]] = []
 
     view_list: list[Any] = []
     try:
@@ -371,7 +376,15 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                 aname = str(_com_value(ann, "GetName") or "")
             except Exception:
                 aname = ""
-            if atype == 2:  # swDatumTag
+            if atype == 6:  # swNote (includes fixed sheet-format / title-block notes)
+                try:
+                    spec_n = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "INote")
+                    ntxt = str(_com_value(spec_n, "GetText") or "").strip()
+                    if ntxt:
+                        sheet_format_notes.append({"view": view_name, "annotation_name": aname, "text": ntxt})
+                except Exception:
+                    pass
+            elif atype == 2:  # swDatumTag
                 label = ""
                 try:
                     spec = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "IDatumTag")
@@ -417,6 +430,8 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
         "datums": datums,
         "gtol_count": len(gtols),
         "gtols": gtols,
+        "sheet_format_note_count": len(sheet_format_notes),
+        "sheet_format_notes": sheet_format_notes,
         "warnings": warnings,
     }
 
@@ -429,7 +444,9 @@ def extract_model_geometry_evidence(
     part_doc = _cast(typed, model_doc, "IPartDoc")
     bbox = _extract_part_box(part_doc, warnings, typed=typed)
     cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
-    sketch_relations = _extract_sketch_relations(model_doc, warnings, typed=typed)
+    sketch_relations, is_weldment, weldment_features = _extract_sketch_relations_and_weldment(
+        model_doc, warnings, typed=typed
+    )
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
     materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
 
@@ -440,9 +457,11 @@ def extract_model_geometry_evidence(
         rel_counts[name] = rel_counts.get(name, 0) + 1
 
     return {
-        "schema_version": "1.2.0",
+        "schema_version": "1.3.0",
         "model_file_name": model_file_name,
         "read_only": True,
+        "is_weldment": is_weldment,
+        "weldment_features": weldment_features,
         "bounding_box": bbox,
         "cylindrical_face_count": len(cylinders),
         "cylindrical_faces": cylinders,
