@@ -67,17 +67,19 @@ def _check_iso2768m_redundant_tolerances(dims: list[dict[str, Any]]) -> list[dic
         min_v = min_obj.get("system_value") if isinstance(min_obj, dict) and min_obj.get("valid") is not False else None
         max_v = max_obj.get("system_value") if isinstance(max_obj, dict) and max_obj.get("valid") is not False else None
         if isinstance(min_v, (int, float)) and isinstance(max_v, (int, float)):
-            # SolidWorks stores tolerance deviations in meters
-            lo_mm = abs(float(min_v)) * 1000.0
-            hi_mm = abs(float(max_v)) * 1000.0
-            if max(lo_mm, hi_mm) > iso_tol + 1e-4:
+            # SolidWorks stores signed tolerance deviations in meters.
+            # An explicit tolerance is wider than symmetric ISO 2768-m (±iso_tol)
+            # ONLY if it completely contains the [-iso_tol, +iso_tol] interval.
+            lo_signed_mm = float(min_v) * 1000.0
+            hi_signed_mm = float(max_v) * 1000.0
+            if lo_signed_mm <= -iso_tol - 1e-4 and hi_signed_mm >= iso_tol + 1e-4:
                 aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
                 findings.append({
                     "severity": "warning",
                     "rule": "TOLERANCE_WIDER_THAN_ISO2768M",
                     "message": (
-                        f"La cote {v:.2f} mm ({aid}) a une tolérance individuelle (±{max(lo_mm, hi_mm):.3f} mm) "
-                        f"plus large que l'ISO 2768-m (±{iso_tol:.1f} mm) : cette tolérance est inutile."
+                        f"La cote {v:.2f} mm ({aid}) a une tolérance individuelle ({lo_signed_mm:+.3f} / {hi_signed_mm:+.3f} mm) "
+                        f"qui englobe entièrement l'ISO 2768-m (±{iso_tol:.1f} mm) : cette tolérance est inutile."
                     ),
                 })
     return findings
