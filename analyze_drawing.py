@@ -62,8 +62,10 @@ def _check_iso2768m_redundant_tolerances(dims: list[dict[str, Any]]) -> list[dic
         tol_ev = d.get("dimension_tolerance_evidence") or {}
         if not isinstance(tol_ev, dict):
             continue
-        min_v = tol_ev.get("min_value")
-        max_v = tol_ev.get("max_value")
+        min_obj = tol_ev.get("minimum") or {}
+        max_obj = tol_ev.get("maximum") or {}
+        min_v = min_obj.get("system_value") if isinstance(min_obj, dict) and min_obj.get("valid") is not False else None
+        max_v = max_obj.get("system_value") if isinstance(max_obj, dict) and max_obj.get("valid") is not False else None
         if isinstance(min_v, (int, float)) and isinstance(max_v, (int, float)):
             # SolidWorks stores tolerance deviations in meters
             lo_mm = abs(float(min_v)) * 1000.0
