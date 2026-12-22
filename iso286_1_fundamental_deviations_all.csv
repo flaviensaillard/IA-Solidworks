@@ -1,0 +1,729 @@
+edition,unit,min_exclusive_mm,max_inclusive_mm,feature_type,position,deviation_type,value_um,note
+ISO 286-1:2010,um,0,3,shaft,a,es,-267,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,A,EI,267,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,b,es,-141,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,B,EI,141,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,c,es,-58,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,C,EI,58,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,cd,es,-34,Geom mean of c and d
+ISO 286-1:2010,um,0,3,hole,CD,EI,34,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,d,es,-20,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,D,EI,20,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,e,es,-14,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,E,EI,14,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,ef,es,-10,Geom mean of e and f
+ISO 286-1:2010,um,0,3,hole,EF,EI,10,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,f,es,-7,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,F,EI,7,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,fg,es,-5,Geom mean of f and g
+ISO 286-1:2010,um,0,3,hole,FG,EI,5,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,g,es,-3,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,G,EI,3,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,0,3,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,0,3,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,0,3,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,0,3,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,0,3,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,k,ei,1,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,0,3,hole,K,ES,-1,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,m,ei,4,Formula IT7 - IT6
+ISO 286-1:2010,um,0,3,hole,M,ES,-4,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,n,ei,6,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,N,ES,-6,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,p,ei,9,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,0,3,hole,P,ES,-9,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,r,ei,9,Geom mean of p and s
+ISO 286-1:2010,um,0,3,hole,R,ES,-9,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,s,ei,15,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,S,ES,-15,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,t,ei,10,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,0,3,hole,T,ES,-10,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,u,ei,11,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,U,ES,-11,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,v,ei,11,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,V,ES,-11,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,x,ei,12,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,X,ES,-12,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,y,ei,12,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,Y,ES,-12,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,z,ei,13,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,Z,ES,-13,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,za,ei,19,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,ZA,ES,-19,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,zb,ei,29,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,ZB,ES,-29,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,0,3,shaft,zc,ei,44,ISO 286-1:2010 formula
+ISO 286-1:2010,um,0,3,hole,ZC,ES,-44,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,a,es,-271,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,A,EI,271,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,b,es,-144,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,B,EI,144,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,c,es,-69,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,C,EI,69,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,cd,es,-46,Geom mean of c and d
+ISO 286-1:2010,um,3,6,hole,CD,EI,46,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,d,es,-30,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,D,EI,30,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,e,es,-20,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,E,EI,20,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,ef,es,-14,Geom mean of e and f
+ISO 286-1:2010,um,3,6,hole,EF,EI,14,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,f,es,-10,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,F,EI,10,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,fg,es,-6,Geom mean of f and g
+ISO 286-1:2010,um,3,6,hole,FG,EI,6,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,g,es,-4,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,G,EI,4,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,3,6,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,3,6,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,3,6,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,3,6,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,3,6,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,k,ei,1,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,3,6,hole,K,ES,-1,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,m,ei,5,Formula IT7 - IT6
+ISO 286-1:2010,um,3,6,hole,M,ES,-5,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,n,ei,8,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,N,ES,-8,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,p,ei,14,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,3,6,hole,P,ES,-14,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,r,ei,12,Geom mean of p and s
+ISO 286-1:2010,um,3,6,hole,R,ES,-12,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,s,ei,19,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,S,ES,-19,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,t,ei,15,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,3,6,hole,T,ES,-15,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,u,ei,16,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,U,ES,-16,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,v,ei,17,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,V,ES,-17,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,x,ei,19,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,X,ES,-19,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,y,ei,20,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,Y,ES,-20,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,z,ei,23,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,Z,ES,-23,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,za,ei,31,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,ZA,ES,-31,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,zb,ei,46,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,ZB,ES,-46,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,3,6,shaft,zc,ei,68,ISO 286-1:2010 formula
+ISO 286-1:2010,um,3,6,hole,ZC,ES,-68,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,a,es,-275,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,A,EI,275,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,b,es,-147,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,B,EI,147,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,c,es,-78,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,C,EI,78,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,cd,es,-56,Geom mean of c and d
+ISO 286-1:2010,um,6,10,hole,CD,EI,56,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,d,es,-39,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,D,EI,39,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,e,es,-25,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,E,EI,25,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,ef,es,-18,Geom mean of e and f
+ISO 286-1:2010,um,6,10,hole,EF,EI,18,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,f,es,-13,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,F,EI,13,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,fg,es,-8,Geom mean of f and g
+ISO 286-1:2010,um,6,10,hole,FG,EI,8,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,g,es,-5,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,G,EI,5,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,6,10,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,6,10,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,6,10,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,6,10,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,6,10,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,k,ei,1,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,6,10,hole,K,ES,-1,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,m,ei,5,Formula IT7 - IT6
+ISO 286-1:2010,um,6,10,hole,M,ES,-5,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,n,ei,10,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,N,ES,-10,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,p,ei,16,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,6,10,hole,P,ES,-16,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,r,ei,15,Geom mean of p and s
+ISO 286-1:2010,um,6,10,hole,R,ES,-15,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,s,ei,23,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,S,ES,-23,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,t,ei,19,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,6,10,hole,T,ES,-19,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,u,ei,22,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,U,ES,-22,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,v,ei,24,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,V,ES,-24,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,x,ei,26,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,X,ES,-26,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,y,ei,29,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,Y,ES,-29,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,z,ei,33,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,Z,ES,-33,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,za,ei,46,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,ZA,ES,-46,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,zb,ei,67,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,ZB,ES,-67,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,6,10,shaft,zc,ei,96,ISO 286-1:2010 formula
+ISO 286-1:2010,um,6,10,hole,ZC,ES,-96,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,a,es,-282,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,A,EI,282,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,b,es,-151,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,B,EI,151,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,c,es,-87,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,C,EI,87,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,cd,es,-66,Geom mean of c and d
+ISO 286-1:2010,um,10,18,hole,CD,EI,66,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,d,es,-50,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,D,EI,50,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,e,es,-32,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,E,EI,32,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,ef,es,-23,Geom mean of e and f
+ISO 286-1:2010,um,10,18,hole,EF,EI,23,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,f,es,-16,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,F,EI,16,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,fg,es,-10,Geom mean of f and g
+ISO 286-1:2010,um,10,18,hole,FG,EI,10,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,g,es,-6,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,G,EI,6,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,10,18,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,10,18,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,10,18,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,10,18,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,10,18,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,k,ei,1,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,10,18,hole,K,ES,-1,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,m,ei,6,Formula IT7 - IT6
+ISO 286-1:2010,um,10,18,hole,M,ES,-6,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,n,ei,12,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,N,ES,-12,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,p,ei,19,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,10,18,hole,P,ES,-19,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,r,ei,18,Geom mean of p and s
+ISO 286-1:2010,um,10,18,hole,R,ES,-18,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,s,ei,28,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,S,ES,-28,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,t,ei,25,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,10,18,hole,T,ES,-25,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,u,ei,30,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,U,ES,-30,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,v,ei,34,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,V,ES,-34,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,x,ei,38,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,X,ES,-38,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,y,ei,44,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,Y,ES,-44,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,z,ei,51,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,Z,ES,-51,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,za,ei,69,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,ZA,ES,-69,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,zb,ei,97,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,ZB,ES,-97,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,10,18,shaft,zc,ei,136,ISO 286-1:2010 formula
+ISO 286-1:2010,um,10,18,hole,ZC,ES,-136,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,a,es,-295,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,A,EI,295,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,b,es,-160,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,B,EI,160,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,c,es,-98,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,C,EI,98,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,cd,es,-79,Geom mean of c and d
+ISO 286-1:2010,um,18,30,hole,CD,EI,79,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,d,es,-64,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,D,EI,64,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,e,es,-40,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,E,EI,40,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,ef,es,-28,Geom mean of e and f
+ISO 286-1:2010,um,18,30,hole,EF,EI,28,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,f,es,-20,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,F,EI,20,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,fg,es,-12,Geom mean of f and g
+ISO 286-1:2010,um,18,30,hole,FG,EI,12,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,g,es,-7,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,G,EI,7,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,18,30,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,18,30,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,18,30,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,18,30,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,18,30,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,k,ei,2,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,18,30,hole,K,ES,-2,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,m,ei,8,Formula IT7 - IT6
+ISO 286-1:2010,um,18,30,hole,M,ES,-8,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,n,ei,15,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,N,ES,-15,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,p,ei,23,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,18,30,hole,P,ES,-23,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,r,ei,21,Geom mean of p and s
+ISO 286-1:2010,um,18,30,hole,R,ES,-21,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,s,ei,34,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,S,ES,-34,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,t,ei,36,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,18,30,hole,T,ES,-36,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,u,ei,44,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,U,ES,-44,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,v,ei,50,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,V,ES,-50,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,x,ei,58,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,X,ES,-58,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,y,ei,67,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,Y,ES,-67,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,z,ei,79,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,Z,ES,-79,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,za,ei,106,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,ZA,ES,-106,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,zb,ei,145,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,ZB,ES,-145,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,18,30,shaft,zc,ei,200,ISO 286-1:2010 formula
+ISO 286-1:2010,um,18,30,hole,ZC,ES,-200,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,a,es,-315,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,A,EI,315,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,b,es,-173,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,B,EI,173,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,c,es,-108,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,C,EI,108,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,cd,es,-93,Geom mean of c and d
+ISO 286-1:2010,um,30,50,hole,CD,EI,93,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,d,es,-80,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,D,EI,80,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,e,es,-49,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,E,EI,49,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,ef,es,-35,Geom mean of e and f
+ISO 286-1:2010,um,30,50,hole,EF,EI,35,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,f,es,-25,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,F,EI,25,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,fg,es,-15,Geom mean of f and g
+ISO 286-1:2010,um,30,50,hole,FG,EI,15,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,g,es,-9,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,G,EI,9,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,30,50,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,30,50,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,30,50,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,30,50,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,30,50,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,k,ei,2,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,30,50,hole,K,ES,-2,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,m,ei,9,Formula IT7 - IT6
+ISO 286-1:2010,um,30,50,hole,M,ES,-9,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,n,ei,17,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,N,ES,-17,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,p,ei,27,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,30,50,hole,P,ES,-27,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,r,ei,25,Geom mean of p and s
+ISO 286-1:2010,um,30,50,hole,R,ES,-25,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,s,ei,40,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,S,ES,-40,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,t,ei,49,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,30,50,hole,T,ES,-49,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,u,ei,64,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,U,ES,-64,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,v,ei,73,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,V,ES,-73,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,x,ei,87,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,X,ES,-87,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,y,ei,102,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,Y,ES,-102,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,z,ei,122,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,Z,ES,-122,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,za,ei,161,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,ZA,ES,-161,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,zb,ei,217,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,ZB,ES,-217,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,30,50,shaft,zc,ei,294,ISO 286-1:2010 formula
+ISO 286-1:2010,um,30,50,hole,ZC,ES,-294,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,a,es,-347,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,A,EI,347,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,b,es,-194,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,B,EI,194,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,c,es,-146,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,C,EI,146,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,cd,es,-120,Geom mean of c and d
+ISO 286-1:2010,um,50,80,hole,CD,EI,120,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,d,es,-99,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,D,EI,99,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,e,es,-60,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,E,EI,60,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,ef,es,-43,Geom mean of e and f
+ISO 286-1:2010,um,50,80,hole,EF,EI,43,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,f,es,-30,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,F,EI,30,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,fg,es,-18,Geom mean of f and g
+ISO 286-1:2010,um,50,80,hole,FG,EI,18,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,g,es,-10,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,G,EI,10,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,50,80,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,50,80,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,50,80,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,50,80,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,50,80,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,k,ei,2,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,50,80,hole,K,ES,-2,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,m,ei,11,Formula IT7 - IT6
+ISO 286-1:2010,um,50,80,hole,M,ES,-11,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,n,ei,20,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,N,ES,-20,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,p,ei,32,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,50,80,hole,P,ES,-32,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,r,ei,27,Geom mean of p and s
+ISO 286-1:2010,um,50,80,hole,R,ES,-27,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,s,ei,71,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,S,ES,-71,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,t,ei,70,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,50,80,hole,T,ES,-70,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,u,ei,93,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,U,ES,-93,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,v,ei,109,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,V,ES,-109,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,x,ei,131,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,X,ES,-131,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,y,ei,156,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,Y,ES,-156,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,z,ei,188,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,Z,ES,-188,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,za,ei,245,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,ZA,ES,-245,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,zb,ei,327,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,ZB,ES,-327,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,50,80,shaft,zc,ei,435,ISO 286-1:2010 formula
+ISO 286-1:2010,um,50,80,hole,ZC,ES,-435,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,a,es,-392,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,A,EI,392,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,b,es,-223,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,B,EI,223,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,c,es,-173,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,C,EI,173,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,cd,es,-144,Geom mean of c and d
+ISO 286-1:2010,um,80,120,hole,CD,EI,144,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,d,es,-120,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,D,EI,120,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,e,es,-72,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,E,EI,72,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,ef,es,-51,Geom mean of e and f
+ISO 286-1:2010,um,80,120,hole,EF,EI,51,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,f,es,-36,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,F,EI,36,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,fg,es,-21,Geom mean of f and g
+ISO 286-1:2010,um,80,120,hole,FG,EI,21,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,g,es,-12,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,G,EI,12,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,80,120,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,80,120,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,80,120,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,80,120,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,80,120,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,k,ei,3,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,80,120,hole,K,ES,-3,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,m,ei,13,Formula IT7 - IT6
+ISO 286-1:2010,um,80,120,hole,M,ES,-13,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,n,ei,24,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,N,ES,-24,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,p,ei,37,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,80,120,hole,P,ES,-37,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,r,ei,37,Geom mean of p and s
+ISO 286-1:2010,um,80,120,hole,R,ES,-37,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,s,ei,93,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,S,ES,-93,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,t,ei,97,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,80,120,hole,T,ES,-97,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,u,ei,133,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,U,ES,-133,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,v,ei,157,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,V,ES,-157,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,x,ei,192,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,X,ES,-192,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,y,ei,231,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,Y,ES,-231,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,z,ei,280,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,Z,ES,-280,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,za,ei,363,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,ZA,ES,-363,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,zb,ei,479,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,ZB,ES,-479,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,80,120,shaft,zc,ei,629,ISO 286-1:2010 formula
+ISO 286-1:2010,um,80,120,hole,ZC,ES,-629,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,a,es,-514,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,A,EI,514,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,b,es,-265,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,B,EI,265,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,c,es,-213,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,C,EI,213,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,cd,es,-175,Geom mean of c and d
+ISO 286-1:2010,um,120,180,hole,CD,EI,175,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,d,es,-144,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,D,EI,144,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,e,es,-85,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,E,EI,85,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,ef,es,-60,Geom mean of e and f
+ISO 286-1:2010,um,120,180,hole,EF,EI,60,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,f,es,-43,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,F,EI,43,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,fg,es,-24,Geom mean of f and g
+ISO 286-1:2010,um,120,180,hole,FG,EI,24,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,g,es,-14,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,G,EI,14,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,120,180,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,120,180,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,120,180,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,120,180,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,120,180,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,k,ei,3,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,120,180,hole,K,ES,-3,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,m,ei,15,Formula IT7 - IT6
+ISO 286-1:2010,um,120,180,hole,M,ES,-15,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,n,ei,27,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,N,ES,-27,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,p,ei,42,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,120,180,hole,P,ES,-42,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,r,ei,49,Geom mean of p and s
+ISO 286-1:2010,um,120,180,hole,R,ES,-49,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,s,ei,122,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,S,ES,-122,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,t,ei,133,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,120,180,hole,T,ES,-133,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,u,ei,187,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,U,ES,-187,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,v,ei,224,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,V,ES,-224,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,x,ei,275,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,X,ES,-275,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,y,ei,334,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,Y,ES,-334,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,z,ei,407,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,Z,ES,-407,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,za,ei,526,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,ZA,ES,-526,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,zb,ei,689,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,ZB,ES,-689,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,120,180,shaft,zc,ei,896,ISO 286-1:2010 formula
+ISO 286-1:2010,um,120,180,hole,ZC,ES,-896,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,a,es,-742,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,A,EI,742,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,b,es,-382,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,B,EI,382,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,c,es,-265,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,C,EI,265,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,cd,es,-211,Geom mean of c and d
+ISO 286-1:2010,um,180,250,hole,CD,EI,211,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,d,es,-169,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,D,EI,169,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,e,es,-99,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,E,EI,99,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,ef,es,-70,Geom mean of e and f
+ISO 286-1:2010,um,180,250,hole,EF,EI,70,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,f,es,-49,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,F,EI,49,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,fg,es,-28,Geom mean of f and g
+ISO 286-1:2010,um,180,250,hole,FG,EI,28,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,g,es,-15,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,G,EI,15,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,180,250,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,180,250,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,180,250,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,180,250,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,180,250,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,k,ei,4,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,180,250,hole,K,ES,-4,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,m,ei,17,Formula IT7 - IT6
+ISO 286-1:2010,um,180,250,hole,M,ES,-17,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,n,ei,31,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,N,ES,-31,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,p,ei,48,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,180,250,hole,P,ES,-48,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,r,ei,63,Geom mean of p and s
+ISO 286-1:2010,um,180,250,hole,R,ES,-63,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,s,ei,157,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,S,ES,-157,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,t,ei,180,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,180,250,hole,T,ES,-180,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,u,ei,258,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,U,ES,-258,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,v,ei,311,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,V,ES,-311,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,x,ei,385,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,X,ES,-385,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,y,ei,470,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,Y,ES,-470,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,z,ei,576,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,Z,ES,-576,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,za,ei,740,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,ZA,ES,-740,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,zb,ei,965,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,ZB,ES,-965,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,180,250,shaft,zc,ei,1246,ISO 286-1:2010 formula
+ISO 286-1:2010,um,180,250,hole,ZC,ES,-1246,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,a,es,-982,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,A,EI,982,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,b,es,-505,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,B,EI,505,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,c,es,-319,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,C,EI,319,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,cd,es,-247,Geom mean of c and d
+ISO 286-1:2010,um,250,315,hole,CD,EI,247,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,d,es,-191,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,D,EI,191,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,e,es,-111,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,E,EI,111,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,ef,es,-78,Geom mean of e and f
+ISO 286-1:2010,um,250,315,hole,EF,EI,78,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,f,es,-55,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,F,EI,55,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,fg,es,-31,Geom mean of f and g
+ISO 286-1:2010,um,250,315,hole,FG,EI,31,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,g,es,-17,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,G,EI,17,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,250,315,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,250,315,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,250,315,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,250,315,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,250,315,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,k,ei,4,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,250,315,hole,K,ES,-4,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,m,ei,20,Formula IT7 - IT6
+ISO 286-1:2010,um,250,315,hole,M,ES,-20,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,n,ei,34,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,N,ES,-34,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,p,ei,54,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,250,315,hole,P,ES,-54,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,r,ei,76,Geom mean of p and s
+ISO 286-1:2010,um,250,315,hole,R,ES,-76,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,s,ei,193,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,S,ES,-193,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,t,ei,229,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,250,315,hole,T,ES,-229,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,u,ei,333,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,U,ES,-333,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,v,ei,403,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,V,ES,-403,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,x,ei,501,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,X,ES,-501,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,y,ei,613,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,Y,ES,-613,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,z,ei,754,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,Z,ES,-754,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,za,ei,965,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,ZA,ES,-965,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,zb,ei,1251,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,ZB,ES,-1251,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,250,315,shaft,zc,ei,1610,ISO 286-1:2010 formula
+ISO 286-1:2010,um,250,315,hole,ZC,ES,-1610,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,a,es,-1242,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,A,EI,1242,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,b,es,-639,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,B,EI,639,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,c,es,-379,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,C,EI,379,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,cd,es,-283,Geom mean of c and d
+ISO 286-1:2010,um,315,400,hole,CD,EI,283,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,d,es,-212,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,D,EI,212,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,e,es,-122,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,E,EI,122,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,ef,es,-86,Geom mean of e and f
+ISO 286-1:2010,um,315,400,hole,EF,EI,86,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,f,es,-61,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,F,EI,61,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,fg,es,-34,Geom mean of f and g
+ISO 286-1:2010,um,315,400,hole,FG,EI,34,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,g,es,-18,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,G,EI,18,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,315,400,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,315,400,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,315,400,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,315,400,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,315,400,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,k,ei,4,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,315,400,hole,K,ES,-4,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,m,ei,22,Formula IT7 - IT6
+ISO 286-1:2010,um,315,400,hole,M,ES,-22,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,n,ei,37,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,N,ES,-37,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,p,ei,59,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,315,400,hole,P,ES,-59,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,r,ei,90,Geom mean of p and s
+ISO 286-1:2010,um,315,400,hole,R,ES,-90,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,s,ei,231,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,S,ES,-231,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,t,ei,281,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,315,400,hole,T,ES,-281,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,u,ei,412,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,U,ES,-412,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,v,ei,501,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,V,ES,-501,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,x,ei,625,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,X,ES,-625,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,y,ei,767,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,Y,ES,-767,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,z,ei,944,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,Z,ES,-944,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,za,ei,1207,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,ZA,ES,-1207,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,zb,ei,1562,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,ZB,ES,-1562,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,315,400,shaft,zc,ei,2002,ISO 286-1:2010 formula
+ISO 286-1:2010,um,315,400,hole,ZC,ES,-2002,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,a,es,-1565,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,A,EI,1565,Mirror of shaft a (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,b,es,-805,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,B,EI,805,Mirror of shaft b (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,c,es,-453,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,C,EI,453,Mirror of shaft c (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,cd,es,-326,Geom mean of c and d
+ISO 286-1:2010,um,400,500,hole,CD,EI,326,Mirror of shaft cd (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,d,es,-235,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,D,EI,235,Mirror of shaft d (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,e,es,-134,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,E,EI,134,Mirror of shaft e (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,ef,es,-95,Geom mean of e and f
+ISO 286-1:2010,um,400,500,hole,EF,EI,95,Mirror of shaft ef (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,f,es,-67,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,F,EI,67,Mirror of shaft f (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,fg,es,-37,Geom mean of f and g
+ISO 286-1:2010,um,400,500,hole,FG,EI,37,Mirror of shaft fg (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,g,es,-20,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,G,EI,20,Mirror of shaft g (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,h,es,0,Exact by definition
+ISO 286-1:2010,um,400,500,hole,H,EI,0,Mirror of shaft h (EI = -es)
+ISO 286-1:2010,um,400,500,shaft,js,es/ei,±IT/2,"Symmetric: es=+IT/2, ei=-IT/2"
+ISO 286-1:2010,um,400,500,hole,JS,ES/EI,±IT/2,"Symmetric: ES=+IT/2, EI=-IT/2"
+ISO 286-1:2010,um,400,500,shaft,j,ei,varies_with_IT,Depends on IT grade (IT5-IT8); check ISO 286-1 Table 2
+ISO 286-1:2010,um,400,500,hole,J,ES,varies_with_IT,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,k,ei,5,For IT4-IT7; ei=0 for IT<=3 or IT>=8
+ISO 286-1:2010,um,400,500,hole,K,ES,-5,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,m,ei,23,Formula IT7 - IT6
+ISO 286-1:2010,um,400,500,hole,M,ES,-23,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,n,ei,40,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,N,ES,-40,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,p,ei,64,Approx IT7 + 0..5 (verify ISO 286-1 Table 2)
+ISO 286-1:2010,um,400,500,hole,P,ES,-64,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,r,ei,105,Geom mean of p and s
+ISO 286-1:2010,um,400,500,hole,R,ES,-105,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,s,ei,276,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,S,ES,-276,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,t,ei,344,ISO 286-1:2010 formula (D > 24 mm)
+ISO 286-1:2010,um,400,500,hole,T,ES,-344,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,u,ei,509,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,U,ES,-509,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,v,ei,621,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,V,ES,-621,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,x,ei,778,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,X,ES,-778,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,y,ei,956,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,Y,ES,-956,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,z,ei,1180,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,Z,ES,-1180,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,za,ei,1506,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,ZA,ES,-1506,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,zb,ei,1945,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,ZB,ES,-1945,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
+ISO 286-1:2010,um,400,500,shaft,zc,ei,2485,ISO 286-1:2010 formula
+ISO 286-1:2010,um,400,500,hole,ZC,ES,-2485,Base ES = -ei (add +Delta for IT<=8 K-N or IT<=7 P-ZC)
