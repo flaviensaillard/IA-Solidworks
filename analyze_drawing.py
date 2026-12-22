@@ -426,7 +426,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             ),
         })
 
-    if not iso2768_mentions:
+    has_sheet_template = bool(
+        isinstance(gdt_for_notes, dict) and gdt_for_notes.get("sheet_templates")
+    )
+    if not iso2768_mentions and not has_sheet_template:
         report["findings"].append({
             "severity": "info",
             "rule": "ISO2768_NOTE_MISSING",
