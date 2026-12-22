@@ -187,6 +187,89 @@ def _find_sum_pair(target_mm: float, values_mm: list[float], tol_mm: float = TOL
     return None
 
 
+def _extract_texts_from_annotation(ann: dict[str, Any]) -> list[str]:
+    """Collect non-empty text strings from an annotation's ``text_reads`` evidence."""
+    texts: list[str] = []
+    tr = ann.get("text_reads")
+    if isinstance(tr, dict):
+        for v in tr.values():
+            if isinstance(v, dict):
+                for key in ("text", "value", "raw_text"):
+                    s = v.get(key)
+                    if isinstance(s, str) and s.strip():
+                        texts.append(s.strip())
+            elif isinstance(v, list):
+                for item in v:
+                    if isinstance(item, dict):
+                        for key in ("text", "value", "raw_text"):
+                            s = item.get(key)
+                            if isinstance(s, str) and s.strip():
+                                texts.append(s.strip())
+                    elif isinstance(item, str) and item.strip():
+                        texts.append(item.strip())
+            elif isinstance(v, str) and v.strip():
+                texts.append(v.strip())
+    return texts
+
+
+def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Deterministic GD&T check: DatumTag (swAnnotationType_e=2) vs GTol (swAnnotationType_e=5)."""
+    declared_datums: set[str] = set()
+    gtol_count = 0
+    referenced_datums: set[str] = set()
+    findings: list[dict[str, Any]] = []
+
+    for view_ev in data.get("annotation_view_evidence") or []:
+        for ann in view_ev.get("annotations") or []:
+            code = ann.get("annotation_type_code")
+            texts = _extract_texts_from_annotation(ann)
+            if code == 2:  # swDatumTag
+                for t in texts:
+                    m = re.fullmatch(r"\s*([A-Z]{1,2})\s*", t)
+                    if m:
+                        declared_datums.add(m.group(1))
+            elif code == 5:  # swGTol
+                gtol_count += 1
+                joined = " ".join(texts)
+                # Standalone uppercase single-letter tokens (excluding common modifiers like M, L, P, S, F, E, U)
+                for tok in re.findall(r"\b([A-HJKN-OQRT-Z])\b", joined):
+                    if tok in declared_datums or len(tok) == 1:
+                        referenced_datums.add(tok)
+
+    missing_datums = sorted(referenced_datums - declared_datums)
+    unused_datums = sorted(declared_datums - referenced_datums)
+
+    if missing_datums:
+        findings.append({
+            "severity": "error",
+            "rule": "GTOL_MISSING_DATUM_DECLARATION",
+            "message": (
+                "Référence(s) citée(s) dans un cadre géométrique (GTol) mais non déclarée(s) comme DatumTag sur le plan : "
+                + ", ".join(missing_datums)
+                + "."
+            ),
+        })
+    if unused_datums:
+        findings.append({
+            "severity": "info",
+            "rule": "DATUM_UNUSED",
+            "message": (
+                "Référence(s) DatumTag déclarée(s) mais non utilisée(s) dans un cadre GTol extrait : "
+                + ", ".join(unused_datums)
+                + "."
+            ),
+        })
+
+    summary = {
+        "datum_tags": sorted(declared_datums),
+        "gtol_count": gtol_count,
+        "referenced_datums": sorted(referenced_datums),
+        "missing_datum_declarations": missing_datums,
+        "unused_datums": unused_datums,
+    }
+    return summary, findings
+
+
 def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     dims = data.get("dimensions") or []
     notes = data.get("notes") or []
@@ -413,6 +496,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 "(une seule cote de hauteur couvre le groupe)."
             ),
         })
+
+    gdt_summary, gdt_findings = _analyze_gtols_and_datums(data)
+    report["gdt_summary"] = gdt_summary
+    report["findings"].extend(gdt_findings)
 
     return report
 
