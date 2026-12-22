@@ -6776,6 +6776,18 @@ def extract_probe(
                         raw_entity_ref = _safe_method(model_extension, "GetPersistReference3", raw_entity)
                     entity_record["persistent_reference_available"] = raw_entity_ref is not None
                     entity_fingerprint = _persist_fingerprint(raw_entity_ref)
+                    if type_code == 10 and raw_entity is not None:
+                        # GetPersistReference3 can return a constant placeholder for swSelSKETCHSEGS
+                        # in drawing/section views. Use ISketchSegment.GetID() for a unique entity id.
+                        try:
+                            seg = typed(raw_entity, "ISketchSegment")
+                            seg_id = _safe_method(seg, "GetID")
+                            if seg_id is not None:
+                                entity_fingerprint = hashlib.sha256(
+                                    f"sketchseg:{tuple(seg_id)}".encode("utf-8")
+                                ).hexdigest()
+                        except Exception:
+                            pass
                     if entity_fingerprint is not None:
                         entity_record["reference_fingerprint_sha256"] = entity_fingerprint
 
