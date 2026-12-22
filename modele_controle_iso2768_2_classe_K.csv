@@ -1,0 +1,4 @@
+feature_id,view_or_sheet,feature_description,characteristic,reference_dimension_mm,dimension_type,has_individual_tolerance,individual_tolerance_mm,iso2768_2_K_tolerance_mm,measured_deviation_mm,status,comment
+FEAT-001,Vue 1,"Exemple : face supérieure",straightness_and_flatness,120.0,longueur_nominale,false,,0.4,,,"À renseigner après mesure"
+FEAT-002,Vue 1,"Exemple : épaulement vs base",perpendicularity,45.0,cote_le_plus_court,false,,0.4,,,"À renseigner après mesure"
+FEAT-003,Vue 2,"Exemple : alésage Ø20 E8",roundness,20.0,diametre_nominal,true,0.033,,,,"Exclu de la tolérance générale K car tolérance individuelle présente"

@@ -1,0 +1,598 @@
+"""Standalone rule engine for SOLIDWORKS drawing verification (Phases 1 + 2).
+
+Works offline without SOLIDWORKS on any JSON produced by ``solidworks_extractor.py``.
+- Always runs 2D sanity checks (dimension count, driven/reference, tolerance coverage,
+  notes, ISO 2768 mention, attachment status, cylindrical face comparisons).
+- When ``model_geometry_evidence`` is present (generated with ``--include-model-geometry``),
+  runs Phase 1 + Phase 2 3D-vs-2D checks:
+  * Bounding box L x W x H coverage
+  * Cylindrical face diameter coverage
+  * Coaxial cylinder grouping (concentricity rule - no center-to-center distance required)
+  * Coplanar planar face grouping (collinearity rule - one offset dimension covers cluster)
+  * Sketch relation summary explaining implicit constraints (sgCONCENTRIC, sgCOLINEAR,
+    sgMIDPOINT, sgPARALLEL, sgSYMMETRIC, sgEQUAL...)
+
+Usage:
+    python analyze_drawing.py path/to/drawing.json [--out report.json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+TOL_MM = 0.05  # Matching tolerance between 3D geometry and 2D displayed value
+
+# Standard ISO metric coarse tap drill diameters (mm)
+ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
+    "M2": 1.6,
+    "M2.5": 2.05,
+    "M3": 2.5,
+    "M4": 3.3,
+    "M5": 4.2,
+    "M6": 5.0,
+    "M8": 6.8,
+    "M10": 8.5,
+    "M12": 10.2,
+    "M14": 12.0,
+    "M16": 14.0,
+    "M20": 17.5,
+    "M24": 21.0,
+}
+
+
+def _dim_value_mm(dim: dict[str, Any]) -> float | None:
+    """Convert SolidWorks system_value (meters for lengths) to mm."""
+    val = dim.get("system_value")
+    if val is None or not isinstance(val, (int, float)):
+        return None
+    # Skip angular dimensions (dimension_type_code 1 or angular_shorter_side_length present)
+    if dim.get("angular_shorter_side_length") is not None:
+        return None
+    return float(val) * 1000.0
+
+
+def _vec_dot(a: list[float], b: list[float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _vec_cross_norm(a: list[float], b: list[float]) -> float:
+    cx = a[1] * b[2] - a[2] * b[1]
+    cy = a[2] * b[0] - a[0] * b[2]
+    cz = a[0] * b[1] - a[1] * b[0]
+    return math.sqrt(cx * cx + cy * cy + cz * cz)
+
+
+def _axes_coaxial(c1: dict[str, Any], c2: dict[str, Any], angle_tol: float = 1e-3, dist_tol_mm: float = 0.05) -> bool:
+    a1 = c1["axis"]
+    a2 = c2["axis"]
+    if _vec_cross_norm(a1, a2) > angle_tol:
+        return False
+    p1 = c1["origin_mm"]
+    p2 = c2["origin_mm"]
+    diff = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]]
+    return _vec_cross_norm(diff, a1) <= dist_tol_mm
+
+
+def _cluster_coaxial_cylinders(cylinders: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    groups: list[list[dict[str, Any]]] = []
+    for c in cylinders:
+        placed = False
+        for g in groups:
+            if _axes_coaxial(g[0], c):
+                g.append(c)
+                placed = True
+                break
+        if not placed:
+            groups.append([c])
+    return groups
+
+
+def _cluster_coplanar_planes(planes: list[dict[str, Any]], normal_tol: float = 1e-3, offset_tol_mm: float = 0.05) -> list[list[dict[str, Any]]]:
+    groups: list[list[dict[str, Any]]] = []
+    for p in planes:
+        n = p["normal"]
+        d = p["signed_offset_mm"]
+        placed = False
+        for g in groups:
+            gn = g[0]["normal"]
+            gd = g[0]["signed_offset_mm"]
+            dot = _vec_dot(n, gn)
+            if abs(abs(dot) - 1.0) <= normal_tol:
+                signed_d = d if dot > 0 else -d
+                if abs(signed_d - gd) <= offset_tol_mm:
+                    g.append(p)
+                    placed = True
+                    break
+        if not placed:
+            groups.append([p])
+    return groups
+
+
+def _value_present(target_mm: float, values_mm: list[float], tol_mm: float = TOL_MM) -> bool:
+    return any(abs(v - target_mm) <= tol_mm for v in values_mm)
+
+
+def _find_topological_chain(
+    target_mm: float,
+    dims: list[dict[str, Any]],
+    tol_mm: float = TOL_MM,
+    max_hops: int = 4,
+) -> tuple[str, list[tuple[str, float]]] | None:
+    """Find a connected topological chain of >=2 linear dimensions in the same view
+    whose shared ``reference_fingerprint_sha256`` nodes sum to ``target_mm``.
+
+    Unlike a naive numeric sum, two unrelated dimensions (e.g. two independent grooves)
+    do NOT share an entity fingerprint node and therefore never produce a false pass.
+    """
+    by_view: dict[str, dict[str, list[tuple[str, float, str]]]] = {}
+    for d in dims:
+        v = _dim_value_mm(d)
+        if v is None or v <= 0 or v >= target_mm + tol_mm:
+            continue
+        if d.get("diametric"):
+            continue
+        ae = d.get("attached_entities") or []
+        if len(ae) != 2:
+            continue
+        fp0 = ae[0].get("reference_fingerprint_sha256")
+        fp1 = ae[1].get("reference_fingerprint_sha256")
+        if not fp0 or not fp1 or fp0 == fp1:
+            continue
+        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+        adj = by_view.setdefault(view_key, {})
+        adj.setdefault(fp0, []).append((fp1, v, aid))
+        adj.setdefault(fp1, []).append((fp0, v, aid))
+
+    for view_key, adj in by_view.items():
+        # DFS over simple paths of length 2..max_hops
+        for start_node in adj:
+            stack: list[tuple[str, float, set[str], list[tuple[str, float]]]] = [
+                (start_node, 0.0, {start_node}, [])
+            ]
+            while stack:
+                node, total, visited, path = stack.pop()
+                if len(path) >= 2 and abs(total - target_mm) <= tol_mm:
+                    return (view_key, path)
+                if len(path) >= max_hops or total >= target_mm + tol_mm:
+                    continue
+                for nxt, val, aid in adj.get(node, []):
+                    if nxt in visited:
+                        continue
+                    nxt_total = total + val
+                    if nxt_total <= target_mm + tol_mm:
+                        stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
+    return None
+
+
+def _find_sum_pair(target_mm: float, values_mm: list[float], tol_mm: float = TOL_MM) -> tuple[float, float] | None:
+    """Return (a, b) if target_mm equals a + b for two dimensions already on the drawing."""
+    n = len(values_mm)
+    for i in range(n):
+        a = values_mm[i]
+        if a <= 0 or a >= target_mm:
+            continue
+        for j in range(i + 1, n):
+            b = values_mm[j]
+            if b <= 0 or b >= target_mm:
+                continue
+            if abs((a + b) - target_mm) <= tol_mm:
+                return (a, b)
+    return None
+
+
+def _extract_texts_from_annotation(ann: dict[str, Any]) -> list[str]:
+    """Collect non-empty text strings from an annotation's ``text_reads`` evidence."""
+    texts: list[str] = []
+    tr = ann.get("text_reads")
+    if isinstance(tr, dict):
+        for v in tr.values():
+            if isinstance(v, dict):
+                for key in ("text", "value", "raw_text"):
+                    s = v.get(key)
+                    if isinstance(s, str) and s.strip():
+                        texts.append(s.strip())
+            elif isinstance(v, list):
+                for item in v:
+                    if isinstance(item, dict):
+                        for key in ("text", "value", "raw_text"):
+                            s = item.get(key)
+                            if isinstance(s, str) and s.strip():
+                                texts.append(s.strip())
+                    elif isinstance(item, str) and item.strip():
+                        texts.append(item.strip())
+            elif isinstance(v, str) and v.strip():
+                texts.append(v.strip())
+    return texts
+
+
+def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Deterministic GD&T check: DatumTag (swAnnotationType_e=2) vs GTol (swAnnotationType_e=5)."""
+    declared_datums: set[str] = set()
+    gtol_count = 0
+    referenced_datums: set[str] = set()
+    findings: list[dict[str, Any]] = []
+
+    gdt_ev = data.get("gdt_evidence")
+    if isinstance(gdt_ev, dict):
+        for dm in gdt_ev.get("datums") or []:
+            lbl = str(dm.get("label") or "").strip().upper()
+            if lbl:
+                declared_datums.add(lbl)
+        for gt in gdt_ev.get("gtols") or []:
+            gtol_count += 1
+            parts = gt.get("parts") or {}
+            sym = str(parts.get("frame_symbol_1") or "").strip().upper()
+            gt_datums: list[str] = []
+            for dk in ("datum_1", "datum_2", "datum_3"):
+                dv = str(parts.get(dk) or "").strip().upper()
+                for tok in re.findall(r"\b([A-Z]{1,2})\b", dv):
+                    if tok not in ("M", "L", "S", "P", "F", "E", "U", "CZ"):
+                        referenced_datums.add(tok)
+                        gt_datums.append(tok)
+            gname = str(gt.get("annotation_name") or "?")
+            if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
+                if gt_datums and "RUN" not in sym:
+                    findings.append({
+                        "severity": "warning",
+                        "rule": "GTOL_FORM_WITH_DATUM",
+                        "message": f"GTol '{gname}' ({sym}) : tolérance de forme avec référence ({', '.join(gt_datums)}).",
+                    })
+            elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
+                if not gt_datums:
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_MISSING_REQUIRED_DATUM",
+                        "message": f"GTol '{gname}' ({sym}) : aucune référence indiquée alors qu'elle est requise.",
+                    })
+            elif sym and "POSI" in sym:
+                if len(gt_datums) < 2:
+                    findings.append({
+                        "severity": "warning",
+                        "rule": "GTOL_POSITION_INCOMPLETE_DATUMS",
+                        "message": (
+                            f"GTol '{gname}' ({sym}) : localisation définie avec {len(gt_datums)} référence(s) "
+                            f"({', '.join(gt_datums) if gt_datums else 'aucune'}). Vérifier si B/C sont nécessaires."
+                        ),
+                    })
+    else:
+        for view_ev in data.get("annotation_view_evidence") or []:
+            for ann in view_ev.get("annotations") or []:
+                code = ann.get("annotation_type_code")
+                texts = _extract_texts_from_annotation(ann)
+                if code == 2:  # swDatumTag
+                    for t in texts:
+                        m = re.fullmatch(r"\s*([A-Z]{1,2})\s*", t)
+                        if m:
+                            declared_datums.add(m.group(1))
+                elif code == 5:  # swGTol
+                    gtol_count += 1
+                    joined = " ".join(texts)
+                    for tok in re.findall(r"\b([A-HJKN-OQRT-Z])\b", joined):
+                        if tok in declared_datums or len(tok) == 1:
+                            referenced_datums.add(tok)
+
+    missing_datums = sorted(referenced_datums - declared_datums)
+    unused_datums = sorted(declared_datums - referenced_datums)
+
+    if missing_datums:
+        findings.append({
+            "severity": "error",
+            "rule": "GTOL_MISSING_DATUM_DECLARATION",
+            "message": (
+                "Référence(s) citée(s) dans un cadre géométrique (GTol) mais non déclarée(s) comme DatumTag sur le plan : "
+                + ", ".join(missing_datums)
+                + "."
+            ),
+        })
+    if unused_datums:
+        findings.append({
+            "severity": "info",
+            "rule": "DATUM_UNUSED",
+            "message": (
+                "Référence(s) DatumTag déclarée(s) mais non utilisée(s) dans un cadre GTol extrait : "
+                + ", ".join(unused_datums)
+                + "."
+            ),
+        })
+
+    summary = {
+        "datum_tags": sorted(declared_datums),
+        "gtol_count": gtol_count,
+        "referenced_datums": sorted(referenced_datums),
+        "missing_datum_declarations": missing_datums,
+        "unused_datums": unused_datums,
+    }
+    return summary, findings
+
+
+def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
+    dims = data.get("dimensions") or []
+    notes = data.get("notes") or []
+    cyl_comps = data.get("cylindrical_face_comparisons") or []
+
+    dim_values_mm: list[float] = []
+    diametric_values_mm: list[float] = []
+    unattached_dims: list[str] = []
+    driven_dims: list[str] = []
+    ref_dims: list[str] = []
+
+    for d in dims:
+        aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+        ref_ev = d.get("reference_dimension_evidence") or {}
+        parts = d.get("display_text_parts")
+        prefix_s = str(parts.get("prefix") or "").strip() if isinstance(parts, dict) else ""
+        suffix_s = str(parts.get("suffix") or "").strip() if isinstance(parts, dict) else ""
+        is_ref_parens = prefix_s.startswith("(") and suffix_s.endswith(")")
+        is_reference = (isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True) or is_ref_parens
+        if is_reference:
+            ref_dims.append(aid)
+            # Reference dimensions (in parentheses) are indicative only and do not count for coverage
+            continue
+
+        v = _dim_value_mm(d)
+        if v is not None:
+            dim_values_mm.append(round(v, 4))
+            if d.get("diametric"):
+                diametric_values_mm.append(round(v, 4))
+        # Also collect diameters/values embedded in hole callout display_text_parts
+        if isinstance(parts, dict):
+            combined = " ".join(str(x) for x in parts.values() if x)
+            for num_str in re.findall(r"<MOD-DIAM>\s*(\d+(?:[.,]\d+)?)", combined):
+                val_f = float(num_str.replace(",", "."))
+                dim_values_mm.append(round(val_f, 4))
+                diametric_values_mm.append(round(val_f, 4))
+            for thr in re.findall(r"\b(M(?:2\.5|2|3|4|5|6|8|10|12|14|16|20|24))\b", combined):
+                if thr in ISO_METRIC_TAP_DRILL_MM:
+                    tap_d = ISO_METRIC_TAP_DRILL_MM[thr]
+                    dim_values_mm.append(tap_d)
+                    diametric_values_mm.append(tap_d)
+        if d.get("attachment_status") not in ("entities_returned", "attached", "returned", "ok", None):
+            unattached_dims.append(aid)
+        if d.get("driven_state") is True:
+            driven_dims.append(aid)
+
+    # ISO 2768 mention check in notes and part custom properties (title block)
+    iso2768_mentions: list[str] = []
+    for n in notes:
+        txt = str(n.get("text") or "")
+        for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
+            iso2768_mentions.append(m.strip())
+    mg_for_props = data.get("model_geometry_evidence")
+    if isinstance(mg_for_props, dict):
+        cp_block = mg_for_props.get("custom_properties") or {}
+        cp_dict = cp_block.get("properties") or {}
+        if isinstance(cp_dict, dict):
+            for prop_name, prop_vals in cp_dict.items():
+                if isinstance(prop_vals, dict):
+                    txt = f"{prop_vals.get('resolved') or ''} {prop_vals.get('raw') or ''}"
+                    for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
+                        iso2768_mentions.append(f"{prop_name}: {m.strip()}")
+
+    gdt_for_notes = data.get("gdt_evidence")
+    if isinstance(gdt_for_notes, dict):
+        for sfn in gdt_for_notes.get("sheet_format_notes") or []:
+            txt = str(sfn.get("text") or "")
+            for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
+                iso2768_mentions.append(f"sheet_format: {m.strip()}")
+
+    # Detect multi-configuration / multi-state drawings
+    model_ids = data.get("model_identity_evidence") or []
+    configs = sorted({
+        str(m.get("configuration"))
+        for m in model_ids
+        if isinstance(m, dict) and m.get("configuration")
+    } | {
+        str(d.get("configuration"))
+        for d in dims
+        if isinstance(d, dict) and d.get("configuration")
+    })
+    is_multi_config = len(configs) > 1
+
+    report: dict[str, Any] = {
+        "drawing_file_name": data.get("drawing_file_name"),
+        "solidworks_revision": data.get("solidworks_revision"),
+        "phase_2d_summary": {
+            "dimension_count": len(dims),
+            "linear_or_diametric_value_count": len(dim_values_mm),
+            "diametric_value_count": len(diametric_values_mm),
+            "note_count": len(notes),
+            "iso2768_mentions": iso2768_mentions,
+            "annotation_feature_link_count": len(data.get("annotation_feature_links") or []),
+            "cylindrical_face_comparison_count": len(cyl_comps),
+            "unattached_dimension_ids": unattached_dims,
+            "driven_dimension_ids": driven_dims,
+            "reference_dimension_ids": ref_dims,
+            "is_multi_configuration": is_multi_config,
+            "configurations": configs,
+        },
+        "phase_3d_checks": None,
+        "findings": [],
+    }
+
+    if is_multi_config:
+        report["findings"].append({
+            "severity": "info",
+            "rule": "MULTI_CONFIGURATION_DRAWING",
+            "message": (
+                f"Plan multi-configurations détecté ({len(configs)} configs : {', '.join(configs)}). "
+                "Les écarts 3D/2D sont passés en 'warning' tant que chaque configuration n'est pas extraite séparément."
+            ),
+        })
+
+    has_sheet_template = bool(
+        isinstance(gdt_for_notes, dict) and gdt_for_notes.get("sheet_templates")
+    )
+    if not iso2768_mentions and not has_sheet_template:
+        report["findings"].append({
+            "severity": "info",
+            "rule": "ISO2768_NOTE_MISSING",
+            "message": "Aucune mention ISO 2768 détectée dans les notes extraites.",
+        })
+
+    model_geom = data.get("model_geometry_evidence")
+    if not isinstance(model_geom, dict):
+        report["findings"].append({
+            "severity": "warning",
+            "rule": "MODEL_GEOMETRY_MISSING",
+            "message": (
+                "Le bloc 'model_geometry_evidence' est absent. "
+                "Relance l'extracteur avec --include-model-geometry pour activer les contrôles "
+                "boîte englobante, faces cylindriques/planes et relations d'esquisse."
+            ),
+        })
+        return report
+
+    is_weldment = bool(model_geom.get("is_weldment"))
+    if is_weldment:
+        report["findings"].append({
+            "severity": "info",
+            "rule": "WELDMENT_PART_DETECTED",
+            "message": (
+                "Pièce mécano-soudée (construction soudée / liste des pièces soudées) détectée : "
+                "les écarts BBox/cylindres sont passés en 'warning' (règles pièce usinée non bloquantes)."
+            ),
+        })
+    downgrade_machined_errors = is_multi_config or is_weldment
+
+    # Phase 1: Bounding box coverage
+    bbox = model_geom.get("bounding_box") or {}
+    bbox_missing: list[float] = []
+    bbox_sizes = bbox.get("size_sorted_desc_mm") or []
+    for sz in bbox_sizes:
+        sz_f = float(sz)
+        if not _value_present(sz_f, dim_values_mm):
+            chain = _find_topological_chain(sz_f, dims)
+            if chain is not None:
+                view_key, chain_path = chain
+                expr = " + ".join(f"{val:.2f}" for _, val in chain_path)
+                report["findings"].append({
+                    "severity": "info",
+                    "rule": "BBOX_COVERED_BY_CHAIN",
+                    "message": (
+                        f"Cote hors-tout {sz_f:.2f} mm couverte par une chaîne topologique continue "
+                        f"dans '{view_key}' ({expr} mm)."
+                    ),
+                })
+                continue
+            sum_pair = _find_sum_pair(sz_f, dim_values_mm)
+            if sum_pair is not None:
+                report["findings"].append({
+                    "severity": "warning",
+                    "rule": "BBOX_POSSIBLE_SUM",
+                    "message": (
+                        f"Cote hors-tout {sz_f:.2f} mm absente en cote directe ; somme numérique indicative trouvée "
+                        f"({sum_pair[0]:.2f} + {sum_pair[1]:.2f} mm). "
+                        "À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, "
+                        "et non de deux cotes indépendantes."
+                    ),
+                })
+                continue
+            bbox_missing.append(round(sz_f, 3))
+            is_non_integer = abs(sz_f - round(sz_f)) > 0.01
+            report["findings"].append({
+                "severity": "warning" if (is_non_integer or downgrade_machined_errors) else "error",
+                "rule": "BBOX_DIM_MISSING",
+                "message": (
+                    f"Cote hors-tout {sz_f:.2f} mm absente des cotes contrôlées du plan : il faut l'ajouter sur le plan"
+                    + (" (valeur non entière : vérifier si pièce inclinée/congé/chanfrein)." if is_non_integer else ".")
+                ),
+            })
+
+    # Phase 1 + 2: Cylindrical faces & coaxial clustering
+    cylinders = model_geom.get("cylindrical_faces") or []
+    coaxial_groups = _cluster_coaxial_cylinders(cylinders)
+    unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
+    missing_diameters: list[float] = []
+    iso_tap_drill_values = set(ISO_METRIC_TAP_DRILL_MM.values())
+    for diam in unique_diameters:
+        # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
+        if not _value_present(diam, dim_values_mm) and not _value_present(diam / 2.0, dim_values_mm):
+            is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
+            if is_likely_tap_drill:
+                report["findings"].append({
+                    "severity": "info",
+                    "rule": "LIKELY_ISO_TAP_DRILL",
+                    "message": (
+                        f"Cylindre Ø{diam:.3f} mm non coté directement : correspond à un avant-trou métrique ISO "
+                        "(M3/M4/M5/M6/M8/M10/M12), non bloquant."
+                    ),
+                })
+            else:
+                missing_diameters.append(diam)
+                report["findings"].append({
+                    "severity": "warning" if downgrade_machined_errors else "error",
+                    "rule": "CYLINDER_DIAMETER_MISSING",
+                    "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
+                })
+
+    # Phase 2: Coplanar planes
+    planes = model_geom.get("planar_faces") or []
+    coplanar_groups = _cluster_coplanar_planes(planes)
+
+    report["phase_3d_checks"] = {
+        "model_file_name": model_geom.get("model_file_name"),
+        "bounding_box_sorted_desc_mm": bbox_sizes,
+        "bounding_box_missing_mm": bbox_missing,
+        "cylindrical_face_count": len(cylinders),
+        "coaxial_axis_group_count": len(coaxial_groups),
+        "unique_cylinder_diameters_mm": unique_diameters,
+        "missing_cylinder_diameters_mm": missing_diameters,
+        "planar_face_count": len(planes),
+        "coplanar_plane_group_count": len(coplanar_groups),
+        "sketch_relation_summary": model_geom.get("sketch_relation_summary") or {},
+    }
+
+    if len(coaxial_groups) < len(cylinders):
+        report["findings"].append({
+            "severity": "info",
+            "rule": "COAXIAL_GROUPING_APPLIED",
+            "message": (
+                f"{len(cylinders)} faces cylindriques regroupées en {len(coaxial_groups)} axes coaxiaux "
+                "(aucun entraxe exigé entre cylindres coaxiaux)."
+            ),
+        })
+    if len(coplanar_groups) < len(planes):
+        report["findings"].append({
+            "severity": "info",
+            "rule": "COPLANAR_GROUPING_APPLIED",
+            "message": (
+                f"{len(planes)} faces planes regroupées en {len(coplanar_groups)} plans coplanaires "
+                "(une seule cote de hauteur couvre le groupe)."
+            ),
+        })
+
+    gdt_summary, gdt_findings = _analyze_gtols_and_datums(data)
+    report["gdt_summary"] = gdt_summary
+    report["findings"].extend(gdt_findings)
+
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Analyze SOLIDWORKS extractor JSON (Phases 1+2).")
+    parser.add_argument("input_json", type=Path, help="Path to extractor JSON file.")
+    parser.add_argument("--out", type=Path, default=None, help="Optional output JSON report path.")
+    args = parser.parse_args(argv)
+
+    with args.input_json.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    report = analyze_drawing(data)
+    text = json.dumps(report, ensure_ascii=False, indent=2)
+    if args.out is not None:
+        args.out.write_text(text + "\n", encoding="utf-8")
+        print(f"Report written to {args.out}")
+    else:
+        print(text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

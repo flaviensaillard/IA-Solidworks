@@ -1,0 +1,512 @@
+"""Read-only 3D model geometry and sketch relation extractor for SOLIDWORKS.
+
+Designed to be called optionally from ``solidworks_probe`` without modifying
+existing 2D drawing extraction behavior. Extracts:
+- Part bounding box (L x W x H in mm)
+- Solid body cylindrical faces (diameter, axis, origin, area)
+- Solid body planar faces (normal, origin, signed offset, area)
+- Sketch relations (concentric, collinear, midpoint, parallel, symmetric, equal...)
+
+All SOLIDWORKS COM values are read-only; no save, rebuild, or edit calls are made.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+# SolidWorks swConstraintType_e (subset of most relevant sketch relations)
+SW_CONSTRAINT_TYPE_NAMES: dict[int, str] = {
+    0: "sgINVALID",
+    1: "sgDISTANCE",
+    2: "sgANGLE",
+    3: "sgRADIUS",
+    4: "sgDIAMETER",
+    5: "sgOFFSET",
+    6: "sgHORIZONTAL",
+    7: "sgVERTICAL",
+    8: "sgCOLINEAR",
+    9: "sgPERPENDICULAR",
+    10: "sgPARALLEL",
+    11: "sgTANGENT",
+    12: "sgCONCENTRIC",
+    13: "sgCORADIAL",
+    14: "sgMIDPOINT",
+    15: "sgSYMMETRIC",
+    16: "sgCOINCIDENT",
+    17: "sgEQUAL",
+    18: "sgFIXED",
+    19: "sgATMIDDLE",
+    20: "sgATINTERSECT",
+    21: "sgATPIERCE",
+}
+
+
+def _com_value(obj: Any, attr: str) -> Any:
+    """Safely read a SOLIDWORKS COM property or zero-arg method."""
+    val = getattr(obj, attr)
+    return val() if callable(val) else val
+
+
+def _safe_float_list(seq: Any, expected_len: int | None = None) -> list[float] | None:
+    if seq is None:
+        return None
+    try:
+        vals = [float(x) for x in seq]
+    except Exception:
+        return None
+    if expected_len is not None and len(vals) != expected_len:
+        return None
+    if not all(math.isfinite(v) for v in vals):
+        return None
+    return vals
+
+
+def _extract_part_box(part_doc: Any, warnings: list[str], *, typed: Any = None) -> dict[str, Any]:
+    """Extract TRUE solid-body bounding box in mm (excludes hidden sketches/axes).
+
+    Uses union of ``IBody2.GetBodyBox()`` across all visible solid bodies (swSolidBody = 0),
+    falling back to ``IPartDoc.GetPartBox(True)`` only if no solid body box is returned.
+    """
+    min_xyz = [float("inf"), float("inf"), float("inf")]
+    max_xyz = [float("-inf"), float("-inf"), float("-inf")]
+    source = "IBody2.GetBodyBox"
+    body_count = 0
+
+    try:
+        bodies = part_doc.GetBodies2(0, True)  # 0 = swSolidBody, True = visible only
+        if bodies:
+            for body_raw in bodies:
+                body = _cast(typed, body_raw, "IBody2")
+                try:
+                    bb = _safe_float_list(_com_value(body, "GetBodyBox"), 6)
+                except Exception:
+                    bb = None
+                if bb is not None:
+                    body_count += 1
+                    for i in range(3):
+                        min_xyz[i] = min(min_xyz[i], bb[i])
+                        max_xyz[i] = max(max_xyz[i], bb[i + 3])
+    except Exception as exc:
+        warnings.append(f"GetBodies2(0, True) for body box failed: {exc}")
+
+    if body_count == 0:
+        source = "IPartDoc.GetPartBox(True)"
+        try:
+            box = part_doc.GetPartBox(True)
+        except Exception as exc:
+            warnings.append(f"GetPartBox(True) failed: {exc}")
+            return {"status": "error", "error": str(exc)}
+        vals = _safe_float_list(box, 6)
+        if vals is None:
+            return {"status": "unavailable", "raw": None}
+        min_xyz = vals[:3]
+        max_xyz = vals[3:]
+
+    x0, y0, z0 = (v * 1000.0 for v in min_xyz)
+    x1, y1, z1 = (v * 1000.0 for v in max_xyz)
+    dims = sorted([abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)], reverse=True)
+    return {
+        "status": "returned",
+        "source": source,
+        "solid_body_count": body_count,
+        "unit": "mm",
+        "min_mm": [round(x0, 6), round(y0, 6), round(z0, 6)],
+        "max_mm": [round(x1, 6), round(y1, 6), round(z1, 6)],
+        "size_xyz_mm": [round(abs(x1 - x0), 6), round(abs(y1 - y0), 6), round(abs(z1 - z0), 6)],
+        "size_sorted_desc_mm": [round(d, 6) for d in dims],
+    }
+
+
+def _cast(typed: Any, obj: Any, interface: str) -> Any:
+    if obj is None or typed is None:
+        return obj
+    try:
+        res = typed(obj, interface)
+        return res if res is not None else obj
+    except Exception:
+        return obj
+
+
+def _extract_brep_faces(
+    model_doc: Any, warnings: list[str], *, typed: Any = None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Extract cylindrical and planar faces from solid bodies (swSolidBody = 0)."""
+    cylinders: list[dict[str, Any]] = []
+    planes: list[dict[str, Any]] = []
+    try:
+        bodies = model_doc.GetBodies2(0, True)  # 0 = swSolidBody, True = visible only
+    except Exception as exc:
+        warnings.append(f"GetBodies2(0, True) failed: {exc}")
+        return cylinders, planes
+    if not bodies:
+        return cylinders, planes
+
+    cyl_idx = 0
+    pln_idx = 0
+    for body_raw in bodies:
+        body = _cast(typed, body_raw, "IBody2")
+        try:
+            faces = body.GetFaces()
+        except Exception as exc:
+            warnings.append(f"body.GetFaces() failed: {exc}")
+            continue
+        if not faces:
+            continue
+        for face_raw in faces:
+            face = _cast(typed, face_raw, "IFace2")
+            try:
+                surf = _cast(typed, face.GetSurface(), "ISurface")
+                if surf is None:
+                    continue
+                area_m2 = None
+                try:
+                    area_m2 = float(face.GetArea())
+                except Exception:
+                    pass
+                is_cyl = bool(surf.IsCylinder()) if hasattr(surf, "IsCylinder") else False
+                is_pln = bool(surf.IsPlane()) if hasattr(surf, "IsPlane") else False
+                if is_cyl:
+                    params = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
+                    if params is not None:
+                        ox, oy, oz, ax, ay, az, rad_m = params
+                        cyl_idx += 1
+                        cylinders.append({
+                            "face_id": f"cyl_{cyl_idx:04d}",
+                            "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
+                            "axis": [round(ax, 8), round(ay, 8), round(az, 8)],
+                            "radius_mm": round(rad_m * 1000.0, 6),
+                            "diameter_mm": round(rad_m * 2000.0, 6),
+                            "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                        })
+                elif is_pln:
+                    params = _safe_float_list(_com_value(surf, "PlaneParams"), 6)
+                    if params is not None:
+                        nx, ny, nz, ox, oy, oz = params
+                        n_len = math.sqrt(nx * nx + ny * ny + nz * nz)
+                        if n_len > 0:
+                            nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
+                        offset_mm = (nx * ox + ny * oy + nz * oz) * 1000.0
+                        pln_idx += 1
+                        planes.append({
+                            "face_id": f"pln_{pln_idx:04d}",
+                            "normal": [round(nx, 8), round(ny, 8), round(nz, 8)],
+                            "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
+                            "signed_offset_mm": round(offset_mm, 6),
+                            "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                        })
+            except Exception as exc:
+                warnings.append(f"Face inspection failed: {exc}")
+    return cylinders, planes
+
+
+def _extract_sketch_relations_and_weldment(
+    model_doc: Any, warnings: list[str], *, typed: Any = None
+) -> tuple[list[dict[str, Any]], bool, list[str]]:
+    """Walk feature tree and extract sketch relations + weldment detection."""
+    relations: list[dict[str, Any]] = []
+    weldment_features: list[str] = []
+    try:
+        feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
+    except Exception as exc:
+        warnings.append(f"FirstFeature failed: {exc}")
+        return relations, False, weldment_features
+
+    seen_features = 0
+    while feat is not None and seen_features < 5000:
+        seen_features += 1
+        try:
+            type_name = str(_com_value(feat, "GetTypeName2") or "")
+            feat_name = str(_com_value(feat, "Name") or "")
+            if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat", "SolidBodyFolder"):
+                if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat"):
+                    weldment_features.append(f"{type_name}:{feat_name}")
+            if type_name in ("ProfileFeature", "3DProfileFeature"):
+                sketch = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
+                if sketch is not None:
+                    rel_mgr = _cast(typed, _com_value(sketch, "RelationManager"), "ISketchRelationManager")
+                    if rel_mgr is not None:
+                        rels = rel_mgr.GetRelations(0)  # 0 = swAll
+                        if rels:
+                            for rel_raw in rels:
+                                rel = _cast(typed, rel_raw, "ISketchRelation")
+                                try:
+                                    rtype = int(_com_value(rel, "GetRelationType"))
+                                except Exception:
+                                    rtype = 0
+                                relations.append({
+                                    "sketch_name": feat_name,
+                                    "sketch_type": type_name,
+                                    "relation_type_code": rtype,
+                                    "relation_type_name": SW_CONSTRAINT_TYPE_NAMES.get(rtype, f"sgCODE_{rtype}"),
+                                })
+        except Exception as exc:
+            warnings.append(f"Sketch relation scan warning on feature {seen_features}: {exc}")
+        try:
+            feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
+        except Exception:
+            break
+    return relations, bool(weldment_features), weldment_features
+
+
+def _extract_custom_properties(
+    model_doc: Any, warnings: list[str], *, typed: Any = None, config_name: str = ""
+) -> dict[str, Any]:
+    """Read-only extraction of custom properties from a SOLIDWORKS ModelDoc2."""
+    props: dict[str, dict[str, str]] = {}
+    try:
+        m_doc = _cast(typed, model_doc, "IModelDoc2")
+        ext = _cast(typed, _com_value(m_doc, "Extension"), "IModelDocExtension")
+        cpm = _cast(typed, ext.CustomPropertyManager(config_name), "ICustomPropertyManager")
+        names = _com_value(cpm, "GetNames")
+        if names:
+            for name in names:
+                name_s = str(name)
+                try:
+                    # Get4(FieldName, UseCached, ValOut, ResolvedValOut) -> tuple/bool
+                    res = cpm.Get4(name_s, False, "", "")
+                    raw_val = ""
+                    resolved_val = ""
+                    if isinstance(res, tuple):
+                        # pywin32 early-bound typically returns (ret, val_out, resolved_out)
+                        if len(res) >= 3:
+                            raw_val = str(res[1] or "")
+                            resolved_val = str(res[2] or "")
+                        elif len(res) == 2:
+                            raw_val = str(res[0] or "")
+                            resolved_val = str(res[1] or "")
+                    props[name_s] = {"raw": raw_val, "resolved": resolved_val}
+                except Exception as exc:
+                    warnings.append(f"CustomProperty Get4 failed for '{name_s}': {exc}")
+    except Exception as exc:
+        warnings.append(f"CustomPropertyManager('{config_name}') failed: {exc}")
+    return {"config_name": config_name, "property_count": len(props), "properties": props}
+
+
+def _extract_material_and_config_props(
+    model_doc: Any, part_doc: Any, warnings: list[str], *, typed: Any = None
+) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Read-only extraction of material name and configuration-specific custom properties."""
+    materials: dict[str, str] = {}
+    config_props: dict[str, dict[str, Any]] = {}
+    try:
+        m_doc = _cast(typed, model_doc, "IModelDoc2")
+        cfg_names = _com_value(m_doc, "GetConfigurationNames") or []
+    except Exception as exc:
+        warnings.append(f"GetConfigurationNames failed: {exc}")
+        cfg_names = []
+
+    for cfg in cfg_names:
+        cfg_s = str(cfg)
+        try:
+            mat = part_doc.GetMaterialPropertyName2(cfg_s, "")
+            materials[cfg_s] = str(mat or "")
+        except Exception as exc:
+            warnings.append(f"GetMaterialPropertyName2('{cfg_s}') failed: {exc}")
+        config_props[cfg_s] = _extract_custom_properties(
+            model_doc, warnings, typed=typed, config_name=cfg_s
+        )
+    return materials, config_props
+
+
+def _extract_sheet_templates(drawing_doc: Any, *, typed: Any = None) -> list[dict[str, str]]:
+    """Read-only list of sheet names and their .slddrt template paths."""
+    templates: list[dict[str, str]] = []
+    try:
+        names = _com_value(drawing_doc, "GetSheetNames") or []
+        for name in names:
+            name_s = str(name)
+            tpl = ""
+            try:
+                sheet = _cast(typed, drawing_doc.Sheet(name_s), "ISheet")
+                tpl = str(_com_value(sheet, "GetTemplateName") or "")
+            except Exception:
+                pass
+            templates.append({"sheet_name": name_s, "template_path": tpl})
+    except Exception:
+        pass
+    return templates
+
+
+def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[str, Any]:
+    """Read-only extraction of DatumTag labels and GTol frames from all drawing views."""
+    warnings: list[str] = []
+    datums: list[dict[str, Any]] = []
+    gtols: list[dict[str, Any]] = []
+    sheet_format_notes: list[dict[str, str]] = []
+    sheet_templates: list[dict[str, str]] = []
+
+    view_list: list[Any] = []
+    try:
+        drawing_doc = _cast(typed, drawing_document, "IDrawingDoc")
+        sheet_templates = _extract_sheet_templates(drawing_doc, typed=typed)
+        # IDrawingDoc.GetViews() returns views across ALL sheets without changing active sheet
+        raw_sheets = _com_value(drawing_doc, "GetViews")
+        if raw_sheets:
+            for sheet_group in raw_sheets:
+                if isinstance(sheet_group, (list, tuple)):
+                    view_list.extend(sheet_group)
+                elif sheet_group is not None:
+                    view_list.append(sheet_group)
+        if not view_list:
+            v_iter = drawing_doc.GetFirstView()
+            while v_iter is not None and len(view_list) < 500:
+                view_list.append(v_iter)
+                vo = _cast(typed, v_iter, "IView")
+                nxt = vo.GetNextView
+                v_iter = nxt() if callable(nxt) else nxt
+    except Exception as exc:
+        return {"schema_version": "1.0.2", "datums": [], "gtols": [], "warnings": [f"GetViews failed: {exc}"]}
+
+    seen_views = 0
+    seen_annotations = 0
+    for v_iter in view_list:
+        seen_views += 1
+        view_obj = _cast(typed, v_iter, "IView")
+        try:
+            view_name = str(_com_value(view_obj, "Name") or "")
+        except Exception:
+            view_name = ""
+
+        anns = []
+        try:
+            raw_anns = view_obj.GetAnnotations()
+            if raw_anns:
+                anns = list(raw_anns)
+        except Exception as exc:
+            warnings.append(f"GetAnnotations failed on '{view_name}': {exc}")
+        if not anns:
+            try:
+                cur = _com_value(view_obj, "GetFirstAnnotation3")
+                while cur is not None and len(anns) < 2000:
+                    anns.append(cur)
+                    cur_ann = _cast(typed, cur, "IAnnotation")
+                    cur = _com_value(cur_ann, "GetNext3")
+            except Exception as exc:
+                warnings.append(f"GetFirstAnnotation3 fallback failed on '{view_name}': {exc}")
+
+        for ann_raw in anns:
+            seen_annotations += 1
+            ann = _cast(typed, ann_raw, "IAnnotation")
+            try:
+                atype = int(_com_value(ann, "GetType"))
+            except Exception as exc:
+                warnings.append(f"IAnnotation.GetType failed on '{view_name}': {exc}")
+                continue
+            try:
+                aname = str(_com_value(ann, "GetName") or "")
+            except Exception:
+                aname = ""
+            if atype == 6:  # swNote (includes fixed sheet-format / title-block notes)
+                try:
+                    spec_n = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "INote")
+                    ntxt = str(_com_value(spec_n, "GetText") or "").strip()
+                    if ntxt:
+                        sheet_format_notes.append({"view": view_name, "annotation_name": aname, "text": ntxt})
+                except Exception:
+                    pass
+            elif atype == 2:  # swDatumTag
+                label = ""
+                try:
+                    spec = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "IDatumTag")
+                    label = str(_com_value(spec, "GetLabel") or "").strip()
+                except Exception as exc:
+                    warnings.append(f"IDatumTag.GetLabel failed on '{aname}': {exc}")
+                datums.append({"view": view_name, "annotation_name": aname, "label": label})
+            elif atype == 5:  # swGTol
+                parts: dict[str, str] = {}
+                try:
+                    spec = _cast(typed, _com_value(ann, "GetSpecificAnnotation"), "IGtol")
+                    # IGtol frames are 1-based in SolidWorks API
+                    try:
+                        sym = spec.GetFrameSymbols2(1)
+                        parts["frame_symbol_1"] = str(sym or "").strip()
+                    except Exception:
+                        parts["frame_symbol_1"] = ""
+                    try:
+                        vals = spec.GetFrameValues(1)
+                        if isinstance(vals, (list, tuple)):
+                            parts["tol_1"] = str(vals[0] or "").strip() if len(vals) > 0 else ""
+                            parts["tol_2"] = str(vals[1] or "").strip() if len(vals) > 1 else ""
+                            parts["datum_1"] = str(vals[2] or "").strip() if len(vals) > 2 else ""
+                            parts["datum_2"] = str(vals[3] or "").strip() if len(vals) > 3 else ""
+                            parts["datum_3"] = str(vals[4] or "").strip() if len(vals) > 4 else ""
+                        else:
+                            parts["frame_values_1"] = str(vals or "")
+                    except Exception:
+                        parts["frame_values_1"] = ""
+                    try:
+                        parts["raw_text"] = str(_com_value(spec, "GetFrameDiameterSymbols") or "")
+                    except Exception:
+                        pass
+                except Exception as exc:
+                    warnings.append(f"IGtol extraction failed on '{aname}': {exc}")
+                gtols.append({"view": view_name, "annotation_name": aname, "parts": parts})
+
+    return {
+        "schema_version": "1.0.2",
+        "views_scanned": seen_views,
+        "annotations_scanned": seen_annotations,
+        "datum_count": len(datums),
+        "datums": datums,
+        "gtol_count": len(gtols),
+        "gtols": gtols,
+        "sheet_format_note_count": len(sheet_format_notes),
+        "sheet_format_notes": sheet_format_notes,
+        "sheet_templates": sheet_templates,
+        "warnings": warnings,
+    }
+
+
+def extract_model_geometry_evidence(
+    model_doc: Any, model_file_name: str = "", *, typed: Any = None
+) -> dict[str, Any]:
+    """Extract read-only 3D B-Rep geometry, sketch relations, material, and custom properties."""
+    warnings: list[str] = []
+    part_doc = _cast(typed, model_doc, "IPartDoc")
+    bbox = _extract_part_box(part_doc, warnings, typed=typed)
+    cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
+    sketch_relations, is_weldment, weldment_features = _extract_sketch_relations_and_weldment(
+        model_doc, warnings, typed=typed
+    )
+    custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
+    materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
+
+    # Summarize relation counts
+    rel_counts: dict[str, int] = {}
+    for r in sketch_relations:
+        name = r["relation_type_name"]
+        rel_counts[name] = rel_counts.get(name, 0) + 1
+
+    active_cfg = ""
+    cfg_names: list[str] = []
+    try:
+        m_doc = _cast(typed, model_doc, "IModelDoc2")
+        cfg_names = [str(c) for c in (_com_value(m_doc, "GetConfigurationNames") or [])]
+        cfg_mgr = _cast(typed, _com_value(m_doc, "ConfigurationManager"), "IConfigurationManager")
+        active_cfg_obj = _cast(typed, _com_value(cfg_mgr, "ActiveConfiguration"), "IConfiguration")
+        active_cfg = str(_com_value(active_cfg_obj, "Name") or "")
+    except Exception:
+        pass
+
+    return {
+        "schema_version": "1.4.0",
+        "model_file_name": model_file_name,
+        "active_configuration": active_cfg,
+        "configuration_names": cfg_names,
+        "read_only": True,
+        "is_weldment": is_weldment,
+        "weldment_features": weldment_features,
+        "bounding_box": bbox,
+        "cylindrical_face_count": len(cylinders),
+        "cylindrical_faces": cylinders,
+        "planar_face_count": len(planes),
+        "planar_faces": planes,
+        "sketch_relation_count": len(sketch_relations),
+        "sketch_relation_summary": rel_counts,
+        "sketch_relations": sketch_relations,
+        "custom_properties": custom_props,
+        "materials_by_config": materials,
+        "config_custom_properties": config_props,
+        "warnings": warnings,
+    }
