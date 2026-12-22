@@ -40,7 +40,8 @@ SYSTEM_PROMPT = (
     "(vue, valeur en mm, lettre de référence, matériau ou traitement s'ils posent problème). "
     "Quand il y a des erreurs, termine par exactement : 'Sinon, je ne détecte pas d'autres erreurs.' "
     "(ne dis jamais que le plan 'semble correct' s'il contient des erreurs). "
-    "S'il n'y a aucune erreur ni avertissement, dis-le simplement en une ou deux phrases. "
+    "S'il n'y a aucune erreur ni avertissement, réponds exactement : "
+    "'Aucune erreur détectée, tu peux envoyer en fabrication !' "
     "N'invente JAMAIS de valeur ou de défaut qui n'est pas dans le JSON."
 )
 
