@@ -236,32 +236,32 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                     if tok not in ("M", "L", "S", "P", "F", "E", "U", "CZ"):
                         referenced_datums.add(tok)
                         gt_datums.append(tok)
-            gname = str(gt.get("annotation_name") or "?")
+            gname = str(gt.get("target_desc") or gt.get("annotation_name") or "?")
             gview = str(gt.get("view") or "?")
             if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
                 if gt_datums and "RUN" not in sym:
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_FORM_WITH_DATUM",
-                        "message": f"Sur la vue '{gview}', le GTol '{gname}' ({sym}) est une tolérance de forme avec référence ({', '.join(gt_datums)}).",
+                        "message": f"Sur la vue '{gview}', la tolérance de forme ({sym}) sur {gname} ne doit pas avoir de référence ({', '.join(gt_datums)}).",
                     })
             elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
                 if not gt_datums:
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_MISSING_REQUIRED_DATUM",
-                        "message": f"Sur la vue '{gview}', le GTol '{gname}' ({sym}) n'a aucune référence alors qu'elle est requise.",
+                        "message": f"Sur la vue '{gview}', la tolérance ({sym}) sur {gname} n'a aucune référence : il faut en ajouter une.",
                     })
             elif sym and "POSI" in sym:
                 if len(gt_datums) < 2:
                     suggested = [d for d in ("A", "B", "C") if d not in gt_datums]
                     findings.append({
-                        "severity": "warning",
+                        "severity": "error",
                         "rule": "GTOL_POSITION_INCOMPLETE_DATUMS",
                         "message": (
-                            f"Sur la vue '{gview}', la localisation '{gname}' n'est définie que par "
-                            f"{', '.join(gt_datums) if gt_datums else 'aucune référence'}. "
-                            f"Vérifie s'il ne faut pas ajouter {' / '.join(suggested[:2])}."
+                            f"Sur la vue '{gview}', la localisation sur {gname} n'est définie que par "
+                            f"{', '.join(gt_datums) if gt_datums else 'aucune référence'} : "
+                            f"il manque au moins une référence ({' / '.join(suggested[:2])})."
                         ),
                     })
     else:

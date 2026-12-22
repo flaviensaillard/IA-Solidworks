@@ -441,7 +441,24 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                         pass
                 except Exception as exc:
                     warnings.append(f"IGtol extraction failed on '{aname}': {exc}")
-                gtols.append({"view": view_name, "annotation_name": aname, "parts": parts})
+                target_desc = aname
+                try:
+                    attached = _com_value(ann, "GetAttachedEntities")
+                    if attached:
+                        for ent in attached:
+                            face = _cast(typed, ent, "IFace2")
+                            try:
+                                surf = _cast(typed, face.GetSurface(), "ISurface")
+                                if surf is not None and bool(surf.IsCylinder()):
+                                    cp = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
+                                    if cp is not None:
+                                        target_desc = f"Ø{cp[6] * 2000.0:.2f} mm ({aname})"
+                                        break
+                            except Exception:
+                                continue
+                except Exception:
+                    pass
+                gtols.append({"view": view_name, "annotation_name": aname, "target_desc": target_desc, "parts": parts})
 
     return {
         "schema_version": "1.0.2",
