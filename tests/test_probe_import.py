@@ -860,6 +860,50 @@ class SolidWorksProbeImportTests(unittest.TestCase):
         self.assertEqual(report["findings"], [])
         self.assertTrue(any("not proof" in item for item in report["limitations"]))
 
+    def test_native_source_identity_feature_links_and_unresolved_angular_evidence_are_preserved(self) -> None:
+        source = read_anonymized_edge_case_fixture()
+        source["extraction_kind"] = "solidworks_native_drawing_extraction"
+        source["drawing_source_identity"] = {
+            "file_name": source["drawing_file_name"],
+            "sha256": "a" * 64,
+            "integrity_status": "unchanged_during_extraction",
+        }
+        source["read_only_execution_evidence"] = {
+            "drawing_open_method": "ISldWorks.OpenDoc6",
+            "source_hash_unchanged": True,
+        }
+        source["model_identity_evidence"] = [
+            {"model_identity_id": "M0001", "configuration": "Default", "file_identity": {"sha256": "b" * 64}}
+        ]
+        source["annotation_feature_link_scope"] = "display_dimensions_with_directly_attached_faces_only"
+        source["annotation_feature_links"] = [
+            {"link_id": "FL00001", "annotation_id": "D-LINK", "feature_name": "Cut-Extrude1"}
+        ]
+        source["dimensions"][0]["model_identity_id"] = "M0001"
+        source["dimensions"][0]["annotation_feature_link_ids"] = ["FL00001"]
+        source["dimensions"][0]["angular_shorter_side_measurement_evidence"] = {
+            "status": "unresolved",
+            "value": None,
+            "reason": "no exact side measurement",
+        }
+
+        digest = import_solidworks_probe_report(source)
+
+        self.assertEqual(digest["source_report"]["extraction_kind"], source["extraction_kind"])
+        self.assertEqual(digest["source_report"]["drawing_source_identity"], source["drawing_source_identity"])
+        self.assertEqual(digest["source_report"]["read_only_execution_evidence"], source["read_only_execution_evidence"])
+        self.assertEqual(digest["source_report"]["model_identity_evidence"], source["model_identity_evidence"])
+        self.assertEqual(
+            digest["source_report"]["annotation_feature_link_scope"],
+            source["annotation_feature_link_scope"],
+        )
+        self.assertEqual(digest["source_report"]["annotation_feature_links"], source["annotation_feature_links"])
+        self.assertEqual(
+            digest["dimensions"][0]["source_evidence"]["angular_shorter_side_measurement_evidence"],
+            source["dimensions"][0]["angular_shorter_side_measurement_evidence"],
+        )
+        self.assertEqual(digest["dimensions"][0]["source_evidence"]["model_identity_id"], "M0001")
+
     def test_import_does_not_mutate_the_source_report(self) -> None:
         source = read_native_report()
         before = copy.deepcopy(source)

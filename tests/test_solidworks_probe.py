@@ -10,8 +10,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tools.solidworks_extractor import main as extractor_main
 from tools.solidworks_probe import (
     _document_units_evidence,
+    _file_identity,
+    _open_drawing_readonly,
+    _close_drawing_checked,
+    ProbeError,
     _entity_documented_interfaces,
     _entity_selection_enum_name,
     _entity_type_name,
@@ -54,6 +59,16 @@ class UnsupportedFakeExtension(FakeExtension):
 class LogicalIdentityFakeExtension(FakeExtension):
     def IsSamePersistentID(self, left, right):
         return 1 if bytes(left).split(b":", 1)[0] == bytes(right).split(b":", 1)[0] else 0
+
+
+class FakeFeature:
+    def __init__(self, name: str = "Boss-Extrude1", type_name: str = "Boss") -> None:
+        self.Name = name
+        self.type_name = type_name
+        self.reference = f"feature:{name}".encode()
+
+    def GetTypeName2(self):
+        return self.type_name
 
 
 class FakeSurface:
@@ -128,6 +143,7 @@ class FakeFace:
         body: FakeBody | None = None,
         body_error: Exception | None = None,
         closest_point_fn=None,
+        feature: FakeFeature | None = None,
     ) -> None:
         self.reference = reference
         self.surface = surface
@@ -137,10 +153,14 @@ class FakeFace:
         self.body = body
         self.body_error = body_error
         self.closest_point_fn = closest_point_fn
+        self.feature = feature
         self.closest_point_calls = []
 
     def GetSurface(self):
         return self.surface
+
+    def GetFeature(self):
+        return self.feature
 
     def GetClosestPointOn(self, x: float, y: float, z: float):
         self.closest_point_calls.append((x, y, z))
@@ -508,12 +528,16 @@ class FakeDisplayDimension:
 
 
 class FakeModelDocument:
-    def __init__(self, path: str = r"C:\models\part.sldprt") -> None:
+    def __init__(self, path: str = r"C:\models\part.sldprt", *, save_flag: bool = False) -> None:
         self.path = path
+        self.save_flag = save_flag
         self.Extension = FakeExtension()
 
     def GetPathName(self):
         return self.path
+
+    def GetSaveFlag(self):
+        return self.save_flag
 
 
 class FakeDisplayData:
@@ -895,6 +919,149 @@ def fake_drawing(attachments: list[tuple[str, FakeEdge | None, str]], *, values:
 
 
 class SolidWorksProbeTests(unittest.TestCase):
+    def test_supported_extractor_entrypoint_reports_its_product_version(self) -> None:
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            with self.assertRaises(SystemExit) as exit_context:
+                extractor_main(["--version"])
+
+        self.assertEqual(exit_context.exception.code, 0)
+        self.assertEqual(stdout.getvalue().strip(), f"solidworks_extractor {PROBE_VERSION}")
+
+    def test_readonly_open_uses_silent_readonly_flags_and_closes_the_exact_drawing(self) -> None:
+        class ModelDocument:
+            def GetTitle(self):
+                return "drawing.SLDDRW"
+
+        class Application:
+            def __init__(self) -> None:
+                self.document = ModelDocument()
+                self.open_calls = []
+                self.close_calls = []
+
+            def GetOpenDocumentByName(self, _path):
+                return None
+
+            def OpenDoc6(self, *args):
+                self.open_calls.append(args)
+                return (self.document, 0, 0)
+
+            def CloseDoc(self, title):
+                self.close_calls.append(title)
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            drawing_path = Path(temporary_directory) / "drawing.SLDDRW"
+            app = Application()
+            opened = _open_drawing_readonly(app, drawing_path, lambda obj, _interface: obj)
+            close_evidence = _close_drawing_checked(app, opened, drawing_path)
+
+        self.assertIs(opened, app.document)
+        self.assertEqual(app.open_calls[0][1:3], (3, 3))
+        self.assertEqual(app.open_calls[0][3:], ("", 0, 0))
+        self.assertEqual(app.close_calls, ["drawing.SLDDRW"])
+        self.assertEqual(close_evidence["status"], "closed_and_absence_verified")
+
+    def test_readonly_open_refuses_to_reuse_previously_open_document(self) -> None:
+        class Application:
+            def GetOpenDocumentByName(self, _path):
+                return object()
+
+            def OpenDoc6(self, *_args):
+                raise AssertionError("OpenDoc6 must not be called for an already-open drawing")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            drawing_path = Path(temporary_directory) / "drawing.SLDDRW"
+            with self.assertRaisesRegex(ProbeError, "déjà ouvert"):
+                _open_drawing_readonly(Application(), drawing_path, lambda obj, _interface: obj)
+
+    def test_file_identity_hashes_content_without_serializing_the_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            source = Path(temporary_directory) / "part.SLDPRT"
+            payload = b"native-source-for-identity-test"
+            source.write_bytes(payload)
+
+            identity = _file_identity(source)
+
+        self.assertEqual(identity["status"], "hashed")
+        self.assertEqual(identity["file_name"], "part.SLDPRT")
+        self.assertEqual(identity["file_size_bytes"], len(payload))
+        self.assertEqual(identity["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertRegex(identity["path_scope_sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotIn("path", identity)
+        self.assertNotIn("/tmp/", json.dumps(identity))
+
+    def test_attached_face_feature_link_has_direct_api_provenance_and_model_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            model_path = Path(temporary_directory) / "part.SLDPRT"
+            model_path.write_bytes(b"checked-part-revision")
+            feature = FakeFeature("Cut-Extrude7", "Cut")
+            face = FakeFace(
+                b"attached-face-ref",
+                FakeSurface(cylindrical=False),
+                feature=feature,
+            )
+            annotation = FakeAnnotation("D1", [2], [face])
+            dimension = FakeDimension("D1@Sketch", 0.01)
+            display = FakeDisplayDimension(annotation, dimension)
+            drawing = FakeDrawingDocument(
+                [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(str(model_path)), "Default", display)]]
+            )
+
+            result = extract_probe(drawing, typed=lambda obj, _interface: obj, drawing_name="drawing.SLDDRW")
+
+        identity = result["model_identity_evidence"][0]
+        link = result["annotation_feature_links"][0]
+        self.assertEqual(identity["model_file_name"], "part.SLDPRT")
+        self.assertEqual(identity["configuration"], "Default")
+        self.assertEqual(identity["file_identity"]["sha256"], hashlib.sha256(b"checked-part-revision").hexdigest())
+        self.assertEqual(identity["identity_status"], "source_hash_configuration_and_clean_state_available")
+        self.assertEqual(link["annotation_id"], result["dimensions"][0]["annotation_id"])
+        self.assertEqual(link["source_entity_index"], 0)
+        self.assertEqual(link["source_entity_type"], "face")
+        self.assertEqual(link["feature_name"], "Cut-Extrude7")
+        self.assertEqual(link["feature_type_name"], "Cut")
+        self.assertEqual(link["relation"], "annotation_attached_face_to_IFace2.GetFeature")
+        self.assertEqual(link["api_relation_status"], "direct_api_relation_with_persistent_feature_reference")
+        self.assertEqual(link["provenance_status"], "source_hash_configuration_and_clean_state_available")
+        self.assertIsNotNone(link["feature_persistent_reference_base64"])
+        self.assertEqual(result["dimensions"][0]["annotation_feature_link_ids"], [link["link_id"]])
+        self.assertNotIn("physical_feature_ref", result["dimensions"][0])
+
+    def test_adjacent_face_owner_is_not_promoted_to_direct_annotation_feature_link(self) -> None:
+        adjacent_face = FakeFace(
+            b"adjacent-face-ref",
+            FakeSurface(cylindrical=False),
+            feature=FakeFeature("Boss-Extrude2", "Boss"),
+        )
+        edge = FakeEdge(b"attached-edge-ref", adjacent_face)
+        annotation = FakeAnnotation("D-edge", [1], [edge])
+        display = FakeDisplayDimension(annotation, FakeDimension("D-edge@Sketch", 0.01))
+        drawing = FakeDrawingDocument(
+            [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+        )
+
+        result = extract_probe(drawing, typed=lambda obj, _interface: obj)
+
+        self.assertEqual(result["annotation_feature_links"], [])
+        adjacent_evidence = result["dimensions"][0]["attached_entities"][0]["adjacent_faces"][0]
+        self.assertNotIn("feature_link_evidence", adjacent_evidence)
+
+    def test_angular_shorter_side_remains_unknown_without_an_exact_measurement(self) -> None:
+        annotation = FakeAnnotation("A1", [0], [None])
+        dimension = FakeDimension("A1@Sketch", 0.2, parameter_type=1)
+        display = FakeDisplayDimension(annotation, dimension)
+        drawing = FakeDrawingDocument([[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]])
+
+        result = extract_probe(drawing, typed=lambda obj, _interface: obj)
+
+        raw_dimension = result["dimensions"][0]
+        self.assertIsNone(raw_dimension["angular_shorter_side_length"])
+        evidence = raw_dimension["angular_shorter_side_measurement_evidence"]
+        self.assertEqual(evidence["status"], "unresolved")
+        self.assertIsNone(evidence["value"])
+        self.assertIsNone(evidence["method"])
+        self.assertIn("aucune longueur n'est calculée", evidence["reason"])
+
     def test_document_units_evidence_keeps_display_unit_codes_without_conversion(self) -> None:
         class UnitDocument:
             def GetUnits(self):
@@ -3606,6 +3773,24 @@ class SolidWorksProbeTests(unittest.TestCase):
                     run.assert_not_called()
                     self.assertEqual(drawing_path.read_bytes(), b"CAD-DRAWING")
 
+    def test_cli_refuses_to_overwrite_existing_json_output(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            drawing_path = directory / "input.SLDDRW"
+            drawing_path.write_bytes(b"CAD-DRAWING")
+            output_path = directory / "existing.json"
+            output_path.write_text("previous result", encoding="utf-8")
+            stderr = io.StringIO()
+
+            with patch("tools.solidworks_probe.run_probe") as run:
+                with contextlib.redirect_stderr(stderr):
+                    exit_code = main([str(drawing_path), "--out", str(output_path)])
+
+            self.assertEqual(exit_code, 2)
+            self.assertIn("existe déjà", stderr.getvalue())
+            run.assert_not_called()
+            self.assertEqual(output_path.read_text(encoding="utf-8"), "previous result")
+
     def test_batch_cli_writes_reports_and_a_manifest_with_absolute_source_paths(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)
@@ -3644,13 +3829,15 @@ class SolidWorksProbeTests(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertTrue(all(call.kwargs["keep_application_open"] for call in run.call_args_list))
             self.assertIn("2/2 rapports", stdout.getvalue())
-            manifest_path = output_directory / "solidworks-probe-batch-manifest.json"
+            manifest_path = output_directory / "solidworks-extractor-batch-manifest.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(manifest["extractor_version"], PROBE_VERSION)
+            self.assertEqual(manifest["extractor_name"], "solidworks_extractor")
+            self.assertEqual(manifest["format"], "solidworks_native_extractor_batch_manifest")
             self.assertTrue(manifest["read_only"])
             self.assertEqual(
                 manifest["solidworks_session_policy"],
-                "active_instance_reused; probe_started_instance_left_open",
+                "active_instance_reused; extractor_started_instance_left_open",
             )
             self.assertEqual(manifest["requested_count"], 2)
             self.assertEqual(manifest["completed_count"], 2)
@@ -3659,6 +3846,13 @@ class SolidWorksProbeTests(unittest.TestCase):
                 entry = manifest["entries"][index - 1]
                 self.assertEqual(entry["index"], index)
                 self.assertEqual(entry["drawing_path"], str(drawing.resolve()))
+                self.assertEqual(entry["drawing_source_identity"]["status"], "hashed")
+                self.assertEqual(
+                    entry["drawing_source_identity"]["sha256"],
+                    hashlib.sha256(drawing.read_bytes()).hexdigest(),
+                )
+                self.assertEqual(entry["model_identity_count"], 0)
+                self.assertEqual(entry["annotation_feature_link_count"], 0)
                 self.assertEqual(entry["status"], "completed")
                 self.assertTrue(entry["opened_by_probe"])
                 self.assertTrue(entry["opened_readonly_by_probe"])
@@ -3713,7 +3907,7 @@ class SolidWorksProbeTests(unittest.TestCase):
             self.assertEqual(exit_code, 1)
             self.assertEqual(run.call_count, 2)
             manifest = json.loads(
-                (output_directory / "solidworks-probe-batch-manifest.json").read_text(encoding="utf-8")
+                (output_directory / "solidworks-extractor-batch-manifest.json").read_text(encoding="utf-8")
             )
             self.assertEqual(manifest["completed_count"], 1)
             self.assertEqual(manifest["failed_count"], 1)

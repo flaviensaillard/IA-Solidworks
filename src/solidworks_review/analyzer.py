@@ -963,13 +963,17 @@ def analyze_digest(digest: dict[str, Any]) -> dict[str, Any]:
             "A same-feature duplicate is reported only when the extractor supplies an exact physical_feature_ref.",
             (
                 "General dimensional tolerances are resolved only for ISO 2768-1:1989 class m "
-                "dimensions in the implemented scope; radii, chamfers, and geometric class K "
-                "are not checked."
+                "dimensions in the implemented scope; radii and chamfers remain outside that "
+                "dimensional resolver. ISO 2768-2 class K is handled separately."
             ),
             (
-                "ISO 2768-2:1989 class K is inventoried as raw evidence only: no K value or "
-                "conformity finding is produced until the official table text, units, feature "
-                "dimensions, applicability, and individual-tolerance precedence are verified."
+                "ISO 2768-2:1989 class K table rules are resolved from the user-supplied CSV, "
+                "and applicability is evaluated only to the extent supported by the available "
+                "GTol-frame evidence. This does not identify every physical feature or establish "
+                "geometric conformity: exact feature links, required dimensions/units, and "
+                "measured geometry remain necessary; conditional cases remain conditional. "
+                "The CSV values have not been independently verified against an official copy "
+                "of the standard."
             ),
             (
                 "Angular ranges require an explicitly supplied shorter-side length; the nominal "

@@ -294,7 +294,23 @@ class DigestContractTests(unittest.TestCase):
         report = analyze_digest(data)
 
         self.assertEqual(report["geometric_tolerance_review"]["status"], "evaluated")
+        self.assertEqual(
+            report["geometric_tolerance_review"]["normative_table_status"],
+            "resolved_from_user_confirmed_csv",
+        )
         self.assertEqual(report["geometric_tolerance_review"]["compliance_status"], "indeterminate")
+        self.assertTrue(
+            any(
+                "class K table rules are resolved from the user-supplied CSV" in item
+                for item in report["limitations"]
+            )
+        )
+        self.assertFalse(
+            any(
+                "no K value or applicability is resolved" in item
+                for item in report["limitations"]
+            )
+        )
         self.assertEqual(report["geometric_tolerance_review"]["frames"][0]["symbol"], "IGTOL-SYMMETRY")
         self.assertEqual(report["geometric_tolerance_review"]["frames"][0]["primary_tolerance_value_raw"], "0,6")
         self.assertEqual(report["coverage"]["geometric_tolerance_annotations_total"], 1)

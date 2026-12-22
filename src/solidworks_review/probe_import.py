@@ -787,6 +787,7 @@ def _source_evidence(
         "model_dimension_name",
         "model_file_name",
         "model_scope",
+        "model_identity_id",
         "configuration",
         "view_kind",
         "view_context_id",
@@ -796,6 +797,8 @@ def _source_evidence(
         "dimension_type_code",
         "model_dimension_type_code",
         "angular_shorter_side_length",
+        "angular_shorter_side_measurement_evidence",
+        "annotation_feature_link_ids",
         "diametric",
         "driven_state",
         "display_text_parts",
@@ -1064,6 +1067,16 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "note_view_evidence": note_view_evidence,
         "limitations": source_limitations,
     }
+    for key in (
+        "extraction_kind",
+        "drawing_source_identity",
+        "read_only_execution_evidence",
+        "model_identity_evidence",
+        "annotation_feature_link_scope",
+        "annotation_feature_links",
+    ):
+        if key in report:
+            source_report[key] = deepcopy(report[key])
     if document_units_evidence is not None:
         source_report["document_units_evidence"] = document_units_evidence
         if document_units_evidence.get("status") != "returned":
@@ -1092,8 +1105,8 @@ def import_solidworks_probe_report(report: Any) -> dict[str, Any]:
         "Le résolveur dimensionnel applique ISO 2768-1:1989 classe m dans son périmètre; "
         "les désignations FIT/METRIC prises en charge utilisent les tables ISO 286 fournies. "
         "Les règles ISO 2768-2 classe K sont examinées séparément avec leurs références et applicabilité.",
-        "Les entités attachées restent des éléments de preuve bruts; aucun "
-        "physical_feature_ref exact n'est inféré.",
+        "Les entités attachées et les liens API face->IFeature restent des éléments de preuve bruts; "
+        "aucun physical_feature_ref fonctionnel n'est inféré.",
         "Les éventuels nombres de motif ne sont pas extraits; ils ne sont pas inférés "
         "des noms d'annotations.",
     ]

@@ -23,7 +23,7 @@ param(
     [int]$ExpectedDrawingCount = 19,
 
     [ValidateNotNullOrEmpty()]
-    [string]$ExpectedProbeVersion = 'solidworks_probe 0.4.8',
+    [string]$ExpectedProbeVersion = 'solidworks_extractor 1.0.0',
 
     [ValidateNotNullOrEmpty()]
     [string]$PythonLauncher = 'py',
@@ -45,7 +45,7 @@ if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
 }
 
 $se4Folder = Join-Path $SearchRoot $Se4RelativePath
-$probe = Join-Path $PSScriptRoot 'solidworks_probe.py'
+$probe = Join-Path $PSScriptRoot 'solidworks_extractor.py'
 if (-not (Test-Path -LiteralPath $SearchRoot -PathType Container)) {
     throw "Dossier de recherche inaccessible : $SearchRoot"
 }
@@ -56,7 +56,7 @@ if (-not (Test-Path -LiteralPath $se4Folder -PathType Container)) {
     throw "Dossier SE4 introuvable : $se4Folder"
 }
 if (-not (Test-Path -LiteralPath $probe -PathType Leaf)) {
-    throw "Extracteur absent : $probe. Installe le script solidworks_probe.py de la version $ExpectedProbeVersion."
+    throw "Extracteur absent : $probe. Installe le script solidworks_extractor.py de la version $ExpectedProbeVersion."
 }
 
 $targetNames = @($Se4DrawingNames) + @($PreviousDrawingNames)
@@ -137,7 +137,7 @@ if (-not (Test-Path -LiteralPath $outputRootFull -PathType Container)) {
 }
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $runId = [guid]::NewGuid().ToString('N')
-$outputDirectory = Join-Path $outputRootFull "solidworks-probe-audit-$($resolvedPaths.Count)-$timestamp-$runId"
+$outputDirectory = Join-Path $outputRootFull "solidworks-extractor-audit-$($resolvedPaths.Count)-$timestamp-$runId"
 New-Item -ItemType Directory -Path $outputDirectory -ErrorAction Stop | Out-Null
 $batchList = Join-Path $outputDirectory 'drawing-paths.txt'
 [System.IO.File]::WriteAllLines(
@@ -150,12 +150,12 @@ $resolvedNames = @($resolvedPaths | ForEach-Object { [System.IO.Path]::GetFileNa
 Write-Host ("{0} plans résolus : {1}" -f $resolvedPaths.Count, ($resolvedNames -join ', '))
 Write-Host "Dossier de sortie : $outputDirectory"
 Write-Host 'Ferme d’abord ces mises en plan dans SolidWorks; l’extracteur les ouvrira en lecture seule.'
-Write-Host 'Une instance SolidWorks lancée par la sonde restera ouverte à la fin pour éviter de la redémarrer pour chaque plan.'
+Write-Host 'Une instance SolidWorks lancée par l’extracteur restera ouverte à la fin pour éviter de la redémarrer pour chaque plan.'
 
 & $pythonExecutable "-$PythonVersion" $probe '--batch-list' $batchList '--batch-out-dir' $outputDirectory
 $batchExitCode = $LASTEXITCODE
 if ($batchExitCode -ne 0) {
-    $manifestPath = Join-Path $outputDirectory 'solidworks-probe-batch-manifest.json'
+    $manifestPath = Join-Path $outputDirectory 'solidworks-extractor-batch-manifest.json'
     throw "Le lot a signalé des erreurs (code $batchExitCode). Consulte le manifeste local : $manifestPath"
 }
 

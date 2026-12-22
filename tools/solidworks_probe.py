@@ -1,19 +1,18 @@
-"""Read-only SOLIDWORKS drawing attachment probe (Windows + SOLIDWORKS 2023).
+"""Read-only native SOLIDWORKS drawing extractor (Windows + SOLIDWORKS 2023).
 
-This is a diagnostic tool, not the production extractor. It reports what the
-SOLIDWORKS API returns for display dimensions, attached entities, and
-cylindrical faces adjacent to attached edges. With ``--include-view-lines`` it
-also captures projected polylines, the getter-only ``IView.HiddenEdges``
-result, centerline/centermark display geometry, and user-sketched view lines
-and arcs as separate sources. It never edits or saves a CAD document.
-Persistent-reference IDs are compared through
-IModelDocExtension.IsSamePersistentID; their byte representation is not
-used as a feature key.
+The extractor records drawing/model/configuration identity, annotations,
+dimensions, attached entities, and getter-level provenance. Direct annotation
+links to an owning feature are emitted only when the API returns an attached
+face and ``IFace2.GetFeature`` resolves it; this does not claim that the owner
+feature is the functional feature intended by the designer. Unsupported or
+ambiguous relationships remain unresolved. The legacy module name is retained
+for API compatibility; ``solidworks_extractor.py`` is the supported entrypoint.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import math
@@ -30,7 +29,9 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.8"
+EXTRACTOR_VERSION = "1.0.0"
+# Compatibility alias for callers that imported the former probe constant.
+PROBE_VERSION = EXTRACTOR_VERSION
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -345,6 +346,69 @@ def _model_scope(path: str | None, configuration: str | None) -> str | None:
     normalized_path = ntpath.normcase(ntpath.normpath(path))
     material = f"{normalized_path}\0{configuration}".encode("utf-8", errors="replace")
     return hashlib.sha256(material).hexdigest()[:20]
+
+
+def _file_identity(path: str | os.PathLike[str] | None) -> dict[str, Any]:
+    """Return content and path fingerprints without exposing an absolute path."""
+    if path is None or not str(path).strip():
+        return {
+            "status": "path_unavailable",
+            "file_name": None,
+            "file_size_bytes": None,
+            "sha256": None,
+            "path_scope_sha256": None,
+        }
+    raw_path = str(path)
+    normalized_path = ntpath.normcase(ntpath.normpath(raw_path))
+    identity: dict[str, Any] = {
+        "status": "not_read",
+        "file_name": ntpath.basename(raw_path),
+        "file_size_bytes": None,
+        "sha256": None,
+        "path_scope_sha256": hashlib.sha256(
+            normalized_path.encode("utf-8", errors="replace")
+        ).hexdigest(),
+    }
+    try:
+        source = Path(path)
+        if not source.is_file():
+            identity["status"] = "file_unavailable"
+            return identity
+        digest = hashlib.sha256()
+        size = 0
+        with source.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                size += len(chunk)
+                digest.update(chunk)
+        identity.update({"status": "hashed", "file_size_bytes": size, "sha256": digest.hexdigest()})
+    except OSError as exc:
+        identity["status"] = "read_error"
+        identity["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+    return identity
+
+
+def _document_save_state(document: Any) -> dict[str, Any]:
+    """Read the document dirty flag when available; never clear or change it."""
+    value, error = _try_method(document, "GetSaveFlag")
+    if error:
+        status = "method_unavailable" if _api_member_missing(error) else "error"
+        result: dict[str, Any] = {"method": "IModelDoc2.GetSaveFlag", "status": status, "value": None}
+        if status == "error":
+            result["error"] = error
+        return result
+    if isinstance(value, bool):
+        return {
+            "method": "IModelDoc2.GetSaveFlag",
+            "status": "returned",
+            "value": value,
+            "meaning": "true indicates the document reports unsaved changes",
+        }
+    return {
+        "method": "IModelDoc2.GetSaveFlag",
+        "status": "invalid_return",
+        "value": None,
+        "raw_value": _text(value),
+    }
 
 
 def _entity_type_name(type_code: int | None) -> str:
@@ -2494,6 +2558,91 @@ def _cylinder_data(surface: Any) -> tuple[bool, dict[str, Any]]:
     }
 
 
+def _attached_face_feature_evidence(
+    face: Any,
+    *,
+    typed: Callable[[Any, str], Any],
+    model_extension: Any,
+    requested: bool,
+) -> dict[str, Any]:
+    """Read the feature directly returned for an attached IFace2, if requested."""
+    evidence: dict[str, Any] = {
+        "status": "not_requested" if not requested else "not_read",
+        "method": "IAnnotation.GetAttachedEntities3 -> IFace2.GetFeature",
+        "api_reference": (
+            "https://help.solidworks.com/2023/English/api/sldworksapi/"
+            "SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IFace2~GetFeature.html"
+        ),
+        "persistent_reference_api_reference": (
+            "https://help.solidworks.com/2023/English/api/sldworksapi/"
+            "SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IModelDocExtension~GetPersistReference3.html"
+        ),
+        "feature_name": None,
+        "feature_type_name": None,
+        "persistent_reference_base64": None,
+        "persistent_reference_sha256": None,
+    }
+    if not requested:
+        return evidence
+
+    raw_feature, feature_error = _try_method(face, "GetFeature")
+    if feature_error:
+        evidence["status"] = "method_unavailable" if _api_member_missing(feature_error) else "error"
+        evidence["error"] = feature_error
+        return evidence
+    if raw_feature is None:
+        evidence["status"] = "null_return"
+        return evidence
+    try:
+        feature = typed(raw_feature, "IFeature")
+    except Exception as exc:
+        evidence["status"] = "interface_error"
+        evidence["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        return evidence
+
+    raw_name, name_error = _try_attribute(feature, "Name")
+    if callable(raw_name):
+        try:
+            raw_name = raw_name()
+            name_error = None
+        except Exception as exc:
+            raw_name = None
+            name_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+    raw_type_name, type_error = _try_method(feature, "GetTypeName2")
+    evidence["feature_name"] = _text(raw_name)
+    evidence["feature_type_name"] = _text(raw_type_name)
+    if name_error:
+        evidence["feature_name_read_error"] = name_error
+    if type_error:
+        evidence["feature_type_read_error"] = type_error
+
+    if model_extension is None:
+        evidence["persistent_reference_status"] = "model_extension_unavailable"
+    else:
+        raw_reference, reference_error = _try_method(model_extension, "GetPersistReference3", feature)
+        if reference_error:
+            evidence["persistent_reference_status"] = "error"
+            evidence["persistent_reference_error"] = reference_error
+        elif raw_reference is None:
+            evidence["persistent_reference_status"] = "null_return"
+        else:
+            try:
+                reference_bytes = bytes(raw_reference)
+            except (TypeError, ValueError, OverflowError) as exc:
+                evidence["persistent_reference_status"] = "invalid_return"
+                evidence["persistent_reference_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+            else:
+                if reference_bytes:
+                    evidence["persistent_reference_status"] = "returned"
+                    evidence["persistent_reference_base64"] = base64.b64encode(reference_bytes).decode("ascii")
+                    evidence["persistent_reference_sha256"] = hashlib.sha256(reference_bytes).hexdigest()
+                else:
+                    evidence["persistent_reference_status"] = "empty_return"
+
+    evidence["status"] = "feature_returned"
+    return evidence
+
+
 def _read_face(
     raw_face: Any,
     *,
@@ -2506,6 +2655,7 @@ def _read_face(
     model_scope: str | None,
     configuration: str | None,
     source_entity_index: int,
+    include_feature_evidence: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Return public face evidence and an internal comparison record."""
     evidence: dict[str, Any] = {
@@ -2515,10 +2665,17 @@ def _read_face(
     }
     try:
         face = typed(raw_face, "IFace2")
-        surface = typed(face.GetSurface(), "ISurface")
     except Exception as exc:
         evidence["read_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
         return evidence, None
+
+    if include_feature_evidence:
+        evidence["feature_link_evidence"] = _attached_face_feature_evidence(
+            face,
+            typed=typed,
+            model_extension=model_extension,
+            requested=True,
+        )
 
     raw_reference = None
     if model_extension is not None:
@@ -2527,6 +2684,17 @@ def _read_face(
     fingerprint = _persist_fingerprint(raw_reference)
     if fingerprint is not None:
         evidence["reference_fingerprint_sha256"] = fingerprint
+
+    try:
+        raw_surface, surface_error = _try_method(face, "GetSurface")
+        if surface_error:
+            raise ProbeError(surface_error)
+        if raw_surface is None:
+            raise ProbeError("IFace2.GetSurface returned None")
+        surface = typed(raw_surface, "ISurface")
+    except Exception as exc:
+        evidence["read_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        return evidence, None
 
     is_cylindrical, cylinder = _cylinder_data(surface)
     evidence["is_cylindrical"] = is_cylindrical
@@ -6144,6 +6312,10 @@ def extract_probe(
     annotation_view_evidence: list[dict[str, Any]] = []
     annotation_scan_partial = False
     annotation_scan_available = False
+    model_identity_evidence: list[dict[str, Any]] = []
+    model_identity_ids_by_key: dict[str, str] = {}
+    model_identity_by_id: dict[str, dict[str, Any]] = {}
+    annotation_feature_links: list[dict[str, Any]] = []
     face_records: list[dict[str, Any]] = []
     view_line_records: list[dict[str, Any]] = []
     view_context_records: list[dict[str, Any]] = []
@@ -6262,13 +6434,54 @@ def extract_probe(
                     except Exception:
                         model_extension = None
             model_scope = _model_scope(model_path, configuration)
-            if view_annotations is not None:
-                view_annotations["model_file_name"] = ntpath.basename(model_path) if model_path else None
-                view_annotations["configuration"] = configuration
-                view_annotations["model_scope"] = model_scope
             referenced_extension = ntpath.splitext(model_path or "")[1].lower()
             referenced_model_kind = {".sldprt": "part", ".sldasm": "assembly"}.get(referenced_extension)
             model_file_name = ntpath.basename(model_path) if model_path else None
+            model_identity_id = None
+            if model_document is not None:
+                if model_path:
+                    identity_key = (
+                        ntpath.normcase(ntpath.normpath(model_path))
+                        + "\\0"
+                        + (configuration or "")
+                    )
+                else:
+                    identity_key = f"unresolved-path:{view_context_id}"
+                model_identity_id = model_identity_ids_by_key.get(identity_key)
+                if model_identity_id is None:
+                    model_identity_id = f"M{len(model_identity_evidence) + 1:04d}"
+                    model_identity_ids_by_key[identity_key] = model_identity_id
+                    file_identity = _file_identity(model_path)
+                    save_state = _document_save_state(model_document)
+                    identity_record: dict[str, Any] = {
+                        "model_identity_id": model_identity_id,
+                        "source_method": "IView.ReferencedDocument + IView.ReferencedConfiguration",
+                        "model_file_name": model_file_name,
+                        "model_kind": referenced_model_kind,
+                        "configuration": configuration,
+                        "model_scope": model_scope,
+                        "file_identity": file_identity,
+                        "document_save_state_evidence": save_state,
+                        "identity_status": (
+                            "source_hash_configuration_and_clean_state_available"
+                            if file_identity.get("status") == "hashed"
+                            and configuration
+                            and save_state.get("status") == "returned"
+                            and save_state.get("value") is False
+                            else "incomplete_or_unsaved_source_state"
+                        ),
+                    }
+                    model_identity_evidence.append(identity_record)
+                    model_identity_by_id[model_identity_id] = identity_record
+            if view_annotations is not None:
+                view_annotations["model_file_name"] = model_file_name
+                view_annotations["configuration"] = configuration
+                view_annotations["model_scope"] = model_scope
+                view_annotations["model_identity_id"] = model_identity_id
+                view_annotations["model_identity_status"] = (
+                    "referenced_document_unavailable" if model_document is None
+                    else model_identity_by_id[model_identity_id]["identity_status"]
+                )
             if view_kind == "model_view" and model_document is None:
                 warnings.append(f"Modèle référencé indisponible pour la vue {sheet_name}/{view_name}.")
             elif view_kind == "model_view" and model_scope is None:
@@ -6300,18 +6513,21 @@ def extract_probe(
                 model_to_view_transform = (
                     _model_to_view_transform(view) if view_kind == "model_view" else None
                 )
-            view_context_records.append(
-                _view_context_record(
-                    context_id=view_context_id,
-                    sheet_index=sheet_index,
-                    view_index=view_index,
-                    sheet=sheet_name,
-                    view_name=view_name,
-                    view_kind=view_kind,
-                    view_to_sheet_transform=view_to_sheet_transform,
-                    model_to_view_transform=model_to_view_transform,
-                )
+            view_context_record = _view_context_record(
+                context_id=view_context_id,
+                sheet_index=sheet_index,
+                view_index=view_index,
+                sheet=sheet_name,
+                view_name=view_name,
+                view_kind=view_kind,
+                view_to_sheet_transform=view_to_sheet_transform,
+                model_to_view_transform=model_to_view_transform,
             )
+            view_context_record["model_identity_id"] = model_identity_id
+            view_context_record["model_file_name"] = model_file_name
+            view_context_record["model_scope"] = model_scope
+            view_context_record["configuration"] = configuration
+            view_context_records.append(view_context_record)
 
             if not include_dimensions:
                 continue
@@ -6439,6 +6655,10 @@ def extract_probe(
                     dimension_object,
                 )
 
+                dimension_type_code = _safe_method(display, "GetType")
+                model_dimension_type_code = (
+                    _safe_method(dimension_object, "GetType") if dimension_object is not None else None
+                )
                 dimension_record: dict[str, Any] = {
                     "annotation_id": annotation_id,
                     "annotation_name": annotation_name,
@@ -6449,12 +6669,13 @@ def extract_probe(
                     "view_context_id": view_context_id,
                     "model_file_name": model_file_name,
                     "model_scope": model_scope,
+                    "model_identity_id": model_identity_id,
                     "configuration": configuration,
                     "position_mm": position_mm,
                     "position_evidence": position_evidence,
                     "system_value": _dimension_value(dimension_object) if dimension_object is not None else None,
-                    "dimension_type_code": _safe_method(display, "GetType"),
-                    "model_dimension_type_code": _safe_method(dimension_object, "GetType") if dimension_object is not None else None,
+                    "dimension_type_code": dimension_type_code,
+                    "model_dimension_type_code": model_dimension_type_code,
                     "diametric": _safe_attribute(display, "Diametric"),
                     "driven_state": _safe_attribute(dimension_object, "DrivenState") if dimension_object is not None else None,
                     "dimension_tolerance_evidence": tolerance_evidence,
@@ -6466,6 +6687,24 @@ def extract_probe(
                     "attachment_status": "annotation_unavailable" if annotation is None else "not_read",
                     "warnings": dimension_warnings,
                 }
+                if _integer_code(model_dimension_type_code) == 1:
+                    dimension_record["angular_shorter_side_length"] = None
+                    dimension_record["angular_shorter_side_measurement_evidence"] = {
+                        "status": "unresolved",
+                        "value": None,
+                        "unit": "mm",
+                        "method": None,
+                        "reason": (
+                            "L'angle et les entités attachées ne suffisent pas à établir la longueur nominale "
+                            "du côté le plus court. Aucun segment complet, côté fonctionnel ou mesure ne "
+                            "peut être désigné sans hypothèse; aucune longueur n'est calculée."
+                        ),
+                        "source_evidence": [
+                            "IDimension.GetType indique une cote angulaire (swDimensionParamTypeDoubleAngular = 1).",
+                            "IAnnotation.GetAttachedEntityTypes/GetAttachedEntities3 sont lus, sans convertir "
+                            "les longueurs des entités en côté court.",
+                        ],
+                    }
 
                 if annotation is not None:
                     raw_types, types_error = _try_method(annotation, "GetAttachedEntityTypes")
@@ -6523,6 +6762,9 @@ def extract_probe(
                         "type_name": _entity_type_name(type_code),
                         "selection_enum_name": _entity_selection_enum_name(type_code),
                         "documented_interfaces": _entity_documented_interfaces(type_code),
+                        "model_identity_id": model_identity_id,
+                        "model_scope": model_scope,
+                        "configuration": configuration,
                         "is_null": raw_entity is None,
                         "resolution_status": resolution_status,
                         "persistent_reference_available": False,
@@ -6583,6 +6825,7 @@ def extract_probe(
                             model_scope=model_scope,
                             configuration=configuration,
                             source_entity_index=entity_index,
+                            include_feature_evidence=True,
                         )
                         entity_record["adjacent_faces"].append(face_evidence)
                         if comparison_record is not None:
@@ -6610,6 +6853,67 @@ def extract_probe(
                         )
                     dimension_record["attached_entities"].append(entity_record)
 
+                feature_link_ids: list[str] = []
+                for entity_record in dimension_record["attached_entities"]:
+                    if entity_record.get("type_code") != _SW_SEL_FACES:
+                        continue
+                    for face_evidence in entity_record.get("adjacent_faces", []):
+                        feature_evidence = face_evidence.get("feature_link_evidence")
+                        if not isinstance(feature_evidence, dict) or feature_evidence.get("status") != "feature_returned":
+                            continue
+                        model_identity = model_identity_by_id.get(model_identity_id or "", {})
+                        model_file_identity = model_identity.get("file_identity", {})
+                        save_state = model_identity.get("document_save_state_evidence", {})
+                        feature_reference = feature_evidence.get("persistent_reference_base64")
+                        feature_reference_status = feature_evidence.get("persistent_reference_status")
+                        model_identity_status = model_identity.get("identity_status", "unavailable")
+                        link_id = f"FL{len(annotation_feature_links) + 1:05d}"
+                        link = {
+                            "link_id": link_id,
+                            "annotation_id": annotation_id,
+                            "drawing_file_name": drawing_name,
+                            "sheet": sheet_name,
+                            "view": view_name,
+                            "view_context_id": view_context_id,
+                            "model_identity_id": model_identity_id,
+                            "model_file_name": model_file_name,
+                            "model_file_sha256": model_file_identity.get("sha256"),
+                            "model_path_scope_sha256": model_file_identity.get("path_scope_sha256"),
+                            "model_scope": model_scope,
+                            "configuration": configuration,
+                            "source_entity_index": entity_record.get("index"),
+                            "source_entity_type": "face",
+                            "source_entity_reference_fingerprint_sha256": entity_record.get(
+                                "reference_fingerprint_sha256"
+                            ),
+                            "feature_name": feature_evidence.get("feature_name"),
+                            "feature_type_name": feature_evidence.get("feature_type_name"),
+                            "feature_persistent_reference_base64": feature_reference,
+                            "feature_persistent_reference_sha256": feature_evidence.get(
+                                "persistent_reference_sha256"
+                            ),
+                            "relation": "annotation_attached_face_to_IFace2.GetFeature",
+                            "api_relation_status": (
+                                "direct_api_relation_with_persistent_feature_reference"
+                                if feature_reference_status == "returned" and feature_reference
+                                else "direct_api_feature_object_identity_incomplete"
+                            ),
+                            "model_identity_status": model_identity_status,
+                            "model_document_save_flag": save_state.get("value"),
+                            "provenance_status": (
+                                "source_hash_configuration_and_clean_state_available"
+                                if model_identity_status == "source_hash_configuration_and_clean_state_available"
+                                else "incomplete_or_unsaved_source_state"
+                            ),
+                            "semantic_scope": (
+                                "L'API relie la face directement attachée à l'annotation à son IFeature retourné. "
+                                "Cela ne prouve pas que ce feature est la caractéristique fonctionnelle visée, "
+                                "ni qu'il est unique parmi toutes les faces qui la composent."
+                            ),
+                        }
+                        annotation_feature_links.append(link)
+                        feature_link_ids.append(link_id)
+                dimension_record["annotation_feature_link_ids"] = feature_link_ids
                 dimensions.append(dimension_record)
                 raw_next_display = _safe_method(display, "GetNext5")
                 if raw_next_display is None:
@@ -6672,7 +6976,8 @@ def extract_probe(
             )
 
     limitations = [
-        "Ce diagnostic ne conclut pas à lui seul qu'une annotation est un doublon.",
+        "L'extraction ne conclut pas à elle seule qu'une annotation est un doublon ou qu'un dessin est conforme.",
+        "Les liens annotation_feature_links ne décrivent que la relation API directe annotation -> face attachée -> IFeature retourné par IFace2.GetFeature. Ils ne prouvent pas que ce feature est la caractéristique fonctionnelle visée, ni qu'il représente à lui seul une caractéristique physique complète.",
         "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
         "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
         "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
@@ -6697,6 +7002,9 @@ def extract_probe(
         limitations.append(
             "IModelDoc2.GetUnits consigne les unités d'affichage du document; cela ne prouve pas l'unité associée aux chaînes de valeurs GTol du XML. Les valeurs GTol restent brutes et non converties."
         )
+        limitations.append(
+            "Pour une cote angulaire, angular_shorter_side_length reste null tant qu'une longueur nominale de côté court n'est pas directement établie. Aucune longueur d'arête attachée, valeur d'angle, position ou mesure voisine n'est substituée."
+        )
     if compare_visible_edges:
         limitations.append(
             "La comparaison GetPolylines7/GetVisibleEntities2 signale seulement des candidates non retournées comme entièrement visibles; elle ne prouve pas que ces segments sont rendus en HLV et ne localise pas les occultations partielles."
@@ -6715,7 +7023,8 @@ def extract_probe(
         limitations.append("Ce rapport est limité aux données de vues; aucune dimension ni pièce cylindrique n'a été extraite.")
 
     result = {
-        "extractor_version": PROBE_VERSION,
+        "extractor_version": EXTRACTOR_VERSION,
+        "extraction_kind": "solidworks_native_drawing_extraction",
         "probe_schema_version": "0.1.0",
         "probe_kind": (
             "solidworks_drawing_view_edge_visibility_diagnostic"
@@ -6728,8 +7037,11 @@ def extract_probe(
         "solidworks_revision": solidworks_revision,
         "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
         "document_units_evidence": document_units_evidence,
+        "model_identity_evidence": model_identity_evidence,
         "dimensions_requested": include_dimensions,
         "dimensions": dimensions,
+        "annotation_feature_link_scope": "display_dimensions_with_directly_attached_faces_only",
+        "annotation_feature_links": annotation_feature_links,
         "annotations_requested": include_dimensions,
         "annotation_scan_status": (
             "not_requested"
@@ -6773,6 +7085,67 @@ def _typed_factory(module: Any, pythoncom: Any) -> Callable[[Any, str], Any]:
     return typed
 
 
+def _open_drawing_readonly(
+    application: Any,
+    drawing_path: Path,
+    typed: Callable[[Any, str], Any],
+) -> Any:
+    """Reject an existing drawing document, then open it with read-only flags."""
+    existing, existing_error = _try_method(application, "GetOpenDocumentByName", str(drawing_path))
+    if existing_error:
+        raise ProbeError(
+            "Impossible de vérifier si le dessin est déjà ouvert; extraction annulée "
+            f"plutôt que de lire une session potentiellement modifiable: {existing_error}"
+        )
+    if existing is not None:
+        raise ProbeError(
+            "Le dessin est déjà ouvert dans SOLIDWORKS. Fermez-le avant l'extraction; "
+            "le script ne réutilise jamais un document dont l'état lecture seule n'est pas établi."
+        )
+    try:
+        opened_result = application.OpenDoc6(
+            str(drawing_path), _DOC_DRAWING, _OPEN_SILENT_READONLY, "", 0, 0
+        )
+    except Exception as exc:
+        raise ProbeError(
+            "SOLIDWORKS n'a pas pu ouvrir la mise en plan avec les options Silent | ReadOnly: "
+            f"{type(exc).__name__}: {str(exc)[:180]}"
+        ) from exc
+    raw_document = opened_result[0] if isinstance(opened_result, (tuple, list)) else opened_result
+    if raw_document is None:
+        raise ProbeError("SOLIDWORKS n'a pas pu ouvrir la mise en plan en lecture seule.")
+    try:
+        return typed(raw_document, "IModelDoc2")
+    except Exception as exc:
+        raise ProbeError(
+            f"Interface IModelDoc2 indisponible après l'ouverture en lecture seule: "
+            f"{type(exc).__name__}: {str(exc)[:180]}"
+        ) from exc
+
+
+def _close_drawing_checked(application: Any, document: Any, drawing_path: Path) -> dict[str, Any]:
+    """Close the document opened by the extractor and verify it is no longer open."""
+    title = _text(_safe_method(document, "GetTitle"))
+    if not title:
+        raise ProbeError("Impossible de lire le titre du dessin pour le fermer après extraction.")
+    _, close_error = _try_method(application, "CloseDoc", title)
+    if close_error:
+        raise ProbeError(f"Impossible de fermer le dessin après extraction: {close_error}")
+    remaining_document, remaining_error = _try_method(
+        application, "GetOpenDocumentByName", str(drawing_path)
+    )
+    if remaining_error or remaining_document is not None:
+        raise ProbeError(
+            "La fermeture du dessin source n'a pas pu être confirmée; "
+            f"status={remaining_error or 'document_still_open'}"
+        )
+    return {
+        "method": "ISldWorks.CloseDoc",
+        "status": "closed_and_absence_verified",
+        "closed_document_title": title,
+    }
+
+
 def run_probe(
     drawing_path: str | os.PathLike[str],
     *,
@@ -6789,7 +7162,13 @@ def run_probe(
     if path.suffix.lower() != ".slddrw":
         raise ProbeError("Le fichier d'entrée doit être une mise en plan .SLDDRW.")
     if os.name != "nt":
-        raise ProbeError("Cette sonde nécessite Windows et SOLIDWORKS 2023; l'environnement courant est Linux.")
+        raise ProbeError("L'extracteur natif nécessite Windows et SOLIDWORKS 2023; l'environnement courant est Linux.")
+    drawing_identity_before = _file_identity(path)
+    if drawing_identity_before.get("status") != "hashed":
+        raise ProbeError(
+            "Impossible de calculer l'empreinte SHA-256 du dessin source; extraction annulée "
+            "pour conserver une provenance vérifiable."
+        )
 
     try:
         import pythoncom
@@ -6801,6 +7180,7 @@ def run_probe(
     com_initialized = False
     started_by_probe = False
     opened_by_probe = False
+    opened_by_extractor = False
     sw = None
     document = None
     try:
@@ -6837,16 +7217,9 @@ def run_probe(
             except Exception as exc:
                 constants_error = f"{type(exc).__name__}: {str(exc)[:180]}"
 
-        existing = _safe_method(sw, "GetOpenDocumentByName", str(path))
-        if existing is not None:
-            document = typed(existing, "IModelDoc2")
-        else:
-            opened_result = sw.OpenDoc6(str(path), _DOC_DRAWING, _OPEN_SILENT_READONLY, "", 0, 0)
-            raw_document = opened_result[0] if isinstance(opened_result, tuple) else opened_result
-            if raw_document is None:
-                raise ProbeError("SOLIDWORKS n'a pas pu ouvrir la mise en plan en lecture seule.")
-            document = typed(raw_document, "IModelDoc2")
-            opened_by_probe = True
+        document = _open_drawing_readonly(sw, path, typed)
+        opened_by_probe = True
+        opened_by_extractor = True
 
         revision = _text(_safe_method(sw, "RevisionNumber"))
         math_utility = None
@@ -6903,8 +7276,41 @@ def run_probe(
         output["drawing_path_scope_sha256"] = hashlib.sha256(
             ntpath.normcase(ntpath.normpath(str(path))).encode("utf-8", errors="replace")
         ).hexdigest()
-        output["opened_by_probe"] = opened_by_probe
-        output["opened_readonly_by_probe"] = opened_by_probe
+        if not opened_by_probe:
+            raise ProbeError("Invariant interne: le dessin n'a pas été ouvert par l'extracteur.")
+        document_close_evidence = _close_drawing_checked(sw, document, path)
+        opened_by_probe = False
+
+        drawing_identity_after = _file_identity(path)
+        if (
+            drawing_identity_after.get("status") != "hashed"
+            or drawing_identity_after.get("sha256") != drawing_identity_before.get("sha256")
+        ):
+            raise ProbeError(
+                "L'empreinte du dessin source a changé pendant l'extraction; aucun rapport n'est validé."
+            )
+        output["drawing_source_identity"] = {
+            **drawing_identity_before,
+            "hash_method": "SHA-256 of source file bytes",
+            "integrity_status": "unchanged_during_extraction",
+            "sha256_after_extraction": drawing_identity_after.get("sha256"),
+        }
+        output["read_only_execution_evidence"] = {
+            "drawing_open_method": "ISldWorks.OpenDoc6",
+            "open_options_code": _OPEN_SILENT_READONLY,
+            "open_options_meaning": ["swOpenDocOptions_Silent", "swOpenDocOptions_ReadOnly"],
+            "reused_previously_open_drawing": False,
+            "document_close_evidence": document_close_evidence,
+            "save_or_edit_calls_made": False,
+            "source_hash_unchanged": True,
+        }
+        for link in output.get("annotation_feature_links", []):
+            link["drawing_file_sha256"] = drawing_identity_before.get("sha256")
+        output["drawing_path_scope_sha256"] = drawing_identity_before.get("path_scope_sha256")
+        output["opened_by_extractor"] = opened_by_extractor
+        output["opened_readonly_by_extractor"] = opened_by_extractor
+        output["opened_by_probe"] = opened_by_extractor
+        output["opened_readonly_by_probe"] = opened_by_extractor
         return output
     except ProbeError:
         raise
@@ -7035,7 +7441,7 @@ def _run_batch(
     if output_directory.exists() and not output_directory.is_dir():
         raise ProbeError(f"Le dossier de sortie est un fichier: {output_directory}")
 
-    manifest_path = output_directory / "solidworks-probe-batch-manifest.json"
+    manifest_path = output_directory / "solidworks-extractor-batch-manifest.json"
     report_paths = [output_directory / f"{drawing_path.stem}.json" for drawing_path in drawing_paths]
     if manifest_path.exists():
         raise ProbeError(f"Le manifeste existe déjà; aucun fichier ne sera écrasé: {manifest_path}")
@@ -7055,12 +7461,13 @@ def _run_batch(
         raise ProbeError(f"Création du dossier de sortie impossible: {output_directory} ({exc})") from exc
 
     manifest: dict[str, Any] = {
-        "format": "solidworks_probe_batch_manifest",
+        "format": "solidworks_native_extractor_batch_manifest",
         "schema_version": "1.0.0",
-        "extractor_version": PROBE_VERSION,
+        "extractor_name": "solidworks_extractor",
+        "extractor_version": EXTRACTOR_VERSION,
         "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "read_only": True,
-        "solidworks_session_policy": "active_instance_reused; probe_started_instance_left_open",
+        "solidworks_session_policy": "active_instance_reused; extractor_started_instance_left_open",
         "batch_list_path": str(batch_list_path.expanduser().resolve()),
         "output_directory": str(output_directory),
         "requested_count": len(drawing_paths),
@@ -7072,15 +7479,30 @@ def _run_batch(
                 "drawing_file_name": drawing_path.name,
                 "drawing_path": str(drawing_path),
                 "report_path": str(report_path),
+                "drawing_source_identity": _file_identity(drawing_path),
                 "status": "pending",
+                "opened_by_extractor": None,
+                "opened_readonly_by_extractor": None,
                 "opened_by_probe": None,
                 "opened_readonly_by_probe": None,
+                "model_identity_count": None,
+                "annotation_feature_link_count": None,
                 "report_sha256": None,
                 "error": None,
             }
             for index, (drawing_path, report_path) in enumerate(zip(drawing_paths, report_paths), start=1)
         ],
     }
+    unhashed_inputs = [
+        entry["drawing_file_name"]
+        for entry in manifest["entries"]
+        if entry["drawing_source_identity"].get("status") != "hashed"
+    ]
+    if unhashed_inputs:
+        raise ProbeError(
+            "Empreinte SHA-256 illisible pour les dessins source; aucun document n'est ouvert: "
+            + ", ".join(unhashed_inputs)
+        )
     _write_json_atomically(manifest_path, manifest)
 
     for index, (drawing_path, report_path, entry) in enumerate(
@@ -7095,8 +7517,19 @@ def _run_batch(
                 view_edge_visibility_only=view_edge_visibility_only,
                 keep_application_open=True,
             )
+            entry["opened_by_extractor"] = result.get("opened_by_probe")
+            entry["opened_readonly_by_extractor"] = result.get("opened_readonly_by_probe")
             entry["opened_by_probe"] = result.get("opened_by_probe")
             entry["opened_readonly_by_probe"] = result.get("opened_readonly_by_probe")
+            reported_drawing_hash = result.get("drawing_source_identity", {}).get("sha256")
+            expected_drawing_hash = entry["drawing_source_identity"].get("sha256")
+            if reported_drawing_hash is not None and reported_drawing_hash != expected_drawing_hash:
+                raise ProbeError("Le SHA-256 source du rapport ne correspond pas au manifeste prévol.")
+            current_source_identity = _file_identity(drawing_path)
+            if current_source_identity.get("sha256") != expected_drawing_hash:
+                raise ProbeError("Le dessin source a changé depuis le prévol du lot.")
+            entry["model_identity_count"] = len(result.get("model_identity_evidence", []))
+            entry["annotation_feature_link_count"] = len(result.get("annotation_feature_links", []))
             serialized_report = _write_json_atomically(report_path, result)
             entry["status"] = "completed"
             entry["report_sha256"] = hashlib.sha256(serialized_report.encode("utf-8")).hexdigest()
@@ -7116,18 +7549,18 @@ def _run_batch(
     return 0 if manifest["failed_count"] == 0 else 1
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, tool_name: str = "solidworks_extractor") -> int:
     parser = argparse.ArgumentParser(
-        description="Sonde en lecture seule d'un plan ou d'un lot de plans SolidWorks 2023."
+        description="Extracteur natif en lecture seule d'un plan ou d'un lot de plans SolidWorks 2023."
     )
     parser.add_argument(
         "--version",
         action="version",
-        version=f"solidworks_probe {PROBE_VERSION}",
-        help="afficher la version de la sonde et quitter",
+        version=f"{tool_name} {EXTRACTOR_VERSION}",
+        help="afficher la version de l'extracteur et quitter",
     )
     parser.add_argument("drawing", nargs="?", help="chemin d'un fichier .SLDDRW")
-    parser.add_argument("--out", type=Path, help="écrire le diagnostic JSON dans ce fichier (sinon stdout)")
+    parser.add_argument("--out", type=Path, help="écrire le rapport d'extraction JSON dans ce fichier (sinon stdout)")
     parser.add_argument(
         "--batch-list",
         type=Path,
@@ -7136,7 +7569,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--batch-out-dir",
         type=Path,
-        help="dossier JSON de sortie pour --batch-list; crée aussi un manifeste local avec les chemins complets",
+        help="dossier JSON de sortie pour --batch-list; crée aussi un manifeste local avec chemins source et empreintes",
     )
     parser.add_argument(
         "--include-view-lines",
@@ -7179,6 +7612,9 @@ def main(argv: list[str] | None = None) -> int:
         if _same_path(drawing_path, output_path):
             print("Erreur: le fichier de sortie ne peut pas écraser le dessin d'entrée.", file=sys.stderr)
             return 2
+        if output_path.exists():
+            print("Erreur: le fichier de sortie existe déjà; aucun fichier n'est écrasé.", file=sys.stderr)
+            return 2
         if output_path.suffix.lower() in {".slddrw", ".sldprt", ".sldasm"}:
             print(
                 "Erreur: le fichier de sortie ne peut pas avoir l'extension d'un document SolidWorks.",
@@ -7201,10 +7637,10 @@ def main(argv: list[str] | None = None) -> int:
         print(serialized, end="")
     else:
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(serialized, encoding="utf-8")
-        print(f"Diagnostic écrit dans: {output_path}")
+        _write_json_atomically(output_path, result)
+        print(f"Rapport d'extraction écrit dans: {output_path}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(tool_name="solidworks_probe"))
