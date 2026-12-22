@@ -311,15 +311,30 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
     datums: list[dict[str, Any]] = []
     gtols: list[dict[str, Any]] = []
 
+    view_list: list[Any] = []
     try:
         drawing_doc = _cast(typed, drawing_document, "IDrawingDoc")
-        v_iter = drawing_doc.GetFirstView()
+        # IDrawingDoc.GetViews() returns views across ALL sheets without changing active sheet
+        raw_sheets = _com_value(drawing_doc, "GetViews")
+        if raw_sheets:
+            for sheet_group in raw_sheets:
+                if isinstance(sheet_group, (list, tuple)):
+                    view_list.extend(sheet_group)
+                elif sheet_group is not None:
+                    view_list.append(sheet_group)
+        if not view_list:
+            v_iter = drawing_doc.GetFirstView()
+            while v_iter is not None and len(view_list) < 500:
+                view_list.append(v_iter)
+                vo = _cast(typed, v_iter, "IView")
+                nxt = vo.GetNextView
+                v_iter = nxt() if callable(nxt) else nxt
     except Exception as exc:
-        return {"schema_version": "1.0.0", "datums": [], "gtols": [], "warnings": [f"GetFirstView failed: {exc}"]}
+        return {"schema_version": "1.0.2", "datums": [], "gtols": [], "warnings": [f"GetViews failed: {exc}"]}
 
     seen_views = 0
     seen_annotations = 0
-    while v_iter is not None and seen_views < 500:
+    for v_iter in view_list:
         seen_views += 1
         view_obj = _cast(typed, v_iter, "IView")
         try:
@@ -386,14 +401,8 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                     warnings.append(f"IGtol extraction failed on '{aname}': {exc}")
                 gtols.append({"view": view_name, "annotation_name": aname, "parts": parts})
 
-        try:
-            nxt = view_obj.GetNextView
-            v_iter = nxt() if callable(nxt) else nxt
-        except Exception:
-            break
-
     return {
-        "schema_version": "1.0.1",
+        "schema_version": "1.0.2",
         "views_scanned": seen_views,
         "annotations_scanned": seen_annotations,
         "datum_count": len(datums),
