@@ -15,7 +15,7 @@ $env:PYTHONPATH = (Join-Path (Get-Location) 'src')
 python -m solidworks_review.desktop
 ```
 
-L'application ne requiert pas le paquet de l'extracteur COM; elle consomme les JSON que celui-ci a déjà produits. **Aucun installateur `.exe` autonome n'est généré par cette version.** L'interface Windows n'a pas encore été exécutée visuellement dans l'environnement de développement Linux; la validation effectuée ici couvre l'import des modules, la compilation et les tests des fonctions de traitement.
+L'application ne requiert pas le paquet de l'extracteur COM; elle consomme les JSON que celui-ci a déjà produits. Le workflow GitHub Actions `Build Windows desktop executable` compile un `SolidWorksReview.exe` x64 autonome, exécute les tests Windows et publie l'artefact `SolidWorksReview-windows-x64` pour 30 jours sur la page du run. Ce n'est pas un installateur, et le binaire n'est pas signé. L'interface Windows n'a pas encore été exécutée visuellement dans l'environnement de développement Linux; le workflow doit valider la compilation et les tests, puis le lancement graphique est à vérifier sur le poste Windows.
 
 ## Charger un lot
 

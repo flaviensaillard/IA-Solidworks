@@ -41,7 +41,7 @@ Depuis PowerShell, à la racine du dépôt, lancer :
 .\tools\Launch-SolidWorksReviewDesktop.ps1
 ```
 
-Prérequis : Python 3.11 avec Tcl/Tk, fourni par l'installation standard Python pour Windows. Il n'y a pas de dépendance Python tierce à installer. Un lanceur console est aussi déclaré dans `pyproject.toml` (`solidworks-review-desktop`) pour une installation du paquet. La version actuelle est distribuée en code source avec lanceur PowerShell, **pas en exécutable `.exe` autonome**; l'interface, Tcl/Tk et Python doivent être présents sur le poste. Aucune validation visuelle native de l'UI Windows n'a été possible dans l'environnement Linux de développement.
+Le chemin `.\tools\Launch-SolidWorksReviewDesktop.ps1` est relatif au dossier courant : place-toi d’abord dans le dépôt (par exemple avec `Set-Location 'C:\chemin\vers\IA-Solidworks'`). Le workflow GitHub Actions **Build Windows desktop executable** construit un `SolidWorksReview.exe` x64 sous Windows et publie l’artefact `SolidWorksReview-windows-x64` pendant 30 jours; le binaire n’est pas committé dans le dépôt. Il n’est pas signé et Windows peut afficher un avertissement SmartScreen. Aucune validation visuelle native de l’UI Windows n’a été possible dans l’environnement Linux de développement.
 
 Le traitement sans interface est disponible avec `solidworks-review-batch` (le manifeste placé dans le dossier est détecté automatiquement) :
 
