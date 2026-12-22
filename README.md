@@ -23,12 +23,36 @@ L'IA doit assister la revue, pas se substituer à l'approbation d'un ingénieur.
 - [Objectif produit et périmètre](docs/OBJECTIF.md)
 - [Recherche GitHub et proposition de combinaison](docs/RECHERCHE-GITHUB.md)
 - [Plan de construction de l'agent](docs/PLAN-IMPLEMENTATION.md)
+- [Revue de lot et application desktop Windows](docs/REVUE-DESKTOP.md)
 - [Extracteur natif SolidWorks en lecture seule](tools/README.md)
 - [Compte rendu de validation SolidWorks 2023 SP5.0](docs/VALIDATION-SOLIDWORKS-2023-SP5.md)
 
 ## Prototype actuel
 
 Le cœur déterministe prend un `DrawingDigest` JSON v0.1. La commande `solidworks-review` accepte aussi le JSON d'un rapport natif de type `solidworks_drawing_attachment_diagnostic` : elle le normalise, résout les profils couverts, lance les règles et peut enregistrer le digest intermédiaire.
+
+### Application desktop Windows et revue par lot
+
+Une première interface de bureau Tkinter permet de choisir le dossier produit par l'extracteur, vérifier les JSON contre les SHA-256 du manifeste, examiner les constats et leurs preuves, puis exporter une revue JSON. Elle n'ouvre pas SOLIDWORKS et ne modifie aucun rapport source. Le détail de chaque dessin expose l'empreinte du rapport et la déclaration d'ouverture en lecture seule. Des exports précédents `solidworks_review_batch` sont ignorés lors du rechargement du même dossier.
+
+Depuis PowerShell, à la racine du dépôt, lancer :
+
+```powershell
+.\tools\Launch-SolidWorksReviewDesktop.ps1
+```
+
+Prérequis : Python 3.11 avec Tcl/Tk, fourni par l'installation standard Python pour Windows. Il n'y a pas de dépendance Python tierce à installer. Un lanceur console est aussi déclaré dans `pyproject.toml` (`solidworks-review-desktop`) pour une installation du paquet. La version actuelle est distribuée en code source avec lanceur PowerShell, **pas en exécutable `.exe` autonome**; l'interface, Tcl/Tk et Python doivent être présents sur le poste. Aucune validation visuelle native de l'UI Windows n'a été possible dans l'environnement Linux de développement.
+
+Le traitement sans interface est disponible avec `solidworks-review-batch` (le manifeste placé dans le dossier est détecté automatiquement) :
+
+```powershell
+$env:PYTHONPATH = (Join-Path (Get-Location) 'src')
+py -3.11 -m solidworks_review.batch_cli 'C:\chemin\vers\rapports' --output 'C:\chemin\vers\revue.json'
+```
+
+La sortie doit être un nouveau fichier; un résultat existant n'est jamais remplacé. La revue par lot vérifie les empreintes du manifeste sans utiliser ses chemins locaux absolus. Un statut `partial_or_mismatched` ou une erreur d'analyse rend la commande non nulle. Le manifeste et les rapports sont laissés intacts.
+
+L'assistant IA facultatif envoie au modèle Ollama uniquement le résumé de preuves du dessin sélectionné, au service local fixe `127.0.0.1:11434`; les proxys système et les redirections HTTP sont désactivés. L'utilisateur doit installer et démarrer Ollama séparément. Aucune requête à un modèle distant n'est intégrée. Le moteur déterministe reste la source des constats et l'IA n'est pas une autorité normative. Voir [la notice d'exécution détaillée](docs/REVUE-DESKTOP.md).
 
 Le résolveur reconnaît la désignation de projet `ISO 2768 mK` ainsi que les formes avec tiret et édition explicite (`ISO 2768-mK:1989`). Le raccourci sans année est ramené à l'édition 1989 choisie pour ce projet. Pour les rapports natifs de ce projet, si aucune déclaration ISO exploitable n'est extraite, la configuration de projet fournit la valeur par défaut `ISO 2768 mK`; le digest la marque `standard_note_source: project_default` et précise qu'elle n'a pas été lue dans ce rapport. Une déclaration ISO explicite mais contradictoire ou ambiguë, ou une autre note qui annonce explicitement une tolérance générale, bloque ce repli. Les entrées synthétiques ne reçoivent pas ce défaut. La table linéaire de classe `m` s'applique aux dimensions linéaires, diamètres et profondeurs en mm, de 0,5 à 4000 mm, uniquement quand l'absence de tolérance individuelle et le rôle de la cote sont établis. `IDimension.DrivenState = 1` ne suffit pas, à lui seul, à qualifier une cote de référence. Pour le rôle, `IDisplayDimension.IsReferenceDim` et `IDimension.IsReference` sont conservés comme preuves indépendantes. Une valeur sémantique `false` sans marqueur positif contraire peut établir `driving`. Le motif répété et vérifié sur plusieurs PDF natifs — les deux API sémantiques à `true`, `ShowParenthesis=false` et aucune parenthèse dans le dessin — est désormais classé `driving` par règle générique; il est tracé dans `role_evidence.method: reference_consensus_with_parentheses_disabled`. Une valeur sémantique `true` avec `ShowParenthesis=true` ou des parenthèses détectées peut établir `reference`. Les fragments `GetText` vides ne prouvent pas à eux seuls l'absence de parenthèses; dans les cas hors du motif vérifié, le rôle reste `unknown`. Un désaccord entre les API, ou entre un `false` sémantique et un marqueur positif, reste `unknown`. `IDisplayDimension.ShowParenthesis` décrit la mise en forme : `false` ne suffit pas seul; la règle `driving` ci-dessus exige aussi le consensus des deux API sémantiques. L'écart est conservé dans `semantic_flags_differ_from_parenthesis_setting`. `ShowParenthesis=true` ou un marqueur textuel positif peut établir `reference` lorsque les API sémantiques sont indisponibles. Les fragments `GetText` vides, nuls ou indisponibles sont marqués `unavailable` et ne prouvent pas l'absence de parenthèses. `DrivenState` seul ne qualifie jamais une cote de référence. Une tolérance individuelle de type BASIC exclut la tolérance dimensionnelle générale, mais ne signifie pas que la cote est informative : son contrôle géométrique reste à examiner séparément. Lorsqu'une tolérance individuelle valide existe, la table générale peut être conservée comme référence de comparaison, avec `applies_to_dimension: false`; elle ne remplace pas la tolérance effective. Les rayons, chanfreins, cotes de référence et types hors périmètre ne sont pas résolus par ce module. Une cote sous 0,5 mm, au-dessus de 4000 mm, ou dont les données requises manquent reste explicitement non résolue. Les désignations ISO 286 FIT/METRIC ont un résolveur distinct, limité à `E8`, `H7` et `g6` et aux plages présentes dans les CSV fournis; il ne généralise pas à d'autres désignations ni aux valeurs d'API invalides. Seul le cas confirmé `24-019-4122.SLDDRW`, annotation `RD2`, `swTolMIN`, nominal 7 mm, reçoit la limite minimale de 7 mm; l'autre borne demeure non spécifiée et cette confirmation n'est pas généralisée.
 
@@ -112,7 +136,7 @@ PYTHONPATH=src python3 -m solidworks_review /chemin/vers/solidworks-probe.json \
 
 Le JSON source et le sidecar ne sont jamais modifiés; pour l'import natif, le programme exige que le rapport indique `read_only: true`, et les chemins de sortie ne peuvent pas remplacer l'entrée ni le sidecar. Sous PowerShell, définir d'abord `$env:PYTHONPATH = 'src'`.
 
-La sonde v0.4.7 a été exécutée nativement sur le lot des 19 plans; l'extracteur courant 1.0.0 ajoute désormais les identités de contenu, les liens directs aux features retournés par l'API et les statuts d'incertitude des côtés courts angulaires, mais reste à valider sous Windows/SOLIDWORKS. Aucun côté court n'est calculé à partir de la seule valeur angulaire. Le rapport v2 historique a `standard_note: null` et ne valide pas à lui seul la détection positive du profil. L'API ne fournit pas nécessairement le texte d'affichage complet; les fragments ne seront pas assemblés en texte supposé. Aucun modèle IA ni changement automatique du dessin n'est activé.
+La sonde v0.4.7 a été exécutée nativement sur le lot des 19 plans; l'extracteur courant 1.0.0 ajoute désormais les identités de contenu, les liens directs aux features retournés par l'API et les statuts d'incertitude des côtés courts angulaires, mais reste à valider sous Windows/SOLIDWORKS. Aucun côté court n'est calculé à partir de la seule valeur angulaire. Le rapport v2 historique a `standard_note: null` et ne valide pas à lui seul la détection positive du profil. L'API ne fournit pas nécessairement le texte d'affichage complet; les fragments ne seront pas assemblés en texte supposé. Un assistant local Ollama est disponible en option pour expliquer les constats déterministes; aucun modèle distant ni changement automatique du dessin n'est activé.
 
 ## Principes
 
@@ -122,9 +146,8 @@ La sonde v0.4.7 a été exécutée nativement sur le lot des 19 plans; l'extract
 - Privilégier l'exécution locale via Ollama ; tout envoi à un modèle distant devra être explicite.
 - Valider chaque règle contre une édition identifiée de la norme et des cas de test avant de la présenter comme un contrôle fiable.
 
-## Modèles envisagés
+## Assistant IA local optionnel
 
-- Qwen 2.5 3B via Ollama, en local.
-- Gemini 3.5 Flash Lite, en option distante selon la confidentialité souhaitée.
+L'interface peut appeler le modèle indiqué par l'utilisateur, avec `qwen2.5:3b` comme valeur par défaut, via Ollama sur la boucle locale uniquement. Le module contourne les proxys système et refuse les redirections; aucune intégration distante n'est fournie. Le texte de cote et les autres chaînes du JSON sont traités comme des données non fiables dans le prompt.
 
-Ces modèles ne seront pas considérés comme la source de vérité des normes : ils recevront des données extraites et des règles vérifiées, et ne calculeront pas seuls les tolérances.
+L'assistant reçoit un résumé borné du dessin sélectionné et peut expliquer les constats existants. Il ne crée pas de résultat déterministe, n'établit pas de conformité, ne tranche pas une cote manquante ou une redondance fonctionnelle et ne modifie jamais le CAD. La revue humaine reste nécessaire.

@@ -12,6 +12,8 @@ dependencies = []
 
 [project.scripts]
 solidworks-review = "solidworks_review.cli:main"
+solidworks-review-batch = "solidworks_review.batch_cli:main"
+solidworks-review-desktop = "solidworks_review.desktop:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
