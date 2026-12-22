@@ -309,16 +309,37 @@ def _extract_material_and_config_props(
     return materials, config_props
 
 
+def _extract_sheet_templates(drawing_doc: Any, *, typed: Any = None) -> list[dict[str, str]]:
+    """Read-only list of sheet names and their .slddrt template paths."""
+    templates: list[dict[str, str]] = []
+    try:
+        names = _com_value(drawing_doc, "GetSheetNames") or []
+        for name in names:
+            name_s = str(name)
+            tpl = ""
+            try:
+                sheet = _cast(typed, drawing_doc.Sheet(name_s), "ISheet")
+                tpl = str(_com_value(sheet, "GetTemplateName") or "")
+            except Exception:
+                pass
+            templates.append({"sheet_name": name_s, "template_path": tpl})
+    except Exception:
+        pass
+    return templates
+
+
 def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[str, Any]:
     """Read-only extraction of DatumTag labels and GTol frames from all drawing views."""
     warnings: list[str] = []
     datums: list[dict[str, Any]] = []
     gtols: list[dict[str, Any]] = []
     sheet_format_notes: list[dict[str, str]] = []
+    sheet_templates: list[dict[str, str]] = []
 
     view_list: list[Any] = []
     try:
         drawing_doc = _cast(typed, drawing_document, "IDrawingDoc")
+        sheet_templates = _extract_sheet_templates(drawing_doc, typed=typed)
         # IDrawingDoc.GetViews() returns views across ALL sheets without changing active sheet
         raw_sheets = _com_value(drawing_doc, "GetViews")
         if raw_sheets:
@@ -432,6 +453,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
         "gtols": gtols,
         "sheet_format_note_count": len(sheet_format_notes),
         "sheet_format_notes": sheet_format_notes,
+        "sheet_templates": sheet_templates,
         "warnings": warnings,
     }
 
@@ -456,9 +478,22 @@ def extract_model_geometry_evidence(
         name = r["relation_type_name"]
         rel_counts[name] = rel_counts.get(name, 0) + 1
 
+    active_cfg = ""
+    cfg_names: list[str] = []
+    try:
+        m_doc = _cast(typed, model_doc, "IModelDoc2")
+        cfg_names = [str(c) for c in (_com_value(m_doc, "GetConfigurationNames") or [])]
+        cfg_mgr = _cast(typed, _com_value(m_doc, "ConfigurationManager"), "IConfigurationManager")
+        active_cfg_obj = _cast(typed, _com_value(cfg_mgr, "ActiveConfiguration"), "IConfiguration")
+        active_cfg = str(_com_value(active_cfg_obj, "Name") or "")
+    except Exception:
+        pass
+
     return {
-        "schema_version": "1.3.0",
+        "schema_version": "1.4.0",
         "model_file_name": model_file_name,
+        "active_configuration": active_cfg,
+        "configuration_names": cfg_names,
         "read_only": True,
         "is_weldment": is_weldment,
         "weldment_features": weldment_features,
