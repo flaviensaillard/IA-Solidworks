@@ -318,6 +318,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
         return {"schema_version": "1.0.0", "datums": [], "gtols": [], "warnings": [f"GetFirstView failed: {exc}"]}
 
     seen_views = 0
+    seen_annotations = 0
     while v_iter is not None and seen_views < 500:
         seen_views += 1
         view_obj = _cast(typed, v_iter, "IView")
@@ -344,6 +345,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                 warnings.append(f"GetFirstAnnotation3 fallback failed on '{view_name}': {exc}")
 
         for ann_raw in anns:
+            seen_annotations += 1
             ann = _cast(typed, ann_raw, "IAnnotation")
             try:
                 atype = int(_com_value(ann, "GetType"))
@@ -391,7 +393,9 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
             break
 
     return {
-        "schema_version": "1.0.0",
+        "schema_version": "1.0.1",
+        "views_scanned": seen_views,
+        "annotations_scanned": seen_annotations,
         "datum_count": len(datums),
         "datums": datums,
         "gtol_count": len(gtols),
