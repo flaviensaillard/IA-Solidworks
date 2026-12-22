@@ -41,98 +41,13 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Mise à jour directe depuis PowerShell
 
-Colle **ce bloc entier une seule fois** dans Windows PowerShell 5.1 ou ultérieur. Il télécharge lui-même une archive immuable du commit `ab31bbe61413901d91ace7f2c392cae647f70d50` depuis Codeload dans `%TEMP%` : il ne cherche pas un ZIP dans ton profil, n'utilise pas l'API Contents et ne dépend pas d'un fichier téléchargé séparément depuis le volet. Il contrôle l'extracteur et le lanceur avant de toucher à l'installation, conserve une sauvegarde datée de chaque fichier remplacé, puis supprime son répertoire temporaire. Le bloc s'exécute comme une seule unité (`& { ... }`) et s'arrête à la première erreur. Le `}` qui ferme `try` et `finally` sont sur la même ligne : en console interactive, ne les sépare pas, sinon PowerShell valide prématurément le `try`.
+Le collage multiligne précédent a échoué au parseur PowerShell avant le téléchargement. Pour éviter toute soumission intermédiaire de bloc, cette commande est **une seule ligne PowerShell** : colle-la telle quelle. Elle télécharge elle-même l’archive Codeload épinglée au commit `ab31bbe61413901d91ace7f2c392cae647f70d50`, vérifie l’extracteur et le lanceur, conserve une sauvegarde datée des fichiers remplacés, puis nettoie le dossier temporaire en cas de succès. Elle ne recherche aucun ZIP dans ton profil, n’utilise pas l’API Contents et ne lance ni SolidWorks ni l’extraction des plans. Les tests d’archive ont été faits dans l’environnement de développement, pas sur le PC Windows cible.
 
 ```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $revision = 'ab31bbe61413901d91ace7f2c392cae647f70d50'
-    $expectedVersion = 'solidworks_probe 0.4.4'
-    $dot = [char]46
-    $probeName = 'solidworks_probe' + $dot + 'py'
-    $batchName = 'Invoke-SolidWorksProbeLast19' + $dot + 'ps1'
-    $zipName = 'source' + $dot + 'zip'
-    $downloadSuffix = $dot + 'download'
-    $scheme = 'https' + [char]58 + [char]47 + [char]47
-    $hostName = 'codeload' + $dot + 'github' + $dot + 'com'
-    $archiveUri = $scheme + $hostName + '/flaviensaillard/IA-Solidworks/zip/' + $revision
-    $workRoot = Join-Path $env:TEMP ('IA-Solidworks-update-' + [guid]::NewGuid().ToString('N'))
-    $expandedPath = Join-Path $workRoot 'expanded'
-    $archivePath = Join-Path $workRoot $zipName
-    $targetDirectory = Join-Path $env:USERPROFILE 'IA-Solidworks\tools'
-    $probePath = Join-Path $targetDirectory $probeName
-    $batchPath = Join-Path $targetDirectory $batchName
-    $tempProbe = $probePath + $downloadSuffix
-    $tempBatch = $batchPath + $downloadSuffix
-    $oldSecurityProtocol = [Net.ServicePointManager]::SecurityProtocol
-
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        New-Item -ItemType Directory -Force -Path $expandedPath | Out-Null
-        Write-Host 'Téléchargement et contrôle de l’archive...'
-        Invoke-WebRequest -UseBasicParsing -Uri $archiveUri -OutFile $archivePath -TimeoutSec 60
-        Expand-Archive -LiteralPath $archivePath -DestinationPath $expandedPath -Force
-
-        $repositoryFolders = @(Get-ChildItem -LiteralPath $expandedPath -Directory)
-        if ($repositoryFolders.Count -ne 1) {
-            throw "Archive inattendue : $($repositoryFolders.Count) dossier(s) racine trouvé(s)."
-        }
-        $toolsFolder = Join-Path $repositoryFolders[0].FullName 'tools'
-        $sourceProbe = Join-Path $toolsFolder $probeName
-        $sourceBatch = Join-Path $toolsFolder $batchName
-        if (-not (Test-Path -LiteralPath $sourceProbe -PathType Leaf) -or
-            -not (Test-Path -LiteralPath $sourceBatch -PathType Leaf)) {
-            throw 'Les deux fichiers attendus sont absents de l’archive.'
-        }
-
-        $downloadedVersion = (& py -3.11 $sourceProbe --version | Out-String).Trim()
-        $pythonExitCode = $LASTEXITCODE
-        if ($pythonExitCode -ne 0 -or $downloadedVersion -ne $expectedVersion) {
-            throw "Version téléchargée inattendue : '$downloadedVersion'."
-        }
-        $batchText = [IO.File]::ReadAllText($sourceBatch, [Text.Encoding]::UTF8)
-        $versionMarker = '$expectedVersion = ''solidworks_probe 0.4.4'''
-        if (-not $batchText.Contains($versionMarker)) {
-            throw 'Le lanceur téléchargé ne correspond pas à la version 0.4.4.'
-        }
-
-        New-Item -ItemType Directory -Force -Path $targetDirectory | Out-Null
-        Copy-Item -LiteralPath $sourceProbe -Destination $tempProbe -Force
-        Copy-Item -LiteralPath $sourceBatch -Destination $tempBatch -Force
-        $backupSuffix = $dot + 'bak-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
-        if (Test-Path -LiteralPath $probePath) {
-            $probeBackup = $probePath + $backupSuffix
-            Copy-Item -LiteralPath $probePath -Destination $probeBackup
-            Write-Host "Sauvegarde : $probeBackup"
-        }
-        if (Test-Path -LiteralPath $batchPath) {
-            $batchBackup = $batchPath + $backupSuffix
-            Copy-Item -LiteralPath $batchPath -Destination $batchBackup
-            Write-Host "Sauvegarde : $batchBackup"
-        }
-        Move-Item -LiteralPath $tempProbe -Destination $probePath -Force
-        Move-Item -LiteralPath $tempBatch -Destination $batchPath -Force
-        Unblock-File -LiteralPath $batchPath -ErrorAction SilentlyContinue
-
-        $installedVersion = (& py -3.11 $probePath --version | Out-String).Trim()
-        $pythonExitCode = $LASTEXITCODE
-        if ($pythonExitCode -ne 0 -or $installedVersion -ne $expectedVersion) {
-            throw "Vérification après installation échouée : '$installedVersion'."
-        }
-        Write-Host "Installé : $installedVersion"
-        Write-Host "Lanceur : $batchPath"
-    } finally {
-        [Net.ServicePointManager]::SecurityProtocol = $oldSecurityProtocol
-        Remove-Item -LiteralPath $tempProbe -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $tempBatch -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue
-    }
-}
+& { $ErrorActionPreference='Stop'; $revision='ab31bbe61413901d91ace7f2c392cae647f70d50'; $expected='solidworks_probe 0.4.4'; $dot=[char]46; $probeName='solidworks_probe'+$dot+'py'; $batchName='Invoke-SolidWorksProbeLast19'+$dot+'ps1'; $uri='https'+[char]58+[char]47+[char]47+'codeload'+$dot+'github'+$dot+'com/flaviensaillard/IA-Solidworks/zip/'+$revision; $work=Join-Path $env:TEMP ('sw-probe-'+[guid]::NewGuid().ToString('N')); $expanded=Join-Path $work 'expanded'; $zip=Join-Path $work ('source'+$dot+'zip'); $dest=Join-Path $env:USERPROFILE 'IA-Solidworks\tools'; $probe=Join-Path $dest $probeName; $batch=Join-Path $dest $batchName; $tempProbe=$probe+($dot+'download'); $tempBatch=$batch+($dot+'download'); [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; New-Item -ItemType Directory -Force -Path $work | Out-Null; New-Item -ItemType Directory -Force -Path $expanded | Out-Null; Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $zip -TimeoutSec 60; Expand-Archive -LiteralPath $zip -DestinationPath $expanded -Force; $roots=@(Get-ChildItem -LiteralPath $expanded -Directory); if ($roots.Count -ne 1) { throw 'Archive inattendue.' }; $tools=Join-Path $roots[0].FullName 'tools'; $sourceProbe=Join-Path $tools $probeName; $sourceBatch=Join-Path $tools $batchName; if (-not (Test-Path -LiteralPath $sourceProbe -PathType Leaf) -or -not (Test-Path -LiteralPath $sourceBatch -PathType Leaf)) { throw 'Fichiers absents de l’archive.' }; $downloadedVersion=(& py -3.11 $sourceProbe --version | Out-String).Trim(); if ($LASTEXITCODE -ne 0 -or $downloadedVersion -ne $expected) { throw "Version téléchargée invalide : $downloadedVersion" }; if (-not (Select-String -LiteralPath $sourceBatch -Pattern 'solidworks_probe 0\.4\.4' -Quiet)) { throw 'Version du lanceur invalide.' }; New-Item -ItemType Directory -Force -Path $dest | Out-Null; Copy-Item -LiteralPath $sourceProbe -Destination $tempProbe -Force; Copy-Item -LiteralPath $sourceBatch -Destination $tempBatch -Force; $suffix=$dot+'bak-'+(Get-Date -Format 'yyyyMMdd-HHmmss'); if (Test-Path -LiteralPath $probe) { Copy-Item -LiteralPath $probe -Destination ($probe+$suffix) }; if (Test-Path -LiteralPath $batch) { Copy-Item -LiteralPath $batch -Destination ($batch+$suffix) }; Move-Item -LiteralPath $tempProbe -Destination $probe -Force; Move-Item -LiteralPath $tempBatch -Destination $batch -Force; Unblock-File -LiteralPath $batch -ErrorAction SilentlyContinue; $installedVersion=(& py -3.11 $probe --version | Out-String).Trim(); if ($LASTEXITCODE -ne 0 -or $installedVersion -ne $expected) { throw "Vérification finale échouée : $installedVersion" }; Write-Host "Installé : $installedVersion"; Write-Host "Lanceur : $batch"; Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
 ```
 
-Pendant le collage, l'invite `>>` est normale tant que le bloc n'est pas complet. N'envoie pas d'autres commandes avant la fermeture finale `}`. En cas d'erreur, le bloc s'arrête et nettoie son dossier temporaire; il ne lance ni SolidWorks ni l'extraction des plans. Après succès, vérifie que PowerShell affiche `Installé : solidworks_probe 0.4.4` et envoie cette sortie avant de lancer l'audit. La commande et l'installation n'ont pas été exécutées sur le PC Windows cible; l'archive Codeload et la présence des deux fichiers ont été vérifiées depuis l'environnement de développement.
-
-Après fusion de la PR, mettre à jour `$revision` avec le commit voulu sur `main`.
+La sortie attendue contient `Installé : solidworks_probe 0.4.4` et le chemin du lanceur. Envoie cette sortie avant de démarrer l’audit.
 
 Exécution standard dans PowerShell :
 
