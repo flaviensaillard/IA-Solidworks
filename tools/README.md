@@ -74,7 +74,7 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Instructions d'installation historiques — v0.4.6
 
-La version du code courant est v0.4.7, mais les étapes ci-dessous sont épinglées et testées pour v0.4.6 seulement; elles ne doivent pas être utilisées pour installer le code courant. L'archive et l'empreinte v0.4.7 ne sont pas encore publiées ni vérifiées.
+Le code v0.4.7 est disponible au commit `c851cba3e8ae234f1e09bf60e95603740f45519f`; son archive Codeload a été vérifiée, SHA-256 `066ac19361b1405d8d219a561d9dade9cd8d4327e919c38846f311eec89c5c56`. Les étapes ci-dessous restent épinglées à v0.4.6 et ne doivent pas servir à installer v0.4.7. La v0.4.7 n'a pas encore été validée sous Windows/SOLIDWORKS.
 
 Le code v0.4.6 est publié sur la branche `arena/2e00f5b8-ia-solidworks`, commit `7011b6eb485e065a60103c91880640cb8c992414`. L'archive Codeload épinglée ci-dessous a été téléchargée et vérifiée : son SHA-256 est `e245e8462a5dd8a81e54622d5f88fd2c601edb31a18d631e46183bd1bdeed768`; elle contient bien l'extracteur et le lanceur v0.4.6. Ouvre un seul PowerShell et exécute les étapes dans l'ordre, en attendant et vérifiant la sortie à chaque fois. Arrête-toi à la première erreur. Si la console affiche `>>`, appuie sur Ctrl+C et ne relance pas la ligne incomplète. La séquence sauvegarde les anciens scripts, installe la sonde et le lanceur, vérifie Python/pywin32, teste d'abord un plan puis lance le lot de 19. Ferme les plans concernés dans SolidWorks avant chaque extraction afin que la sonde les ouvre en lecture seule. Le manifeste de lot contient des chemins locaux absolus : conserve-le localement.
 
