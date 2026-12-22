@@ -41,7 +41,7 @@ Les fragments `IDisplayDimension.GetText` de ces rapports portent trois indices 
 
 ## Mise à jour directe depuis PowerShell
 
-Colle **ce bloc entier une seule fois** dans Windows PowerShell 5.1 ou ultérieur. Il télécharge lui-même une archive immuable du commit `ab31bbe61413901d91ace7f2c392cae647f70d50` depuis Codeload dans `%TEMP%` : il ne cherche pas un ZIP dans ton profil, n'utilise pas l'API Contents et ne dépend pas d'un fichier téléchargé séparément depuis le volet. Il contrôle l'extracteur et le lanceur avant de toucher à l'installation, conserve une sauvegarde datée de chaque fichier remplacé, puis supprime son répertoire temporaire. Le bloc s'exécute comme une seule unité (`& { ... }`) et s'arrête à la première erreur.
+Colle **ce bloc entier une seule fois** dans Windows PowerShell 5.1 ou ultérieur. Il télécharge lui-même une archive immuable du commit `ab31bbe61413901d91ace7f2c392cae647f70d50` depuis Codeload dans `%TEMP%` : il ne cherche pas un ZIP dans ton profil, n'utilise pas l'API Contents et ne dépend pas d'un fichier téléchargé séparément depuis le volet. Il contrôle l'extracteur et le lanceur avant de toucher à l'installation, conserve une sauvegarde datée de chaque fichier remplacé, puis supprime son répertoire temporaire. Le bloc s'exécute comme une seule unité (`& { ... }`) et s'arrête à la première erreur. Le `}` qui ferme `try` et `finally` sont sur la même ligne : en console interactive, ne les sépare pas, sinon PowerShell valide prématurément le `try`.
 
 ```powershell
 & {
@@ -121,8 +121,7 @@ Colle **ce bloc entier une seule fois** dans Windows PowerShell 5.1 ou ultérieu
         }
         Write-Host "Installé : $installedVersion"
         Write-Host "Lanceur : $batchPath"
-    }
-    finally {
+    } finally {
         [Net.ServicePointManager]::SecurityProtocol = $oldSecurityProtocol
         Remove-Item -LiteralPath $tempProbe -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $tempBatch -Force -ErrorAction SilentlyContinue
