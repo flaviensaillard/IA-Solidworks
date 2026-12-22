@@ -28,6 +28,23 @@ from typing import Any
 
 TOL_MM = 0.05  # Matching tolerance between 3D geometry and 2D displayed value
 
+# Standard ISO metric coarse tap drill diameters (mm)
+ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
+    "M2": 1.6,
+    "M2.5": 2.05,
+    "M3": 2.5,
+    "M4": 3.3,
+    "M5": 4.2,
+    "M6": 5.0,
+    "M8": 6.8,
+    "M10": 8.5,
+    "M12": 10.2,
+    "M14": 12.0,
+    "M16": 14.0,
+    "M20": 17.5,
+    "M24": 21.0,
+}
+
 
 def _dim_value_mm(dim: dict[str, Any]) -> float | None:
     """Convert SolidWorks system_value (meters for lengths) to mm."""
@@ -119,6 +136,19 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             dim_values_mm.append(round(v, 4))
             if d.get("diametric"):
                 diametric_values_mm.append(round(v, 4))
+        # Also collect diameters/values embedded in hole callout display_text_parts
+        parts = d.get("display_text_parts")
+        if isinstance(parts, dict):
+            combined = " ".join(str(x) for x in parts.values() if x)
+            for num_str in re.findall(r"<MOD-DIAM>\s*(\d+(?:[.,]\d+)?)", combined):
+                val_f = float(num_str.replace(",", "."))
+                dim_values_mm.append(round(val_f, 4))
+                diametric_values_mm.append(round(val_f, 4))
+            for thr in re.findall(r"\b(M(?:2\.5|2|3|4|5|6|8|10|12|14|16|20|24))\b", combined):
+                if thr in ISO_METRIC_TAP_DRILL_MM:
+                    tap_d = ISO_METRIC_TAP_DRILL_MM[thr]
+                    dim_values_mm.append(tap_d)
+                    diametric_values_mm.append(tap_d)
         if d.get("attachment_status") not in ("entities_returned", "attached", "returned", "ok", None):
             unattached_dims.append(aid)
         if d.get("driven_state") is True:
