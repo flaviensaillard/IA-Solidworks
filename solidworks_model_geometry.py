@@ -195,11 +195,21 @@ def _extract_sketch_relations(model_doc: Any, warnings: list[str]) -> list[dict[
     return relations
 
 
-def extract_model_geometry_evidence(model_doc: Any, model_file_name: str = "") -> dict[str, Any]:
+def extract_model_geometry_evidence(
+    model_doc: Any, model_file_name: str = "", *, typed: Any = None
+) -> dict[str, Any]:
     """Extract read-only 3D B-Rep geometry and sketch relations for Phases 1+2."""
     warnings: list[str] = []
-    bbox = _extract_part_box(model_doc, warnings)
-    cylinders, planes = _extract_brep_faces(model_doc, warnings)
+    part_doc = model_doc
+    if typed is not None:
+        try:
+            casted = typed(model_doc, "IPartDoc")
+            if casted is not None:
+                part_doc = casted
+        except Exception as exc:
+            warnings.append(f"Cast to IPartDoc skipped: {exc}")
+    bbox = _extract_part_box(part_doc, warnings)
+    cylinders, planes = _extract_brep_faces(part_doc, warnings)
     sketch_relations = _extract_sketch_relations(model_doc, warnings)
 
     # Summarize relation counts

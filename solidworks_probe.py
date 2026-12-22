@@ -7078,7 +7078,8 @@ def extract_probe(
             ref_doc = None
             ref_name = ""
             # Locate the first referenced model document from drawing views
-            v_iter = drawing_document.GetFirstView()
+            drawing_doc = typed(drawing_document, "IDrawingDoc")
+            v_iter = drawing_doc.GetFirstView()
             while v_iter is not None:
                 try:
                     rd = v_iter.ReferencedDocument
@@ -7097,7 +7098,9 @@ def extract_probe(
                 except Exception:
                     break
             if ref_doc is not None:
-                result["model_geometry_evidence"] = extract_model_geometry_evidence(ref_doc, ref_name)
+                result["model_geometry_evidence"] = extract_model_geometry_evidence(
+                    ref_doc, ref_name, typed=typed
+                )
             else:
                 result["model_geometry_evidence"] = {
                     "schema_version": "1.0.0",
