@@ -251,15 +251,27 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     coaxial_groups = _cluster_coaxial_cylinders(cylinders)
     unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
     missing_diameters: list[float] = []
+    iso_tap_drill_values = set(ISO_METRIC_TAP_DRILL_MM.values())
     for diam in unique_diameters:
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
         if not _value_present(diam, dim_values_mm) and not _value_present(diam / 2.0, dim_values_mm):
-            missing_diameters.append(diam)
-            report["findings"].append({
-                "severity": "warning" if is_multi_config else "error",
-                "rule": "CYLINDER_DIAMETER_MISSING",
-                "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
-            })
+            is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
+            if is_likely_tap_drill:
+                report["findings"].append({
+                    "severity": "info",
+                    "rule": "LIKELY_ISO_TAP_DRILL",
+                    "message": (
+                        f"Cylindre Ø{diam:.3f} mm non coté directement : correspond à un avant-trou métrique ISO "
+                        "(M3/M4/M5/M6/M8/M10/M12), non bloquant."
+                    ),
+                })
+            else:
+                missing_diameters.append(diam)
+                report["findings"].append({
+                    "severity": "warning" if is_multi_config else "error",
+                    "rule": "CYLINDER_DIAMETER_MISSING",
+                    "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
+                })
 
     # Phase 2: Coplanar planes
     planes = model_geom.get("planar_faces") or []
