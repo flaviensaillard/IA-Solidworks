@@ -208,12 +208,17 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     bbox_missing: list[float] = []
     bbox_sizes = bbox.get("size_sorted_desc_mm") or []
     for sz in bbox_sizes:
-        if not _value_present(float(sz), dim_values_mm):
-            bbox_missing.append(round(float(sz), 3))
+        sz_f = float(sz)
+        if not _value_present(sz_f, dim_values_mm):
+            bbox_missing.append(round(sz_f, 3))
+            is_non_integer = abs(sz_f - round(sz_f)) > 0.01
             report["findings"].append({
-                "severity": "error",
+                "severity": "warning" if is_non_integer else "error",
                 "rule": "BBOX_DIM_MISSING",
-                "message": f"Cote hors-tout {sz:.2f} mm absente des cotes extraites du plan.",
+                "message": (
+                    f"Cote hors-tout {sz_f:.2f} mm absente des cotes extraites du plan"
+                    + (" (valeur non entière : vérifier si pièce inclinée/congé/chanfrein)." if is_non_integer else ".")
+                ),
             })
 
     # Phase 1 + 2: Cylindrical faces & coaxial clustering
@@ -222,12 +227,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
     missing_diameters: list[float] = []
     for diam in unique_diameters:
-        if not _value_present(diam, dim_values_mm):
+        # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
+        if not _value_present(diam, dim_values_mm) and not _value_present(diam / 2.0, dim_values_mm):
             missing_diameters.append(diam)
             report["findings"].append({
                 "severity": "error",
                 "rule": "CYLINDER_DIAMETER_MISSING",
-                "message": f"Diamètre Ø{diam:.3f} mm présent dans le 3D mais non retrouvé dans les cotes 2D.",
+                "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
             })
 
     # Phase 2: Coplanar planes
