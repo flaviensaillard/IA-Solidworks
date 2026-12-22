@@ -446,14 +446,40 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                     attached = _com_value(ann, "GetAttachedEntities")
                     if attached:
                         for ent in attached:
-                            face = _cast(typed, ent, "IFace2")
+                            # 1) Attached directly to a display dimension (e.g. Ø15)
                             try:
-                                surf = _cast(typed, face.GetSurface(), "ISurface")
-                                if surf is not None and bool(surf.IsCylinder()):
-                                    cp = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
-                                    if cp is not None:
-                                        target_desc = f"Ø{cp[6] * 2000.0:.2f} mm ({aname})"
-                                        break
+                                dd = _cast(typed, ent, "IDisplayDimension")
+                                if dd is not None:
+                                    dim = _cast(typed, dd.GetDimension2(0), "IDimension")
+                                    if dim is not None:
+                                        val = _com_value(dim, "SystemValue")
+                                        if isinstance(val, (int, float)):
+                                            target_desc = f"cote {float(val) * 1000.0:.2f} mm ({aname})"
+                                            break
+                            except Exception:
+                                pass
+                            # 2) Attached to a circular edge (hole / shaft diameter)
+                            try:
+                                edge = _cast(typed, ent, "IEdge")
+                                if edge is not None:
+                                    curve = _cast(typed, edge.GetCurve(), "ICurve")
+                                    if curve is not None and bool(curve.IsCircle()):
+                                        cp = _safe_float_list(_com_value(curve, "CircleParams"), 7)
+                                        if cp is not None:
+                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm ({aname})"
+                                            break
+                            except Exception:
+                                pass
+                            # 3) Attached to a cylindrical face
+                            try:
+                                face = _cast(typed, ent, "IFace2")
+                                if face is not None:
+                                    surf = _cast(typed, face.GetSurface(), "ISurface")
+                                    if surf is not None and bool(surf.IsCylinder()):
+                                        cp = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
+                                        if cp is not None:
+                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm ({aname})"
+                                            break
                             except Exception:
                                 continue
                 except Exception:
