@@ -64,8 +64,12 @@ def _check_iso2768m_redundant_tolerances(dims: list[dict[str, Any]]) -> list[dic
             continue
         min_obj = tol_ev.get("minimum") or {}
         max_obj = tol_ev.get("maximum") or {}
+        type_names = tol_ev.get("type_names") or []
         min_v = min_obj.get("system_value") if isinstance(min_obj, dict) and min_obj.get("valid") is not False else None
         max_v = max_obj.get("system_value") if isinstance(max_obj, dict) and max_obj.get("valid") is not False else None
+        # SolidWorks stores swTolSYMMETRIC (±x) only in maximum, leaving minimum invalid
+        if "swTolSYMMETRIC" in type_names and isinstance(max_v, (int, float)) and min_v is None:
+            min_v = -abs(float(max_v))
         if isinstance(min_v, (int, float)) and isinstance(max_v, (int, float)):
             # SolidWorks stores signed tolerance deviations in meters.
             # An explicit tolerance is wider than symmetric ISO 2768-m (±iso_tol)
