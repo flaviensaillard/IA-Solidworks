@@ -6276,6 +6276,7 @@ def extract_probe(
     include_dimensions: bool = True,
     compare_visible_edges: bool = False,
     view_edge_visibility_only: bool = False,
+    include_model_geometry: bool = False,
     math_utility: Any = None,
     hidden_line_style_preferences: dict[str, Any] | None = None,
     constants: Any = None,
@@ -7070,6 +7071,45 @@ def extract_probe(
     }
     if hidden_line_style_preferences is not None:
         result["hidden_line_style_preferences"] = hidden_line_style_preferences
+    if include_model_geometry:
+        try:
+            from solidworks_model_geometry import extract_model_geometry_evidence
+
+            ref_doc = None
+            ref_name = ""
+            # Locate the first referenced model document from drawing views
+            v_iter = drawing_document.GetFirstView()
+            while v_iter is not None:
+                try:
+                    rd = v_iter.ReferencedDocument
+                    if callable(rd):
+                        rd = rd()
+                    if rd is not None:
+                        ref_doc = rd
+                        title = getattr(rd, "GetTitle", None)
+                        ref_name = str(title() if callable(title) else (title or ""))
+                        break
+                except Exception:
+                    pass
+                try:
+                    nxt = v_iter.GetNextView
+                    v_iter = nxt() if callable(nxt) else nxt
+                except Exception:
+                    break
+            if ref_doc is not None:
+                result["model_geometry_evidence"] = extract_model_geometry_evidence(ref_doc, ref_name)
+            else:
+                result["model_geometry_evidence"] = {
+                    "schema_version": "1.0.0",
+                    "status": "no_referenced_model",
+                    "warnings": ["Aucun document modèle référencé trouvé dans les vues du plan."],
+                }
+        except Exception as exc:
+            result["model_geometry_evidence"] = {
+                "schema_version": "1.0.0",
+                "status": "error",
+                "warnings": [f"Extraction géométrie 3D échouée: {exc}"],
+            }
     return result
 
 
@@ -7153,6 +7193,7 @@ def run_probe(
     include_dimensions: bool = True,
     compare_visible_edges: bool = False,
     view_edge_visibility_only: bool = False,
+    include_model_geometry: bool = False,
     keep_application_open: bool = False,
 ) -> dict[str, Any]:
     """Open a drawing read-only; batch callers may keep a probe-started app alive between plans."""
@@ -7262,6 +7303,7 @@ def run_probe(
             include_dimensions=include_dimensions,
             compare_visible_edges=compare_visible_edges,
             view_edge_visibility_only=view_edge_visibility_only,
+            include_model_geometry=include_model_geometry,
             math_utility=math_utility,
             hidden_line_style_preferences=hidden_line_style_preferences,
             constants=constants,
@@ -7434,6 +7476,7 @@ def _run_batch(
     batch_list_path: Path,
     include_view_lines: bool,
     view_edge_visibility_only: bool,
+    include_model_geometry: bool = False,
 ) -> int:
     output_directory = output_directory.expanduser().resolve()
     if output_directory.suffix.lower() in {".slddrw", ".sldprt", ".sldasm"}:
@@ -7515,6 +7558,7 @@ def _run_batch(
                 drawing_path,
                 include_view_lines=include_view_lines,
                 view_edge_visibility_only=view_edge_visibility_only,
+                include_model_geometry=include_model_geometry,
                 keep_application_open=True,
             )
             entry["opened_by_extractor"] = result.get("opened_by_probe")
@@ -7581,6 +7625,11 @@ def main(argv: list[str] | None = None, *, tool_name: str = "solidworks_extracto
         action="store_true",
         help="HLV seulement : lire HiddenEdges et les préférences, comparer sources/visibles, puis échantillonner les IEdge du corps des silhouettes non mappées (max. 5 000/source); aucune identité silhouette→IEdge n'est acceptée",
     )
+    parser.add_argument(
+        "--include-model-geometry",
+        action="store_true",
+        help="extraire en lecture seule la géométrie 3D du modèle référencé (boîte englobante, faces cylindriques/planes et relations d'esquisse)",
+    )
     args = parser.parse_args(argv)
 
     if args.batch_list is not None:
@@ -7596,6 +7645,7 @@ def main(argv: list[str] | None = None, *, tool_name: str = "solidworks_extracto
                 batch_list_path=args.batch_list,
                 include_view_lines=args.include_view_lines,
                 view_edge_visibility_only=args.view_edge_visibility_only,
+                include_model_geometry=args.include_model_geometry,
             )
         except ProbeError as exc:
             print(f"Erreur: {exc}", file=sys.stderr)
@@ -7627,6 +7677,7 @@ def main(argv: list[str] | None = None, *, tool_name: str = "solidworks_extracto
             args.drawing,
             include_view_lines=args.include_view_lines,
             view_edge_visibility_only=args.view_edge_visibility_only,
+            include_model_geometry=args.include_model_geometry,
         )
     except ProbeError as exc:
         print(f"Erreur: {exc}", file=sys.stderr)
