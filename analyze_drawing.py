@@ -118,6 +118,59 @@ def _value_present(target_mm: float, values_mm: list[float], tol_mm: float = TOL
     return any(abs(v - target_mm) <= tol_mm for v in values_mm)
 
 
+def _find_topological_chain(
+    target_mm: float,
+    dims: list[dict[str, Any]],
+    tol_mm: float = TOL_MM,
+    max_hops: int = 4,
+) -> tuple[str, list[tuple[str, float]]] | None:
+    """Find a connected topological chain of >=2 linear dimensions in the same view
+    whose shared ``reference_fingerprint_sha256`` nodes sum to ``target_mm``.
+
+    Unlike a naive numeric sum, two unrelated dimensions (e.g. two independent grooves)
+    do NOT share an entity fingerprint node and therefore never produce a false pass.
+    """
+    by_view: dict[str, dict[str, list[tuple[str, float, str]]]] = {}
+    for d in dims:
+        v = _dim_value_mm(d)
+        if v is None or v <= 0 or v >= target_mm + tol_mm:
+            continue
+        if d.get("diametric"):
+            continue
+        ae = d.get("attached_entities") or []
+        if len(ae) != 2:
+            continue
+        fp0 = ae[0].get("reference_fingerprint_sha256")
+        fp1 = ae[1].get("reference_fingerprint_sha256")
+        if not fp0 or not fp1 or fp0 == fp1:
+            continue
+        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+        adj = by_view.setdefault(view_key, {})
+        adj.setdefault(fp0, []).append((fp1, v, aid))
+        adj.setdefault(fp1, []).append((fp0, v, aid))
+
+    for view_key, adj in by_view.items():
+        # DFS over simple paths of length 2..max_hops
+        for start_node in adj:
+            stack: list[tuple[str, float, set[str], list[tuple[str, float]]]] = [
+                (start_node, 0.0, {start_node}, [])
+            ]
+            while stack:
+                node, total, visited, path = stack.pop()
+                if len(path) >= 2 and abs(total - target_mm) <= tol_mm:
+                    return (view_key, path)
+                if len(path) >= max_hops or total >= target_mm + tol_mm:
+                    continue
+                for nxt, val, aid in adj.get(node, []):
+                    if nxt in visited:
+                        continue
+                    nxt_total = total + val
+                    if nxt_total <= target_mm + tol_mm:
+                        stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
+    return None
+
+
 def _find_sum_pair(target_mm: float, values_mm: list[float], tol_mm: float = TOL_MM) -> tuple[float, float] | None:
     """Return (a, b) if target_mm equals a + b for two dimensions already on the drawing."""
     n = len(values_mm)
@@ -261,6 +314,19 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     for sz in bbox_sizes:
         sz_f = float(sz)
         if not _value_present(sz_f, dim_values_mm):
+            chain = _find_topological_chain(sz_f, dims)
+            if chain is not None:
+                view_key, chain_path = chain
+                expr = " + ".join(f"{val:.2f}" for _, val in chain_path)
+                report["findings"].append({
+                    "severity": "info",
+                    "rule": "BBOX_COVERED_BY_CHAIN",
+                    "message": (
+                        f"Cote hors-tout {sz_f:.2f} mm couverte par une chaîne topologique continue "
+                        f"dans '{view_key}' ({expr} mm)."
+                    ),
+                })
+                continue
             sum_pair = _find_sum_pair(sz_f, dim_values_mm)
             if sum_pair is not None:
                 report["findings"].append({
