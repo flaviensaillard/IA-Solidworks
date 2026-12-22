@@ -30,7 +30,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.6"
+PROBE_VERSION = "0.4.7"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -52,7 +52,45 @@ _SW_SEL_NOTHING = 0
 _SW_SEL_EDGES = 1
 _SW_SEL_FACES = 2
 _SW_SEL_VERTICES = 3
+_SW_SEL_SKETCH_SEGS = 10
+_SW_SEL_EXT_SKETCH_SEGS = 24
+_SW_SEL_CTHREADS = 39
 _SW_SEL_SILHOUETTES = 46
+_SW_SEL_CENTERLINES = 103
+# Names and candidate interfaces follow swSelectType_e and the documented
+# selection return types. The type code is still positional evidence from
+# IAnnotation.GetAttachedEntityTypes; it is not itself a feature identity.
+_ATTACHED_ENTITY_TYPE_METADATA: dict[int, dict[str, Any]] = {
+    _SW_SEL_NOTHING: {"name": "nothing", "selection_enum_name": "swSelNOTHING", "interfaces": []},
+    _SW_SEL_EDGES: {"name": "edge", "selection_enum_name": "swSelEDGES", "interfaces": ["IEdge"]},
+    _SW_SEL_FACES: {"name": "face", "selection_enum_name": "swSelFACES", "interfaces": ["IFace2"]},
+    _SW_SEL_VERTICES: {"name": "vertex", "selection_enum_name": "swSelVERTICES", "interfaces": ["IVertex"]},
+    _SW_SEL_SKETCH_SEGS: {
+        "name": "sketch_segment",
+        "selection_enum_name": "swSelSKETCHSEGS",
+        "interfaces": ["ISketchSegment"],
+    },
+    _SW_SEL_EXT_SKETCH_SEGS: {
+        "name": "external_sketch_segment",
+        "selection_enum_name": "swSelEXTSKETCHSEGS",
+        "interfaces": ["ISketchSegment"],
+    },
+    _SW_SEL_CTHREADS: {
+        "name": "cosmetic_thread",
+        "selection_enum_name": "swSelCTHREADS",
+        "interfaces": ["ICThread", "IFeature"],
+    },
+    _SW_SEL_SILHOUETTES: {
+        "name": "silhouette_edge",
+        "selection_enum_name": "swSelSILHOUETTES",
+        "interfaces": ["ISilhouetteEdge"],
+    },
+    _SW_SEL_CENTERLINES: {
+        "name": "centerline",
+        "selection_enum_name": "swSelCENTERLINES",
+        "interfaces": ["ICenterLine"],
+    },
+}
 _SW_OBJECT_NOT_SAME = 0
 _SW_OBJECT_SAME = 1
 _SW_OBJECT_UNSUPPORTED = 2
@@ -310,13 +348,19 @@ def _model_scope(path: str | None, configuration: str | None) -> str | None:
 
 
 def _entity_type_name(type_code: int | None) -> str:
-    return {
-        _SW_SEL_NOTHING: "unsupported_or_dangling",
-        _SW_SEL_EDGES: "edge",
-        _SW_SEL_FACES: "face",
-        _SW_SEL_VERTICES: "vertex",
-        _SW_SEL_SILHOUETTES: "silhouette_edge",
-    }.get(type_code, "other_or_unknown")
+    metadata = _ATTACHED_ENTITY_TYPE_METADATA.get(type_code) if type_code is not None else None
+    return metadata["name"] if metadata is not None else "other_or_unknown"
+
+
+def _entity_selection_enum_name(type_code: int | None) -> str | None:
+    metadata = _ATTACHED_ENTITY_TYPE_METADATA.get(type_code) if type_code is not None else None
+    name = metadata.get("selection_enum_name") if metadata is not None else None
+    return name if isinstance(name, str) else None
+
+
+def _entity_documented_interfaces(type_code: int | None) -> list[str]:
+    metadata = _ATTACHED_ENTITY_TYPE_METADATA.get(type_code) if type_code is not None else None
+    return list(metadata["interfaces"]) if metadata is not None else []
 
 
 def _dispatch_type_info_evidence(obj: Any) -> dict[str, Any]:
@@ -2715,6 +2759,37 @@ def _tolerance_bound_evidence(tolerance: Any, method_name: str) -> dict[str, Any
     return record
 
 
+def _fit_designation_evidence(tolerance: Any) -> dict[str, Any]:
+    """Read the text-only hole/shaft fit designations exposed by IDimensionTolerance."""
+    reads: dict[str, dict[str, Any]] = {}
+    for key, method_name in (
+        ("hole", "GetHoleFitValue"),
+        ("shaft", "GetShaftFitValue"),
+    ):
+        raw_value, error = _try_method(tolerance, method_name)
+        read: dict[str, Any] = {
+            "method": f"IDimensionTolerance.{method_name}",
+            "read_status": "error" if error else "null_return" if raw_value is None else "not_text_return",
+        }
+        if error:
+            read["error"] = error
+        elif isinstance(raw_value, str):
+            read["read_status"] = "returned"
+            read["designation"] = raw_value
+        elif raw_value is not None:
+            read["returned_type"] = type(raw_value).__name__
+        reads[key] = read
+
+    statuses = [item["read_status"] for item in reads.values()]
+    status = "returned" if all(item in {"returned", "null_return"} for item in statuses) else "partial"
+    return {
+        "status": status,
+        "hole_fit": reads["hole"],
+        "shaft_fit": reads["shaft"],
+        "numeric_limits_inferred": False,
+    }
+
+
 def _dimension_tolerance_evidence(
     dimension: Any,
     *,
@@ -2775,14 +2850,31 @@ def _dimension_tolerance_evidence(
 
     evidence["minimum"] = _tolerance_bound_evidence(tolerance, "GetMinValue2")
     evidence["maximum"] = _tolerance_bound_evidence(tolerance, "GetMaxValue2")
+    fit_designation_evidence = None
+    # The targeted reports use the swTolFIT/swTolMETRIC alias (code 7); do not
+    # extend this read to the other fit variants without native validation.
+    if evidence["type_code"] == 7:
+        fit_designation_evidence = _fit_designation_evidence(tolerance)
+        evidence["fit_designation_evidence"] = fit_designation_evidence
+        evidence["source_methods"].extend(
+            ["IDimensionTolerance.GetHoleFitValue", "IDimensionTolerance.GetShaftFitValue"]
+        )
     bounds = (evidence["minimum"], evidence["maximum"])
     evidence["status"] = (
         "returned"
         if evidence.get("type_read_status") == "returned"
         and all(bound["read_status"] == "returned" for bound in bounds)
+        and (fit_designation_evidence is None or fit_designation_evidence["status"] == "returned")
         else "partial"
     )
 
+    if fit_designation_evidence is not None:
+        for key in ("hole_fit", "shaft_fit"):
+            read = fit_designation_evidence[key]
+            if read["read_status"] == "error":
+                warnings.append(f"Lecture de {read['method']} impossible: {read['error']}")
+            elif read["read_status"] == "not_text_return":
+                warnings.append(f"{read['method']} n'a pas retourné une chaîne de désignation.")
     if any(bound["read_status"] == "error" for bound in bounds):
         for bound in bounds:
             if bound["read_status"] == "error":
@@ -6410,11 +6502,24 @@ def extract_probe(
                             type_code = int(entity_types[entity_index])
                         except (TypeError, ValueError, OverflowError):
                             pass
+                    if raw_entity is None:
+                        resolution_status = (
+                            "ambiguous_null_entity"
+                            if type_code in {None, _SW_SEL_NOTHING}
+                            else "null_entity_with_non_nothing_type"
+                        )
+                    elif type_code == _SW_SEL_NOTHING:
+                        resolution_status = "unexpected_entity_for_nothing_type"
+                    else:
+                        resolution_status = "entity_returned"
                     entity_record: dict[str, Any] = {
                         "index": entity_index,
                         "type_code": type_code,
                         "type_name": _entity_type_name(type_code),
+                        "selection_enum_name": _entity_selection_enum_name(type_code),
+                        "documented_interfaces": _entity_documented_interfaces(type_code),
                         "is_null": raw_entity is None,
+                        "resolution_status": resolution_status,
                         "persistent_reference_available": False,
                         "adjacent_faces": [],
                     }
@@ -6483,6 +6588,17 @@ def extract_probe(
                         dimension_warnings.append(f"Arête silhouette {entity_index} non résolue vers une arête de modèle.")
                     elif type_code == _SW_SEL_VERTICES:
                         dimension_warnings.append(f"Sommet attaché {entity_index} non traité pour une comparaison de face.")
+                    elif type_code in {
+                        _SW_SEL_SKETCH_SEGS,
+                        _SW_SEL_EXT_SKETCH_SEGS,
+                        _SW_SEL_CTHREADS,
+                        _SW_SEL_CENTERLINES,
+                    }:
+                        dimension_warnings.append(
+                            f"Entité attachée {entity_index} de type {_entity_type_name(type_code)} "
+                            f"(code {type_code}) conservée avec ses interfaces documentées; "
+                            "aucune identité de face n'est déduite."
+                        )
                     else:
                         dimension_warnings.append(
                             f"Type d'entité {type_code!r} non traité pour la résolution de faces; conservé comme preuve brute."

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from solidworks_review.analyzer import DigestValidationError, analyze_digest, validate_digest
+from solidworks_review.geometric_tolerances import build_geometric_tolerance_review
 from solidworks_review.probe_import import (
     SolidWorksProbeImportError,
     apply_angular_shorter_side_inputs,
@@ -19,11 +20,16 @@ from solidworks_review.standards import resolve_general_tolerances
 
 ROOT = Path(__file__).parents[1]
 NATIVE_REPORT = ROOT / "reports" / "solidworks-probe-24-019-5298-2026-12-20-v4-line-sources-extended.json"
+ANONYMIZED_EDGE_CASE_FIXTURE = ROOT / "tests" / "fixtures" / "probe-edge-cases-anonymized.json"
 DIMENSION_INTERPRETATION_SIDECAR = ROOT / "examples" / "24-019-5298-dimension-interpretations.json"
 
 
 def read_native_report() -> dict:
     return json.loads(NATIVE_REPORT.read_text(encoding="utf-8"))
+
+
+def read_anonymized_edge_case_fixture() -> dict:
+    return json.loads(ANONYMIZED_EDGE_CASE_FIXTURE.read_text(encoding="utf-8"))
 
 
 def find_dimension(digest: dict, *, view_suffix: str, annotation_name: str) -> dict:
@@ -36,6 +42,80 @@ def find_dimension(digest: dict, *, view_suffix: str, annotation_name: str) -> d
 
 
 class SolidWorksProbeImportTests(unittest.TestCase):
+    def test_anonymized_fit_case_preserves_text_and_does_not_infer_numeric_limits(self) -> None:
+        digest = import_solidworks_probe_report(read_anonymized_edge_case_fixture())
+        fit = find_dimension(digest, view_suffix="VIEW-A", annotation_name="D-FIT")
+        raw_tolerance = fit["source_evidence"]["dimension_tolerance_evidence"]
+
+        self.assertEqual(raw_tolerance["type_names"], ["swTolFIT", "swTolMETRIC"])
+        self.assertEqual(
+            raw_tolerance["fit_designation_evidence"]["hole_fit"]["designation"],
+            "FIT-HOLE-EXAMPLE",
+        )
+        self.assertEqual(
+            raw_tolerance["fit_designation_evidence"]["shaft_fit"]["designation"],
+            "FIT-SHAFT-EXAMPLE",
+        )
+        self.assertFalse(raw_tolerance["fit_designation_evidence"]["numeric_limits_inferred"])
+        self.assertFalse(raw_tolerance["minimum"]["valid"])
+        self.assertEqual(raw_tolerance["minimum"]["system_value"], 0.0)
+        self.assertIsNone(fit["individual_tolerance"])
+        self.assertEqual(fit["general_tolerance_reference"]["status"], "not_applicable")
+        self.assertTrue(
+            any("limites numériques du type swTolFIT/swTolMETRIC" in item for item in digest["extraction_warnings"])
+        )
+        validate_digest(digest)
+
+    def test_anonymized_min_case_keeps_invalid_zero_unresolved(self) -> None:
+        digest = import_solidworks_probe_report(read_anonymized_edge_case_fixture())
+        minimum = find_dimension(digest, view_suffix="VIEW-A", annotation_name="D-MIN")
+        raw_tolerance = minimum["source_evidence"]["dimension_tolerance_evidence"]
+
+        self.assertEqual(raw_tolerance["type_names"], ["swTolMIN"])
+        self.assertFalse(raw_tolerance["minimum"]["valid"])
+        self.assertEqual(raw_tolerance["minimum"]["system_value"], 0.0)
+        self.assertIsNone(minimum["individual_tolerance"])
+        self.assertEqual(minimum["general_tolerance_reference"]["status"], "unresolved")
+        self.assertTrue(
+            any("swTolMIN est présent" in item and "tolérance nulle" in item for item in digest["extraction_warnings"])
+        )
+        validate_digest(digest)
+
+    def test_anonymized_attachment_types_are_preserved_without_resolving_nulls(self) -> None:
+        digest = import_solidworks_probe_report(read_anonymized_edge_case_fixture())
+        dimension = find_dimension(digest, view_suffix="VIEW-A", annotation_name="D-ATTACH")
+        entities = dimension["source_evidence"]["attached_entities"]
+
+        self.assertEqual(
+            [(item["type_code"], item["selection_enum_name"]) for item in entities],
+            [
+                (10, "swSelSKETCHSEGS"),
+                (24, "swSelEXTSKETCHSEGS"),
+                (39, "swSelCTHREADS"),
+                (103, "swSelCENTERLINES"),
+                (0, "swSelNOTHING"),
+            ],
+        )
+        self.assertEqual(entities[-1]["resolution_status"], "ambiguous_null_entity")
+        self.assertTrue(entities[-1]["is_null"])
+        self.assertIsNone(dimension["physical_feature_ref"])
+        validate_digest(digest)
+
+    def test_anonymized_gtol_k_case_remains_raw_and_not_evaluated(self) -> None:
+        digest = import_solidworks_probe_report(read_anonymized_edge_case_fixture())
+        review = build_geometric_tolerance_review(digest)
+
+        self.assertEqual(digest["drawing"]["general_tolerance_profile"]["geometric_class"], "K")
+        self.assertEqual(review["status"], "not_evaluated")
+        self.assertEqual(review["normative_table_status"], "not_implemented_not_verified_against_official_iso_text")
+        self.assertFalse(review["source_provenance"]["official_1989_table_text_verified"])
+        self.assertEqual(review["frames"][0]["primary_tolerance_value_raw"], "0.4")
+        self.assertEqual(review["frames"][0]["value_interpretation_status"], "raw_string_not_parsed_or_converted")
+        self.assertNotIn("lower_deviation", review["frames"][0])
+        self.assertNotIn("upper_deviation", review["frames"][0])
+        self.assertEqual(review["compliance_status"], "not_assessed")
+        validate_digest(digest)
+
     def test_archived_native_report_normalizes_values_and_keeps_uncertainty(self) -> None:
         source = read_native_report()
         digest = import_solidworks_probe_report(source)

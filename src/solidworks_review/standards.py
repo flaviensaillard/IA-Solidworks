@@ -422,6 +422,12 @@ def _profile_resolution(digest: dict[str, Any]) -> dict[str, Any]:
                 "class": "K",
                 "status": "not_implemented",
                 "source_verification_status": "secondary_sources_only_not_verified_against_official_iso_text",
+                "thresholds_status": "not_calculated",
+                "evaluation_blockers": [
+                    "official_iso_2768_2_1989_table_text_not_verified",
+                    "reference_dimensions_and_applicability_not_established",
+                    "individual_geometric_tolerance_precedence_not_implemented",
+                ],
                 "reason": (
                     "Les valeurs de classe K disponibles ne sont pas vérifiées contre le texte ISO officiel. "
                     "Une application exige aussi les dimensions de référence et la confirmation qu'aucune "

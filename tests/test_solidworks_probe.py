@@ -12,6 +12,9 @@ from unittest.mock import patch
 
 from tools.solidworks_probe import (
     _document_units_evidence,
+    _entity_documented_interfaces,
+    _entity_selection_enum_name,
+    _entity_type_name,
     _face_point_proximity_evidence,
     _hidden_line_style_preferences,
     _sampled_geometry_pair_deviation_components,
@@ -382,18 +385,39 @@ class FakeTolerance:
         *,
         minimum_status: int = 0,
         maximum_status: int = 0,
+        hole_fit_value: str | None = None,
+        shaft_fit_value: str | None = None,
+        hole_fit_error: Exception | None = None,
+        shaft_fit_error: Exception | None = None,
     ) -> None:
         self.Type = type_code
         self.minimum = minimum
         self.maximum = maximum
         self.minimum_status = minimum_status
         self.maximum_status = maximum_status
+        self.hole_fit_value = hole_fit_value
+        self.shaft_fit_value = shaft_fit_value
+        self.hole_fit_error = hole_fit_error
+        self.shaft_fit_error = shaft_fit_error
+        self.fit_reads: list[str] = []
 
     def GetMinValue2(self):
         return (self.minimum_status, self.minimum)
 
     def GetMaxValue2(self):
         return (self.maximum_status, self.maximum)
+
+    def GetHoleFitValue(self):
+        self.fit_reads.append("hole")
+        if self.hole_fit_error is not None:
+            raise self.hole_fit_error
+        return self.hole_fit_value
+
+    def GetShaftFitValue(self):
+        self.fit_reads.append("shaft")
+        if self.shaft_fit_error is not None:
+            raise self.shaft_fit_error
+        return self.shaft_fit_value
 
 
 class FakeDimension:
@@ -1766,6 +1790,70 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(evidence["maximum"]["system_value"], 0.0002)
         self.assertEqual(display.text_calls, [1, 2, 3, 4])
 
+    def test_fit_designation_getters_preserve_text_without_inventing_numeric_limits(self) -> None:
+        annotation = FakeAnnotation("D-FIT", [], [])
+        tolerance = FakeTolerance(
+            7,
+            0.0,
+            0.0,
+            minimum_status=1,
+            maximum_status=1,
+            hole_fit_value="FIT-HOLE-EXAMPLE",
+            shaft_fit_value="FIT-SHAFT-EXAMPLE",
+        )
+        dimension = FakeDimension("D-FIT@Sketch", 0.012, parameter_type=0, tolerance=tolerance)
+        display = FakeDisplayDimension(annotation, dimension, display_type=2, diametric=False)
+        drawing = FakeDrawingDocument(
+            [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+        )
+        constants = type("FakeSwconst", (), {"swTolFIT": 7, "swTolMETRIC": 7})()
+
+        result = extract_probe(drawing, typed=fake_typed, constants=constants)
+
+        evidence = result["dimensions"][0]["dimension_tolerance_evidence"]
+        fit = evidence["fit_designation_evidence"]
+        self.assertEqual(evidence["type_names"], ["swTolFIT", "swTolMETRIC"])
+        self.assertEqual(fit["status"], "returned")
+        self.assertEqual(fit["hole_fit"]["method"], "IDimensionTolerance.GetHoleFitValue")
+        self.assertEqual(fit["hole_fit"]["designation"], "FIT-HOLE-EXAMPLE")
+        self.assertEqual(fit["shaft_fit"]["method"], "IDimensionTolerance.GetShaftFitValue")
+        self.assertEqual(fit["shaft_fit"]["designation"], "FIT-SHAFT-EXAMPLE")
+        self.assertFalse(fit["numeric_limits_inferred"])
+        self.assertEqual(tolerance.fit_reads, ["hole", "shaft"])
+        self.assertFalse(evidence["minimum"]["valid"])
+        self.assertFalse(evidence["maximum"]["valid"])
+        self.assertEqual(evidence["minimum"]["system_value"], 0.0)
+        self.assertEqual(evidence["maximum"]["system_value"], 0.0)
+
+    def test_fit_designation_read_errors_are_preserved_as_partial_evidence(self) -> None:
+        annotation = FakeAnnotation("D-FIT", [], [])
+        tolerance = FakeTolerance(
+            7,
+            0.0,
+            0.0,
+            minimum_status=1,
+            maximum_status=1,
+            hole_fit_error=RuntimeError("hole fit unavailable"),
+            shaft_fit_value="FIT-SHAFT-EXAMPLE",
+        )
+        dimension = FakeDimension("D-FIT@Sketch", 0.012, parameter_type=0, tolerance=tolerance)
+        display = FakeDisplayDimension(annotation, dimension, display_type=2, diametric=False)
+        drawing = FakeDrawingDocument(
+            [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+        )
+
+        result = extract_probe(drawing, typed=fake_typed)
+
+        evidence = result["dimensions"][0]["dimension_tolerance_evidence"]
+        self.assertEqual(evidence["status"], "partial")
+        self.assertEqual(evidence["fit_designation_evidence"]["status"], "partial")
+        self.assertEqual(evidence["fit_designation_evidence"]["hole_fit"]["read_status"], "error")
+        self.assertEqual(
+            evidence["fit_designation_evidence"]["shaft_fit"]["designation"],
+            "FIT-SHAFT-EXAMPLE",
+        )
+        self.assertTrue(any("hole fit unavailable" in item for item in result["dimensions"][0]["warnings"]))
+
     def test_reference_dimension_flags_are_read_with_getters_only(self) -> None:
         annotation = FakeAnnotation("REF1", [0], [None])
         dimension = FakeDimension(
@@ -1950,6 +2038,78 @@ class SolidWorksProbeTests(unittest.TestCase):
 
         self.assertEqual(unknown_pointer.requested_iid, FakePythonCom.IID_IDispatch)
         self.assertIs(model._oleobj_, dispatch_pointer)
+
+    def test_documented_attached_entity_types_include_sketches_threads_and_centerlines(self) -> None:
+        cases = {
+            0: ("nothing", "swSelNOTHING", []),
+            1: ("edge", "swSelEDGES", ["IEdge"]),
+            2: ("face", "swSelFACES", ["IFace2"]),
+            3: ("vertex", "swSelVERTICES", ["IVertex"]),
+            10: ("sketch_segment", "swSelSKETCHSEGS", ["ISketchSegment"]),
+            24: ("external_sketch_segment", "swSelEXTSKETCHSEGS", ["ISketchSegment"]),
+            39: ("cosmetic_thread", "swSelCTHREADS", ["ICThread", "IFeature"]),
+            46: ("silhouette_edge", "swSelSILHOUETTES", ["ISilhouetteEdge"]),
+            103: ("centerline", "swSelCENTERLINES", ["ICenterLine"]),
+        }
+        for code, (name, enum_name, interfaces) in cases.items():
+            with self.subTest(code=code):
+                self.assertEqual(_entity_type_name(code), name)
+                self.assertEqual(_entity_selection_enum_name(code), enum_name)
+                self.assertEqual(_entity_documented_interfaces(code), interfaces)
+
+        self.assertEqual(_entity_type_name(987), "other_or_unknown")
+        self.assertIsNone(_entity_selection_enum_name(987))
+        self.assertEqual(_entity_documented_interfaces(987), [])
+
+    def test_attached_entity_records_preserve_type_and_keep_null_nothing_ambiguous(self) -> None:
+        entities = [
+            type("AnonymousEntity", (), {"reference": f"entity-{index}".encode()})()
+            for index in range(4)
+        ] + [None]
+        annotation = FakeAnnotation("D1", [10, 24, 39, 103, 0], entities)
+        display = FakeDisplayDimension(annotation, FakeDimension("D1@Sketch", 0.01))
+        drawing = FakeDrawingDocument(
+            [[FakeView("Sheet1"), FakeView("View1", FakeModelDocument(), "Default", display)]]
+        )
+
+        result = extract_probe(drawing, typed=fake_typed)
+
+        records = result["dimensions"][0]["attached_entities"]
+        self.assertEqual(
+            [item["type_name"] for item in records],
+            [
+                "sketch_segment",
+                "external_sketch_segment",
+                "cosmetic_thread",
+                "centerline",
+                "nothing",
+            ],
+        )
+        self.assertEqual(
+            [item["selection_enum_name"] for item in records],
+            [
+                "swSelSKETCHSEGS",
+                "swSelEXTSKETCHSEGS",
+                "swSelCTHREADS",
+                "swSelCENTERLINES",
+                "swSelNOTHING",
+            ],
+        )
+        self.assertEqual(
+            [item["documented_interfaces"] for item in records],
+            [
+                ["ISketchSegment"],
+                ["ISketchSegment"],
+                ["ICThread", "IFeature"],
+                ["ICenterLine"],
+                [],
+            ],
+        )
+        self.assertEqual(records[-1]["type_code"], 0)
+        self.assertTrue(records[-1]["is_null"])
+        self.assertEqual(records[-1]["resolution_status"], "ambiguous_null_entity")
+        self.assertFalse(records[-1]["persistent_reference_available"])
+        self.assertIn("détachée ou non prise en charge", " ".join(result["dimensions"][0]["warnings"]))
 
     def test_returned_annotation_is_typed_before_reading_its_entities(self) -> None:
         surface = FakeSurface(cylindrical=True, radius_mm=4.05)

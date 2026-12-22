@@ -1,0 +1,374 @@
+{
+  "extractor_version": "0.4.7",
+  "probe_schema_version": "0.1.0",
+  "probe_kind": "solidworks_drawing_attachment_diagnostic",
+  "probe_scope": "dimensions_and_attachments",
+  "read_only": true,
+  "drawing_file_name": "ANONYMIZED-SAMPLE.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+  "dimensions_requested": true,
+  "annotations_requested": true,
+  "annotation_scan_status": "returned",
+  "notes_requested": true,
+  "note_scan_status": "returned",
+  "notes": [
+    {
+      "note_id": "N-ANON-1",
+      "sheet": "SHEET-A",
+      "view": null,
+      "view_kind": "title_block",
+      "name": "GeneralTolerance",
+      "text": "ISO 2768 mK",
+      "source_method": "ISheet.TitleBlock.GetNotes -> INote.GetText",
+      "status": "returned",
+      "warnings": []
+    }
+  ],
+  "note_view_evidence": [
+    {
+      "sheet": "SHEET-A",
+      "status": "returned",
+      "extracted_note_count": 1,
+      "warnings": []
+    }
+  ],
+  "document_units_evidence": {
+    "method": "IModelDoc2.GetUnits",
+    "status": "returned",
+    "length_unit_code": 0,
+    "length_unit_name": "swMM",
+    "length_unit_symbol": "mm",
+    "display_units_only": true
+  },
+  "dimensions": [
+    {
+      "annotation_id": "SHEET-A/VIEW-A/D-ATTACH",
+      "annotation_name": "D-ATTACH",
+      "model_dimension_name": "D-ATTACH@SKETCH-A@ANONYMIZED-SAMPLE",
+      "sheet": "SHEET-A",
+      "view": "VIEW-A",
+      "view_kind": "model_view",
+      "model_file_name": "ANONYMIZED-SAMPLE.SLDPRT",
+      "configuration": "DEFAULT",
+      "system_value": 0.012,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 0,
+      "dimension_tolerance_evidence": {
+        "status": "returned",
+        "type_code": 0,
+        "type_names": ["swTolNONE"],
+        "type_name_mapping_status": "matched",
+        "type_read_status": "returned",
+        "minimum": {
+          "method": "IDimensionTolerance.GetMinValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "maximum": {
+          "method": "IDimensionTolerance.GetMaxValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "bounds_value_semantics": "signed_deviation_from_nominal"
+      },
+      "reference_dimension_evidence": {
+        "status": "returned",
+        "display_dimension_is_reference": {
+          "read_status": "returned",
+          "value": false
+        },
+        "dimension_is_reference": {
+          "read_status": "returned",
+          "value": false
+        },
+        "show_parenthesis": {
+          "read_status": "returned",
+          "value": false
+        }
+      },
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "display_text_part_evidence": {
+        "prefix": {"read_status": "null_return"},
+        "suffix": {"read_status": "null_return"},
+        "callout_above": {"read_status": "null_return"},
+        "callout_below": {"read_status": "null_return"}
+      },
+      "attachment_status": "entities_returned",
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 10,
+          "type_name": "sketch_segment",
+          "selection_enum_name": "swSelSKETCHSEGS",
+          "documented_interfaces": ["ISketchSegment"],
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        },
+        {
+          "index": 1,
+          "type_code": 24,
+          "type_name": "external_sketch_segment",
+          "selection_enum_name": "swSelEXTSKETCHSEGS",
+          "documented_interfaces": ["ISketchSegment"],
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        },
+        {
+          "index": 2,
+          "type_code": 39,
+          "type_name": "cosmetic_thread",
+          "selection_enum_name": "swSelCTHREADS",
+          "documented_interfaces": ["ICThread", "IFeature"],
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        },
+        {
+          "index": 3,
+          "type_code": 103,
+          "type_name": "centerline",
+          "selection_enum_name": "swSelCENTERLINES",
+          "documented_interfaces": ["ICenterLine"],
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        },
+        {
+          "index": 4,
+          "type_code": 0,
+          "type_name": "nothing",
+          "selection_enum_name": "swSelNOTHING",
+          "documented_interfaces": [],
+          "is_null": true,
+          "resolution_status": "ambiguous_null_entity",
+          "persistent_reference_available": false,
+          "adjacent_faces": []
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "annotation_id": "SHEET-A/VIEW-A/D-FIT",
+      "annotation_name": "D-FIT",
+      "model_dimension_name": "D-FIT@SKETCH-A@ANONYMIZED-SAMPLE",
+      "sheet": "SHEET-A",
+      "view": "VIEW-A",
+      "view_kind": "model_view",
+      "model_file_name": "ANONYMIZED-SAMPLE.SLDPRT",
+      "configuration": "DEFAULT",
+      "system_value": 0.012,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 0,
+      "dimension_tolerance_evidence": {
+        "status": "returned",
+        "type_code": 7,
+        "type_names": ["swTolFIT", "swTolMETRIC"],
+        "type_name_mapping_status": "matched",
+        "type_read_status": "returned",
+        "minimum": {
+          "method": "IDimensionTolerance.GetMinValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "maximum": {
+          "method": "IDimensionTolerance.GetMaxValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "bounds_value_semantics": "signed_deviation_from_nominal",
+        "fit_designation_evidence": {
+          "status": "returned",
+          "hole_fit": {
+            "method": "IDimensionTolerance.GetHoleFitValue",
+            "read_status": "returned",
+            "designation": "FIT-HOLE-EXAMPLE"
+          },
+          "shaft_fit": {
+            "method": "IDimensionTolerance.GetShaftFitValue",
+            "read_status": "returned",
+            "designation": "FIT-SHAFT-EXAMPLE"
+          },
+          "numeric_limits_inferred": false
+        },
+        "source_methods": [
+          "IDimension.Tolerance",
+          "IDimensionTolerance.Type",
+          "IDimensionTolerance.GetMinValue2",
+          "IDimensionTolerance.GetMaxValue2",
+          "IDimensionTolerance.GetHoleFitValue",
+          "IDimensionTolerance.GetShaftFitValue"
+        ]
+      },
+      "reference_dimension_evidence": {
+        "status": "returned",
+        "display_dimension_is_reference": {
+          "read_status": "returned",
+          "value": false
+        },
+        "dimension_is_reference": {
+          "read_status": "returned",
+          "value": false
+        },
+        "show_parenthesis": {
+          "read_status": "returned",
+          "value": false
+        }
+      },
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "display_text_part_evidence": {
+        "prefix": {"read_status": "null_return"},
+        "suffix": {"read_status": "null_return"},
+        "callout_above": {"read_status": "null_return"},
+        "callout_below": {"read_status": "null_return"}
+      },
+      "attachment_status": "empty",
+      "attached_entities": [],
+      "warnings": []
+    },
+    {
+      "annotation_id": "SHEET-A/VIEW-A/D-MIN",
+      "annotation_name": "D-MIN",
+      "model_dimension_name": "D-MIN@SKETCH-A@ANONYMIZED-SAMPLE",
+      "sheet": "SHEET-A",
+      "view": "VIEW-A",
+      "view_kind": "model_view",
+      "model_file_name": "ANONYMIZED-SAMPLE.SLDPRT",
+      "configuration": "DEFAULT",
+      "system_value": 0.012,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "driven_state": 0,
+      "dimension_tolerance_evidence": {
+        "status": "returned",
+        "type_code": 5,
+        "type_names": ["swTolMIN"],
+        "type_name_mapping_status": "matched",
+        "type_read_status": "returned",
+        "minimum": {
+          "method": "IDimensionTolerance.GetMinValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "maximum": {
+          "method": "IDimensionTolerance.GetMaxValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "bounds_value_semantics": "signed_deviation_from_nominal"
+      },
+      "reference_dimension_evidence": {
+        "status": "returned",
+        "display_dimension_is_reference": {
+          "read_status": "returned",
+          "value": false
+        },
+        "dimension_is_reference": {
+          "read_status": "returned",
+          "value": false
+        },
+        "show_parenthesis": {
+          "read_status": "returned",
+          "value": false
+        }
+      },
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "display_text_part_evidence": {
+        "prefix": {"read_status": "null_return"},
+        "suffix": {"read_status": "null_return"},
+        "callout_above": {"read_status": "null_return"},
+        "callout_below": {"read_status": "null_return"}
+      },
+      "attachment_status": "empty",
+      "attached_entities": [],
+      "warnings": []
+    }
+  ],
+  "annotation_view_evidence": [
+    {
+      "sheet": "SHEET-A",
+      "view": "SHEET-A",
+      "view_kind": "sheet",
+      "status": "returned",
+      "annotations": [
+        {
+          "index": 1,
+          "annotation_name": "GTOL-ANON-1",
+          "annotation_type_code": 5,
+          "specific_annotation_read_status": "returned_object",
+          "specific_annotation_text_evidence": {
+            "interface": "IGtol",
+            "interface_read_status": "returned",
+            "status": "returned",
+            "frame_evidence": {
+              "format_name": "GTOL_SW2022",
+              "status": "returned",
+              "reported_frame_count": 1,
+              "truncated": false,
+              "frames": [
+                {
+                  "index": 1,
+                  "status": "returned",
+                  "symbol_xml_read": {"read_status": "returned"},
+                  "symbol_xml": "<GtolFrame><ToleranceSymbol>IGTOL-PERP</ToleranceSymbol><ToleranceRangeInfo><PrimaryToleranceValue>0.4</PrimaryToleranceValue><PrimaryRangeSymbol></PrimaryRangeSymbol></ToleranceRangeInfo><DatumCompartment><DatumDetail><DatumLetter>A</DatumLetter></DatumDetail></DatumCompartment></GtolFrame>"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "limitations": []
+}

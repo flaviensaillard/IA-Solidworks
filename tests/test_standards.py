@@ -81,6 +81,15 @@ class GeneralToleranceResolverTests(unittest.TestCase):
         self.assertEqual(profile["geometric_class_resolution"]["standard"], "ISO 2768-2:1989")
         self.assertEqual(profile["geometric_class_resolution"]["class"], "K")
         self.assertEqual(profile["geometric_class_resolution"]["status"], "not_implemented")
+        self.assertEqual(profile["geometric_class_resolution"]["thresholds_status"], "not_calculated")
+        self.assertEqual(
+            profile["geometric_class_resolution"]["evaluation_blockers"],
+            [
+                "official_iso_2768_2_1989_table_text_not_verified",
+                "reference_dimensions_and_applicability_not_established",
+                "individual_geometric_tolerance_precedence_not_implemented",
+            ],
+        )
         self.assertIn("pas vérifiées contre le texte ISO officiel", profile["geometric_class_resolution"]["reason"])
         self.assertIn("not_verified_against_official_iso_text", reference["source_provenance"]["verification_status"])
         self.assertTrue(reference["source_provenance"]["urls"])

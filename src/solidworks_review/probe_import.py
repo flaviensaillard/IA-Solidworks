@@ -492,6 +492,16 @@ def _individual_tolerance(
             or isinstance(validity_code, bool)
             or validity_code != 0
         ):
+            if type_code == 5:
+                return None, (
+                    f"{context}: swTolMIN est présent, mais SolidWorks ne valide pas la borne {label}; "
+                    "la valeur brute (y compris 0.0 si retourné) n'est pas interprétée comme une tolérance nulle."
+                )
+            if type_code == 7:
+                return None, (
+                    f"{context}: les limites numériques du type swTolFIT/swTolMETRIC ne sont pas valides; "
+                    "les désignations textuelles restent en preuve brute et aucune limite n'est déduite."
+                )
             return None, f"{context}: SolidWorks ne confirme pas la validité de la borne {label}."
         try:
             bound_values.append(_finite_number(bound.get("system_value"), context=f"{context}.{label}"))

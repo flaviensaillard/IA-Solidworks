@@ -18,6 +18,11 @@ from .standards import ISO_2768_2_1989
 ISO_2768_2_CATALOG_URL = "https://www.iso.org/standard/7749.html"
 ISO_22081_2021_CATALOG_URL = "https://www.iso.org/standard/72514.html"
 _MAX_GTOL_XML_CHARS = 100_000
+_K_EVALUATION_BLOCKERS = [
+    "official_iso_2768_2_1989_table_text_not_verified",
+    "reference_dimensions_and_applicability_not_established",
+    "individual_geometric_tolerance_precedence_not_implemented",
+]
 
 
 def _local_tag(tag: Any) -> str | None:
@@ -271,6 +276,7 @@ def build_geometric_tolerance_review(digest: Any) -> dict[str, Any]:
         "profile_status": profile_status,
         "raw_evidence_status": raw_evidence_status,
         "normative_table_status": "not_implemented_not_verified_against_official_iso_text",
+        "evaluation_blockers": list(_K_EVALUATION_BLOCKERS),
         "compliance_status": "not_assessed",
         "document_units_status": document_units_status,
         "document_length_unit_code": document_length_unit_code,

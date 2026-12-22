@@ -23,7 +23,7 @@ param(
     [int]$ExpectedDrawingCount = 19,
 
     [ValidateNotNullOrEmpty()]
-    [string]$ExpectedProbeVersion = 'solidworks_probe 0.4.6',
+    [string]$ExpectedProbeVersion = 'solidworks_probe 0.4.7',
 
     [ValidateNotNullOrEmpty()]
     [string]$PythonLauncher = 'py',

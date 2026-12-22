@@ -80,6 +80,14 @@ class GeometricToleranceReviewTests(unittest.TestCase):
         self.assertEqual(review["compliance_status"], "not_assessed")
         self.assertEqual(review["coverage"]["gtol_annotations_total"], 0)
         self.assertFalse(review["source_provenance"]["official_1989_table_text_verified"])
+        self.assertEqual(
+            review["evaluation_blockers"],
+            [
+                "official_iso_2768_2_1989_table_text_not_verified",
+                "reference_dimensions_and_applicability_not_established",
+                "individual_geometric_tolerance_precedence_not_implemented",
+            ],
+        )
         self.assertIn("n'est pas évaluée", review["reason"])
 
     def test_gtol_frame_is_summarized_as_raw_evidence_without_k_conformity(self) -> None:
