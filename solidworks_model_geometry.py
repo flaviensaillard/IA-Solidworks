@@ -212,15 +212,50 @@ def _extract_sketch_relations(
     return relations
 
 
+def _extract_custom_properties(
+    model_doc: Any, warnings: list[str], *, typed: Any = None, config_name: str = ""
+) -> dict[str, Any]:
+    """Read-only extraction of custom properties from a SOLIDWORKS ModelDoc2."""
+    props: dict[str, dict[str, str]] = {}
+    try:
+        m_doc = _cast(typed, model_doc, "IModelDoc2")
+        ext = _cast(typed, _com_value(m_doc, "Extension"), "IModelDocExtension")
+        cpm = _cast(typed, ext.CustomPropertyManager(config_name), "ICustomPropertyManager")
+        names = _com_value(cpm, "GetNames")
+        if names:
+            for name in names:
+                name_s = str(name)
+                try:
+                    # Get4(FieldName, UseCached, ValOut, ResolvedValOut) -> tuple/bool
+                    res = cpm.Get4(name_s, False, "", "")
+                    raw_val = ""
+                    resolved_val = ""
+                    if isinstance(res, tuple):
+                        # pywin32 early-bound typically returns (ret, val_out, resolved_out)
+                        if len(res) >= 3:
+                            raw_val = str(res[1] or "")
+                            resolved_val = str(res[2] or "")
+                        elif len(res) == 2:
+                            raw_val = str(res[0] or "")
+                            resolved_val = str(res[1] or "")
+                    props[name_s] = {"raw": raw_val, "resolved": resolved_val}
+                except Exception as exc:
+                    warnings.append(f"CustomProperty Get4 failed for '{name_s}': {exc}")
+    except Exception as exc:
+        warnings.append(f"CustomPropertyManager('{config_name}') failed: {exc}")
+    return {"config_name": config_name, "property_count": len(props), "properties": props}
+
+
 def extract_model_geometry_evidence(
     model_doc: Any, model_file_name: str = "", *, typed: Any = None
 ) -> dict[str, Any]:
-    """Extract read-only 3D B-Rep geometry and sketch relations for Phases 1+2."""
+    """Extract read-only 3D B-Rep geometry, sketch relations, and custom properties for Phases 1+2."""
     warnings: list[str] = []
     part_doc = _cast(typed, model_doc, "IPartDoc")
     bbox = _extract_part_box(part_doc, warnings)
     cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
     sketch_relations = _extract_sketch_relations(model_doc, warnings, typed=typed)
+    custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
 
     # Summarize relation counts
     rel_counts: dict[str, int] = {}
@@ -229,7 +264,7 @@ def extract_model_geometry_evidence(
         rel_counts[name] = rel_counts.get(name, 0) + 1
 
     return {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "model_file_name": model_file_name,
         "read_only": True,
         "bounding_box": bbox,
@@ -240,5 +275,6 @@ def extract_model_geometry_evidence(
         "sketch_relation_count": len(sketch_relations),
         "sketch_relation_summary": rel_counts,
         "sketch_relations": sketch_relations,
+        "custom_properties": custom_props,
         "warnings": warnings,
     }

@@ -157,12 +157,22 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True:
             ref_dims.append(aid)
 
-    # ISO 2768 mention check in notes
+    # ISO 2768 mention check in notes and part custom properties (title block)
     iso2768_mentions: list[str] = []
     for n in notes:
         txt = str(n.get("text") or "")
         for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
             iso2768_mentions.append(m.strip())
+    mg_for_props = data.get("model_geometry_evidence")
+    if isinstance(mg_for_props, dict):
+        cp_block = mg_for_props.get("custom_properties") or {}
+        cp_dict = cp_block.get("properties") or {}
+        if isinstance(cp_dict, dict):
+            for prop_name, prop_vals in cp_dict.items():
+                if isinstance(prop_vals, dict):
+                    txt = f"{prop_vals.get('resolved') or ''} {prop_vals.get('raw') or ''}"
+                    for m in re.findall(r"ISO\s*2768[^\n;]*", txt, flags=re.IGNORECASE):
+                        iso2768_mentions.append(f"{prop_name}: {m.strip()}")
 
     # Detect multi-configuration / multi-state drawings
     model_ids = data.get("model_identity_evidence") or []
