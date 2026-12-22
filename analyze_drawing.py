@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import re
@@ -27,6 +28,102 @@ from pathlib import Path
 from typing import Any
 
 TOL_MM = 0.05  # Matching tolerance between 3D geometry and 2D displayed value
+
+# ISO 2768-1:1989 class m (medium) permissible deviations for linear dimensions (±mm)
+ISO_2768_M_LINEAR_MM: list[tuple[float, float, float]] = [
+    (0.5, 3.0, 0.1),
+    (3.0, 6.0, 0.1),
+    (6.0, 30.0, 0.2),
+    (30.0, 120.0, 0.3),
+    (120.0, 400.0, 0.5),
+    (400.0, 1000.0, 0.8),
+    (1000.0, 2000.0, 1.2),
+    (2000.0, 4000.0, 2.0),
+]
+
+
+def _iso2768_m_limit(nominal_mm: float) -> float | None:
+    for lo, hi, tol in ISO_2768_M_LINEAR_MM:
+        if lo < nominal_mm <= hi or (lo == 0.5 and nominal_mm == 0.5):
+            return tol
+    return None
+
+
+def _check_iso2768m_redundant_tolerances(dims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flag explicit bilateral/symmetric tolerances wider than ISO 2768-1 class m."""
+    findings: list[dict[str, Any]] = []
+    for d in dims:
+        v = _dim_value_mm(d)
+        if v is None or v <= 0:
+            continue
+        iso_tol = _iso2768_m_limit(v)
+        if iso_tol is None:
+            continue
+        tol_ev = d.get("dimension_tolerance_evidence") or {}
+        if not isinstance(tol_ev, dict):
+            continue
+        min_v = tol_ev.get("min_value")
+        max_v = tol_ev.get("max_value")
+        if isinstance(min_v, (int, float)) and isinstance(max_v, (int, float)):
+            # SolidWorks stores tolerance deviations in meters
+            lo_mm = abs(float(min_v)) * 1000.0
+            hi_mm = abs(float(max_v)) * 1000.0
+            if max(lo_mm, hi_mm) > iso_tol + 1e-4:
+                aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+                findings.append({
+                    "severity": "warning",
+                    "rule": "TOLERANCE_WIDER_THAN_ISO2768M",
+                    "message": (
+                        f"La cote {v:.2f} mm ({aid}) a une tolérance individuelle (±{max(lo_mm, hi_mm):.3f} mm) "
+                        f"plus large que l'ISO 2768-m (±{iso_tol:.1f} mm) : cette tolérance est inutile."
+                    ),
+                })
+    return findings
+
+
+def _check_material_treatment_compatibility(model_geom: dict[str, Any]) -> list[dict[str, Any]]:
+    """Check material vs hand-entered treatment using regles_matiere_traitement.csv."""
+    rules_path = Path(__file__).resolve().parent / "regles_matiere_traitement.csv"
+    if not rules_path.is_file():
+        return []
+    mat_texts: list[str] = []
+    trt_texts: list[str] = []
+    for v in (model_geom.get("materials_by_config") or {}).values():
+        if v:
+            mat_texts.append(str(v))
+    for block in [model_geom.get("custom_properties") or {}] + list(
+        (model_geom.get("config_custom_properties") or {}).values()
+    ):
+        props = (block.get("properties") or {}) if isinstance(block, dict) else {}
+        for k, pv in props.items():
+            kl = str(k).lower()
+            val = str((pv or {}).get("resolved") or (pv or {}).get("raw") or "").strip() if isinstance(pv, dict) else ""
+            if not val:
+                continue
+            if "matériau" in kl or "materiau" in kl or "material" in kl:
+                mat_texts.append(val)
+            elif "traitement" in kl or "treatment" in kl or "finition" in kl:
+                trt_texts.append(val)
+    if not mat_texts or not trt_texts:
+        return []
+
+    mat_blob = " ".join(mat_texts).lower()
+    trt_blob = " ".join(trt_texts).lower()
+    findings: list[dict[str, Any]] = []
+    with rules_path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            mat_kws = [x.strip().lower() for x in (row.get("material_keywords") or "").split(",") if x.strip()]
+            trt_kws = [x.strip().lower() for x in (row.get("incompatible_treatment_keywords") or "").split(",") if x.strip()]
+            if any(mk in mat_blob for mk in mat_kws) and any(tk in trt_blob for tk in trt_kws):
+                findings.append({
+                    "severity": str(row.get("severity") or "error"),
+                    "rule": "MATERIAL_TREATMENT_INCOMPATIBLE",
+                    "message": (
+                        f"Incompatibilité matière / traitement détectée "
+                        f"(matériau='{mat_texts[0]}', traitement='{trt_texts[0]}') : {row.get('message')}"
+                    ),
+                })
+    return findings
 
 # Standard ISO metric coarse tap drill diameters (mm)
 ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
@@ -574,6 +671,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     gdt_summary, gdt_findings = _analyze_gtols_and_datums(data)
     report["gdt_summary"] = gdt_summary
     report["findings"].extend(gdt_findings)
+    report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
+    report["findings"].extend(_check_material_treatment_compatibility(model_geom))
 
     return report
 
