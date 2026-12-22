@@ -237,28 +237,31 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                         referenced_datums.add(tok)
                         gt_datums.append(tok)
             gname = str(gt.get("annotation_name") or "?")
+            gview = str(gt.get("view") or "?")
             if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
                 if gt_datums and "RUN" not in sym:
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_FORM_WITH_DATUM",
-                        "message": f"GTol '{gname}' ({sym}) : tolérance de forme avec référence ({', '.join(gt_datums)}).",
+                        "message": f"Sur la vue '{gview}', le GTol '{gname}' ({sym}) est une tolérance de forme avec référence ({', '.join(gt_datums)}).",
                     })
             elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
                 if not gt_datums:
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_MISSING_REQUIRED_DATUM",
-                        "message": f"GTol '{gname}' ({sym}) : aucune référence indiquée alors qu'elle est requise.",
+                        "message": f"Sur la vue '{gview}', le GTol '{gname}' ({sym}) n'a aucune référence alors qu'elle est requise.",
                     })
             elif sym and "POSI" in sym:
                 if len(gt_datums) < 2:
+                    suggested = [d for d in ("A", "B", "C") if d not in gt_datums]
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_POSITION_INCOMPLETE_DATUMS",
                         "message": (
-                            f"GTol '{gname}' ({sym}) : localisation définie avec {len(gt_datums)} référence(s) "
-                            f"({', '.join(gt_datums) if gt_datums else 'aucune'}). Vérifier si B/C sont nécessaires."
+                            f"Sur la vue '{gview}', la localisation '{gname}' n'est définie que par "
+                            f"{', '.join(gt_datums) if gt_datums else 'aucune référence'}. "
+                            f"Vérifie s'il ne faut pas ajouter {' / '.join(suggested[:2])}."
                         ),
                     })
     else:
