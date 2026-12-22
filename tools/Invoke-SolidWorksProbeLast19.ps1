@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
 
-$expectedVersion = 'solidworks_probe 0.4.4'
+$expectedVersion = 'solidworks_probe 0.4.5'
 $searchRoot = 'R:\2024\2024 Affaires\M24-019 SCHNEIDER Aubenas VI\Technique\Mecanique\3D'
 $se4Folder = Join-Path $searchRoot '24-019-4000 Ampoules\24-019-4100 SE4'
 $probe = Join-Path $PSScriptRoot 'solidworks_probe.py'
@@ -21,7 +21,7 @@ if (-not (Test-Path -LiteralPath $se4Folder -PathType Container)) {
     throw "Dossier SE4 introuvable : $se4Folder"
 }
 if (-not (Test-Path -LiteralPath $probe -PathType Leaf)) {
-    throw "Extracteur absent : $probe. Exécute d'abord la commande de mise à jour v0.4.4."
+    throw "Extracteur absent : $probe. Exécute d'abord la commande de mise à jour v0.4.5."
 }
 
 $reportedVersion = (& py -3.11 $probe --version | Out-String).Trim()

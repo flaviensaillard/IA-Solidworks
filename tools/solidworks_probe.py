@@ -30,7 +30,7 @@ from typing import Any, Callable
 
 # SOLIDWORKS 2023 exposes type-library revision 31.0. This is the COM type
 # library version, not the service-pack number (2023 SP5.0 is the target).
-PROBE_VERSION = "0.4.4"
+PROBE_VERSION = "0.4.5"
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _SWCONST_TLB = ("{4687F359-55D0-4CD3-B6CF-2EB42C11F989}", 0, 31, 0)
 _DOC_DRAWING = 3
@@ -52,6 +52,41 @@ _TEXT_PARTS = {
     "callout_above": 3,
     "callout_below": 4,
 }
+_SPECIFIC_ANNOTATION_INTERFACES = {
+    4: "IDisplayDimension",
+    5: "IGtol",
+    7: "ISFSymbol",
+}
+_DIMENSION_SPECIFIC_TEXT_PARTS = (
+    (1, "swDimensionTextPrefix"),
+    (2, "swDimensionTextSuffix"),
+    (3, "swDimensionTextCalloutAbove"),
+    (4, "swDimensionTextCalloutBelow"),
+    (5, "swDimensionTextPrefixDefinition"),
+    (6, "swDimensionTextSuffixDefinition"),
+    (7, "swDimensionTextCalloutAboveDefinition"),
+    (8, "swDimensionTextCalloutBelowDefinition"),
+)
+_GTOL_SPECIFIC_TEXT_PARTS = (
+    (1, "swGTolTextPrefix"),
+    (2, "swGTolTextSuffix"),
+    (3, "swGTolTextCalloutAbove"),
+    (4, "swGTolTextCalloutBelow"),
+)
+_SURFACE_FINISH_SPECIFIC_TEXT_PARTS = (
+    (1, "swSFSymbolMaterialRemovalAllowance"),
+    (2, "swSFSymbolProductionMethod"),
+    (3, "swSFSymbolSamplingLength"),
+    (4, "swSFSymbolOtherRoughnessValue"),
+    (5, "swSFSymbolMaximumRoughness"),
+    (6, "swSFSymbolMinimumRoughness"),
+    (7, "swSFSymbolRoughnessSpacing"),
+    (8, "swSFSymbolRoughnessValue1"),
+    (9, "swSFSymbolRoughnessValue2"),
+    (10, "swSFSymbolRoughnessValue3"),
+)
+_MAX_SPECIFIC_ANNOTATION_TEXT_ITEMS = 10_000
+_MAX_SPECIFIC_ANNOTATION_FRAMES = 64
 # These patterns only identify literal evidence already returned by SolidWorks;
 # they do not parse nominal values, tolerance limits, or feature identities.
 _THREAD_CALLOUT_PATTERN = re.compile(r"(?<![A-Z0-9])M\s*\d+(?:[.,]\d+)?", re.IGNORECASE)
@@ -4288,7 +4323,14 @@ def _text_read_record(obj: Any, member: str, *, source: str, is_property: bool =
     return record
 
 
-def _callout_api_source(obj: Any, method: str, *, source: str) -> dict[str, Any]:
+def _callout_api_source(
+    obj: Any,
+    method: str,
+    *,
+    source: str,
+    typed: Callable[[Any, str], Any] | None = None,
+    specific_annotation_type_code: int | None = None,
+) -> dict[str, Any]:
     """Read optional callout APIs without assuming a specific COM return interface."""
     raw_value, error = _try_method(obj, method)
     record: dict[str, Any] = {
@@ -4310,6 +4352,17 @@ def _callout_api_source(obj: Any, method: str, *, source: str) -> dict[str, Any]
         record["text"] = raw_value
         return record
     if raw_value is None:
+        if (
+            method == "GetSpecificAnnotation"
+            and source == "IAnnotation"
+            and typed is not None
+            and specific_annotation_type_code in _SPECIFIC_ANNOTATION_INTERFACES
+        ):
+            record["specific_annotation_text_evidence"] = _specific_annotation_text_evidence(
+                None,
+                annotation_type_code=specific_annotation_type_code,
+                typed=typed,
+            )
         return record
     if isinstance(raw_value, (tuple, list)):
         text_values = [item for item in raw_value if isinstance(item, str)]
@@ -4337,6 +4390,22 @@ def _callout_api_source(obj: Any, method: str, *, source: str) -> dict[str, Any]
         for member in _CALLOUT_TEXT_PROPERTIES
     )
     record["text_reads"] = text_reads
+    if (
+        method == "GetSpecificAnnotation"
+        and source == "IAnnotation"
+        and typed is not None
+        and specific_annotation_type_code in _SPECIFIC_ANNOTATION_INTERFACES
+    ):
+        specific_text_evidence = _specific_annotation_text_evidence(
+            raw_value,
+            annotation_type_code=specific_annotation_type_code,
+            typed=typed,
+        )
+        record["specific_annotation_text_evidence"] = specific_text_evidence
+        if specific_text_evidence["status"] == "returned":
+            record["read_status"] = "returned_text"
+        elif specific_text_evidence["status"] == "partial":
+            record["read_status"] = "partial"
     if any(
         read.get("read_status") == "returned"
         and (isinstance(read.get("text"), str) or read.get("text_values"))
@@ -4349,21 +4418,37 @@ def _callout_api_source(obj: Any, method: str, *, source: str) -> dict[str, Any]
 def _dimension_callout_api_evidence(
     display: Any,
     annotation: Any,
+    *,
+    typed: Callable[[Any, str], Any],
 ) -> tuple[dict[str, Any], list[str]]:
     """Retain optional hole-callout and type-specific annotation API results."""
+    annotation_type_code = _integer_code(_safe_method(annotation, "GetType"))
     sources = [
         _callout_api_source(display, "GetHoleCallout", source="IDisplayDimension"),
-        _callout_api_source(annotation, "GetSpecificAnnotation", source="IAnnotation"),
+        _callout_api_source(
+            annotation,
+            "GetSpecificAnnotation",
+            source="IAnnotation",
+            typed=typed,
+            specific_annotation_type_code=annotation_type_code,
+        ),
     ]
     warnings = [
         f"Lecture de {source['source']} impossible: {source['error']}"
         for source in sources
         if source.get("read_status") == "error" and isinstance(source.get("error"), str)
     ]
+    warnings.extend(
+        f"Lecture spécifique de {source['specific_annotation_text_evidence'].get('interface')} partielle."
+        for source in sources
+        if source.get("specific_annotation_text_evidence", {}).get("status")
+        in {"partial", "interface_error", "specific_annotation_unavailable"}
+    )
     text_returned = any(
         source.get("read_status") == "returned_text"
         or isinstance(source.get("text"), str)
         or source.get("text_values")
+        or _specific_evidence_has_text(source.get("specific_annotation_text_evidence", {}))
         or any(
             read.get("read_status") == "returned"
             and (isinstance(read.get("text"), str) or read.get("text_values"))
@@ -4376,10 +4461,23 @@ def _dimension_callout_api_evidence(
         for source in sources
         for read in source.get("text_reads", [])
         if isinstance(read, dict)
+    ) or any(
+        source.get("specific_annotation_text_evidence", {}).get("status") == "partial"
+        for source in sources
     )
-    if text_returned:
+    specific_read_partial = any(
+        source.get("specific_annotation_text_evidence", {}).get("status")
+        in {"partial", "interface_error", "specific_annotation_unavailable"}
+        for source in sources
+    )
+    if specific_read_partial:
+        status = "partial"
+    elif text_returned:
         status = "text_returned"
-    elif any(source.get("read_status") in {"error", "requires_arguments"} for source in sources) or nested_read_error:
+    elif (
+        any(source.get("read_status") in {"error", "requires_arguments", "partial"} for source in sources)
+        or nested_read_error
+    ):
         status = "partial"
     elif any(source.get("read_status") == "returned_object" for source in sources):
         status = "object_returned"
@@ -4456,6 +4554,22 @@ def _callout_text_characterization(
                             "text": text_value,
                         }
                     )
+        specific_text_evidence = api_source.get("specific_annotation_text_evidence", {})
+        if isinstance(specific_text_evidence, dict):
+            for specific_part in specific_text_evidence.get("get_text_parts", []):
+                if not isinstance(specific_part, dict) or not isinstance(specific_part.get("text"), str):
+                    continue
+                text_sources.append(
+                    {
+                        "source": (
+                            f"{api_source.get('source')}.{specific_text_evidence.get('interface')}."
+                            f"{specific_part.get('method')}"
+                        ),
+                        "fragment": specific_part.get("enum_name"),
+                        "read_status": specific_part.get("read_status"),
+                        "text": specific_part["text"],
+                    }
+                )
 
     def matches(pattern: re.Pattern[str]) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
@@ -4509,6 +4623,357 @@ def _callout_text_characterization(
         "fit_tolerance_type_names": fit_type_names,
         "numeric_limits_inferred": False,
     }
+
+
+def _specific_api_method_read(obj: Any, method: str, *args: Any) -> tuple[dict[str, Any], Any]:
+    """Read one documented type-specific API member and retain its raw return shape."""
+    raw_value, error = _try_method(obj, method, *args)
+    record: dict[str, Any] = {"method": method}
+    if error:
+        record["read_status"] = (
+            "method_unavailable" if _api_member_missing(error)
+            else "requires_arguments" if _api_requires_arguments(error)
+            else "error"
+        )
+        if not _api_member_missing(error):
+            record["error"] = error
+    elif raw_value is None:
+        record["read_status"] = "null_return"
+    elif isinstance(raw_value, str):
+        record["read_status"] = "returned"
+        record["text"] = raw_value
+    elif isinstance(raw_value, (tuple, list)):
+        record["read_status"] = "returned_values"
+        record["values"] = [
+            item if item is None or isinstance(item, (str, bool, int))
+            else item if isinstance(item, float) and math.isfinite(item)
+            else None if isinstance(item, float)
+            else _text(item)
+            for item in raw_value
+        ]
+        record["value_count"] = len(raw_value)
+    elif isinstance(raw_value, bool):
+        record["read_status"] = "returned_scalar"
+        record["value"] = raw_value
+    elif isinstance(raw_value, int):
+        record["read_status"] = "returned_scalar"
+        record["value"] = raw_value
+    elif isinstance(raw_value, float):
+        record["read_status"] = "returned_scalar" if math.isfinite(raw_value) else "invalid_scalar"
+        record["value"] = raw_value if math.isfinite(raw_value) else None
+    else:
+        record["read_status"] = "returned_value"
+        record["returned_type"] = type(raw_value).__name__
+    return record, raw_value
+
+
+def _specific_text_method_read(obj: Any, method: str, *args: Any) -> dict[str, Any]:
+    record, raw_value = _specific_api_method_read(obj, method, *args)
+    if raw_value is not None and not isinstance(raw_value, str) and record["read_status"] not in {
+        "method_unavailable",
+        "requires_arguments",
+        "error",
+    }:
+        record["read_status"] = "non_text_return"
+    return record
+
+
+def _specific_enum_text_reads(
+    obj: Any,
+    *,
+    method: str,
+    enum_type: str,
+    members: tuple[tuple[int, str], ...],
+) -> list[dict[str, Any]]:
+    reads: list[dict[str, Any]] = []
+    for enum_value, enum_member in members:
+        read = _specific_text_method_read(obj, method, enum_value)
+        read["enum_value"] = enum_value
+        read["enum_name"] = f"{enum_type}.{enum_member}"
+        reads.append(read)
+    return reads
+
+
+def _specific_counted_text_items(
+    obj: Any,
+    *,
+    count_method: str,
+    item_method: str,
+    index_base: int,
+    max_items: int = _MAX_SPECIFIC_ANNOTATION_TEXT_ITEMS,
+) -> dict[str, Any]:
+    count_read, raw_count = _specific_api_method_read(obj, count_method)
+    evidence: dict[str, Any] = {
+        "count_method": count_method,
+        "item_method": item_method,
+        "index_base": index_base,
+        "count_read": count_read,
+        "reported_count": None,
+        "extracted_count": 0,
+        "truncated": False,
+        "items": [],
+    }
+    if count_read["read_status"] not in {"returned_scalar"}:
+        evidence["status"] = "count_unavailable"
+        return evidence
+    count = _integer_code(raw_count)
+    if count is None or count < 0:
+        evidence["status"] = "invalid_count_return"
+        if count is not None:
+            evidence["reported_count"] = count
+        return evidence
+
+    evidence["reported_count"] = count
+    item_count = min(count, max_items)
+    evidence["truncated"] = count > max_items
+    items: list[dict[str, Any]] = []
+    for offset in range(item_count):
+        index = index_base + offset
+        item = _specific_text_method_read(obj, item_method, index)
+        item["index"] = index
+        items.append(item)
+    evidence["items"] = items
+    evidence["extracted_count"] = len(items)
+    if evidence["truncated"]:
+        evidence["status"] = "truncated"
+    elif any(
+        item["read_status"]
+        in {"error", "requires_arguments", "method_unavailable", "non_text_return"}
+        for item in items
+    ):
+        evidence["status"] = "partial"
+    elif count == 0:
+        evidence["status"] = "empty"
+    else:
+        evidence["status"] = "returned"
+    return evidence
+
+
+def _specific_gtol_frame_evidence(gtol: Any, *, typed: Callable[[Any, str], Any]) -> dict[str, Any]:
+    """Read frame data through the format-appropriate, read-only GTol API."""
+    format_read, raw_format = _specific_api_method_read(gtol, "GetFormat")
+    evidence: dict[str, Any] = {
+        "format_read": format_read,
+        "format_code": _integer_code(raw_format),
+        "format_name": None,
+        "frame_count_read": None,
+        "reported_frame_count": None,
+        "index_base": 1,
+        "frames": [],
+    }
+    if format_read["read_status"] != "returned_scalar":
+        evidence["status"] = "format_unavailable"
+        return evidence
+
+    format_code = evidence["format_code"]
+    format_names = {1: "GTOL_SW2021", 2: "GTOL_SW2022"}
+    evidence["format_name"] = format_names.get(format_code)
+    if format_code not in format_names:
+        evidence["status"] = "unknown_format"
+        return evidence
+
+    frame_count_read, raw_frame_count = _specific_api_method_read(gtol, "GetFrameCount")
+    evidence["frame_count_read"] = frame_count_read
+    if frame_count_read["read_status"] != "returned_scalar":
+        evidence["status"] = "frame_count_unavailable"
+        return evidence
+    frame_count = _integer_code(raw_frame_count)
+    if frame_count is None or frame_count < 0:
+        evidence["status"] = "frame_count_invalid"
+        if frame_count is not None:
+            evidence["reported_frame_count"] = frame_count
+        return evidence
+
+    evidence["reported_frame_count"] = frame_count
+    max_frames = 2 if format_code == 1 else _MAX_SPECIFIC_ANNOTATION_FRAMES
+    read_count = min(frame_count, max_frames)
+    evidence["truncated"] = frame_count > max_frames
+    frames: list[dict[str, Any]] = []
+    for index in range(1, read_count + 1):
+        frame: dict[str, Any] = {"index": index}
+        if format_code == 1:
+            symbols_read, _ = _specific_api_method_read(gtol, "GetFrameSymbols3", index)
+            values_read, _ = _specific_api_method_read(gtol, "GetFrameValues", index)
+            frame["symbols_read"] = symbols_read
+            frame["values_read"] = values_read
+            frame["symbols"] = symbols_read.get("values")
+            frame["values"] = values_read.get("values")
+            frame["status"] = (
+                "returned"
+                if symbols_read["read_status"] == "returned_values"
+                and values_read["read_status"] == "returned_values"
+                else "partial"
+            )
+        else:
+            raw_frame, frame_error = _try_method(gtol, "GetFrame", index)
+            frame["method"] = "GetFrame"
+            if frame_error:
+                frame["read_status"] = (
+                    "method_unavailable" if _api_member_missing(frame_error)
+                    else "requires_arguments" if _api_requires_arguments(frame_error)
+                    else "error"
+                )
+                if not _api_member_missing(frame_error):
+                    frame["error"] = frame_error
+                frame["status"] = "partial"
+            elif raw_frame is None:
+                frame["read_status"] = "null_return"
+                frame["status"] = "null_frame"
+            else:
+                try:
+                    typed_frame = typed(raw_frame, "IGtolFrame")
+                except Exception as exc:
+                    frame["read_status"] = "interface_error"
+                    frame["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+                    frame["status"] = "interface_error"
+                else:
+                    frame["read_status"] = "returned"
+                    xml_read = _specific_text_method_read(typed_frame, "GetSymbolXml")
+                    frame["symbol_xml_read"] = xml_read
+                    if xml_read["read_status"] == "returned":
+                        frame["symbol_xml"] = xml_read["text"]
+                        frame["status"] = "returned"
+                    elif xml_read["read_status"] == "null_return":
+                        frame["status"] = "null_symbol_xml"
+                    else:
+                        frame["status"] = "partial"
+        frames.append(frame)
+
+    evidence["frames"] = frames
+    if evidence["truncated"]:
+        evidence["status"] = "truncated"
+    elif any(frame.get("status") != "returned" for frame in frames):
+        evidence["status"] = "partial"
+    elif frame_count == 0:
+        evidence["status"] = "empty"
+    else:
+        evidence["status"] = "returned"
+    return evidence
+
+
+def _specific_evidence_has_problem(value: Any) -> bool:
+    problem_statuses = {
+        "error",
+        "requires_arguments",
+        "method_unavailable",
+        "non_text_return",
+        "invalid_scalar",
+        "interface_error",
+        "partial",
+        "count_unavailable",
+        "invalid_count_return",
+        "truncated",
+        "format_unavailable",
+        "unknown_format",
+        "frame_count_unavailable",
+        "frame_count_invalid",
+        "null_frame",
+        "null_symbol_xml",
+    }
+    if isinstance(value, dict):
+        if value.get("read_status") in problem_statuses or value.get("status") in problem_statuses:
+            return True
+        return any(_specific_evidence_has_problem(item) for item in value.values())
+    if isinstance(value, (tuple, list)):
+        return any(_specific_evidence_has_problem(item) for item in value)
+    return False
+
+
+def _specific_evidence_has_text(value: Any) -> bool:
+    if isinstance(value, dict):
+        if isinstance(value.get("text"), str) or isinstance(value.get("symbol_xml"), str):
+            return True
+        raw_values = value.get("values")
+        if isinstance(raw_values, list) and any(isinstance(item, str) for item in raw_values):
+            return True
+        return any(_specific_evidence_has_text(item) for item in value.values())
+    if isinstance(value, (tuple, list)):
+        return any(_specific_evidence_has_text(item) for item in value)
+    return False
+
+
+def _specific_annotation_text_evidence(
+    raw_specific: Any,
+    *,
+    annotation_type_code: int,
+    typed: Callable[[Any, str], Any],
+) -> dict[str, Any]:
+    """Read documented text members for dimensions, GTols, and surface-finish symbols."""
+    interface = _SPECIFIC_ANNOTATION_INTERFACES[annotation_type_code]
+    evidence: dict[str, Any] = {
+        "annotation_type_code": annotation_type_code,
+        "interface": interface,
+        "interface_read_status": "not_attempted",
+        "status": "not_read",
+    }
+    if isinstance(raw_specific, str):
+        evidence["interface_read_status"] = "not_required"
+        evidence["text"] = raw_specific
+        evidence["status"] = "returned"
+        return evidence
+    if raw_specific is None:
+        evidence["interface_read_status"] = "null_return"
+        evidence["status"] = "specific_annotation_unavailable"
+        return evidence
+
+    try:
+        specific = typed(raw_specific, interface)
+    except Exception as exc:
+        evidence["interface_read_status"] = "interface_error"
+        evidence["interface_error"] = f"{type(exc).__name__}: {str(exc)[:180]}"
+        evidence["status"] = "interface_error"
+        return evidence
+    if specific is None:
+        evidence["interface_read_status"] = "null_return"
+        evidence["status"] = "specific_annotation_unavailable"
+        return evidence
+    evidence["interface_read_status"] = "returned"
+
+    if annotation_type_code == 4:
+        evidence["get_text_parts"] = _specific_enum_text_reads(
+            specific,
+            method="GetText",
+            enum_type="swDimensionTextParts_e",
+            members=_DIMENSION_SPECIFIC_TEXT_PARTS,
+        )
+    elif annotation_type_code == 5:
+        evidence["get_text_parts"] = _specific_enum_text_reads(
+            specific,
+            method="GetText",
+            enum_type="swGTolTextParts_e",
+            members=_GTOL_SPECIFIC_TEXT_PARTS,
+        )
+        evidence["text_items"] = _specific_counted_text_items(
+            specific,
+            count_method="GetTextCount",
+            item_method="GetTextAtIndex",
+            index_base=0,
+        )
+        evidence["below_frame_text_lines"] = _specific_counted_text_items(
+            specific,
+            count_method="GetBelowFrameTextLineCount",
+            item_method="GetBelowFrameTextAt",
+            index_base=1,
+        )
+        evidence["frame_evidence"] = _specific_gtol_frame_evidence(specific, typed=typed)
+    elif annotation_type_code == 7:
+        evidence["text_items"] = _specific_counted_text_items(
+            specific,
+            count_method="GetTextCount",
+            item_method="GetTextAtIndex",
+            index_base=0,
+        )
+        evidence["get_text_parts"] = _specific_enum_text_reads(
+            specific,
+            method="GetText",
+            enum_type="swSurfaceFinishSymbolText_e",
+            members=_SURFACE_FINISH_SPECIFIC_TEXT_PARTS,
+        )
+
+    has_text = _specific_evidence_has_text(evidence)
+    has_problem = _specific_evidence_has_problem(evidence)
+    evidence["status"] = "partial" if has_problem else "returned" if has_text else "no_text_returned"
+    return evidence
 
 
 def _view_annotation_record(
@@ -4577,17 +5042,54 @@ def _view_annotation_record(
             for member in _CALLOUT_TEXT_PROPERTIES
         )
 
-    has_text = isinstance(record.get("specific_annotation_text"), str) or any(
-        read.get("read_status") == "returned"
-        and (isinstance(read.get("text"), str) or read.get("text_values"))
-        for read in record["text_reads"]
+    specific_text_evidence = None
+    annotation_type_code = record["annotation_type_code"]
+    if annotation_type_code in _SPECIFIC_ANNOTATION_INTERFACES and specific_error is None:
+        specific_text_evidence = _specific_annotation_text_evidence(
+            specific,
+            annotation_type_code=annotation_type_code,
+            typed=typed,
+        )
+        record["specific_annotation_text_evidence"] = specific_text_evidence
+        if specific_text_evidence["status"] in {"partial", "interface_error", "specific_annotation_unavailable"}:
+            warnings.append(
+                f"Lecture spécifique de {specific_text_evidence['interface']} partielle ou indisponible."
+            )
+
+    has_text = (
+        isinstance(record.get("specific_annotation_text"), str)
+        or any(
+            read.get("read_status") == "returned"
+            and (isinstance(read.get("text"), str) or read.get("text_values"))
+            for read in record["text_reads"]
+        )
+        or (specific_text_evidence is not None and specific_text_evidence.get("status") == "returned")
+    )
+    expected_specific_gettext_signature = (
+        specific_text_evidence is not None
+        and specific_text_evidence.get("interface_read_status") == "returned"
     )
     text_read_incomplete = any(
         read.get("read_status") in {"error", "requires_arguments"}
+        and not (
+            expected_specific_gettext_signature
+            and read.get("source") == "IAnnotation.GetSpecificAnnotation.GetText"
+            and read.get("read_status") == "requires_arguments"
+        )
         for read in record["text_reads"]
     )
-    record["status"] = "returned_text" if has_text else (
-        "partial" if warnings or text_read_incomplete else "returned"
+    specific_read_partial = (
+        specific_text_evidence is not None
+        and specific_text_evidence.get("status") in {"partial", "interface_error", "specific_annotation_unavailable"}
+    )
+    record["status"] = (
+        "partial"
+        if specific_read_partial
+        else "returned_text"
+        if has_text
+        else "partial"
+        if warnings or text_read_incomplete
+        else "returned"
     )
     record["warnings"] = warnings.copy()
     return record, warnings
@@ -5743,6 +6245,7 @@ def extract_probe(
                 callout_api_evidence, callout_warnings = _dimension_callout_api_evidence(
                     display,
                     annotation,
+                    typed=typed,
                 )
                 dimension_warnings.extend(callout_warnings)
                 callout_text_evidence = {

@@ -1070,6 +1070,357 @@ class SolidWorksProbeTests(unittest.TestCase):
         self.assertEqual(view_evidence["annotations"][0]["status"], "partial")
         self.assertEqual(result["annotation_scan_status"], "partial")
 
+    def test_display_dimension_specific_annotation_reads_enum_parts_and_definitions(self) -> None:
+        class SpecificDisplayDimension:
+            def __init__(self) -> None:
+                self.text_calls: list[int] = []
+
+            def GetText(self, which_text: int):
+                self.text_calls.append(which_text)
+                return {
+                    1: "PREFIX",
+                    2: "SUFFIX",
+                    3: "ABOVE",
+                    4: "BELOW",
+                    5: "PREFIX_DEFINITION",
+                    6: "SUFFIX_DEFINITION",
+                    7: "ABOVE_DEFINITION",
+                    8: "BELOW_DEFINITION",
+                }[which_text]
+
+        specific = SpecificDisplayDimension()
+        annotation = FakeAnnotation(
+            "D1",
+            [0],
+            [None],
+            specific_annotation=specific,
+            annotation_type_code=4,
+        )
+        display = FakeDisplayDimension(
+            annotation,
+            FakeDimension("D1@Sketch", 0.012),
+            text_values={1: "PREFIX", 2: "SUFFIX", 3: "ABOVE", 4: "BELOW"},
+        )
+        view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            display,
+            annotations=(annotation,),
+        )
+        typed_interfaces: list[str] = []
+
+        def typed(obj, interface: str):
+            typed_interfaces.append(interface)
+            return obj
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=typed,
+        )
+
+        annotation_view = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        record = annotation_view["annotations"][0]
+        evidence = record["specific_annotation_text_evidence"]
+        self.assertEqual(evidence["interface"], "IDisplayDimension")
+        self.assertEqual(evidence["status"], "returned")
+        parts = evidence["get_text_parts"]
+        self.assertEqual([part["enum_value"] for part in parts], list(range(1, 9)))
+        self.assertEqual(parts[0]["enum_name"], "swDimensionTextParts_e.swDimensionTextPrefix")
+        self.assertEqual(parts[3]["text"], "BELOW")
+        self.assertEqual(
+            parts[4]["enum_name"],
+            "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
+        )
+        self.assertEqual(specific.text_calls, list(range(1, 9)) * 2)
+        self.assertIn("IDisplayDimension", typed_interfaces)
+        self.assertEqual(record["status"], "returned_text")
+        self.assertEqual(annotation_view["status"], "returned")
+        self.assertEqual(result["annotation_scan_status"], "returned")
+
+        dimension_api = result["dimensions"][0]["callout_text_evidence"]["api_evidence"]
+        self.assertEqual(dimension_api["status"], "text_returned")
+        dimension_specific = dimension_api["sources"][1]["specific_annotation_text_evidence"]
+        self.assertEqual(dimension_specific["get_text_parts"][0]["text"], "PREFIX")
+        text_sources = result["dimensions"][0]["callout_text_evidence"]["text_characterization"][
+            "text_sources"
+        ]
+        self.assertTrue(any(source.get("text") == "BELOW_DEFINITION" for source in text_sources))
+        self.assertEqual(result["dimensions"][0]["display_text_parts"]["callout_below"], "BELOW")
+
+    def test_gtol_specific_annotation_reads_text_lines_and_format_appropriate_frames(self) -> None:
+        class FakeGtolFrame:
+            def __init__(self, index: int) -> None:
+                self.index = index
+
+            def GetSymbolXml(self):
+                return f"<GtolFrame><PrimaryToleranceValue>{self.index}.1</PrimaryToleranceValue></GtolFrame>"
+
+        class SpecificGtol:
+            def __init__(self) -> None:
+                self.get_text_calls: list[int] = []
+                self.indexed_text_calls: list[int] = []
+                self.below_text_calls: list[int] = []
+                self.frame_calls: list[int] = []
+
+            def GetText(self, which_text: int):
+                self.get_text_calls.append(which_text)
+                return {1: "PFX", 3: "ABOVE", 4: "BELOW"}.get(which_text, "")
+
+            def GetTextCount(self):
+                return 2
+
+            def GetTextAtIndex(self, index: int):
+                self.indexed_text_calls.append(index)
+                return ("Datum note", "Second item")[index]
+
+            def GetBelowFrameTextLineCount(self):
+                return 2
+
+            def GetBelowFrameTextAt(self, index: int):
+                self.below_text_calls.append(index)
+                return {1: "FROM A", 2: "TO B"}[index]
+
+            def GetFormat(self):
+                return 2
+
+            def GetFrameCount(self):
+                return 2
+
+            def GetFrame(self, index: int):
+                self.frame_calls.append(index)
+                return FakeGtolFrame(index)
+
+            def GetFrameSymbols3(self, _index: int):
+                raise AssertionError("Legacy-only GetFrameSymbols3 must not read 2022 frames")
+
+            def GetFrameValues(self, _index: int):
+                raise AssertionError("Legacy-only GetFrameValues must not read 2022 frames")
+
+        specific = SpecificGtol()
+        annotation = FakeAnnotation(
+            "GTol1",
+            [0],
+            [None],
+            specific_annotation=specific,
+            annotation_type_code=5,
+        )
+        view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            annotations=(annotation,),
+        )
+        typed_interfaces: list[str] = []
+
+        def typed(obj, interface: str):
+            typed_interfaces.append(interface)
+            return obj
+
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=typed,
+        )
+        annotation_view = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        record = annotation_view["annotations"][0]
+        evidence = record["specific_annotation_text_evidence"]
+        self.assertEqual(evidence["interface"], "IGtol")
+        self.assertEqual(evidence["status"], "returned")
+        self.assertEqual(specific.get_text_calls, [1, 2, 3, 4])
+        self.assertEqual(evidence["text_items"]["reported_count"], 2)
+        self.assertEqual(evidence["text_items"]["index_base"], 0)
+        self.assertEqual(
+            [item["text"] for item in evidence["text_items"]["items"]],
+            ["Datum note", "Second item"],
+        )
+        self.assertEqual(specific.indexed_text_calls, [0, 1])
+        self.assertEqual(evidence["below_frame_text_lines"]["reported_count"], 2)
+        self.assertEqual(evidence["below_frame_text_lines"]["index_base"], 1)
+        self.assertEqual(
+            [line["text"] for line in evidence["below_frame_text_lines"]["items"]],
+            ["FROM A", "TO B"],
+        )
+        self.assertEqual(specific.below_text_calls, [1, 2])
+        frame_evidence = evidence["frame_evidence"]
+        self.assertEqual(frame_evidence["format_code"], 2)
+        self.assertEqual(frame_evidence["format_name"], "GTOL_SW2022")
+        self.assertEqual(frame_evidence["reported_frame_count"], 2)
+        self.assertEqual(frame_evidence["index_base"], 1)
+        self.assertEqual(specific.frame_calls, [1, 2])
+        self.assertIn(
+            "<PrimaryToleranceValue>1.1</PrimaryToleranceValue>",
+            frame_evidence["frames"][0]["symbol_xml"],
+        )
+        self.assertIn("IGtolFrame", typed_interfaces)
+        self.assertEqual(record["status"], "returned_text")
+        self.assertEqual(annotation_view["status"], "returned")
+        self.assertEqual(result["annotation_scan_status"], "returned")
+
+        class LegacyGtol(SpecificGtol):
+            def __init__(self) -> None:
+                super().__init__()
+                self.legacy_symbol_calls: list[int] = []
+                self.legacy_value_calls: list[int] = []
+
+            def GetFormat(self):
+                return 1
+
+            def GetFrameCount(self):
+                return 1
+
+            def GetFrame(self, _index: int):
+                raise AssertionError("Legacy frames must not use IGtolFrame.GetSymbolXml")
+
+            def GetFrameSymbols3(self, index: int):
+                self.legacy_symbol_calls.append(index)
+                return ("<GTOL-ANGULAR>", "MMC", "", "A", "", "")
+
+            def GetFrameValues(self, index: int):
+                self.legacy_value_calls.append(index)
+                return ("0.1", "A", "", "")
+
+        legacy = LegacyGtol()
+        legacy_annotation = FakeAnnotation(
+            "GTolLegacy",
+            [0],
+            [None],
+            specific_annotation=legacy,
+            annotation_type_code=5,
+        )
+        legacy_view = FakeView(
+            "LegacyView",
+            FakeModelDocument(),
+            "Default",
+            annotations=(legacy_annotation,),
+        )
+        legacy_result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), legacy_view]]),
+            typed=typed,
+        )
+        legacy_evidence = next(
+            item for item in legacy_result["annotation_view_evidence"] if item["view"] == "LegacyView"
+        )["annotations"][0]["specific_annotation_text_evidence"]["frame_evidence"]
+        self.assertEqual(legacy_evidence["format_name"], "GTOL_SW2021")
+        self.assertEqual(legacy_evidence["status"], "returned")
+        self.assertEqual(legacy_evidence["frames"][0]["symbols"][0], "<GTOL-ANGULAR>")
+        self.assertEqual(legacy.legacy_symbol_calls, [1])
+        self.assertEqual(legacy.legacy_value_calls, [1])
+        self.assertEqual(legacy.frame_calls, [])
+
+    def test_surface_finish_symbol_reads_all_enum_parts_and_zero_based_text_items(self) -> None:
+        class SpecificSurfaceFinishSymbol:
+            def __init__(self) -> None:
+                self.calls: list[tuple[str, int | None]] = []
+
+            def GetTextCount(self):
+                self.calls.append(("GetTextCount", None))
+                return 2
+
+            def GetText(self, which_one: int):
+                self.calls.append(("GetText", which_one))
+                return {5: "Rz 6.3", 8: "Ra 3.2"}.get(which_one, "")
+
+            def GetTextAtIndex(self, index: int):
+                self.calls.append(("GetTextAtIndex", index))
+                return ("Rz 6.3", "Ra 3.2")[index]
+
+        specific = SpecificSurfaceFinishSymbol()
+        annotation = FakeAnnotation(
+            "SF1",
+            [0],
+            [None],
+            specific_annotation=specific,
+            annotation_type_code=7,
+        )
+        view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            annotations=(annotation,),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=fake_typed,
+        )
+
+        annotation_view = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        record = annotation_view["annotations"][0]
+        evidence = record["specific_annotation_text_evidence"]
+        self.assertEqual(evidence["interface"], "ISFSymbol")
+        self.assertEqual(evidence["status"], "returned")
+        self.assertEqual([part["enum_value"] for part in evidence["get_text_parts"]], list(range(1, 11)))
+        enum_parts = {part["enum_value"]: part["enum_name"] for part in evidence["get_text_parts"]}
+        self.assertEqual(
+            enum_parts[1],
+            "swSurfaceFinishSymbolText_e.swSFSymbolMaterialRemovalAllowance",
+        )
+        self.assertEqual(enum_parts[5], "swSurfaceFinishSymbolText_e.swSFSymbolMaximumRoughness")
+        self.assertEqual(enum_parts[8], "swSurfaceFinishSymbolText_e.swSFSymbolRoughnessValue1")
+        self.assertEqual(enum_parts[10], "swSurfaceFinishSymbolText_e.swSFSymbolRoughnessValue3")
+        self.assertEqual(evidence["get_text_parts"][4]["text"], "Rz 6.3")
+        self.assertEqual(evidence["get_text_parts"][7]["text"], "Ra 3.2")
+        self.assertEqual(evidence["text_items"]["reported_count"], 2)
+        self.assertEqual(evidence["text_items"]["index_base"], 0)
+        self.assertEqual(
+            [item["text"] for item in evidence["text_items"]["items"]],
+            ["Rz 6.3", "Ra 3.2"],
+        )
+        self.assertEqual(specific.calls[0], ("GetTextCount", None))
+        self.assertLess(specific.calls.index(("GetTextCount", None)), specific.calls.index(("GetTextAtIndex", 0)))
+        self.assertLess(specific.calls.index(("GetTextCount", None)), specific.calls.index(("GetText", 1)))
+        self.assertEqual(record["status"], "returned_text")
+        self.assertEqual(annotation_view["status"], "returned")
+        self.assertEqual(result["annotation_scan_status"], "returned")
+
+    def test_specific_annotation_text_read_errors_are_explicit_and_mark_scan_partial(self) -> None:
+        class SpecificSurfaceFinishSymbol:
+            def GetTextCount(self):
+                return 0
+
+            def GetText(self, which_one: int):
+                if which_one == 4:
+                    raise RuntimeError("roughness field unavailable")
+                return ""
+
+            def GetTextAtIndex(self, _index: int):
+                raise AssertionError("An empty text collection has no indexed items")
+
+        annotation = FakeAnnotation(
+            "SFPartial",
+            [0],
+            [None],
+            specific_annotation=SpecificSurfaceFinishSymbol(),
+            annotation_type_code=7,
+        )
+        view = FakeView(
+            "View1",
+            FakeModelDocument(),
+            "Default",
+            annotations=(annotation,),
+        )
+        result = extract_probe(
+            FakeDrawingDocument([[FakeView("Sheet1"), view]]),
+            typed=fake_typed,
+        )
+
+        annotation_view = next(
+            item for item in result["annotation_view_evidence"] if item["view"] == "View1"
+        )
+        record = annotation_view["annotations"][0]
+        evidence = record["specific_annotation_text_evidence"]
+        self.assertEqual(evidence["status"], "partial")
+        self.assertEqual(evidence["get_text_parts"][3]["read_status"], "error")
+        self.assertIn("roughness field unavailable", evidence["get_text_parts"][3]["error"])
+        self.assertEqual(record["status"], "partial")
+        self.assertEqual(annotation_view["status"], "partial")
+        self.assertEqual(result["annotation_scan_status"], "partial")
+
     def test_non_fit_tolerance_type_code_is_not_labeled_as_fit(self) -> None:
         annotation = FakeAnnotation("D1", [0], [None])
         tolerance = FakeTolerance(1, 0.0, 0.0, minimum_status=1, maximum_status=1)
