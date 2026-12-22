@@ -7081,19 +7081,20 @@ def extract_probe(
             drawing_doc = typed(drawing_document, "IDrawingDoc")
             v_iter = drawing_doc.GetFirstView()
             while v_iter is not None:
+                view_obj = typed(v_iter, "IView")
                 try:
-                    rd = v_iter.ReferencedDocument
+                    rd = view_obj.ReferencedDocument
                     if callable(rd):
                         rd = rd()
                     if rd is not None:
                         ref_doc = rd
-                        title = getattr(rd, "GetTitle", None)
+                        title = getattr(typed(rd, "IModelDoc2"), "GetTitle", None)
                         ref_name = str(title() if callable(title) else (title or ""))
                         break
                 except Exception:
                     pass
                 try:
-                    nxt = v_iter.GetNextView
+                    nxt = view_obj.GetNextView
                     v_iter = nxt() if callable(nxt) else nxt
                 except Exception:
                     break
