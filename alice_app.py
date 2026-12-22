@@ -1,0 +1,275 @@
+"""Alice SolidWorks Assistante - Desktop GUI (v1).
+
+Single-drawing workflow:
+1. Runs ``solidworks_extractor.py --include-model-geometry`` (read-only)
+2. Runs ``analyze_drawing.py`` (deterministic ISO/B-Rep/GD&T checks)
+3. Calls local Ollama (``qwen2.5:7b`` by default, or ``qwen2.5:3b``) so Alice
+   summarizes the compact ``rapport_*.json`` in French, always using "tu".
+
+100% local. No data leaves the workstation.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+from tkinter import filedialog, messagebox
+
+import customtkinter as ctk
+from PIL import Image
+
+APP_DIR = Path(__file__).resolve().parent
+LOGO_PATH = APP_DIR / "logo_application_round.png"
+OLLAMA_URL = "http://localhost:11434/api/generate"
+
+SYSTEM_PROMPT = (
+    "Tu es Alice, l'assistante de revue de plans mécaniques SolidWorks de l'utilisateur. "
+    "Tu parles TOUJOURS en français et tu tutoies TOUJOURS l'utilisateur ('tu'). "
+    "Tu analyses UNIQUEMENT le rapport JSON fourni ci-dessous, sans jamais inventer de cotes "
+    "ni de tolérances absentes. "
+    "Structure ta réponse de façon claire, concise et directe :\n"
+    "1. Verdict global (1 phrase)\n"
+    "2. Erreurs bloquantes à corriger en priorité (si présentes)\n"
+    "3. Avertissements à vérifier (si présents)\n"
+    "4. Points positifs / infos utiles (très court)"
+)
+
+
+def call_ollama(model: str, report: dict) -> str:
+    payload = {
+        "model": model,
+        "system": SYSTEM_PROMPT,
+        "prompt": (
+            "Voici le rapport JSON du plan SolidWorks à relire :\n\n"
+            + json.dumps(report, ensure_ascii=False, indent=2)
+        ),
+        "stream": False,
+        "options": {"temperature": 0.2},
+    }
+    req = urllib.request.Request(
+        OLLAMA_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            return str(body.get("response") or "").strip()
+    except urllib.error.URLError as exc:
+        raise RuntimeError(
+            f"Impossible de joindre Ollama sur {OLLAMA_URL}. Vérifie qu'Ollama est lancé.\n({exc})"
+        ) from exc
+
+
+class AliceApp(ctk.CTk):
+    def __init__(self) -> None:
+        super().__init__()
+        ctk.set_appearance_mode("system")
+        ctk.set_default_color_theme("blue")
+
+        self.title("Alice SolidWorks Assistante")
+        self.geometry("820x660")
+        self.minsize(700, 560)
+
+        self.selected_file: Path | None = None
+        self.last_report_text: str = ""
+
+        # Header
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=20, pady=(16, 8))
+
+        if LOGO_PATH.is_file():
+            pil_img = Image.open(LOGO_PATH)
+            self.logo_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(64, 64))
+            ctk.CTkLabel(header, image=self.logo_img, text="").pack(side="left", padx=(0, 14))
+
+        title_box = ctk.CTkFrame(header, fg_color="transparent")
+        title_box.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(
+            title_box, text="Alice SolidWorks Assistante", font=ctk.CTkFont(size=22, weight="bold")
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            title_box,
+            text="Revue de plans .SLDDRW locale (lecture seule • API SolidWorks + Ollama)",
+            text_color="gray",
+        ).pack(anchor="w")
+
+        # Controls
+        ctrl = ctk.CTkFrame(self)
+        ctrl.pack(fill="x", padx=20, pady=8)
+
+        self.file_label = ctk.CTkLabel(ctrl, text="Aucun plan sélectionné", anchor="w")
+        self.file_label.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+
+        ctk.CTkButton(ctrl, text="Parcourir…", width=110, command=self._pick_file).pack(
+            side="left", padx=6, pady=10
+        )
+
+        self.model_var = ctk.StringVar(value="qwen2.5:7b")
+        ctk.CTkOptionMenu(
+            ctrl, variable=self.model_var, values=["qwen2.5:7b", "qwen2.5:3b"], width=120
+        ).pack(side="left", padx=6, pady=10)
+
+        self.analyze_btn = ctk.CTkButton(
+            ctrl, text="Analyser", width=110, state="disabled", command=self._start_analysis
+        )
+        self.analyze_btn.pack(side="left", padx=(6, 12), pady=10)
+
+        # Status bar
+        status_row = ctk.CTkFrame(self, fg_color="transparent")
+        status_row.pack(fill="x", padx=20, pady=(4, 4))
+
+        self.badge = ctk.CTkLabel(
+            status_row,
+            text="En attente",
+            width=120,
+            corner_radius=6,
+            fg_color="#6b7280",
+            text_color="white",
+            font=ctk.CTkFont(weight="bold"),
+        )
+        self.badge.pack(side="left", padx=(0, 12))
+
+        self.status_label = ctk.CTkLabel(status_row, text="Sélectionne un fichier .SLDDRW pour commencer.")
+        self.status_label.pack(side="left", fill="x", expand=True, anchor="w")
+
+        # Output textbox
+        self.output = ctk.CTkTextbox(self, wrap="word", font=ctk.CTkFont(size=13))
+        self.output.pack(fill="both", expand=True, padx=20, pady=8)
+
+        # Footer
+        footer = ctk.CTkFrame(self, fg_color="transparent")
+        footer.pack(fill="x", padx=20, pady=(0, 14))
+        self.export_btn = ctk.CTkButton(
+            footer, text="Exporter le rapport (.txt)", state="disabled", command=self._export_report
+        )
+        self.export_btn.pack(side="right")
+
+    def _pick_file(self) -> None:
+        path_str = filedialog.askopenfilename(
+            title="Choisir un plan SolidWorks",
+            filetypes=[("Plans SolidWorks", "*.SLDDRW;*.slddrw"), ("Tous les fichiers", "*.*")],
+        )
+        if not path_str:
+            return
+        self.selected_file = Path(path_str)
+        self.file_label.configure(text=self.selected_file.name)
+        self.analyze_btn.configure(state="normal")
+        self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
+
+    def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
+        self.after(0, lambda: self.status_label.configure(text=text))
+        if badge_text and color:
+            self.after(0, lambda: self.badge.configure(text=badge_text, fg_color=color))
+
+    def _set_output(self, text: str) -> None:
+        def _update() -> None:
+            self.output.delete("1.0", "end")
+            self.output.insert("1.0", text)
+            self.last_report_text = text
+            self.export_btn.configure(state="normal" if text.strip() else "disabled")
+
+        self.after(0, _update)
+
+    def _start_analysis(self) -> None:
+        if not self.selected_file:
+            return
+        self.analyze_btn.configure(state="disabled")
+        self.export_btn.configure(state="disabled")
+        self._set_output("")
+        threading.Thread(target=self._run_pipeline, daemon=True).start()
+
+    def _run_pipeline(self) -> None:
+        try:
+            drawing = self.selected_file
+            assert drawing is not None
+            py_exe = sys.executable
+
+            with tempfile.TemporaryDirectory(prefix="alice_sw_") as tmp:
+                tmp_dir = Path(tmp)
+                raw_json = tmp_dir / f"{drawing.stem}.json"
+                report_json = tmp_dir / f"rapport_{drawing.stem}.json"
+
+                # Step 1: SolidWorks native extraction (read-only)
+                self._set_status("Étape 1/3 : extraction SolidWorks en lecture seule…", "Extraction…", "#2563eb")
+                p1 = subprocess.run(
+                    [
+                        py_exe,
+                        str(APP_DIR / "solidworks_extractor.py"),
+                        str(drawing),
+                        "--include-model-geometry",
+                        "--out",
+                        str(raw_json),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                if p1.returncode != 0:
+                    raise RuntimeError(f"Échec de l'extracteur SolidWorks :\n{p1.stderr or p1.stdout}")
+
+                # Step 2: Deterministic rules
+                self._set_status("Étape 2/3 : contrôle des règles déterministes…", "Analyse…", "#2563eb")
+                p2 = subprocess.run(
+                    [
+                        py_exe,
+                        str(APP_DIR / "analyze_drawing.py"),
+                        str(raw_json),
+                        "--out",
+                        str(report_json),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                if p2.returncode != 0:
+                    raise RuntimeError(f"Échec de analyze_drawing.py :\n{p2.stderr or p2.stdout}")
+
+                report = json.loads(report_json.read_text(encoding="utf-8"))
+                findings = report.get("findings") or []
+                n_err = sum(1 for f in findings if f.get("severity") == "error")
+                n_warn = sum(1 for f in findings if f.get("severity") == "warning")
+
+                if n_err > 0:
+                    badge_text, color = f"{n_err} erreur(s)", "#dc2626"
+                elif n_warn > 0:
+                    badge_text, color = f"{n_warn} à vérifier", "#d97706"
+                else:
+                    badge_text, color = "OK", "#16a34a"
+
+                # Step 3: Ollama review by Alice
+                model = self.model_var.get()
+                self._set_status(f"Étape 3/3 : Alice relit le rapport avec {model}…", badge_text, color)
+                alice_reply = call_ollama(model, report)
+
+                self._set_output(alice_reply)
+                self._set_status(f"Analyse terminée ({n_err} erreur(s), {n_warn} avertissement(s)).", badge_text, color)
+        except Exception as exc:
+            self._set_status("Erreur pendant l'analyse.", "Erreur", "#dc2626")
+            self._set_output(f"Oups, j'ai rencontré un souci :\n\n{exc}")
+        finally:
+            self.after(0, lambda: self.analyze_btn.configure(state="normal"))
+
+    def _export_report(self) -> None:
+        if not self.last_report_text or not self.selected_file:
+            return
+        save_path = filedialog.asksaveasfilename(
+            title="Exporter le rapport d'Alice",
+            initialfile=f"avis_alice_{self.selected_file.stem}.txt",
+            defaultextension=".txt",
+            filetypes=[("Fichier texte", "*.txt"), ("Markdown", "*.md")],
+        )
+        if not save_path:
+            return
+        Path(save_path).write_text(self.last_report_text, encoding="utf-8")
+        messagebox.showinfo("Export réussi", f"Rapport enregistré dans :\n{save_path}")
+
+
+if __name__ == "__main__":
+    app = AliceApp()
+    app.mainloop()
