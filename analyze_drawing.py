@@ -264,11 +264,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             sum_pair = _find_sum_pair(sz_f, dim_values_mm)
             if sum_pair is not None:
                 report["findings"].append({
-                    "severity": "info",
-                    "rule": "BBOX_COVERED_BY_SUM",
+                    "severity": "warning",
+                    "rule": "BBOX_POSSIBLE_SUM",
                     "message": (
-                        f"Cote hors-tout {sz_f:.2f} mm couverte par la somme de deux cotes du plan "
-                        f"({sum_pair[0]:.2f} + {sum_pair[1]:.2f} mm)."
+                        f"Cote hors-tout {sz_f:.2f} mm absente en cote directe ; somme numérique indicative trouvée "
+                        f"({sum_pair[0]:.2f} + {sum_pair[1]:.2f} mm). "
+                        "À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, "
+                        "et non de deux cotes indépendantes."
                     ),
                 })
                 continue
