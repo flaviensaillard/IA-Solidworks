@@ -285,7 +285,10 @@ def _check_overdimensioning_chains(
     findings: list[dict[str, Any]] = []
     by_view: dict[str, list[tuple[str, str, float, str, dict[str, Any]]]] = {}
     for d in dims:
-        if d.get("diametric") or d.get("is_reference_dimension") or _is_parenthesized_reference(d):
+        parts = d.get("display_text_parts") or {}
+        prefix = str(parts.get("prefix") or "")
+        suffix = str(parts.get("suffix") or "")
+        if d.get("diametric") or d.get("is_reference_dimension") or ("(" in prefix and ")" in suffix):
             continue
         v = _dim_value_mm(d)
         if v is None or v <= 0:
