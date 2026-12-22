@@ -118,6 +118,22 @@ def _value_present(target_mm: float, values_mm: list[float], tol_mm: float = TOL
     return any(abs(v - target_mm) <= tol_mm for v in values_mm)
 
 
+def _find_sum_pair(target_mm: float, values_mm: list[float], tol_mm: float = TOL_MM) -> tuple[float, float] | None:
+    """Return (a, b) if target_mm equals a + b for two dimensions already on the drawing."""
+    n = len(values_mm)
+    for i in range(n):
+        a = values_mm[i]
+        if a <= 0 or a >= target_mm:
+            continue
+        for j in range(i + 1, n):
+            b = values_mm[j]
+            if b <= 0 or b >= target_mm:
+                continue
+            if abs((a + b) - target_mm) <= tol_mm:
+                return (a, b)
+    return None
+
+
 def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     dims = data.get("dimensions") or []
     notes = data.get("notes") or []
@@ -245,6 +261,17 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     for sz in bbox_sizes:
         sz_f = float(sz)
         if not _value_present(sz_f, dim_values_mm):
+            sum_pair = _find_sum_pair(sz_f, dim_values_mm)
+            if sum_pair is not None:
+                report["findings"].append({
+                    "severity": "info",
+                    "rule": "BBOX_COVERED_BY_SUM",
+                    "message": (
+                        f"Cote hors-tout {sz_f:.2f} mm couverte par la somme de deux cotes du plan "
+                        f"({sum_pair[0]:.2f} + {sum_pair[1]:.2f} mm)."
+                    ),
+                })
+                continue
             bbox_missing.append(round(sz_f, 3))
             is_non_integer = abs(sz_f - round(sz_f)) > 0.01
             report["findings"].append({
