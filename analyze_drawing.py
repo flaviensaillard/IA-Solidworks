@@ -923,24 +923,33 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 _text_diam_values_mm.append(float(_m.replace(",", ".")))
             except ValueError:
                 pass
+    # --- Hoisted ONCE for all diameters: cote values that qualify as a
+    # diameter or radius reference, split Ø vs R. Used by (a) the strict
+    # diameter match below and (b) the bolt-circle position reference
+    # (feature on a Ø/R cote circle → no linear cote needed). The split
+    # prevents an Ø88 cote from "matching" a hole at radius 88 (Ø176). ---
+    _hoist_diam_mm: list[float] = []
+    _hoist_radius_mm: list[float] = []
+    for _d in dims:
+        _v = _dim_value_mm(_d)
+        if _v is None:
+            continue
+        _parts = _d.get("display_text_parts") or {}
+        _pfx = str(_parts.get("prefix") or "")
+        if "<MOD-DIAM>" in _pfx or "Ø" in _pfx or "⌀" in _pfx:
+            _hoist_diam_mm.append(_v)
+        elif "R" in _pfx:
+            _hoist_radius_mm.append(_v)
+        elif _d.get("diametric") or _d.get("dimension_type_code") in (3, 4):
+            # radial/diametric without an explicit marker: keep both
+            # interpretations (legacy behaviour of the mixed list).
+            _hoist_diam_mm.append(_v)
+            _hoist_radius_mm.append(_v)
+    _hoist_diam_mm.extend(_text_diam_values_mm)
     for diam in unique_diameters:
-        # Build set of diametric/radial values only (so a linear position like '30' does NOT hide a missing 'Ø30').
-        diam_or_rad_values_mm: list[float] = []
-        for _d in dims:
-            _v = _dim_value_mm(_d)
-            if _v is None:
-                continue
-            _parts = _d.get("display_text_parts") or {}
-            _pfx = str(_parts.get("prefix") or "")
-            if (
-                _d.get("diametric")
-                or _d.get("dimension_type_code") in (3, 4)  # radial / diametric
-                or "<MOD-DIAM>" in _pfx
-                or "Ø" in _pfx
-                or "⌀" in _pfx
-                or "R" in _pfx
-            ):
-                diam_or_rad_values_mm.append(_v)
+        # Diametric/radial cote values (hoisted): a linear position like '30'
+        # does NOT hide a missing 'Ø30'.
+        diam_or_rad_values_mm: list[float] = list(_hoist_diam_mm) + list(_hoist_radius_mm)
         # For slots / pockets (non-HoleWzd), the WIDTH cote is linear but IS
         # the cylinder diameter → also match against linear dimension values.
         # Holes keep the strict diametric-only match (a linear '30' position
@@ -974,8 +983,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     and not _pfx.strip().startswith("R")
                 ):
                     diam_or_rad_values_mm.append(_v)
-        # Ø-values parsed from callout texts (see above) count as evidence.
-        diam_or_rad_values_mm.extend(_text_diam_values_mm)
+        # Ø-values from callout texts are already in the hoisted list.
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
         if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
             is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
@@ -1258,42 +1266,78 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     if abs(float(ax[i])) <= 0.9:
                         axes_to_check.add(i)
             missing_axes: list[str] = []
-            for i in sorted(axes_to_check):
-                axis_ok = False
-                nearest = float("inf")
-                for c in group:
-                    orig = c.get("origin_mm") or []
-                    ax = c.get("axis") or []
-                    if abs(float(ax[i])) > 0.9:
+            # --- Bolt-circle / pitch-circle reference (Fix B): the plan
+            # positions such features by a DIAMETRIC cote (4x M8 on Ø88,
+            # Ø60 pitch circles, ...) instead of linear distances. If a
+            # feature end sits at radius ≈ Ø/2 (or ≈ R) from the bbox
+            # centre in the plane perpendicular to its axis, both axes
+            # pass and NO linear cote is consumed (linear dims stay
+            # available for the features that really need them).
+            _bolt_ok = False
+            _ax0 = group[0].get("axis") or [0.0, 0.0, 1.0]
+            _perp = [k for k in range(3) if abs(float(_ax0[k])) <= 0.9]
+            if len(_perp) == 2:
+                _ctr = tuple(
+                    (float(bmin[k]) + float(bmax[k])) / 2.0 for k in range(3)
+                )
+                for _cc in group:
+                    _o = _cc.get("origin_mm") or []
+                    if len(_o) != 3:
                         continue
-                    dist_min = abs(float(orig[i]) - float(bmin[i]))
-                    dist_max = abs(float(bmax[i]) - float(orig[i]))
-                    # Many plans are dimensioned from a CENTERLINE datum
-                    # (0 at the middle of the part: cotes 56.5 / 112.5 / 135
-                    # from centre) → also accept the distance to the bbox
-                    # centre as a position match.
-                    dist_ctr = abs(
-                        float(orig[i]) - (float(bmin[i]) + float(bmax[i])) / 2.0
+                    _rad = math.hypot(
+                        float(_o[_perp[0]]) - _ctr[_perp[0]],
+                        float(_o[_perp[1]]) - _ctr[_perp[1]],
                     )
-                    # Suggest the FIRST end's distance (deterministic, matches
-                    # the legacy per-cylinder message).
-                    if nearest == float("inf"):
-                        nearest = min(dist_min, dist_max)
-                    if is_hole and (dist_min < 0.2 or dist_max < 0.2):
-                        axis_ok = True
+                    if any(
+                        abs(_rad - _v / 2.0) <= TOL_MM for _v in _hoist_diam_mm
+                    ) or any(abs(_rad - _v) <= TOL_MM for _v in _hoist_radius_mm):
+                        _bolt_ok = True
                         break
-                    _avail = avail_by_axis[i]
-                    _matched = next(
-                        (v for v in _avail
-                         if abs(v - dist_min) <= TOL_MM
-                         or abs(v - dist_max) <= TOL_MM
-                         or abs(v - dist_ctr) <= TOL_MM),
-                        None,
-                    )
-                    if _matched is not None:
-                        _avail.remove(_matched)  # consume ONE cote instance
-                        axis_ok = True
-                        break
+            for i in sorted(axes_to_check):
+                axis_ok = _bolt_ok
+                nearest = float("inf")
+                if not _bolt_ok:
+                    for c in group:
+                        orig = c.get("origin_mm") or []
+                        ax = c.get("axis") or []
+                        if abs(float(ax[i])) > 0.9:
+                            continue
+                        dist_min = abs(float(orig[i]) - float(bmin[i]))
+                        dist_max = abs(float(bmax[i]) - float(orig[i]))
+                        # Many plans are dimensioned from a CENTERLINE datum
+                        # (0 at the middle of the part: cotes 56.5 / 112.5 / 135
+                        # from centre) → also accept the distance to the bbox
+                        # centre as a position match.
+                        dist_ctr = abs(
+                            float(orig[i]) - (float(bmin[i]) + float(bmax[i])) / 2.0
+                        )
+                        # Suggest the FIRST end's distance (deterministic, matches
+                        # the legacy per-cylinder message).
+                        if nearest == float("inf"):
+                            nearest = min(dist_min, dist_max)
+                        if is_hole and (dist_min < 0.2 or dist_max < 0.2):
+                            axis_ok = True
+                            break
+                        # Centreline / symmetry (Fix A): feature exactly on
+                        # the bbox centre plane (turned coaxial parts,
+                        # centred patterns) — the plan positions it by the
+                        # centreline, no linear cote exists or is needed →
+                        # pass this axis WITHOUT consuming any cote.
+                        if dist_ctr <= TOL_MM:
+                            axis_ok = True
+                            break
+                        _avail = avail_by_axis[i]
+                        _matched = next(
+                            (v for v in _avail
+                             if abs(v - dist_min) <= TOL_MM
+                             or abs(v - dist_max) <= TOL_MM
+                             or abs(v - dist_ctr) <= TOL_MM),
+                            None,
+                        )
+                        if _matched is not None:
+                            _avail.remove(_matched)  # consume ONE cote instance
+                            axis_ok = True
+                            break
                 if not axis_ok:
                     missing_axes.append(f"{nearest:.2f} mm")
             if missing_axes:
@@ -1301,11 +1345,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 # "usinage" only when we KNOW the feature is not HoleWzd;
                 # unknown type (old extraction) keeps the legacy "perçage".
                 _noun = "usinage" if (src_t and not is_hole) else "perçage"
+                # French elision: "L'usinage", but "Le perçage".
+                _article = "L'" if _noun == "usinage" else "Le "
                 report["findings"].append({
                     "severity": "error",
                     "rule": "HOLE_POSITION_MISSING",
                     "message": (
-                        f"Le {_noun} Ø{float(d_mm):.2f} mm n'est pas positionné : "
+                        f"{_article}{_noun} Ø{float(d_mm):.2f} mm n'est pas positionné : "
                         f"il manque la cote de distance de {' et de '.join(missing_axes)}."
                     ),
                 })
