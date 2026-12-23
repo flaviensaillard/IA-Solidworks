@@ -6776,7 +6776,7 @@ def extract_probe(
                         raw_entity_ref = _safe_method(model_extension, "GetPersistReference3", raw_entity)
                     entity_record["persistent_reference_available"] = raw_entity_ref is not None
                     entity_fingerprint = _persist_fingerprint(raw_entity_ref)
-                    if type_code == 1 and raw_entity is not None:
+                    if type_code in (1, "1") and raw_entity is not None:
                         # In drawing/section views, GetPersistReference3 on an IEdge via the drawing
                         # extension can return a constant placeholder (e.g. d77ef8).
                         # Derive a unique fingerprint from the edge's 3D curve parameters / vertices.
