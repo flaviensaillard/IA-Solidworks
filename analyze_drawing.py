@@ -288,7 +288,13 @@ def _check_overdimensioning_chains(
         parts = d.get("display_text_parts") or {}
         prefix = str(parts.get("prefix") or "")
         suffix = str(parts.get("suffix") or "")
-        if d.get("diametric") or d.get("is_reference_dimension") or ("(" in prefix and ")" in suffix):
+        disp_text = str(d.get("display_text") or "").strip()
+        is_paren = (
+            bool(d.get("is_parenthesized") or d.get("parenthesized") or d.get("show_parenthesis"))
+            or ("(" in prefix and ")" in suffix)
+            or (disp_text.startswith("(") and disp_text.endswith(")"))
+        )
+        if d.get("diametric") or d.get("is_reference_dimension") or is_paren:
             continue
         v = _dim_value_mm(d)
         if v is None or v <= 0:
