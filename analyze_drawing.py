@@ -1201,6 +1201,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
 
     # Geometric blind-hole depth check via IFace2.GetBox() (100% read-only, no AccessSelections)
     part_xyz = bbox_pos.get("size_xyz_mm") or []
+    # Features whose end condition defines depth by geometry (ThroughAll,
+    # ThroughNext « jusqu'à la prochaine surface », UpToSurface « jusqu'à la
+    # surface » …) need NO depth cote on the plan.
+    through_feats = {
+        str(n) for n in model_geom.get("through_machining_features") or [] if n
+    }
     if len(part_xyz) == 3:
         checked_depth_diams: set[float] = set()
         for c in model_geom.get("cylindrical_faces") or []:
@@ -1208,6 +1214,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 continue
             src_t = str(c.get("source_feature_type") or "")
             if "Fillet" in src_t or "Round" in src_t:
+                continue
+            if str(c.get("source_feature_name") or "") in through_feats:
                 continue
             fbox = c.get("face_box_size_mm") or []
             ax = c.get("axis") or []

@@ -561,6 +561,15 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
     }
 
 
+# swEndConditions_e values whose depth is defined by geometry, not by a
+# dimensionable value → treated like ThroughAll (no depth cote required):
+#   1 = ThroughAll (« à travers tout »)
+#   2 = ThroughNext (« jusqu'à la prochaine surface »)
+#   4 = UpToSurface (« jusqu'à la surface »)
+#   9 = legacy through value observed on HoleWzd
+_THROUGH_END_CONDS = frozenset({1, 2, 4, 9})
+
+
 def _extract_machining_depths(
     model_doc: Any, warnings: list[str], *, typed: Any = None
 ) -> list[dict[str, Any]]:
@@ -586,7 +595,7 @@ def _extract_machining_depths(
                         try:
                             hd = _cast(typed, defn, "IWizardHoleFeatureData2")
                             end_cond = _com_value(hd, "EndCondition")
-                            if end_cond in (1, 9):
+                            if end_cond in _THROUGH_END_CONDS:
                                 is_through = True
                             else:
                                 dv = _com_value(hd, "HoleDepth")
@@ -603,7 +612,7 @@ def _extract_machining_depths(
                                 end_cond = ed.GetEndCondition(True)
                             except Exception:
                                 end_cond = _com_value(ed, "GetEndCondition", True)
-                            if end_cond in (1, 9):
+                            if end_cond in _THROUGH_END_CONDS:
                                 is_through = True
                             else:
                                 try:
@@ -636,12 +645,13 @@ def _extract_machining_depths(
                                     break
                         except Exception as exc:
                             warnings.append(f"machining_depths display_dim '{fname}' ({tname}): {exc}")
-                    if not is_through and depth_mm is not None:
+                    if is_through or depth_mm is not None:
                         depths.append({
                             "feature_name": fname,
                             "feature_type": tname,
                             "end_condition": end_cond,
                             "depth_mm": depth_mm,
+                            "is_through": bool(is_through),
                         })
         except Exception:
             pass
@@ -663,7 +673,6 @@ def extract_model_geometry_evidence(
     sketch_relations, is_weldment, weldment_features, profile_names = _extract_sketch_relations_and_weldment(
         model_doc, warnings, typed=typed
     )
-    machining_depths = _extract_machining_depths(model_doc, warnings, typed=typed)
     machining_depths = _extract_machining_depths(model_doc, warnings, typed=typed)
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
     materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
@@ -705,5 +714,12 @@ def extract_model_geometry_evidence(
         "custom_properties": custom_props,
         "materials_by_config": materials,
         "config_custom_properties": config_props,
+        # Features whose depth is geometry-defined (ThroughAll / ThroughNext /
+        # UpToSurface …) → no depth cote required on the plan.
+        "through_machining_features": [
+            str(md.get("feature_name") or "")
+            for md in machining_depths
+            if md.get("is_through") and md.get("feature_name")
+        ],
         "warnings": warnings,
     }
