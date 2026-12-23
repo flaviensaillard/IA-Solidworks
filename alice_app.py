@@ -47,12 +47,20 @@ SYSTEM_PROMPT = (
 
 
 def call_ollama(model: str, report: dict) -> str:
+    # Strip severity=="info" entries so the LLM never turns internal counters into fake warnings.
+    filtered_findings = [
+        f for f in (report.get("findings") or [])
+        if str(f.get("severity") or "").lower() in ("error", "warning")
+    ]
+    if not filtered_findings:
+        return "Aucune erreur détectée, tu peux envoyer en fabrication !"
+    slim_report = {"findings": filtered_findings}
     payload = {
         "model": model,
         "system": SYSTEM_PROMPT,
         "prompt": (
             "Voici le rapport JSON du plan SolidWorks à relire :\n\n"
-            + json.dumps(report, ensure_ascii=False, indent=2)
+            + json.dumps(slim_report, ensure_ascii=False, indent=2)
         ),
         "stream": False,
         "options": {"temperature": 0.2},
