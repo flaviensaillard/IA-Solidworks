@@ -1106,7 +1106,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     continue
                 dist_min = abs(float(orig[i]) - float(bmin[i]))
                 dist_max = abs(float(bmax[i]) - float(orig[i]))
-                if dist_min < 0.05 or dist_max < 0.05:
+                if dist_min < 0.2 or dist_max < 0.2:
                     continue
                 if not _value_present(dist_min, linear_only_values_mm) and not _value_present(dist_max, linear_only_values_mm):
                     nearest = min(dist_min, dist_max)
