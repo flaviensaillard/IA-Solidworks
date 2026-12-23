@@ -133,8 +133,9 @@ def _check_material_treatment_compatibility(model_geom: dict[str, Any]) -> list[
                 })
     return findings
 
-# Standard ISO metric coarse tap drill diameters (mm)
+# Standard tap drill diameters (mm): ISO metric coarse/fine, BSP (Gaz), UNC/UNF (US), BSW/BSF (UK), TR (trapezoidal)
 ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
+    # ISO metric coarse
     "M2": 1.6,
     "M2.5": 2.05,
     "M3": 2.5,
@@ -146,8 +147,64 @@ ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
     "M12": 10.2,
     "M14": 12.0,
     "M16": 14.0,
+    "M18": 15.5,
     "M20": 17.5,
+    "M22": 19.5,
     "M24": 21.0,
+    "M27": 24.0,
+    "M30": 26.5,
+    # ISO metric fine
+    "M6X0.75": 5.2,
+    "M8X1": 7.0,
+    "M10X1": 9.0,
+    "M10X1.25": 8.8,
+    "M12X1.25": 10.8,
+    "M12X1.5": 10.5,
+    "M14X1.5": 12.5,
+    "M16X1.5": 14.5,
+    "M18X1.5": 16.5,
+    "M20X1.5": 18.5,
+    "M24X2": 22.0,
+    "M30X2": 28.0,
+    # BSP / Gaz (ISO 228)
+    "G1/8": 8.8,
+    "G1/4": 11.8,
+    "G3/8": 15.25,
+    "G1/2": 19.0,
+    "G3/4": 24.5,
+    "G1": 30.75,
+    # US UNC / UNF (ASME B1.1)
+    "#4-40": 2.26,
+    "#6-32": 2.7,
+    "#8-32": 3.45,
+    "#10-24": 3.8,
+    "#10-32": 4.05,
+    "1/4-20": 5.1,
+    "1/4-28": 5.5,
+    "5/16-18": 6.6,
+    "5/16-24": 6.9,
+    "3/8-16": 8.0,
+    "3/8-24": 8.5,
+    "1/2-13": 10.8,
+    "1/2-20": 11.5,
+    "5/8-11": 13.5,
+    "3/4-10": 16.5,
+    # UK BSW / BSF
+    "BSW1/4": 5.1,
+    "BSW3/8": 7.9,
+    "BSW1/2": 10.5,
+    "BSF1/4": 5.3,
+    "BSF3/8": 8.1,
+    "BSF1/2": 10.8,
+    # Trapezoidal (DIN 103 / ISO 2901) - minor diameter D1
+    "TR10X2": 8.0,
+    "TR12X3": 9.0,
+    "TR16X4": 12.0,
+    "TR20X4": 16.0,
+    "TR24X5": 19.0,
+    "TR30X6": 24.0,
+    "TR36X6": 30.0,
+    "TR40X7": 33.0,
 }
 
 
