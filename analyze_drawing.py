@@ -442,7 +442,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                         gt_datums.append(tok)
             gname = str(gt.get("target_desc") or gt.get("annotation_name") or "?")
             gview = str(gt.get("view") or "?")
-            stype = g.get("target_surface_type")
+            stype = gt.get("target_surface_type")
             # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
             if stype and sym:
                 if "FLAT" in sym and stype != "planar":
