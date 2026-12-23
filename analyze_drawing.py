@@ -903,7 +903,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         for view_ev in data.get("annotation_view_evidence") or []:
             for ann in view_ev.get("annotations") or []:
                 all_note_texts.extend(_extract_texts_from_annotation(ann))
-        # Do NOT include sheet_format_notes (title block/cartouche) so a missing callout balloon is caught.
+        for sf_note in (data.get("gdt_evidence") or {}).get("sheet_format_notes") or []:
+            all_note_texts.append(str(sf_note))
         norm_notes = re.sub(r"[\s×xX_-]+", "", " ".join(all_note_texts)).lower()
         found_profile = False
         _desig_re = re.compile(
