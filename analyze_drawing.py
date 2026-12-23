@@ -1519,6 +1519,18 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         }
         if len(_centers) > 2:
             continue
+        # Two same-Ø faces with DIFFERENT cross-sections (face boxes) are
+        # separate pockets sharing one feature, not the two caps of a slot
+        # (caps always mirror each other).
+        _fb = [
+            tuple(round(float(x), 2) for x in (c.get("face_box_size_mm") or []))
+            for c in grp
+            if isinstance(c.get("diameter_mm"), (int, float))
+            and abs(float(c["diameter_mm"]) - float(d0)) <= 0.05
+            and len(c.get("face_box_size_mm") or []) == 3
+        ]
+        if len(_fb) >= 2 and len(set(_fb)) > 1:
+            continue
         max_cc = 0.0
         for c1 in grp[1:]:
             d1 = c1.get("diameter_mm")
