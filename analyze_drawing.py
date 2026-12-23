@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import re
@@ -28,8 +29,113 @@ from typing import Any
 
 TOL_MM = 0.05  # Matching tolerance between 3D geometry and 2D displayed value
 
-# Standard ISO metric coarse tap drill diameters (mm)
+# ISO 2768-1:1989 class m (medium) permissible deviations for linear dimensions (±mm)
+ISO_2768_M_LINEAR_MM: list[tuple[float, float, float]] = [
+    (0.5, 3.0, 0.1),
+    (3.0, 6.0, 0.1),
+    (6.0, 30.0, 0.2),
+    (30.0, 120.0, 0.3),
+    (120.0, 400.0, 0.5),
+    (400.0, 1000.0, 0.8),
+    (1000.0, 2000.0, 1.2),
+    (2000.0, 4000.0, 2.0),
+]
+
+
+def _iso2768_m_limit(nominal_mm: float) -> float | None:
+    for lo, hi, tol in ISO_2768_M_LINEAR_MM:
+        if lo < nominal_mm <= hi or (lo == 0.5 and nominal_mm == 0.5):
+            return tol
+    return None
+
+
+def _check_iso2768m_redundant_tolerances(dims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flag explicit bilateral/symmetric tolerances wider than ISO 2768-1 class m."""
+    findings: list[dict[str, Any]] = []
+    for d in dims:
+        v = _dim_value_mm(d)
+        if v is None or v <= 0:
+            continue
+        iso_tol = _iso2768_m_limit(v)
+        if iso_tol is None:
+            continue
+        tol_ev = d.get("dimension_tolerance_evidence") or {}
+        if not isinstance(tol_ev, dict):
+            continue
+        min_obj = tol_ev.get("minimum") or {}
+        max_obj = tol_ev.get("maximum") or {}
+        type_names = tol_ev.get("type_names") or []
+        min_v = min_obj.get("system_value") if isinstance(min_obj, dict) and min_obj.get("valid") is not False else None
+        max_v = max_obj.get("system_value") if isinstance(max_obj, dict) and max_obj.get("valid") is not False else None
+        # SolidWorks stores swTolSYMMETRIC (±x) only in maximum, leaving minimum invalid
+        if "swTolSYMMETRIC" in type_names and isinstance(max_v, (int, float)) and min_v is None:
+            min_v = -abs(float(max_v))
+        if isinstance(min_v, (int, float)) and isinstance(max_v, (int, float)):
+            # SolidWorks stores signed tolerance deviations in meters.
+            # An explicit tolerance is wider than symmetric ISO 2768-m (±iso_tol)
+            # ONLY if it completely contains the [-iso_tol, +iso_tol] interval.
+            lo_signed_mm = float(min_v) * 1000.0
+            hi_signed_mm = float(max_v) * 1000.0
+            if lo_signed_mm <= -iso_tol - 1e-4 and hi_signed_mm >= iso_tol + 1e-4:
+                aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+                findings.append({
+                    "severity": "warning",
+                    "rule": "TOLERANCE_WIDER_THAN_ISO2768M",
+                    "message": (
+                        f"La cote {v:.2f} mm ({aid}) a une tolérance individuelle ({lo_signed_mm:+.3f} / {hi_signed_mm:+.3f} mm) "
+                        f"qui englobe entièrement l'ISO 2768-m (±{iso_tol:.1f} mm) : cette tolérance est inutile."
+                    ),
+                })
+    return findings
+
+
+def _check_material_treatment_compatibility(model_geom: dict[str, Any]) -> list[dict[str, Any]]:
+    """Check material vs hand-entered treatment using regles_matiere_traitement.csv."""
+    rules_path = Path(__file__).resolve().parent / "regles_matiere_traitement.csv"
+    if not rules_path.is_file():
+        return []
+    mat_texts: list[str] = []
+    trt_texts: list[str] = []
+    for v in (model_geom.get("materials_by_config") or {}).values():
+        if v:
+            mat_texts.append(str(v))
+    for block in [model_geom.get("custom_properties") or {}] + list(
+        (model_geom.get("config_custom_properties") or {}).values()
+    ):
+        props = (block.get("properties") or {}) if isinstance(block, dict) else {}
+        for k, pv in props.items():
+            kl = str(k).lower()
+            val = str((pv or {}).get("resolved") or (pv or {}).get("raw") or "").strip() if isinstance(pv, dict) else ""
+            if not val:
+                continue
+            if "matériau" in kl or "materiau" in kl or "material" in kl:
+                mat_texts.append(val)
+            elif "traitement" in kl or "treatment" in kl or "finition" in kl:
+                trt_texts.append(val)
+    if not mat_texts or not trt_texts:
+        return []
+
+    mat_blob = " ".join(mat_texts).lower()
+    trt_blob = " ".join(trt_texts).lower()
+    findings: list[dict[str, Any]] = []
+    with rules_path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            mat_kws = [x.strip().lower() for x in (row.get("material_keywords") or "").split(",") if x.strip()]
+            trt_kws = [x.strip().lower() for x in (row.get("incompatible_treatment_keywords") or "").split(",") if x.strip()]
+            if any(mk in mat_blob for mk in mat_kws) and any(tk in trt_blob for tk in trt_kws):
+                findings.append({
+                    "severity": str(row.get("severity") or "error"),
+                    "rule": "MATERIAL_TREATMENT_INCOMPATIBLE",
+                    "message": (
+                        f"Incompatibilité matière / traitement détectée "
+                        f"(matériau='{mat_texts[0]}', traitement='{trt_texts[0]}') : {row.get('message')}"
+                    ),
+                })
+    return findings
+
+# Standard tap drill diameters (mm): ISO metric coarse/fine, BSP (Gaz), UNC/UNF (US), BSW/BSF (UK), TR (trapezoidal)
 ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
+    # ISO metric coarse
     "M2": 1.6,
     "M2.5": 2.05,
     "M3": 2.5,
@@ -41,8 +147,64 @@ ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
     "M12": 10.2,
     "M14": 12.0,
     "M16": 14.0,
+    "M18": 15.5,
     "M20": 17.5,
+    "M22": 19.5,
     "M24": 21.0,
+    "M27": 24.0,
+    "M30": 26.5,
+    # ISO metric fine
+    "M6X0.75": 5.2,
+    "M8X1": 7.0,
+    "M10X1": 9.0,
+    "M10X1.25": 8.8,
+    "M12X1.25": 10.8,
+    "M12X1.5": 10.5,
+    "M14X1.5": 12.5,
+    "M16X1.5": 14.5,
+    "M18X1.5": 16.5,
+    "M20X1.5": 18.5,
+    "M24X2": 22.0,
+    "M30X2": 28.0,
+    # BSP / Gaz (ISO 228)
+    "G1/8": 8.8,
+    "G1/4": 11.8,
+    "G3/8": 15.25,
+    "G1/2": 19.0,
+    "G3/4": 24.5,
+    "G1": 30.75,
+    # US UNC / UNF (ASME B1.1)
+    "#4-40": 2.26,
+    "#6-32": 2.7,
+    "#8-32": 3.45,
+    "#10-24": 3.8,
+    "#10-32": 4.05,
+    "1/4-20": 5.1,
+    "1/4-28": 5.5,
+    "5/16-18": 6.6,
+    "5/16-24": 6.9,
+    "3/8-16": 8.0,
+    "3/8-24": 8.5,
+    "1/2-13": 10.8,
+    "1/2-20": 11.5,
+    "5/8-11": 13.5,
+    "3/4-10": 16.5,
+    # UK BSW / BSF
+    "BSW1/4": 5.1,
+    "BSW3/8": 7.9,
+    "BSW1/2": 10.5,
+    "BSF1/4": 5.3,
+    "BSF3/8": 8.1,
+    "BSF1/2": 10.8,
+    # Trapezoidal (DIN 103 / ISO 2901) - minor diameter D1
+    "TR10X2": 8.0,
+    "TR12X3": 9.0,
+    "TR16X4": 12.0,
+    "TR20X4": 16.0,
+    "TR24X5": 19.0,
+    "TR30X6": 24.0,
+    "TR36X6": 30.0,
+    "TR40X7": 33.0,
 }
 
 
@@ -171,6 +333,105 @@ def _find_topological_chain(
     return None
 
 
+def _check_overdimensioning_chains(
+    dims: list[dict[str, Any]],
+    tol_mm: float = TOL_MM,
+    max_hops: int = 5,
+) -> list[dict[str, Any]]:
+    """Detect closed topological chains of non-reference linear dimensions in the same view."""
+    findings: list[dict[str, Any]] = []
+    by_view: dict[str, list[tuple[str, str, float, str, dict[str, Any]]]] = {}
+    for d in dims:
+        parts = d.get("display_text_parts") or {}
+        prefix = str(parts.get("prefix") or "")
+        suffix = str(parts.get("suffix") or "")
+        disp_text = str(d.get("display_text") or "").strip()
+        is_paren = (
+            bool(d.get("is_parenthesized") or d.get("parenthesized") or d.get("show_parenthesis"))
+            or ("(" in prefix and ")" in suffix)
+            or (disp_text.startswith("(") and disp_text.endswith(")"))
+        )
+        if d.get("diametric") or d.get("is_reference_dimension") or is_paren:
+            continue
+        v = _dim_value_mm(d)
+        if v is None or v <= 0:
+            continue
+        ae = d.get("attached_entities") or []
+        if len(ae) != 2:
+            continue
+        fp0 = ae[0].get("reference_fingerprint_sha256")
+        fp1 = ae[1].get("reference_fingerprint_sha256")
+        if not fp0 or not fp1 or fp0 == fp1:
+            continue
+        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
+        by_view.setdefault(view_key, []).append((fp0, fp1, v, aid, d))
+
+    seen_loops: set[frozenset[str]] = set()
+    for view_key, edges in by_view.items():
+        if len(edges) < 3:
+            continue
+        adj: dict[str, list[tuple[str, float, str]]] = {}
+        for fp0, fp1, v, aid, _ in edges:
+            adj.setdefault(fp0, []).append((fp1, v, aid))
+            adj.setdefault(fp1, []).append((fp0, v, aid))
+        for fp0, fp1, target_v, target_aid, _ in edges:
+            # First pass: exact closed loop (target shares both endpoints with chain)
+            matched_loop = None
+            stack: list[tuple[str, float, set[str], list[tuple[str, float]]]] = [
+                (fp0, 0.0, {fp0}, [])
+            ]
+            while stack:
+                node, total, visited, path = stack.pop()
+                if node == fp1 and len(path) >= 2 and abs(total - target_v) <= tol_mm:
+                    matched_loop = path
+                    break
+                if len(path) >= max_hops or total >= target_v + tol_mm:
+                    continue
+                for nxt, val, aid in adj.get(node, []):
+                    if aid == target_aid or nxt in visited:
+                        continue
+                    nxt_total = total + val
+                    if nxt_total <= target_v + tol_mm:
+                        stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
+            # Second pass: connected chain in the same view summing to target_v
+            # (handles target attached to another edge on the same planar face, e.g. inner vs outer circle)
+            if matched_loop is None:
+                for start_node in adj:
+                    stack = [(start_node, 0.0, {start_node}, [])]
+                    while stack:
+                        node, total, visited, path = stack.pop()
+                        if len(path) >= 2 and abs(total - target_v) <= tol_mm:
+                            matched_loop = path
+                            break
+                        if len(path) >= max_hops or total >= target_v + tol_mm:
+                            continue
+                        for nxt, val, aid in adj.get(node, []):
+                            if aid == target_aid or nxt in visited:
+                                continue
+                            nxt_total = total + val
+                            if nxt_total <= target_v + tol_mm:
+                                stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
+                    if matched_loop is not None:
+                        break
+            if matched_loop is not None:
+                loop_ids = frozenset([target_aid] + [p[0] for p in matched_loop])
+                if loop_ids not in seen_loops:
+                    seen_loops.add(loop_ids)
+                    vals_str = " ; ".join(
+                        f'"{p[1]:.2f} mm"' for p in matched_loop
+                    ) + f' ; "{target_v:.2f} mm"'
+                    findings.append({
+                        "severity": "error",
+                        "rule": "OVERDIMENSIONED_CHAIN",
+                        "message": (
+                            f"Sur la vue '{view_key}', le plan est surcoté, "
+                            f"une de ces cotes est en trop : {vals_str}"
+                        ),
+                    })
+    return findings
+
+
 def _find_sum_pair(target_mm: float, values_mm: list[float], tol_mm: float = TOL_MM) -> tuple[float, float] | None:
     """Return (a, b) if target_mm equals a + b for two dimensions already on the drawing."""
     n = len(values_mm)
@@ -236,29 +497,99 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                     if tok not in ("M", "L", "S", "P", "F", "E", "U", "CZ"):
                         referenced_datums.add(tok)
                         gt_datums.append(tok)
-            gname = str(gt.get("annotation_name") or "?")
+            gname = str(gt.get("target_desc") or gt.get("annotation_name") or "?")
+            gview = str(gt.get("view") or "?")
+            stype = gt.get("target_surface_type")
+            sym_labels = {
+                "CONC": "concentricité",
+                "FLAT": "planéité",
+                "CYL": "cylindricité",
+                "CIRC": "circularité",
+                "RUN": "battement",
+                "PERP": "perpendicularité",
+                "PARA": "parallélisme",
+                "ANGU": "angularité",
+                "SYMM": "symétrie",
+                "POSI": "localisation",
+            }
+            sym_label = next((lbl for k, lbl in sym_labels.items() if k in sym), sym)
+            # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
+            if stype and sym:
+                if "FLAT" in sym and stype != "planar":
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
+                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
+                    })
+                elif "CYL" in sym and stype != "cylindrical":
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
+                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
+                    })
+                elif ("CIRC" in sym or "CONC" in sym or "RUN" in sym) and stype == "planar":
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
+                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
+                    })
             if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
                 if gt_datums and "RUN" not in sym:
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_FORM_WITH_DATUM",
-                        "message": f"GTol '{gname}' ({sym}) : tolérance de forme avec référence ({', '.join(gt_datums)}).",
+                        "message": f"Sur la vue '{gview}', la tolérance de forme ({sym}) sur {gname} ne doit pas avoir de référence ({', '.join(gt_datums)}).",
                     })
             elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
                 if not gt_datums:
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_MISSING_REQUIRED_DATUM",
-                        "message": f"GTol '{gname}' ({sym}) : aucune référence indiquée alors qu'elle est requise.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} n'a aucune référence : il faut en ajouter une.",
                     })
+                if "CONC" in sym:
+                    raw_diam = str(parts.get("raw_text") or "")
+                    if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                        findings.append({
+                            "severity": "warning",
+                            "rule": "GTOL_MISSING_DIAMETER_ZONE",
+                            "message": (
+                                f"Sur la vue '{gview}', la concentricité sur {gname} n'a pas de symbole Ø "
+                                "devant la valeur de tolérance (ISO 1101)."
+                            ),
+                        })
             elif sym and "POSI" in sym:
                 if len(gt_datums) < 2:
+                    suggested = [d for d in ("A", "B", "C") if d not in gt_datums]
                     findings.append({
-                        "severity": "warning",
+                        "severity": "error",
                         "rule": "GTOL_POSITION_INCOMPLETE_DATUMS",
                         "message": (
-                            f"GTol '{gname}' ({sym}) : localisation définie avec {len(gt_datums)} référence(s) "
-                            f"({', '.join(gt_datums) if gt_datums else 'aucune'}). Vérifier si B/C sont nécessaires."
+                            f"Sur la vue '{gview}', la localisation sur {gname} n'est définie que par "
+                            f"{', '.join(gt_datums) if gt_datums else 'aucune référence'} : "
+                            f"il manque au moins une référence ({' / '.join(suggested[:2])})."
+                        ),
+                    })
+                if stype == "cylindrical":
+                    raw_diam = str(parts.get("raw_text") or "")
+                    if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                        findings.append({
+                            "severity": "warning",
+                            "rule": "GTOL_MISSING_DIAMETER_ZONE",
+                            "message": (
+                                f"Sur la vue '{gview}', la localisation sur {gname} (axe/cylindre) n'a pas de symbole Ø "
+                                "devant la valeur de tolérance (ISO 1101)."
+                            ),
+                        })
+            elif sym and "CONC" in sym:
+                raw_diam = str(parts.get("raw_text") or "")
+                if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                    findings.append({
+                        "severity": "warning",
+                        "rule": "GTOL_MISSING_DIAMETER_ZONE",
+                        "message": (
+                            f"Sur la vue '{gview}', la concentricité sur {gname} n'a pas de symbole Ø "
+                            "devant la valeur de tolérance (ISO 1101)."
                         ),
                     })
     else:
@@ -571,6 +902,48 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     gdt_summary, gdt_findings = _analyze_gtols_and_datums(data)
     report["gdt_summary"] = gdt_summary
     report["findings"].extend(gdt_findings)
+    report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
+    report["findings"].extend(_check_material_treatment_compatibility(model_geom))
+    report["findings"].extend(_check_overdimensioning_chains(dims))
+    # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
+    seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
+    for d in dims:
+        parts = d.get("display_text_parts") or {}
+        prefix = str(parts.get("prefix") or "")
+        suffix = str(parts.get("suffix") or "")
+        disp_text = str(d.get("display_text") or "").strip()
+        is_paren = (
+            bool(d.get("is_parenthesized") or d.get("parenthesized") or d.get("show_parenthesis"))
+            or ("(" in prefix and ")" in suffix)
+            or (disp_text.startswith("(") and disp_text.endswith(")"))
+        )
+        if d.get("is_reference_dimension") or is_paren:
+            continue
+        ae = d.get("attached_entities") or []
+        if len(ae) != 2:
+            continue
+        fp0 = ae[0].get("reference_fingerprint_sha256")
+        fp1 = ae[1].get("reference_fingerprint_sha256")
+        if not fp0 or not fp1 or fp0 == fp1:
+            continue
+        key = tuple(sorted([fp0, fp1]))
+        vkey = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        v = _dim_value_mm(d)
+        if v is None:
+            continue
+        if key in seen_dim_pairs and seen_dim_pairs[key][0] != vkey:
+            other_view, other_val = seen_dim_pairs[key]
+            if abs(other_val - v) <= TOL_MM:
+                report["findings"].append({
+                    "severity": "warning",
+                    "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+                    "message": (
+                        f"La cote {v:.2f} mm est cotée en double entre '{other_view}' et '{vkey}' "
+                        "(sans parenthèses de référence)."
+                    ),
+                })
+        else:
+            seen_dim_pairs[key] = (vkey, v)
 
     return report
 

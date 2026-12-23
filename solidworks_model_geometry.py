@@ -441,7 +441,74 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                         pass
                 except Exception as exc:
                     warnings.append(f"IGtol extraction failed on '{aname}': {exc}")
-                gtols.append({"view": view_name, "annotation_name": aname, "parts": parts})
+                target_desc = aname
+                target_surface_type = None
+                try:
+                    attached = _com_value(ann, "GetAttachedEntities")
+                    if attached:
+                        for ent in attached:
+                            # 1) Attached directly to a display dimension (e.g. Ø15)
+                            try:
+                                dd = _cast(typed, ent, "IDisplayDimension")
+                                if dd is not None:
+                                    dim = _cast(typed, dd.GetDimension2(0), "IDimension")
+                                    if dim is not None:
+                                        val = _com_value(dim, "SystemValue")
+                                        if isinstance(val, (int, float)):
+                                            is_diam = False
+                                            try:
+                                                prefix = str(_com_value(dd, "GetText", 0) or "")
+                                                if "<MOD-DIAM>" in prefix or "Ø" in prefix or "⌀" in prefix:
+                                                    is_diam = True
+                                            except Exception:
+                                                pass
+                                            if not is_diam:
+                                                try:
+                                                    # swDimensionType_e: swDiameterDimension = 4
+                                                    if int(_com_value(dd, "Type2")) == 4:
+                                                        is_diam = True
+                                                except Exception:
+                                                    pass
+                                            label = "Ø" if is_diam else "cote "
+                                            target_desc = f"{label}{float(val) * 1000.0:.2f} mm"
+                                            target_surface_type = "cylindrical" if is_diam else "planar"
+                                            break
+                            except Exception:
+                                pass
+                            # 2) Attached to a circular edge (hole / shaft diameter)
+                            try:
+                                edge = _cast(typed, ent, "IEdge")
+                                if edge is not None:
+                                    curve = _cast(typed, edge.GetCurve(), "ICurve")
+                                    if curve is not None and bool(curve.IsCircle()):
+                                        cp = _safe_float_list(_com_value(curve, "CircleParams"), 7)
+                                        if cp is not None:
+                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm"
+                                            break
+                            except Exception:
+                                pass
+                            # 3) Attached to a cylindrical face
+                            try:
+                                face = _cast(typed, ent, "IFace2")
+                                if face is not None:
+                                    surf = _cast(typed, face.GetSurface(), "ISurface")
+                                if surf is not None and bool(surf.IsCylinder()):
+                                    target_surface_type = "cylindrical"
+                                    cp = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
+                                    if cp is not None:
+                                        target_desc = f"Ø{cp[6] * 2000.0:.2f} mm"
+                                        break
+                                elif surf is not None and bool(surf.IsPlane()):
+                                    target_surface_type = "planar"
+                                    break
+                                elif surf is not None and bool(surf.IsCone()):
+                                    target_surface_type = "conical"
+                                    break
+                            except Exception:
+                                continue
+                except Exception:
+                    pass
+                gtols.append({"view": view_name, "annotation_name": aname, "target_desc": target_desc, "target_surface_type": target_surface_type, "parts": parts})
 
     return {
         "schema_version": "1.0.2",

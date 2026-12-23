@@ -6678,6 +6678,7 @@ def extract_probe(
                     "dimension_type_code": dimension_type_code,
                     "model_dimension_type_code": model_dimension_type_code,
                     "diametric": _safe_attribute(display, "Diametric"),
+                    "show_parenthesis": _safe_attribute(display, "ShowParenthesis"),
                     "driven_state": _safe_attribute(dimension_object, "DrivenState") if dimension_object is not None else None,
                     "dimension_tolerance_evidence": tolerance_evidence,
                     "reference_dimension_evidence": reference_dimension_evidence,
@@ -6776,6 +6777,97 @@ def extract_probe(
                         raw_entity_ref = _safe_method(model_extension, "GetPersistReference3", raw_entity)
                     entity_record["persistent_reference_available"] = raw_entity_ref is not None
                     entity_fingerprint = _persist_fingerprint(raw_entity_ref)
+                    if type_code in (1, "1") and raw_entity is not None:
+                        # In drawing/section views, GetPersistReference3 on an IEdge via the drawing
+                        # extension can return a constant placeholder (e.g. d77ef8).
+                        # Derive a unique fingerprint from the edge's 3D curve parameters / vertices.
+                        try:
+                            key = None
+                            edge_obj = typed(raw_entity, "IEdge")
+                            # 1) Direct IEdge.GetCurveParams2() (works for lines, circles, arcs, splines)
+                            cp2 = _safe_method(edge_obj, "GetCurveParams2")
+                            if cp2 is not None:
+                                try:
+                                    vals = [round(float(x), 5) for x in cp2]
+                                    if vals:
+                                        key = "edge_cp2:" + ",".join(f"{x:.5f}" for x in vals[:11])
+                                except Exception:
+                                    pass
+                            # 2) ICurve.CircleParams / LineParams
+                            if not key:
+                                curve_obj = typed(_safe_method(edge_obj, "GetCurve"), "ICurve")
+                                if curve_obj is not None:
+                                    if bool(_safe_method(curve_obj, "IsCircle")):
+                                        cp = _safe_method(curve_obj, "CircleParams")
+                                        if cp is not None:
+                                            key = "edge_circle:" + ",".join(f"{float(x):.5f}" for x in cp)
+                                    elif bool(_safe_method(curve_obj, "IsLine")):
+                                        lp = _safe_method(curve_obj, "LineParams")
+                                        if lp is not None:
+                                            key = "edge_line:" + ",".join(f"{float(x):.5f}" for x in lp)
+                            # 3) Start / end vertex coordinates
+                            if not key:
+                                sv = _safe_method(edge_obj, "GetStartVertex")
+                                ev = _safe_method(edge_obj, "GetEndVertex")
+                                pts = []
+                                for vtx in (sv, ev):
+                                    if vtx is not None:
+                                        pt = _safe_method(typed(vtx, "IVertex"), "GetPoint")
+                                        if pt is not None:
+                                            pts.append(tuple(round(float(x), 5) for x in pt))
+                                if pts:
+                                    key = f"edge_vtx:{tuple(sorted(pts))}"
+                            if key:
+                                entity_fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
+                                entity_record["fingerprint_source"] = "edge_curve_params"
+                            else:
+                                entity_record["fingerprint_fallback_note"] = "edge: cp2/curve/vtx all empty"
+                        except Exception as exc:
+                            entity_record["fingerprint_fallback_note"] = f"edge:{exc}"
+                    elif type_code == 10 and raw_entity is not None:
+                        # GetPersistReference3 can return a constant placeholder for swSelSKETCHSEGS
+                        # in drawing/section views. Try direct ISketchSegment methods without typed() wrapper.
+                        try:
+                            seg_id = _safe_method(raw_entity, "GetID")
+                            seg_name = _safe_method(raw_entity, "GetName")
+                            key = None
+                            if seg_id is not None:
+                                try:
+                                    key = f"sketchseg:{tuple(seg_id)}"
+                                except TypeError:
+                                    key = f"sketchseg:{seg_id}"
+                            elif seg_name:
+                                key = f"sketchseg_name:{seg_name}"
+                            if key:
+                                entity_fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
+                                entity_record["fingerprint_source"] = "sketch_segment_id"
+                            else:
+                                # Fallback to 2D sketch geometry (start/end or center/radius)
+                                try:
+                                    sp = _safe_method(raw_entity, "GetStartPoint2")
+                                    ep = _safe_method(raw_entity, "GetEndPoint2")
+                                    if sp is not None and ep is not None:
+                                        p0 = (round(float(sp.X), 5), round(float(sp.Y), 5), round(float(sp.Z), 5))
+                                        p1 = (round(float(ep.X), 5), round(float(ep.Y), 5), round(float(ep.Z), 5))
+                                        key = f"sketchseg_pts:{tuple(sorted([p0, p1]))}"
+                                except Exception:
+                                    pass
+                                if not key:
+                                    try:
+                                        cp = _safe_method(raw_entity, "GetCenterPoint2")
+                                        rad = _safe_method(raw_entity, "GetRadius")
+                                        if cp is not None and isinstance(rad, (int, float)):
+                                            c0 = (round(float(cp.X), 5), round(float(cp.Y), 5), round(float(cp.Z), 5))
+                                            key = f"sketchseg_arc:{c0}:{round(float(rad), 5)}"
+                                    except Exception:
+                                        pass
+                                if key:
+                                    entity_fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
+                                    entity_record["fingerprint_source"] = "sketch_segment_geometry"
+                                else:
+                                    entity_record["fingerprint_fallback_note"] = "GetID, GetName, and geometry returned empty"
+                        except Exception as exc:
+                            entity_record["fingerprint_fallback_note"] = str(exc)
                     if entity_fingerprint is not None:
                         entity_record["reference_fingerprint_sha256"] = entity_fingerprint
 
