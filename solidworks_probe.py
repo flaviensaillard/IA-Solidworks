@@ -6794,7 +6794,30 @@ def extract_probe(
                                 entity_fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
                                 entity_record["fingerprint_source"] = "sketch_segment_id"
                             else:
-                                entity_record["fingerprint_fallback_note"] = "GetID and GetName returned empty"
+                                # Fallback to 2D sketch geometry (start/end or center/radius)
+                                try:
+                                    sp = _safe_method(raw_entity, "GetStartPoint2")
+                                    ep = _safe_method(raw_entity, "GetEndPoint2")
+                                    if sp is not None and ep is not None:
+                                        p0 = (round(float(sp.X), 5), round(float(sp.Y), 5), round(float(sp.Z), 5))
+                                        p1 = (round(float(ep.X), 5), round(float(ep.Y), 5), round(float(ep.Z), 5))
+                                        key = f"sketchseg_pts:{tuple(sorted([p0, p1]))}"
+                                except Exception:
+                                    pass
+                                if not key:
+                                    try:
+                                        cp = _safe_method(raw_entity, "GetCenterPoint2")
+                                        rad = _safe_method(raw_entity, "GetRadius")
+                                        if cp is not None and isinstance(rad, (int, float)):
+                                            c0 = (round(float(cp.X), 5), round(float(cp.Y), 5), round(float(cp.Z), 5))
+                                            key = f"sketchseg_arc:{c0}:{round(float(rad), 5)}"
+                                    except Exception:
+                                        pass
+                                if key:
+                                    entity_fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
+                                    entity_record["fingerprint_source"] = "sketch_segment_geometry"
+                                else:
+                                    entity_record["fingerprint_fallback_note"] = "GetID, GetName, and geometry returned empty"
                         except Exception as exc:
                             entity_record["fingerprint_fallback_note"] = str(exc)
                     if entity_fingerprint is not None:
