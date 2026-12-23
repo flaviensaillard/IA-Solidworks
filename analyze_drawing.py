@@ -1159,11 +1159,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         break
                 if not found_depth_txt:
                     checked_depth_diams.add(d_key)
+                    kind_lbl = "du perçage borgne" if src_t == "HoleWzd" else "de l'usinage borgne"
                     report["findings"].append({
                         "severity": "error",
                         "rule": "MACHINING_DEPTH_MISSING",
                         "message": (
-                            f"Il manque la profondeur ({cyl_len:.2f} mm) du perçage borgne Ø{float(d_mm):.2f} mm sur le plan."
+                            f"Il manque la profondeur ({cyl_len:.2f} mm) {kind_lbl} Ø{float(d_mm):.2f} mm sur le plan."
                         ),
                     })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
