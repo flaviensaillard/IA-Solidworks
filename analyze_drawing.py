@@ -833,8 +833,25 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     missing_diameters: list[float] = []
     iso_tap_drill_values = set(ISO_METRIC_TAP_DRILL_MM.values())
     for diam in unique_diameters:
+        # Build set of diametric/radial values only (so a linear position like '30' does NOT hide a missing 'Ø30').
+        diam_or_rad_values_mm: list[float] = []
+        for _d in dims:
+            _v = _dim_value_mm(_d)
+            if _v is None:
+                continue
+            _parts = _d.get("display_text_parts") or {}
+            _pfx = str(_parts.get("prefix") or "")
+            if (
+                _d.get("diametric")
+                or _d.get("dimension_type_code") in (3, 4)  # radial / diametric
+                or "<MOD-DIAM>" in _pfx
+                or "Ø" in _pfx
+                or "⌀" in _pfx
+                or "R" in _pfx
+            ):
+                diam_or_rad_values_mm.append(_v)
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
-        if not _value_present(diam, dim_values_mm) and not _value_present(diam / 2.0, dim_values_mm):
+        if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
             is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
             if is_likely_tap_drill:
                 report["findings"].append({
@@ -963,7 +980,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             rule = f.get("rule")
             if rule == "BBOX_DIM_MISSING":
                 return True
-            if rule == "CYL_DIAMETER_MISSING" and profile_only_diams:
+            if rule == "CYLINDER_DIAMETER_MISSING" and profile_only_diams:
                 m_d = re.search(r"Ø(\d+(?:\.\d+)?)", str(f.get("message") or ""))
                 if m_d:
                     val = float(m_d.group(1))
