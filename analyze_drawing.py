@@ -1063,7 +1063,16 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     # Build linear-only dimension values so a diameter like Ø30 never masks a missing linear position of 30 mm.
     linear_only_values_mm: list[float] = []
     for _d in dims:
-        if _d.get("diametric") or _d.get("dimension_type_code") in (3, 4):
+        _parts = _d.get("display_text_parts") or {}
+        _pfx = str(_parts.get("prefix") or "")
+        if (
+            _d.get("diametric")
+            or _d.get("dimension_type_code") in (3, 4)
+            or "<MOD-DIAM>" in _pfx
+            or "Ø" in _pfx
+            or "⌀" in _pfx
+            or _pfx.strip().startswith("R")
+        ):
             continue
         _v = _dim_value_mm(_d)
         if _v is not None:
