@@ -907,12 +907,24 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             all_note_texts.append(str(sf_note))
         norm_notes = re.sub(r"[\s×xX_-]+", "", " ".join(all_note_texts)).lower()
         found_profile = False
+        _desig_re = re.compile(
+            r"(?:ipn|ipe|hea|heb|upe|upn|uap|bosch|tube|corni[èe]re|profil[ée]?)\s*[\dx×X./-]+",
+            re.IGNORECASE,
+        )
         for pname in profile_names:
             cleaned_p = re.sub(r"\s*\(\d+\)\s*$", "", str(pname))
             cleaned_p = re.sub(r"<[^>]+>", "", cleaned_p)
             norm_p = re.sub(r"[\s×xX_-]+", "", cleaned_p).lower()
             if norm_p and norm_p in norm_notes:
                 found_profile = True
+                break
+            # Also match just the profile designation token (e.g. 'UPE 140' inside 'Poutrelle upe 140(1)')
+            for m in _desig_re.findall(cleaned_p):
+                norm_m = re.sub(r"[\s×xX_-]+", "", m).lower()
+                if len(norm_m) >= 3 and norm_m in norm_notes:
+                    found_profile = True
+                    break
+            if found_profile:
                 break
         if not found_profile:
             joined = ", ".join(f"'{p}'" for p in profile_names)
