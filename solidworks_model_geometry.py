@@ -557,6 +557,7 @@ def extract_model_geometry_evidence(
     sketch_relations, is_weldment, weldment_features, profile_names = _extract_sketch_relations_and_weldment(
         model_doc, warnings, typed=typed
     )
+    machining_depths = _extract_machining_depths(model_doc, warnings, typed=typed)
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
     materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
 

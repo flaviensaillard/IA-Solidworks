@@ -1035,6 +1035,73 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         f"Il manque la longueur de coupe du profilé ({prof_len:.2f} mm) sur le plan."
                     ),
                 })
+
+    # Blind machining depth check (HoleWzd / ICE / Cut — skips ThroughAll)
+    for md in model_geom.get("machining_depths") or []:
+        depth_mm = md.get("depth_mm")
+        fname = str(md.get("feature_name") or md.get("feature_type") or "usinage")
+        if not isinstance(depth_mm, (int, float)) or depth_mm <= 0:
+            continue
+        if not _value_present(float(depth_mm), dim_values_mm):
+            # Also check text callouts containing '↧ <depth>'
+            found_in_text = False
+            for _d in dims:
+                _tp = _d.get("display_text_parts") or {}
+                _joined = " ".join(str(_tp.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
+                if re.search(rf"(?:↧|prof|depth)?\s*{re.escape(f'{depth_mm:g}')}", _joined, re.IGNORECASE):
+                    found_in_text = True
+                    break
+            if not found_in_text:
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "MACHINING_DEPTH_MISSING",
+                    "message": (
+                        f"Il manque la profondeur ({depth_mm:.2f} mm) pour l'usinage borgne '{fname}'."
+                    ),
+                })
+
+    # Hole / machining cylinder positioning check against part bounding box edges
+    bbox_pos = model_geom.get("bounding_box") or {}
+    bmin = bbox_pos.get("min_mm") or []
+    bmax = bbox_pos.get("max_mm") or []
+    if len(bmin) == 3 and len(bmax) == 3:
+        checked_pos_diams: set[float] = set()
+        for c in model_geom.get("cylindrical_faces") or []:
+            if c.get("is_from_profile_feature"):
+                continue
+            src_t = str(c.get("source_feature_type") or "")
+            if "Fillet" in src_t or "Round" in src_t:
+                continue
+            d_mm = c.get("diameter_mm")
+            orig = c.get("origin_mm") or []
+            ax = c.get("axis") or []
+            if not isinstance(d_mm, (int, float)) or len(orig) != 3 or len(ax) != 3:
+                continue
+            d_key = round(float(d_mm), 2)
+            if d_key in checked_pos_diams:
+                continue
+            # Check the 2 axes perpendicular to the cylinder axis
+            missing_axes: list[str] = []
+            axis_names = ("X", "Y", "Z")
+            for i in range(3):
+                if abs(float(ax[i])) > 0.9:
+                    continue
+                dist_min = abs(float(orig[i]) - float(bmin[i]))
+                dist_max = abs(float(bmax[i]) - float(orig[i]))
+                if dist_min < 0.05 or dist_max < 0.05:
+                    continue
+                if not _value_present(dist_min, dim_values_mm) and not _value_present(dist_max, dim_values_mm):
+                    missing_axes.append(f"{axis_names[i]} ({dist_min:.2f} mm ou {dist_max:.2f} mm)")
+            if missing_axes:
+                checked_pos_diams.add(d_key)
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "HOLE_POSITION_MISSING",
+                    "message": (
+                        f"Le perçage Ø{float(d_mm):.2f} mm n'est pas positionné : "
+                        f"il manque la cote sur {', '.join(missing_axes)}."
+                    ),
+                })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     for d in dims:
