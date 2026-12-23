@@ -1084,6 +1084,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     bmax = bbox_pos.get("max_mm") or []
     if len(bmin) == 3 and len(bmax) == 3:
         checked_pos_diams: set[float] = set()
+        # A linear dimension value can only "explain" the position of ONE feature.
+        # Without this, a 30 mm cote that positions a hole would silently also
+        # position a slot that happens to sit 30 mm from an edge.
+        claimed_pos_values: set[float] = set()
         for c in model_geom.get("cylindrical_faces") or []:
             if c.get("is_from_profile_feature"):
                 continue
@@ -1103,6 +1107,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             # A slot / pocket / cut-extrude can sit ANYWHERE on the part →
             # both perpendicular axes always require an explicit dimension.
             is_hole = (src_t == "HoleWzd")
+            # Values not yet claimed by another feature's position check.
+            # A cote that already positions feature A must not silently
+            # position feature B that happens to sit at the same distance.
+            available = [v for v in linear_only_values_mm if v not in claimed_pos_values]
             # Check the 2 axes perpendicular to the cylinder axis
             missing_axes: list[str] = []
             axis_names = ("X", "Y", "Z")
@@ -1113,7 +1121,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 dist_max = abs(float(bmax[i]) - float(orig[i]))
                 if is_hole and (dist_min < 0.2 or dist_max < 0.2):
                     continue
-                if not _value_present(dist_min, linear_only_values_mm) and not _value_present(dist_max, linear_only_values_mm):
+                matched_vals = [
+                    v for v in available
+                    if abs(v - dist_min) <= TOL_MM or abs(v - dist_max) <= TOL_MM
+                ]
+                if matched_vals:
+                    claimed_pos_values.update(matched_vals)
+                else:
                     nearest = min(dist_min, dist_max)
                     missing_axes.append(f"{nearest:.2f} mm")
             if missing_axes:
