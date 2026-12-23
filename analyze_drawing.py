@@ -1060,6 +1060,15 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ),
                 })
 
+    # Build linear-only dimension values so a diameter like Ø30 never masks a missing linear position of 30 mm.
+    linear_only_values_mm: list[float] = []
+    for _d in dims:
+        if _d.get("diametric") or _d.get("dimension_type_code") in (3, 4):
+            continue
+        _v = _dim_value_mm(_d)
+        if _v is not None:
+            linear_only_values_mm.append(_v)
+
     # Hole / machining cylinder positioning check against part bounding box edges
     bbox_pos = model_geom.get("bounding_box") or {}
     bmin = bbox_pos.get("min_mm") or []
