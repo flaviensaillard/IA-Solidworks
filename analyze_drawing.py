@@ -831,12 +831,28 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     coaxial_groups = _cluster_coaxial_cylinders(cylinders)
     unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
     missing_diameters: list[float] = []
-    # Only treat common ISO metric coarse tap drills / D1 minor diameters as likely implicit tap drills;
-    # never downgrade large round diameters (e.g. Ø24.0, Ø30.0) that are usually plain machining holes.
-    iso_tap_drill_values = {
-        1.6, 2.05, 2.5, 3.3, 4.2, 5.0, 6.8, 8.5, 10.2, 12.0, 14.0,
-        2.459, 3.242, 4.134, 4.917, 6.647, 8.376, 10.106,
-    }
+    # 100% deterministic tap-drill rule: ONLY suppress a cylinder diameter as an implicit
+    # tap drill if a matching thread callout (e.g. 'M5', 'M8x1') actually appears on the drawing.
+    # Never guess from diameter alone (e.g. a plain Ø3.3 or Ø5.0 hole with no M4/M6 note MUST be flagged).
+    drawing_thread_diams: set[float] = set()
+    _thread_pat = re.compile(r"\b(M\d+(?:\.\d+)?(?:\s*[xX×]\s*\d+(?:\.\d+)?)?)\b")
+    _all_dim_texts: list[str] = []
+    for _d in dims:
+        _tp = _d.get("display_text_parts") or {}
+        for _k in ("prefix", "suffix", "callout_above", "callout_below"):
+            if _tp.get(_k):
+                _all_dim_texts.append(str(_tp[_k]))
+    for _view_ev in data.get("annotation_view_evidence") or []:
+        for _ann in _view_ev.get("annotations") or []:
+            _all_dim_texts.extend(_extract_texts_from_annotation(_ann))
+    for _txt in _all_dim_texts:
+        for _tm in _thread_pat.findall(_txt):
+            _norm_t = re.sub(r"\s+", "", _tm).upper().replace("×", "X")
+            if _norm_t in ISO_METRIC_TAP_DRILL_MM:
+                drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[_norm_t])
+            if f"{_norm_t}_D1" in ISO_METRIC_TAP_DRILL_MM:
+                drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[f"{_norm_t}_D1"])
+    iso_tap_drill_values = drawing_thread_diams
     for diam in unique_diameters:
         # Build set of diametric/radial values only (so a linear position like '30' does NOT hide a missing 'Ø30').
         diam_or_rad_values_mm: list[float] = []
