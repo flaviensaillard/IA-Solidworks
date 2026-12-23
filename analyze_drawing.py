@@ -888,7 +888,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 report["findings"].append({
                     "severity": "warning" if downgrade_machined_errors else "error",
                     "rule": "CYLINDER_DIAMETER_MISSING",
-                    "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
+                    "message": f"Il manque la cote du perçage/cylindre Ø{diam:.2f} mm sur le plan.",
                 })
 
     # Phase 2: Coplanar planes
