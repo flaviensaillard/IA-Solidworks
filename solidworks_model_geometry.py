@@ -442,6 +442,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                 except Exception as exc:
                     warnings.append(f"IGtol extraction failed on '{aname}': {exc}")
                 target_desc = aname
+                target_surface_type = None
                 try:
                     attached = _com_value(ann, "GetAttachedEntities")
                     if attached:
@@ -490,16 +491,23 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                 face = _cast(typed, ent, "IFace2")
                                 if face is not None:
                                     surf = _cast(typed, face.GetSurface(), "ISurface")
-                                    if surf is not None and bool(surf.IsCylinder()):
-                                        cp = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
-                                        if cp is not None:
-                                            target_desc = f"Ø{cp[6] * 2000.0:.2f} mm"
-                                            break
+                                if surf is not None and bool(surf.IsCylinder()):
+                                    target_surface_type = "cylindrical"
+                                    cp = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
+                                    if cp is not None:
+                                        target_desc = f"Ø{cp[6] * 2000.0:.2f} mm"
+                                        break
+                                elif surf is not None and bool(surf.IsPlane()):
+                                    target_surface_type = "planar"
+                                    break
+                                elif surf is not None and bool(surf.IsCone()):
+                                    target_surface_type = "conical"
+                                    break
                             except Exception:
                                 continue
                 except Exception:
                     pass
-                gtols.append({"view": view_name, "annotation_name": aname, "target_desc": target_desc, "parts": parts})
+                gtols.append({"view": view_name, "annotation_name": aname, "target_desc": target_desc, "target_surface_type": target_surface_type, "parts": parts})
 
     return {
         "schema_version": "1.0.2",
