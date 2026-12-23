@@ -1098,6 +1098,11 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             d_key = round(float(d_mm), 2)
             if d_key in checked_pos_diams:
                 continue
+            # A real hole (HoleWzd) sitting on a bbox edge is legitimately
+            # positioned by that edge → no dimension needed on that axis.
+            # A slot / pocket / cut-extrude can sit ANYWHERE on the part →
+            # both perpendicular axes always require an explicit dimension.
+            is_hole = (src_t == "HoleWzd")
             # Check the 2 axes perpendicular to the cylinder axis
             missing_axes: list[str] = []
             axis_names = ("X", "Y", "Z")
@@ -1106,7 +1111,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     continue
                 dist_min = abs(float(orig[i]) - float(bmin[i]))
                 dist_max = abs(float(bmax[i]) - float(orig[i]))
-                if dist_min < 0.2 or dist_max < 0.2:
+                if is_hole and (dist_min < 0.2 or dist_max < 0.2):
                     continue
                 if not _value_present(dist_min, linear_only_values_mm) and not _value_present(dist_max, linear_only_values_mm):
                     nearest = min(dist_min, dist_max)
