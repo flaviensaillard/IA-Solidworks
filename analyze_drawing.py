@@ -908,7 +908,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         norm_notes = re.sub(r"[\s×xX_-]+", "", " ".join(all_note_texts)).lower()
         found_profile = False
         for pname in profile_names:
-            norm_p = re.sub(r"[\s×xX_-]+", "", str(pname)).lower()
+            cleaned_p = re.sub(r"\s*\(\d+\)\s*$", "", str(pname))
+            cleaned_p = re.sub(r"<[^>]+>", "", cleaned_p)
+            norm_p = re.sub(r"[\s×xX_-]+", "", cleaned_p).lower()
             if norm_p and norm_p in norm_notes:
                 found_profile = True
                 break
