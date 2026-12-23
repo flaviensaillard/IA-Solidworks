@@ -6776,7 +6776,29 @@ def extract_probe(
                         raw_entity_ref = _safe_method(model_extension, "GetPersistReference3", raw_entity)
                     entity_record["persistent_reference_available"] = raw_entity_ref is not None
                     entity_fingerprint = _persist_fingerprint(raw_entity_ref)
-                    if type_code == 10 and raw_entity is not None:
+                    if type_code == 1 and raw_entity is not None:
+                        # In drawing/section views, GetPersistReference3 on an IEdge via the drawing
+                        # extension can return a constant placeholder (e.g. d77ef8).
+                        # Derive a unique fingerprint from the edge's 3D curve parameters.
+                        try:
+                            edge_obj = typed(raw_entity, "IEdge")
+                            curve_obj = typed(_safe_method(edge_obj, "GetCurve"), "ICurve")
+                            key = None
+                            if curve_obj is not None:
+                                if bool(_safe_method(curve_obj, "IsCircle")):
+                                    cp = _safe_method(curve_obj, "CircleParams")
+                                    if cp is not None:
+                                        key = "edge_circle:" + ",".join(f"{float(x):.5f}" for x in cp)
+                                elif bool(_safe_method(curve_obj, "IsLine")):
+                                    lp = _safe_method(curve_obj, "LineParams")
+                                    if lp is not None:
+                                        key = "edge_line:" + ",".join(f"{float(x):.5f}" for x in lp)
+                            if key:
+                                entity_fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
+                                entity_record["fingerprint_source"] = "edge_curve_params"
+                        except Exception as exc:
+                            entity_record["fingerprint_fallback_note"] = f"edge:{exc}"
+                    elif type_code == 10 and raw_entity is not None:
                         # GetPersistReference3 can return a constant placeholder for swSelSKETCHSEGS
                         # in drawing/section views. Try direct ISketchSegment methods without typed() wrapper.
                         try:
