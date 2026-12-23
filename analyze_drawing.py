@@ -895,6 +895,38 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
     report["findings"].extend(_check_material_treatment_compatibility(model_geom))
     report["findings"].extend(_check_overdimensioning_chains(dims))
+    # Commercial / extruded profile rule (e.g. Bosch 45x45, IPN 80, tubes):
+    # require profile name note on drawing, suppress raw section BBox/cylinder errors.
+    profile_names = model_geom.get("profile_names") or []
+    if profile_names:
+        all_note_texts: list[str] = []
+        for view_ev in data.get("annotation_view_evidence") or []:
+            for ann in view_ev.get("annotations") or []:
+                all_note_texts.extend(_extract_texts_from_annotation(ann))
+        for sf_note in (data.get("gdt_evidence") or {}).get("sheet_format_notes") or []:
+            all_note_texts.append(str(sf_note))
+        norm_notes = re.sub(r"[\s×xX_-]+", "", " ".join(all_note_texts)).lower()
+        found_profile = False
+        for pname in profile_names:
+            norm_p = re.sub(r"[\s×xX_-]+", "", str(pname)).lower()
+            if norm_p and norm_p in norm_notes:
+                found_profile = True
+                break
+        if not found_profile:
+            joined = ", ".join(f"'{p}'" for p in profile_names)
+            report["findings"].append({
+                "severity": "error",
+                "rule": "PROFILE_NAME_MISSING",
+                "message": (
+                    f"Le profilé ({joined}) détecté dans le modèle 3D n'apparaît pas en note sur le plan : "
+                    "ajoute le nom du profilé (les cotes de sa section brute ne sont pas nécessaires, seules celles des usinages le sont)."
+                ),
+            })
+        # Suppress raw profile BBox and tiny profile-section cylinder alerts
+        report["findings"] = [
+            f for f in report["findings"]
+            if f.get("rule") not in ("BBOX_DIM_MISSING", "CYL_DIAMETER_MISSING")
+        ]
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     for d in dims:

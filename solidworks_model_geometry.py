@@ -13,6 +13,7 @@ All SOLIDWORKS COM values are read-only; no save, rebuild, or edit calls are mad
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 # SolidWorks swConstraintType_e (subset of most relevant sketch relations)
@@ -206,11 +207,16 @@ def _extract_sketch_relations_and_weldment(
     """Walk feature tree and extract sketch relations + weldment detection."""
     relations: list[dict[str, Any]] = []
     weldment_features: list[str] = []
+    profile_names: list[str] = []
+    _profile_re = re.compile(
+        r"\b(bosch|ipn|ipe|hea|heb|upn|uap|tube|profil[ée]?|corni[èe]re|item|t-slot)\b",
+        re.IGNORECASE,
+    )
     try:
         feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
     except Exception as exc:
         warnings.append(f"FirstFeature failed: {exc}")
-        return relations, False, weldment_features
+        return relations, False, weldment_features, profile_names
 
     seen_features = 0
     while feat is not None and seen_features < 5000:
@@ -221,7 +227,13 @@ def _extract_sketch_relations_and_weldment(
             if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat", "SolidBodyFolder"):
                 if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat"):
                     weldment_features.append(f"{type_name}:{feat_name}")
+                    if type_name == "WeldMemberFeat" and feat_name.strip():
+                        if feat_name.strip() not in profile_names:
+                            profile_names.append(feat_name.strip())
             if type_name in ("ProfileFeature", "3DProfileFeature"):
+                if feat_name.strip() and _profile_re.search(feat_name):
+                    if feat_name.strip() not in profile_names:
+                        profile_names.append(feat_name.strip())
                 sketch = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
                 if sketch is not None:
                     rel_mgr = _cast(typed, _com_value(sketch, "RelationManager"), "ISketchRelationManager")
@@ -246,7 +258,7 @@ def _extract_sketch_relations_and_weldment(
             feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
         except Exception:
             break
-    return relations, bool(weldment_features), weldment_features
+    return relations, bool(weldment_features), weldment_features, profile_names
 
 
 def _extract_custom_properties(
@@ -533,7 +545,7 @@ def extract_model_geometry_evidence(
     part_doc = _cast(typed, model_doc, "IPartDoc")
     bbox = _extract_part_box(part_doc, warnings, typed=typed)
     cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
-    sketch_relations, is_weldment, weldment_features = _extract_sketch_relations_and_weldment(
+    sketch_relations, is_weldment, weldment_features, profile_names = _extract_sketch_relations_and_weldment(
         model_doc, warnings, typed=typed
     )
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
@@ -564,6 +576,7 @@ def extract_model_geometry_evidence(
         "read_only": True,
         "is_weldment": is_weldment,
         "weldment_features": weldment_features,
+        "profile_names": profile_names,
         "bounding_box": bbox,
         "cylindrical_face_count": len(cylinders),
         "cylindrical_faces": cylinders,
