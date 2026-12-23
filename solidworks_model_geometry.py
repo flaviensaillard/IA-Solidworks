@@ -198,6 +198,7 @@ def _extract_brep_faces(
                             "diameter_mm": round(rad_m * 2000.0, 6),
                             "area_m2": round(area_m2, 9) if area_m2 is not None else None,
                             "source_feature_type": src_feat_type,
+                            "source_feature_name": src_feat_name,
                             "is_from_profile_feature": (src_feat_type == "WeldMemberFeat"),
                             "face_box_size_mm": face_box_size_mm,
                         })
