@@ -240,9 +240,17 @@ class AliceApp(ctk.CTk):
 
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
+                # Raw extraction JSONs are kept PERSISTENTLY in raw_json/
+                # (instead of the deleted temp dir) so any finding can be
+                # re-adjudicated after the run. The extractor refuses to
+                # overwrite an existing --out file: clear a stale export.
+                raw_dir = APP_DIR / "raw_json"
+                raw_dir.mkdir(exist_ok=True)
                 with tempfile.TemporaryDirectory(prefix="alice_sw_") as tmp:
                     tmp_dir = Path(tmp)
-                    raw_json = tmp_dir / f"{drawing.stem}.json"
+                    raw_json = raw_dir / f"{drawing.stem}.json"
+                    if raw_json.exists():
+                        raw_json.unlink()
                     report_json = tmp_dir / f"rapport_{drawing.stem}.json"
 
                     # Step 1: SolidWorks native extraction (read-only)
