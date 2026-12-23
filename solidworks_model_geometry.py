@@ -471,6 +471,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                                     pass
                                             label = "Ø" if is_diam else "cote "
                                             target_desc = f"{label}{float(val) * 1000.0:.2f} mm"
+                                            target_surface_type = "cylindrical" if is_diam else "planar"
                                             break
                             except Exception:
                                 pass
