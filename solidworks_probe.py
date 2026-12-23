@@ -6678,6 +6678,7 @@ def extract_probe(
                     "dimension_type_code": dimension_type_code,
                     "model_dimension_type_code": model_dimension_type_code,
                     "diametric": _safe_attribute(display, "Diametric"),
+                    "show_parenthesis": _safe_attribute(display, "ShowParenthesis"),
                     "driven_state": _safe_attribute(dimension_object, "DrivenState") if dimension_object is not None else None,
                     "dimension_tolerance_evidence": tolerance_evidence,
                     "reference_dimension_evidence": reference_dimension_evidence,
