@@ -942,23 +942,38 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "ajoute le nom du profilé (Bulle --> propriété personnalisée --> Description)."
                 ),
             })
-        # Suppress raw profile section BBox and tiny profile-section fillets (< 6 mm),
-        # but KEEP larger cylinders (machining holes) and REQUIRE the profile cut length.
+        # Suppress ONLY BBOX_DIM_MISSING (cross-section) and longitudinal profile fillets/grooves
+        # whose cylinder axis is parallel to the profile extrusion axis (max BBox dimension).
+        # ALL machining holes perpendicular/angled to the extrusion axis are ALWAYS checked,
+        # regardless of diameter (e.g. M3, M4, Ø5, Ø30).
+        bbox = model_geom.get("bounding_box") or {}
+        xyz = bbox.get("size_xyz_mm") or []
+        prof_axis_idx = max(range(3), key=lambda i: float(xyz[i])) if len(xyz) == 3 else None
+        longitudinal_diams: set[float] = set()
+        if prof_axis_idx is not None:
+            for c in model_geom.get("cylindrical_faces") or []:
+                ad = c.get("axis_direction") or []
+                d_mm = c.get("diameter_mm")
+                if len(ad) == 3 and isinstance(d_mm, (int, float)):
+                    if abs(float(ad[prof_axis_idx])) > 0.99:
+                        longitudinal_diams.add(round(float(d_mm), 3))
+
         def _is_suppressed_profile_finding(f: dict[str, Any]) -> bool:
             rule = f.get("rule")
             if rule == "BBOX_DIM_MISSING":
                 return True
-            if rule == "CYL_DIAMETER_MISSING":
+            if rule == "CYL_DIAMETER_MISSING" and longitudinal_diams:
                 m_d = re.search(r"Ø(\d+(?:\.\d+)?)", str(f.get("message") or ""))
-                if m_d and float(m_d.group(1)) < 6.0:
-                    return True
+                if m_d:
+                    val = float(m_d.group(1))
+                    if any(abs(val - ld) <= 0.02 for ld in longitudinal_diams):
+                        return True
             return False
 
         report["findings"] = [
             f for f in report["findings"] if not _is_suppressed_profile_finding(f)
         ]
-        bbox = model_geom.get("bounding_box") or {}
-        raw_sizes = bbox.get("size_sorted_desc_mm") or bbox.get("size_xyz_mm") or []
+        raw_sizes = bbox.get("size_sorted_desc_mm") or xyz
         sizes = [float(x) for x in raw_sizes if isinstance(x, (int, float))]
         if sizes:
             prof_len = max(sizes)
