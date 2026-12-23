@@ -38,8 +38,8 @@ SYSTEM_PROMPT = (
     "N'écris pas de détails internes SolidWorks entre parenthèses comme '(Objet de détail86)'. "
     "Va droit au but avec des phrases concrètes et tranchées citant exactement les éléments du rapport JSON "
     "(vue, valeur en mm, lettre de référence, matériau ou traitement s'ils posent problème). "
-    "Quand il y a des erreurs, termine par exactement : 'Sinon, je ne détecte pas d'autres erreurs.' "
-    "(ne dis jamais que le plan 'semble correct' s'il contient des erreurs). "
+    "N'écris JAMAIS la phrase de conclusion 'Sinon, je ne détecte pas d'autres erreurs.' : "
+    "elle sera ajoutée automatiquement à la toute fin. "
     "S'il n'y a aucune erreur ni avertissement, réponds exactement : "
     "'Aucune erreur détectée, tu peux envoyer en fabrication !' "
     "N'invente JAMAIS de valeur ou de défaut qui n'est pas dans le JSON."
@@ -74,7 +74,12 @@ def call_ollama(model: str, report: dict) -> str:
     try:
         with urllib.request.urlopen(req, timeout=180) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            return str(body.get("response") or "").strip()
+            text = str(body.get("response") or "").strip()
+            closing = "Sinon, je ne détecte pas d'autres erreurs."
+            text = text.replace(closing, "").strip()
+            if text:
+                text = f"{text}\n\n{closing}"
+            return text
     except urllib.error.URLError as exc:
         raise RuntimeError(
             f"Impossible de joindre Ollama sur {OLLAMA_URL}. Vérifie qu'Ollama est lancé.\n({exc})"
