@@ -443,25 +443,38 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
             gname = str(gt.get("target_desc") or gt.get("annotation_name") or "?")
             gview = str(gt.get("view") or "?")
             stype = gt.get("target_surface_type")
+            sym_labels = {
+                "CONC": "concentricité",
+                "FLAT": "planéité",
+                "CYL": "cylindricité",
+                "CIRC": "circularité",
+                "RUN": "battement",
+                "PERP": "perpendicularité",
+                "PARA": "parallélisme",
+                "ANGU": "angularité",
+                "SYMM": "symétrie",
+                "POSI": "localisation",
+            }
+            sym_label = next((lbl for k, lbl in sym_labels.items() if k in sym), sym)
             # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
             if stype and sym:
                 if "FLAT" in sym and stype != "planar":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la planéité ({sym}) sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
                     })
                 elif "CYL" in sym and stype != "cylindrical":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la cylindricité ({sym}) sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
                     })
                 elif ("CIRC" in sym or "CONC" in sym or "RUN" in sym) and stype == "planar":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la tolérance ({sym}) sur {gname} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
+                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
                     })
             if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
                 if gt_datums and "RUN" not in sym:
