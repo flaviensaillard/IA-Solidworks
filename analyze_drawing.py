@@ -463,6 +463,26 @@ def _extract_texts_from_annotation(ann: dict[str, Any]) -> list[str]:
     return texts
 
 
+def _collect_text_strings(obj: Any) -> list[str]:
+    """Recursively collect non-empty strings from a text-evidence subtree.
+
+    Used to recover callout texts (e.g. 'M20', '4 x Ø 9') that live in
+    evidence structures (``display_text_part_evidence`` /
+    ``callout_text_evidence``) while ``display_text_parts`` is empty.
+    """
+    out: list[str] = []
+    if isinstance(obj, str):
+        if obj.strip():
+            out.append(obj.strip())
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            out.extend(_collect_text_strings(v))
+    elif isinstance(obj, list):
+        for v in obj:
+            out.extend(_collect_text_strings(v))
+    return out
+
+
 def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Deterministic GD&T check: DatumTag (swAnnotationType_e=2) vs GTol (swAnnotationType_e=5)."""
     declared_datums: set[str] = set()
@@ -842,9 +862,17 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         for _k in ("prefix", "suffix", "callout_above", "callout_below"):
             if _tp.get(_k):
                 _all_dim_texts.append(str(_tp[_k]))
+        # Evidence-level texts: display_text_parts may be empty while the
+        # GetText evidence still carries the callout (e.g. an 'M20' whose
+        # primary text read failed) → harvest those subtrees too.
+        _all_dim_texts.extend(_collect_text_strings(_d.get("display_text_part_evidence")))
+        _all_dim_texts.extend(_collect_text_strings(_d.get("callout_text_evidence")))
     for _view_ev in data.get("annotation_view_evidence") or []:
         for _ann in _view_ev.get("annotations") or []:
             _all_dim_texts.extend(_extract_texts_from_annotation(_ann))
+            _all_dim_texts.extend(
+                _collect_text_strings(_ann.get("specific_annotation_text_evidence"))
+            )
     # A thread callout may also live in a plain NOTE (texte libre avec
     # leader, ex. "M20") — it is still a callout appearing on the drawing.
     for _note in data.get("notes") or []:
