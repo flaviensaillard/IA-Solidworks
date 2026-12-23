@@ -845,6 +845,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     for _view_ev in data.get("annotation_view_evidence") or []:
         for _ann in _view_ev.get("annotations") or []:
             _all_dim_texts.extend(_extract_texts_from_annotation(_ann))
+    # A thread callout may also live in a plain NOTE (texte libre avec
+    # leader, ex. "M20") — it is still a callout appearing on the drawing.
+    for _note in data.get("notes") or []:
+        _nt = _note.get("text")
+        if _nt:
+            _all_dim_texts.append(str(_nt))
     for _txt in _all_dim_texts:
         for _tm in _thread_pat.findall(_txt):
             _norm_t = re.sub(r"\s+", "", _tm).upper().replace("×", "X")
@@ -853,6 +859,17 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if f"{_norm_t}_D1" in ISO_METRIC_TAP_DRILL_MM:
                 drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[f"{_norm_t}_D1"])
     iso_tap_drill_values = drawing_thread_diams
+    # Ø-values written in callout TEXTS: a counterbore callout may be stored
+    # with system_value = c'bore Ø15 while its text also says "4 x Ø 9" —
+    # any Ø<number> appearing on the drawing counts as diameter evidence.
+    _text_diam_pat = re.compile(r"(?:<MOD-DIAM>|Ø|⌀)\s*([0-9]+(?:[.,][0-9]+)?)")
+    _text_diam_values_mm: list[float] = []
+    for _txt in _all_dim_texts:
+        for _m in _text_diam_pat.findall(_txt):
+            try:
+                _text_diam_values_mm.append(float(_m.replace(",", ".")))
+            except ValueError:
+                pass
     for diam in unique_diameters:
         # Build set of diametric/radial values only (so a linear position like '30' does NOT hide a missing 'Ø30').
         diam_or_rad_values_mm: list[float] = []
@@ -904,6 +921,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     and not _pfx.strip().startswith("R")
                 ):
                     diam_or_rad_values_mm.append(_v)
+        # Ø-values parsed from callout texts (see above) count as evidence.
+        diam_or_rad_values_mm.extend(_text_diam_values_mm)
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
         if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
             is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
@@ -1196,6 +1215,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         continue
                     dist_min = abs(float(orig[i]) - float(bmin[i]))
                     dist_max = abs(float(bmax[i]) - float(orig[i]))
+                    # Many plans are dimensioned from a CENTERLINE datum
+                    # (0 at the middle of the part: cotes 56.5 / 112.5 / 135
+                    # from centre) → also accept the distance to the bbox
+                    # centre as a position match.
+                    dist_ctr = abs(
+                        float(orig[i]) - (float(bmin[i]) + float(bmax[i])) / 2.0
+                    )
                     # Suggest the FIRST end's distance (deterministic, matches
                     # the legacy per-cylinder message).
                     if nearest == float("inf"):
@@ -1206,7 +1232,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     _avail = avail_by_axis[i]
                     _matched = next(
                         (v for v in _avail
-                         if abs(v - dist_min) <= TOL_MM or abs(v - dist_max) <= TOL_MM),
+                         if abs(v - dist_min) <= TOL_MM
+                         or abs(v - dist_max) <= TOL_MM
+                         or abs(v - dist_ctr) <= TOL_MM),
                         None,
                     )
                     if _matched is not None:
