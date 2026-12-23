@@ -1092,6 +1092,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         # different axes (e.g. hole 30 mm from left face, slot 30 mm from
         # front face).
         claimed_pos_values: dict[int, set[float]] = {0: set(), 1: set(), 2: set()}
+        # Group cylinders by feature: a slot has two cylindrical ends but is
+        # ONE feature — it must be checked once, not once per end.
+        _feat_groups: dict[str, list[dict[str, Any]]] = {}
         for c in model_geom.get("cylindrical_faces") or []:
             if c.get("is_from_profile_feature"):
                 continue
@@ -1103,6 +1106,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             ax = c.get("axis") or []
             if not isinstance(d_mm, (int, float)) or len(orig) != 3 or len(ax) != 3:
                 continue
+            _gkey = f"{src_t}::{c.get('source_feature_name') or ''}::{round(float(d_mm), 2)}"
+            _feat_groups.setdefault(_gkey, []).append(c)
+        for _gkey, group in _feat_groups.items():
+            c0 = group[0]
+            d_mm = c0.get("diameter_mm")
+            src_t = str(c0.get("source_feature_type") or "")
             d_key = round(float(d_mm), 2)
             if d_key in checked_pos_diams:
                 continue
@@ -1111,28 +1120,43 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             # A slot / pocket / cut-extrude can sit ANYWHERE on the part →
             # both perpendicular axes always require an explicit dimension.
             is_hole = (src_t == "HoleWzd")
-            # Check the 2 axes perpendicular to the cylinder axis
+            # Axes to check = union of perpendicular axes across all ends.
+            # For each such axis, the feature is positioned if ANY end has a
+            # matching cote (the two ends of a slot share the same cotes).
+            axes_to_check: set[int] = set()
+            for c in group:
+                ax = c.get("axis") or []
+                for i in range(3):
+                    if abs(float(ax[i])) <= 0.9:
+                        axes_to_check.add(i)
             missing_axes: list[str] = []
-            axis_names = ("X", "Y", "Z")
-            for i in range(3):
-                if abs(float(ax[i])) > 0.9:
-                    continue
-                dist_min = abs(float(orig[i]) - float(bmin[i]))
-                dist_max = abs(float(bmax[i]) - float(orig[i]))
-                if is_hole and (dist_min < 0.2 or dist_max < 0.2):
-                    continue
-                available = [
-                    v for v in linear_only_values_mm
-                    if v not in claimed_pos_values[i]
-                ]
-                matched_vals = [
-                    v for v in available
-                    if abs(v - dist_min) <= TOL_MM or abs(v - dist_max) <= TOL_MM
-                ]
-                if matched_vals:
-                    claimed_pos_values[i].update(matched_vals)
-                else:
-                    nearest = min(dist_min, dist_max)
+            for i in sorted(axes_to_check):
+                axis_ok = False
+                nearest = float("inf")
+                for c in group:
+                    orig = c.get("origin_mm") or []
+                    ax = c.get("axis") or []
+                    if abs(float(ax[i])) > 0.9:
+                        continue
+                    dist_min = abs(float(orig[i]) - float(bmin[i]))
+                    dist_max = abs(float(bmax[i]) - float(orig[i]))
+                    nearest = min(nearest, dist_min, dist_max)
+                    if is_hole and (dist_min < 0.2 or dist_max < 0.2):
+                        axis_ok = True
+                        break
+                    available = [
+                        v for v in linear_only_values_mm
+                        if v not in claimed_pos_values[i]
+                    ]
+                    matched_vals = [
+                        v for v in available
+                        if abs(v - dist_min) <= TOL_MM or abs(v - dist_max) <= TOL_MM
+                    ]
+                    if matched_vals:
+                        claimed_pos_values[i].update(matched_vals)
+                        axis_ok = True
+                        break
+                if not axis_ok:
                     missing_axes.append(f"{nearest:.2f} mm")
             if missing_axes:
                 checked_pos_diams.add(d_key)
