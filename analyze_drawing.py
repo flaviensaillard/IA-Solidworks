@@ -939,54 +939,6 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         })
 
     gdt_summary, gdt_findings = _analyze_gtols_and_datums(data)
-    # Slot / elongated cut length check: group parallel equal-diameter cylinder ends
-    # originating from the same machining feature (source_feature_name).
-    by_feat: dict[str, list[dict[str, Any]]] = {}
-    for c in model_geom.get("cylindrical_faces") or []:
-        if c.get("is_from_profile_feature"):
-            continue
-        src_t = str(c.get("source_feature_type") or "")
-        if src_t == "HoleWzd" or "Fillet" in src_t or "Round" in src_t:
-            continue
-        fname = str(c.get("source_feature_name") or "").strip()
-        if fname:
-            by_feat.setdefault(fname, []).append(c)
-
-    for fname, grp in by_feat.items():
-        if len(grp) < 2:
-            continue
-        # Compare distinct origins of same diameter
-        c0 = grp[0]
-        d0 = c0.get("diameter_mm")
-        o0 = c0.get("origin_mm") or []
-        ax0 = c0.get("axis") or []
-        if not isinstance(d0, (int, float)) or len(o0) != 3 or len(ax0) != 3:
-            continue
-        max_cc = 0.0
-        for c1 in grp[1:]:
-            d1 = c1.get("diameter_mm")
-            o1 = c1.get("origin_mm") or []
-            if not isinstance(d1, (int, float)) or abs(float(d1) - float(d0)) > 0.05 or len(o1) != 3:
-                continue
-            dx, dy, dz = float(o1[0]) - float(o0[0]), float(o1[1]) - float(o0[1]), float(o1[2]) - float(o0[2])
-            # Distance perpendicular to axis
-            proj = dx * float(ax0[0]) + dy * float(ax0[1]) + dz * float(ax0[2])
-            px, py, pz = dx - proj * float(ax0[0]), dy - proj * float(ax0[1]), dz - proj * float(ax0[2])
-            dist = math.sqrt(px * px + py * py + pz * pz)
-            if dist > max_cc:
-                max_cc = dist
-        if max_cc > 0.5:
-            total_len = max_cc + float(d0)
-            if not _value_present(max_cc, linear_only_values_mm) and not _value_present(total_len, linear_only_values_mm):
-                report["findings"].append({
-                    "severity": "error",
-                    "rule": "SLOT_LENGTH_MISSING",
-                    "message": (
-                        f"Il manque la longueur de l'usinage '{fname}' "
-                        f"({max_cc:.2f} mm entraxe ou {total_len:.2f} mm hors-tout)."
-                    ),
-                })
-
     report["gdt_summary"] = gdt_summary
     report["findings"].extend(gdt_findings)
     report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
@@ -1215,6 +1167,52 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                             f"Il manque la profondeur ({cyl_len:.2f} mm) {kind_lbl} Ø{float(d_mm):.2f} mm sur le plan."
                         ),
                     })
+
+    # Slot / elongated cut length check: group parallel equal-diameter cylinder ends
+    # originating from the same machining feature (source_feature_name).
+    by_feat: dict[str, list[dict[str, Any]]] = {}
+    for c in model_geom.get("cylindrical_faces") or []:
+        if c.get("is_from_profile_feature"):
+            continue
+        src_t = str(c.get("source_feature_type") or "")
+        if src_t == "HoleWzd" or "Fillet" in src_t or "Round" in src_t:
+            continue
+        fname = str(c.get("source_feature_name") or "").strip()
+        if fname:
+            by_feat.setdefault(fname, []).append(c)
+
+    for fname, grp in by_feat.items():
+        if len(grp) < 2:
+            continue
+        c0 = grp[0]
+        d0 = c0.get("diameter_mm")
+        o0 = c0.get("origin_mm") or []
+        ax0 = c0.get("axis") or []
+        if not isinstance(d0, (int, float)) or len(o0) != 3 or len(ax0) != 3:
+            continue
+        max_cc = 0.0
+        for c1 in grp[1:]:
+            d1 = c1.get("diameter_mm")
+            o1 = c1.get("origin_mm") or []
+            if not isinstance(d1, (int, float)) or abs(float(d1) - float(d0)) > 0.05 or len(o1) != 3:
+                continue
+            dx, dy, dz = float(o1[0]) - float(o0[0]), float(o1[1]) - float(o0[1]), float(o1[2]) - float(o0[2])
+            proj = dx * float(ax0[0]) + dy * float(ax0[1]) + dz * float(ax0[2])
+            px, py, pz = dx - proj * float(ax0[0]), dy - proj * float(ax0[1]), dz - proj * float(ax0[2])
+            dist = math.sqrt(px * px + py * py + pz * pz)
+            if dist > max_cc:
+                max_cc = dist
+        if max_cc > 0.5:
+            total_len = max_cc + float(d0)
+            if not _value_present(max_cc, linear_only_values_mm) and not _value_present(total_len, linear_only_values_mm):
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "SLOT_LENGTH_MISSING",
+                    "message": (
+                        f"Il manque la longueur de l'usinage '{fname}' "
+                        f"({max_cc:.2f} mm entraxe ou {total_len:.2f} mm hors-tout)."
+                    ),
+                })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     for d in dims:
