@@ -881,8 +881,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if isinstance(c.get("diameter_mm"), (int, float))
             and abs(float(c["diameter_mm"]) - diam) <= 0.02
         }
-        _is_slot_like = bool(_src_types_for_diam) and not any(
-            "HoleWzd" in t for t in _src_types_for_diam
+        # Only a KNOWN non-HoleWzd type counts as slot-like; unknown type
+        # (old extraction without source_feature_type) keeps the strict
+        # diametric-only match so a linear cote never hides a missing Ø.
+        _known_types = {t for t in _src_types_for_diam if t}
+        _is_slot_like = bool(_known_types) and not any(
+            "HoleWzd" in t for t in _known_types
         )
         if _is_slot_like:
             for _d in dims:
@@ -1112,18 +1116,22 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     bmin = bbox_pos.get("min_mm") or []
     bmax = bbox_pos.get("max_mm") or []
     if len(bmin) == 3 and len(bmax) == 3:
+        # One position finding per diameter value (legacy behaviour: a bolt
+        # pattern of 30 identical holes must not flood the report).
         checked_pos_diams: set[float] = set()
-        # A linear dimension value can only "explain" the position of ONE feature.
-        # Without this, a 30 mm cote that positions a hole would silently also
-        # position a slot that happens to sit 30 mm from an edge.
-        # Tracked PER AXIS: a value claimed on X stays available on Y, because
-        # the same number can legitimately position two features along
-        # different axes (e.g. hole 30 mm from left face, slot 30 mm from
-        # front face).
-        claimed_pos_values: dict[int, set[float]] = {0: set(), 1: set(), 2: set()}
+        # Per-axis AVAILABLE cote instances (multiset): a cote value is
+        # consumed only once per axis, so a 30 mm cote that positions a hole
+        # on X can never silently also position a slot on Y-of-another-feature
+        # — while two features that both sit e.g. 100 mm from the same edge
+        # are each satisfied when the plan holds TWO 100 mm cotes. Independent
+        # per axis: a cote consumed on X stays available on Y.
+        avail_by_axis: dict[int, list[float]] = {
+            i: list(linear_only_values_mm) for i in range(3)
+        }
         # Group cylinders by feature: a slot has two cylindrical ends but is
         # ONE feature — it must be checked once, not once per end.
         _feat_groups: dict[str, list[dict[str, Any]]] = {}
+        _axis_group_reps: list[tuple[str, dict[str, Any]]] = []
         for c in model_geom.get("cylindrical_faces") or []:
             if c.get("is_from_profile_feature"):
                 continue
@@ -1135,7 +1143,26 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             ax = c.get("axis") or []
             if not isinstance(d_mm, (int, float)) or len(orig) != 3 or len(ax) != 3:
                 continue
-            _gkey = f"{src_t}::{c.get('source_feature_name') or ''}::{round(float(d_mm), 2)}"
+            # One group per FEATURE (unique name): a counterbore stack shares
+            # its position cotes. When the extraction predates
+            # source_feature_name (null), fall back to COAXIAL grouping so
+            # the faces of one hole stack still share their cotes, while
+            # unrelated parallel holes are never merged.
+            _fname = str(c.get("source_feature_name") or "").strip()
+            if _fname:
+                _gkey = _fname
+            else:
+                _gkey = None
+                for _gk, _rep in _axis_group_reps:
+                    try:
+                        if _axes_coaxial(_rep, c):
+                            _gkey = _gk
+                            break
+                    except Exception:
+                        pass
+                if _gkey is None:
+                    _gkey = f"_axis_{len(_axis_group_reps)}"
+                    _axis_group_reps.append((_gkey, c))
             _feat_groups.setdefault(_gkey, []).append(c)
         for _gkey, group in _feat_groups.items():
             c0 = group[0]
@@ -1169,27 +1196,30 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         continue
                     dist_min = abs(float(orig[i]) - float(bmin[i]))
                     dist_max = abs(float(bmax[i]) - float(orig[i]))
-                    nearest = min(nearest, dist_min, dist_max)
+                    # Suggest the FIRST end's distance (deterministic, matches
+                    # the legacy per-cylinder message).
+                    if nearest == float("inf"):
+                        nearest = min(dist_min, dist_max)
                     if is_hole and (dist_min < 0.2 or dist_max < 0.2):
                         axis_ok = True
                         break
-                    available = [
-                        v for v in linear_only_values_mm
-                        if v not in claimed_pos_values[i]
-                    ]
-                    matched_vals = [
-                        v for v in available
-                        if abs(v - dist_min) <= TOL_MM or abs(v - dist_max) <= TOL_MM
-                    ]
-                    if matched_vals:
-                        claimed_pos_values[i].update(matched_vals)
+                    _avail = avail_by_axis[i]
+                    _matched = next(
+                        (v for v in _avail
+                         if abs(v - dist_min) <= TOL_MM or abs(v - dist_max) <= TOL_MM),
+                        None,
+                    )
+                    if _matched is not None:
+                        _avail.remove(_matched)  # consume ONE cote instance
                         axis_ok = True
                         break
                 if not axis_ok:
                     missing_axes.append(f"{nearest:.2f} mm")
             if missing_axes:
                 checked_pos_diams.add(d_key)
-                _noun = "perçage" if is_hole else "usinage"
+                # "usinage" only when we KNOW the feature is not HoleWzd;
+                # unknown type (old extraction) keeps the legacy "perçage".
+                _noun = "usinage" if (src_t and not is_hole) else "perçage"
                 report["findings"].append({
                     "severity": "error",
                     "rule": "HOLE_POSITION_MISSING",
