@@ -583,16 +583,22 @@ def _extract_machining_depths(
                             pass
                     else:
                         try:
-                            ed = _cast(typed, defn, "IExtrudeFeatureData2")
-                            end_cond = _com_value(ed, "GetEndCondition", True)
+                            ed = _cast(typed, defn, "IExtrudeFeatureData2") or defn
+                            try:
+                                end_cond = ed.GetEndCondition(True)
+                            except Exception:
+                                end_cond = _com_value(ed, "GetEndCondition", True)
                             if end_cond in (1, 9):
                                 is_through = True
                             else:
-                                dv = _com_value(ed, "GetDepth", True)
+                                try:
+                                    dv = ed.GetDepth(True)
+                                except Exception:
+                                    dv = _com_value(ed, "GetDepth", True)
                                 if isinstance(dv, (int, float)) and dv > 0:
                                     depth_mm = round(float(dv) * 1000.0, 3)
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            warnings.append(f"machining_depths '{fname}' ({tname}): {exc}")
                     if not is_through and depth_mm is not None:
                         depths.append({
                             "feature_name": fname,
