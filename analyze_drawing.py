@@ -949,10 +949,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if f.get("rule") not in ("BBOX_DIM_MISSING", "CYL_DIAMETER_MISSING")
         ]
         bbox = model_geom.get("bounding_box") or {}
-        sizes = [
-            float(bbox[k]) for k in ("size_x_mm", "size_y_mm", "size_z_mm")
-            if isinstance(bbox.get(k), (int, float))
-        ]
+        raw_sizes = bbox.get("size_sorted_desc_mm") or bbox.get("size_xyz_mm") or []
+        sizes = [float(x) for x in raw_sizes if isinstance(x, (int, float))]
         if sizes:
             prof_len = max(sizes)
             if not _value_present(prof_len, dim_values_mm):
