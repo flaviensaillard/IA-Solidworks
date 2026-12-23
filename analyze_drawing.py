@@ -885,10 +885,21 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 })
             else:
                 missing_diameters.append(diam)
+                src_types = {
+                    str(c.get("source_feature_type") or "")
+                    for c in cylinders
+                    if isinstance(c.get("diameter_mm"), (int, float))
+                    and abs(float(c["diameter_mm"]) - diam) <= 0.02
+                }
+                is_fillet = bool(src_types) and all("Fillet" in t or "Round" in t for t in src_types)
+                if is_fillet:
+                    msg = f"Il manque la cote du rayon R{diam/2.0:.2f} mm sur le plan."
+                else:
+                    msg = f"Il manque la cote du diamètre Ø{diam:.2f} mm sur le plan."
                 report["findings"].append({
                     "severity": "warning" if downgrade_machined_errors else "error",
                     "rule": "CYLINDER_DIAMETER_MISSING",
-                    "message": f"Il manque la cote du perçage/cylindre Ø{diam:.2f} mm sur le plan.",
+                    "message": msg,
                 })
 
     # Phase 2: Coplanar planes
