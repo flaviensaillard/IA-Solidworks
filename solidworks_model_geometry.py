@@ -546,6 +546,69 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
     }
 
 
+def _extract_machining_depths(
+    model_doc: Any, warnings: list[str], *, typed: Any = None
+) -> list[dict[str, Any]]:
+    """Read-only extraction of blind depths for Cut/Extrude (ICE) and Hole Wizard (HoleWzd) features."""
+    depths: list[dict[str, Any]] = []
+    try:
+        feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
+    except Exception:
+        return depths
+    seen = 0
+    while feat is not None and seen < 5000:
+        seen += 1
+        try:
+            tname = str(_com_value(feat, "GetTypeName2") or "")
+            fname = str(_com_value(feat, "Name") or "")
+            if tname in ("ICE", "HoleWzd", "Cut"):
+                defn = _com_value(feat, "GetDefinition")
+                if defn is not None:
+                    end_cond = None
+                    depth_mm = None
+                    is_through = False
+                    if tname == "HoleWzd":
+                        try:
+                            hd = _cast(typed, defn, "IWizardHoleFeatureData2")
+                            end_cond = _com_value(hd, "EndCondition")
+                            if end_cond in (1, 9):
+                                is_through = True
+                            else:
+                                dv = _com_value(hd, "HoleDepth")
+                                if not isinstance(dv, (int, float)) or dv <= 0:
+                                    dv = _com_value(hd, "Depth")
+                                if isinstance(dv, (int, float)) and dv > 0:
+                                    depth_mm = round(float(dv) * 1000.0, 3)
+                        except Exception:
+                            pass
+                    else:
+                        try:
+                            ed = _cast(typed, defn, "IExtrudeFeatureData2")
+                            end_cond = _com_value(ed, "GetEndCondition", True)
+                            if end_cond in (1, 9):
+                                is_through = True
+                            else:
+                                dv = _com_value(ed, "GetDepth", True)
+                                if isinstance(dv, (int, float)) and dv > 0:
+                                    depth_mm = round(float(dv) * 1000.0, 3)
+                        except Exception:
+                            pass
+                    if not is_through and depth_mm is not None:
+                        depths.append({
+                            "feature_name": fname,
+                            "feature_type": tname,
+                            "end_condition": end_cond,
+                            "depth_mm": depth_mm,
+                        })
+        except Exception:
+            pass
+        try:
+            feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
+        except Exception:
+            break
+    return depths
+
+
 def extract_model_geometry_evidence(
     model_doc: Any, model_file_name: str = "", *, typed: Any = None
 ) -> dict[str, Any]:
@@ -557,6 +620,7 @@ def extract_model_geometry_evidence(
     sketch_relations, is_weldment, weldment_features, profile_names = _extract_sketch_relations_and_weldment(
         model_doc, warnings, typed=typed
     )
+    machining_depths = _extract_machining_depths(model_doc, warnings, typed=typed)
     machining_depths = _extract_machining_depths(model_doc, warnings, typed=typed)
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
     materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
