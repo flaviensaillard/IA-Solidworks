@@ -927,13 +927,19 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if found_profile:
                 break
         if not found_profile:
-            joined = ", ".join(f"'{p}'" for p in profile_names)
+            display_names: list[str] = []
+            for pname in profile_names:
+                cleaned_p = re.sub(r"\s*\(\d+\)\s*$", "", str(pname))
+                cleaned_p = re.sub(r"<[^>]+>", "", cleaned_p).strip()
+                m_desig = _desig_re.search(cleaned_p)
+                display_names.append(m_desig.group(0).upper() if m_desig else cleaned_p)
+            joined = ", ".join(f"'{p}'" for p in display_names)
             report["findings"].append({
                 "severity": "error",
                 "rule": "PROFILE_NAME_MISSING",
                 "message": (
                     f"Le profilé ({joined}) détecté dans le modèle 3D n'apparaît pas en note sur le plan : "
-                    "ajoute le nom du profilé (les cotes de sa section brute ne sont pas nécessaires, seules celles des usinages le sont)."
+                    "ajoute le nom du profilé (Bulle --> propriété personnalisée --> Description)."
                 ),
             })
         # Suppress raw profile BBox and tiny profile-section cylinder alerts
