@@ -153,6 +153,14 @@ ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
     "M24": 21.0,
     "M27": 24.0,
     "M30": 26.5,
+    # ISO metric theoretical minor diameters D1 (d - 0.866025*P) used by SolidWorks cosmetic threads
+    "M3_D1": 2.459,
+    "M4_D1": 3.242,
+    "M5_D1": 4.134,
+    "M6_D1": 4.917,
+    "M8_D1": 6.647,
+    "M10_D1": 8.376,
+    "M12_D1": 10.106,
     # ISO metric fine
     "M6X0.75": 5.2,
     "M8X1": 7.0,
