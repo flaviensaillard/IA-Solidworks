@@ -1132,11 +1132,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     missing_axes.append(f"{nearest:.2f} mm")
             if missing_axes:
                 checked_pos_diams.add(d_key)
+                _noun = "perçage" if is_hole else "usinage"
                 report["findings"].append({
                     "severity": "error",
                     "rule": "HOLE_POSITION_MISSING",
                     "message": (
-                        f"Le perçage Ø{float(d_mm):.2f} mm n'est pas positionné : "
+                        f"Le {_noun} Ø{float(d_mm):.2f} mm n'est pas positionné : "
                         f"il manque la cote de distance de {' et de '.join(missing_axes)}."
                     ),
                 })
