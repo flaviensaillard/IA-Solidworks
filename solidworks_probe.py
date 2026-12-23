@@ -6779,23 +6779,48 @@ def extract_probe(
                     if type_code == 1 and raw_entity is not None:
                         # In drawing/section views, GetPersistReference3 on an IEdge via the drawing
                         # extension can return a constant placeholder (e.g. d77ef8).
-                        # Derive a unique fingerprint from the edge's 3D curve parameters.
+                        # Derive a unique fingerprint from the edge's 3D curve parameters / vertices.
                         try:
-                            edge_obj = typed(raw_entity, "IEdge")
-                            curve_obj = typed(_safe_method(edge_obj, "GetCurve"), "ICurve")
                             key = None
-                            if curve_obj is not None:
-                                if bool(_safe_method(curve_obj, "IsCircle")):
-                                    cp = _safe_method(curve_obj, "CircleParams")
-                                    if cp is not None:
-                                        key = "edge_circle:" + ",".join(f"{float(x):.5f}" for x in cp)
-                                elif bool(_safe_method(curve_obj, "IsLine")):
-                                    lp = _safe_method(curve_obj, "LineParams")
-                                    if lp is not None:
-                                        key = "edge_line:" + ",".join(f"{float(x):.5f}" for x in lp)
+                            edge_obj = typed(raw_entity, "IEdge")
+                            # 1) Direct IEdge.GetCurveParams2() (works for lines, circles, arcs, splines)
+                            cp2 = _safe_method(edge_obj, "GetCurveParams2")
+                            if cp2 is not None:
+                                try:
+                                    vals = [round(float(x), 5) for x in cp2]
+                                    if vals:
+                                        key = "edge_cp2:" + ",".join(f"{x:.5f}" for x in vals[:11])
+                                except Exception:
+                                    pass
+                            # 2) ICurve.CircleParams / LineParams
+                            if not key:
+                                curve_obj = typed(_safe_method(edge_obj, "GetCurve"), "ICurve")
+                                if curve_obj is not None:
+                                    if bool(_safe_method(curve_obj, "IsCircle")):
+                                        cp = _safe_method(curve_obj, "CircleParams")
+                                        if cp is not None:
+                                            key = "edge_circle:" + ",".join(f"{float(x):.5f}" for x in cp)
+                                    elif bool(_safe_method(curve_obj, "IsLine")):
+                                        lp = _safe_method(curve_obj, "LineParams")
+                                        if lp is not None:
+                                            key = "edge_line:" + ",".join(f"{float(x):.5f}" for x in lp)
+                            # 3) Start / end vertex coordinates
+                            if not key:
+                                sv = _safe_method(edge_obj, "GetStartVertex")
+                                ev = _safe_method(edge_obj, "GetEndVertex")
+                                pts = []
+                                for vtx in (sv, ev):
+                                    if vtx is not None:
+                                        pt = _safe_method(typed(vtx, "IVertex"), "GetPoint")
+                                        if pt is not None:
+                                            pts.append(tuple(round(float(x), 5) for x in pt))
+                                if pts:
+                                    key = f"edge_vtx:{tuple(sorted(pts))}"
                             if key:
                                 entity_fingerprint = hashlib.sha256(key.encode("utf-8")).hexdigest()
                                 entity_record["fingerprint_source"] = "edge_curve_params"
+                            else:
+                                entity_record["fingerprint_fallback_note"] = "edge: cp2/curve/vtx all empty"
                         except Exception as exc:
                             entity_record["fingerprint_fallback_note"] = f"edge:{exc}"
                     elif type_code == 10 and raw_entity is not None:
