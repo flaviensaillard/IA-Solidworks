@@ -942,11 +942,28 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "ajoute le nom du profilé (Bulle --> propriété personnalisée --> Description)."
                 ),
             })
-        # Suppress raw profile BBox and tiny profile-section cylinder alerts
+        # Suppress raw profile section BBox and tiny profile-section cylinder alerts,
+        # but REQUIRE the profile's cut length (largest BBox dimension).
         report["findings"] = [
             f for f in report["findings"]
             if f.get("rule") not in ("BBOX_DIM_MISSING", "CYL_DIAMETER_MISSING")
         ]
+        bbox = model_geom.get("bounding_box") or {}
+        sizes = [
+            float(bbox[k]) for k in ("size_x_mm", "size_y_mm", "size_z_mm")
+            if isinstance(bbox.get(k), (int, float))
+        ]
+        if sizes:
+            prof_len = max(sizes)
+            if not _value_present(prof_len, dim_values_mm):
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "PROFILE_LENGTH_MISSING",
+                    "message": (
+                        f"La longueur du profilé ({prof_len:.2f} mm) est absente du plan : "
+                        "il faut la coter."
+                    ),
+                })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     for d in dims:
