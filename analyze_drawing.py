@@ -1181,12 +1181,20 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         _pfx = str(_parts.get("prefix") or "")
         if (
             _d.get("diametric")
-            or _d.get("dimension_type_code") in (3, 4)
+            or _d.get("dimension_type_code") in (3, 4, 5)
             or "<MOD-DIAM>" in _pfx
             or "Ø" in _pfx
             or "⌀" in _pfx
             or _pfx.strip().startswith("R")
         ):
+            continue
+        # Thread designations (M45x1.5 stores value 45, '4x M5-6H' stores
+        # 4.2) are NOT linear position cotes — keep them out of the pool.
+        _joined_tp = " ".join(
+            str(_parts.get(k) or "")
+            for k in ("prefix", "suffix", "callout_above", "callout_below")
+        )
+        if re.search(r"M\s*[0-9]|6H|HOLE-DEPTH|MOD-DEEP|↧", _joined_tp, re.IGNORECASE):
             continue
         _v = _dim_value_mm(_d)
         if _v is not None:
@@ -1409,6 +1417,11 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 continue
             src_t = str(c.get("source_feature_type") or "")
             if "Fillet" in src_t or "Round" in src_t:
+                continue
+            # Turned features (Revolution/RevCut): axial extents are profile
+            # chain dimensions (15/17/70…), and face boxes inflate on tapers
+            # and chamfers — never a reliable 'blind depth' to demand.
+            if src_t.startswith("Rev"):
                 continue
             if str(c.get("source_feature_name") or "") in through_feats:
                 continue
