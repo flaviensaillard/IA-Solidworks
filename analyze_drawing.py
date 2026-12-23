@@ -1149,14 +1149,23 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if d_key in checked_depth_diams:
                 continue
             if not _value_present(cyl_len, linear_only_values_mm):
-                checked_depth_diams.add(d_key)
-                report["findings"].append({
-                    "severity": "error",
-                    "rule": "MACHINING_DEPTH_MISSING",
-                    "message": (
-                        f"Il manque la profondeur ({cyl_len:.2f} mm) du perçage borgne Ø{float(d_mm):.2f} mm sur le plan."
-                    ),
-                })
+                # Also accept depth written in a hole callout text (e.g. '↧ 1' or 'prof 1.0')
+                found_depth_txt = False
+                for _d in dims:
+                    _tp = _d.get("display_text_parts") or {}
+                    _joined = " ".join(str(_tp.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
+                    if re.search(rf"(?:↧|prof|depth|deep)\s*{re.escape(f'{cyl_len:g}')}", _joined, re.IGNORECASE):
+                        found_depth_txt = True
+                        break
+                if not found_depth_txt:
+                    checked_depth_diams.add(d_key)
+                    report["findings"].append({
+                        "severity": "error",
+                        "rule": "MACHINING_DEPTH_MISSING",
+                        "message": (
+                            f"Il manque la profondeur ({cyl_len:.2f} mm) du perçage borgne Ø{float(d_mm):.2f} mm sur le plan."
+                        ),
+                    })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     for d in dims:

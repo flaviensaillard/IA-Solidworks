@@ -77,7 +77,9 @@ def call_ollama(model: str, report: dict) -> str:
             text = str(body.get("response") or "").strip()
             closing = "Sinon, je ne détecte pas d'autres erreurs."
             no_err = "Aucune erreur détectée, tu peux envoyer en fabrication !"
-            text = text.replace(closing, "").replace(no_err, "").strip()
+            text = text.replace(closing, "").replace(no_err, "").replace(
+                "Aucune autre erreur détectée, tu peux envoyer en fabrication !", ""
+            ).strip()
             if text:
                 text = f"{text}\n\n{closing}"
             return text
