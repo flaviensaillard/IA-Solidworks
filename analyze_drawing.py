@@ -879,13 +879,38 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         _nt = _note.get("text")
         if _nt:
             _all_dim_texts.append(str(_nt))
-    for _txt in _all_dim_texts:
+    # The sheet callout text is not always readable (GetText failures), but
+    # the MODEL feature name states the thread explicitly:
+    # "Trou taraudé M201" = M20 + instance counter 1,
+    # "Chambrage pour vis à six pans creux M81" = M8.
+    # Thread scan only — a feature name is NOT a drawing cote, so it must
+    # never satisfy the Ø-value check.
+    _feature_thread_texts: list[str] = []
+    for _c in cylinders:
+        _fn = str(_c.get("source_feature_name") or "").strip()
+        if _fn:
+            _feature_thread_texts.append(_fn)
+    for _fn in model_geom.get("through_machining_features") or []:
+        if isinstance(_fn, str) and _fn.strip():
+            _feature_thread_texts.append(_fn.strip())
+    for _txt in _all_dim_texts + _feature_thread_texts:
         for _tm in _thread_pat.findall(_txt):
             _norm_t = re.sub(r"\s+", "", _tm).upper().replace("×", "X")
-            if _norm_t in ISO_METRIC_TAP_DRILL_MM:
-                drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[_norm_t])
-            if f"{_norm_t}_D1" in ISO_METRIC_TAP_DRILL_MM:
-                drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[f"{_norm_t}_D1"])
+            _candidates = [_norm_t]
+            # Instance counter glued to the designation ("M201" = M20 + "1"):
+            # also try the designation without its trailing digit.
+            if len(_norm_t) > 2 and _norm_t[-1].isdigit():
+                _candidates.append(_norm_t[:-1])
+            for _cand in _candidates:
+                _hit = False
+                if _cand in ISO_METRIC_TAP_DRILL_MM:
+                    drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[_cand])
+                    _hit = True
+                if f"{_cand}_D1" in ISO_METRIC_TAP_DRILL_MM:
+                    drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[f"{_cand}_D1"])
+                    _hit = True
+                if _hit:
+                    break
     iso_tap_drill_values = drawing_thread_diams
     # Ø-values written in callout TEXTS: a counterbore callout may be stored
     # with system_value = c'bore Ø15 while its text also says "4 x Ø 9" —
