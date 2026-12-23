@@ -1021,8 +1021,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "severity": "error",
                     "rule": "PROFILE_LENGTH_MISSING",
                     "message": (
-                        f"La longueur du profilé ({prof_len:.2f} mm) est absente du plan : "
-                        "il faut la coter."
+                        f"Il manque la longueur de coupe du profilé ({prof_len:.2f} mm) sur le plan."
                     ),
                 })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
