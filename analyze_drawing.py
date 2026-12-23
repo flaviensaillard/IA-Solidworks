@@ -442,6 +442,27 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                         gt_datums.append(tok)
             gname = str(gt.get("target_desc") or gt.get("annotation_name") or "?")
             gview = str(gt.get("view") or "?")
+            stype = g.get("target_surface_type")
+            # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
+            if stype and sym:
+                if "FLAT" in sym and stype != "planar":
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
+                        "message": f"Sur la vue '{gview}', la planéité ({sym}) sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
+                    })
+                elif "CYL" in sym and stype != "cylindrical":
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
+                        "message": f"Sur la vue '{gview}', la cylindricité ({sym}) sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
+                    })
+                elif ("CIRC" in sym or "CONC" in sym or "RUN" in sym) and stype == "planar":
+                    findings.append({
+                        "severity": "error",
+                        "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
+                        "message": f"Sur la vue '{gview}', la tolérance ({sym}) sur {gname} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
+                    })
             if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
                 if gt_datums and "RUN" not in sym:
                     findings.append({
@@ -450,16 +471,6 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                         "message": f"Sur la vue '{gview}', la tolérance de forme ({sym}) sur {gname} ne doit pas avoir de référence ({', '.join(gt_datums)}).",
                     })
             elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
-                if "CONC" in sym and g.get("target_surface_type") == "planar":
-                    gdt_findings.append({
-                        "severity": "error",
-                        "rule": "GTOL_CONCENTRICITY_ON_PLANE",
-                        "message": (
-                            f"Sur la vue '{gview}', la concentricité ({sym}) sur {gname} est appliquée "
-                            f"à une face plane : la concentricité ne s'applique qu'à un axe ou une surface "
-                            f"de révolution (cylindre, cône)."
-                        ),
-                    })
                 if not gt_datums:
                     findings.append({
                         "severity": "error",
