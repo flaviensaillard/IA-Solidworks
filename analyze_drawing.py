@@ -942,11 +942,20 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "ajoute le nom du profilé (Bulle --> propriété personnalisée --> Description)."
                 ),
             })
-        # Suppress raw profile section BBox and tiny profile-section cylinder alerts,
-        # but REQUIRE the profile's cut length (largest BBox dimension).
+        # Suppress raw profile section BBox and tiny profile-section fillets (< 6 mm),
+        # but KEEP larger cylinders (machining holes) and REQUIRE the profile cut length.
+        def _is_suppressed_profile_finding(f: dict[str, Any]) -> bool:
+            rule = f.get("rule")
+            if rule == "BBOX_DIM_MISSING":
+                return True
+            if rule == "CYL_DIAMETER_MISSING":
+                m_d = re.search(r"Ø(\d+(?:\.\d+)?)", str(f.get("message") or ""))
+                if m_d and float(m_d.group(1)) < 6.0:
+                    return True
+            return False
+
         report["findings"] = [
-            f for f in report["findings"]
-            if f.get("rule") not in ("BBOX_DIM_MISSING", "CYL_DIAMETER_MISSING")
+            f for f in report["findings"] if not _is_suppressed_profile_finding(f)
         ]
         bbox = model_geom.get("bounding_box") or {}
         raw_sizes = bbox.get("size_sorted_desc_mm") or bbox.get("size_xyz_mm") or []
