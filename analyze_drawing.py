@@ -1154,7 +1154,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 for _d in dims:
                     _tp = _d.get("display_text_parts") or {}
                     _joined = " ".join(str(_tp.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
-                    if re.search(rf"(?:<MOD-DEEP>|↧|prof|depth|deep)\s*{re.escape(f'{cyl_len:g}')}", _joined, re.IGNORECASE):
+                    if re.search(rf"(?:<HOLE-DEPTH>|<MOD-DEEP>|↧|prof|depth|deep)\s*{re.escape(f'{cyl_len:g}')}", _joined, re.IGNORECASE):
                         found_depth_txt = True
                         break
                 if not found_depth_txt:
