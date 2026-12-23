@@ -871,6 +871,35 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 or "R" in _pfx
             ):
                 diam_or_rad_values_mm.append(_v)
+        # For slots / pockets (non-HoleWzd), the WIDTH cote is linear but IS
+        # the cylinder diameter → also match against linear dimension values.
+        # Holes keep the strict diametric-only match (a linear '30' position
+        # must not hide a missing 'Ø30').
+        _src_types_for_diam = {
+            str(c.get("source_feature_type") or "")
+            for c in cylinders
+            if isinstance(c.get("diameter_mm"), (int, float))
+            and abs(float(c["diameter_mm"]) - diam) <= 0.02
+        }
+        _is_slot_like = bool(_src_types_for_diam) and not any(
+            "HoleWzd" in t for t in _src_types_for_diam
+        )
+        if _is_slot_like:
+            for _d in dims:
+                _v = _dim_value_mm(_d)
+                if _v is None:
+                    continue
+                _parts = _d.get("display_text_parts") or {}
+                _pfx = str(_parts.get("prefix") or "")
+                if (
+                    not _d.get("diametric")
+                    and _d.get("dimension_type_code") not in (3, 4)
+                    and "<MOD-DIAM>" not in _pfx
+                    and "Ø" not in _pfx
+                    and "⌀" not in _pfx
+                    and not _pfx.strip().startswith("R")
+                ):
+                    diam_or_rad_values_mm.append(_v)
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
         if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
             is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
