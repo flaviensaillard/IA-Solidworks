@@ -179,6 +179,17 @@ def _extract_brep_faces(
                                 src_feat_type = str(_com_value(f_obj, "GetTypeName2") or "")
                         except Exception:
                             pass
+                        face_box_size_mm = None
+                        try:
+                            fb = _safe_float_list(_com_value(face, "GetBox"), 6)
+                            if fb is not None:
+                                face_box_size_mm = [
+                                    round(abs(fb[3] - fb[0]) * 1000.0, 3),
+                                    round(abs(fb[4] - fb[1]) * 1000.0, 3),
+                                    round(abs(fb[5] - fb[2]) * 1000.0, 3),
+                                ]
+                        except Exception:
+                            pass
                         cylinders.append({
                             "face_id": f"cyl_{cyl_idx:04d}",
                             "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
@@ -188,6 +199,7 @@ def _extract_brep_faces(
                             "area_m2": round(area_m2, 9) if area_m2 is not None else None,
                             "source_feature_type": src_feat_type,
                             "is_from_profile_feature": (src_feat_type == "WeldMemberFeat"),
+                            "face_box_size_mm": face_box_size_mm,
                         })
                 elif is_pln:
                     params = _safe_float_list(_com_value(surf, "PlaneParams"), 6)

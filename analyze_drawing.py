@@ -1121,6 +1121,42 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         f"il manque la cote de distance de {' et de '.join(missing_axes)}."
                     ),
                 })
+
+    # Geometric blind-hole depth check via IFace2.GetBox() (100% read-only, no AccessSelections)
+    part_xyz = bbox_pos.get("size_xyz_mm") or []
+    if len(part_xyz) == 3:
+        checked_depth_diams: set[float] = set()
+        for c in model_geom.get("cylindrical_faces") or []:
+            if c.get("is_from_profile_feature"):
+                continue
+            src_t = str(c.get("source_feature_type") or "")
+            if "Fillet" in src_t or "Round" in src_t:
+                continue
+            fbox = c.get("face_box_size_mm") or []
+            ax = c.get("axis") or []
+            d_mm = c.get("diameter_mm")
+            if len(fbox) != 3 or len(ax) != 3 or not isinstance(d_mm, (int, float)):
+                continue
+            # Find dominant axis of cylinder
+            ai = max(range(3), key=lambda k: abs(float(ax[k])))
+            if abs(float(ax[ai])) < 0.9:
+                continue
+            cyl_len = float(fbox[ai])
+            part_len = float(part_xyz[ai])
+            if cyl_len <= 0.1 or cyl_len >= part_len - 0.5:
+                continue  # Through-all hole
+            d_key = round(float(d_mm), 2)
+            if d_key in checked_depth_diams:
+                continue
+            if not _value_present(cyl_len, linear_only_values_mm):
+                checked_depth_diams.add(d_key)
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "MACHINING_DEPTH_MISSING",
+                    "message": (
+                        f"Il manque la profondeur ({cyl_len:.2f} mm) du perçage borgne Ø{float(d_mm):.2f} mm sur le plan."
+                    ),
+                })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     for d in dims:
