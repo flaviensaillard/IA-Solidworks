@@ -831,7 +831,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     coaxial_groups = _cluster_coaxial_cylinders(cylinders)
     unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
     missing_diameters: list[float] = []
-    iso_tap_drill_values = set(ISO_METRIC_TAP_DRILL_MM.values())
+    # Only treat common ISO metric coarse tap drills / D1 minor diameters as likely implicit tap drills;
+    # never downgrade large round diameters (e.g. Ø24.0, Ø30.0) that are usually plain machining holes.
+    iso_tap_drill_values = {
+        1.6, 2.05, 2.5, 3.3, 4.2, 5.0, 6.8, 8.5, 10.2, 12.0, 14.0,
+        2.459, 3.242, 4.134, 4.917, 6.647, 8.376, 10.106,
+    }
     for diam in unique_diameters:
         # Build set of diametric/radial values only (so a linear position like '30' does NOT hide a missing 'Ø30').
         diam_or_rad_values_mm: list[float] = []
