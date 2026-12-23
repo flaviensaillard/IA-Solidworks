@@ -1209,7 +1209,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "severity": "error",
                     "rule": "SLOT_LENGTH_MISSING",
                     "message": (
-                        f"Il manque la longueur de l'usinage '{fname}' "
+                        f"Il manque la longueur de l'usinage "
                         f"({max_cc:.2f} mm entraxe ou {total_len:.2f} mm hors-tout)."
                     ),
                 })
