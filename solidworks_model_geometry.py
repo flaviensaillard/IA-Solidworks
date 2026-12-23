@@ -599,6 +599,28 @@ def _extract_machining_depths(
                                     depth_mm = round(float(dv) * 1000.0, 3)
                         except Exception as exc:
                             warnings.append(f"machining_depths '{fname}' ({tname}): {exc}")
+                    # Read-only fallback via IFeature.GetFirstDisplayDimension() (needs no AccessSelections)
+                    if not is_through and depth_mm is None:
+                        try:
+                            dd = feat.GetFirstDisplayDimension()
+                            while dd is not None:
+                                try:
+                                    dim = dd.GetDimension2(0)
+                                    if dim is not None:
+                                        full_name = str(dim.FullName or "").lower()
+                                        if any(k in full_name for k in ("d1@", "depth", "prof")):
+                                            dv = dim.SystemValue
+                                            if isinstance(dv, (int, float)) and dv > 0:
+                                                depth_mm = round(float(dv) * 1000.0, 3)
+                                                break
+                                except Exception:
+                                    pass
+                                try:
+                                    dd = feat.GetNextDisplayDimension(dd)
+                                except Exception:
+                                    break
+                        except Exception as exc:
+                            warnings.append(f"machining_depths display_dim '{fname}' ({tname}): {exc}")
                     if not is_through and depth_mm is not None:
                         depths.append({
                             "feature_name": fname,
