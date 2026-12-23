@@ -848,6 +848,45 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
     report["findings"].extend(_check_material_treatment_compatibility(model_geom))
     report["findings"].extend(_check_overdimensioning_chains(dims))
+    # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
+    seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
+    for d in dims:
+        parts = d.get("display_text_parts") or {}
+        prefix = str(parts.get("prefix") or "")
+        suffix = str(parts.get("suffix") or "")
+        disp_text = str(d.get("display_text") or "").strip()
+        is_paren = (
+            bool(d.get("is_parenthesized") or d.get("parenthesized") or d.get("show_parenthesis"))
+            or ("(" in prefix and ")" in suffix)
+            or (disp_text.startswith("(") and disp_text.endswith(")"))
+        )
+        if d.get("is_reference_dimension") or is_paren:
+            continue
+        ae = d.get("attached_entities") or []
+        if len(ae) != 2:
+            continue
+        fp0 = ae[0].get("reference_fingerprint_sha256")
+        fp1 = ae[1].get("reference_fingerprint_sha256")
+        if not fp0 or not fp1 or fp0 == fp1:
+            continue
+        key = tuple(sorted([fp0, fp1]))
+        vkey = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        v = _dim_value_mm(d)
+        if v is None:
+            continue
+        if key in seen_dim_pairs and seen_dim_pairs[key][0] != vkey:
+            other_view, other_val = seen_dim_pairs[key]
+            if abs(other_val - v) <= TOL_MM:
+                report["findings"].append({
+                    "severity": "warning",
+                    "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+                    "message": (
+                        f"La cote {v:.2f} mm est cotée en double entre '{other_view}' et '{vkey}' "
+                        "(sans parenthèses de référence)."
+                    ),
+                })
+        else:
+            seen_dim_pairs[key] = (vkey, v)
 
     return report
 
