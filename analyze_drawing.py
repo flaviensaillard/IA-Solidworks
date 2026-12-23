@@ -313,26 +313,15 @@ def _check_overdimensioning_chains(
             adj.setdefault(fp0, []).append((fp1, v, aid))
             adj.setdefault(fp1, []).append((fp0, v, aid))
         for fp0, fp1, target_v, target_aid, _ in edges:
+            # First pass: exact closed loop (target shares both endpoints with chain)
+            matched_loop = None
             stack: list[tuple[str, float, set[str], list[tuple[str, float]]]] = [
                 (fp0, 0.0, {fp0}, [])
             ]
             while stack:
                 node, total, visited, path = stack.pop()
                 if node == fp1 and len(path) >= 2 and abs(total - target_v) <= tol_mm:
-                    loop_ids = frozenset([target_aid] + [p[0] for p in path])
-                    if loop_ids not in seen_loops:
-                        seen_loops.add(loop_ids)
-                        vals_str = " ; ".join(
-                            f'"{p[1]:.2f} mm"' for p in path
-                        ) + f' ; "{target_v:.2f} mm"'
-                        findings.append({
-                            "severity": "error",
-                            "rule": "OVERDIMENSIONED_CHAIN",
-                            "message": (
-                                f"Sur la vue '{view_key}', le plan est surcoté, "
-                                f"une de ces cotes est en trop : {vals_str}"
-                            ),
-                        })
+                    matched_loop = path
                     break
                 if len(path) >= max_hops or total >= target_v + tol_mm:
                     continue
@@ -342,6 +331,41 @@ def _check_overdimensioning_chains(
                     nxt_total = total + val
                     if nxt_total <= target_v + tol_mm:
                         stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
+            # Second pass: connected chain in the same view summing to target_v
+            # (handles target attached to another edge on the same planar face, e.g. inner vs outer circle)
+            if matched_loop is None:
+                for start_node in adj:
+                    stack = [(start_node, 0.0, {start_node}, [])]
+                    while stack:
+                        node, total, visited, path = stack.pop()
+                        if len(path) >= 2 and abs(total - target_v) <= tol_mm:
+                            matched_loop = path
+                            break
+                        if len(path) >= max_hops or total >= target_v + tol_mm:
+                            continue
+                        for nxt, val, aid in adj.get(node, []):
+                            if aid == target_aid or nxt in visited:
+                                continue
+                            nxt_total = total + val
+                            if nxt_total <= target_v + tol_mm:
+                                stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
+                    if matched_loop is not None:
+                        break
+            if matched_loop is not None:
+                loop_ids = frozenset([target_aid] + [p[0] for p in matched_loop])
+                if loop_ids not in seen_loops:
+                    seen_loops.add(loop_ids)
+                    vals_str = " ; ".join(
+                        f'"{p[1]:.2f} mm"' for p in matched_loop
+                    ) + f' ; "{target_v:.2f} mm"'
+                    findings.append({
+                        "severity": "error",
+                        "rule": "OVERDIMENSIONED_CHAIN",
+                        "message": (
+                            f"Sur la vue '{view_key}', le plan est surcoté, "
+                            f"une de ces cotes est en trop : {vals_str}"
+                        ),
+                    })
     return findings
 
 
