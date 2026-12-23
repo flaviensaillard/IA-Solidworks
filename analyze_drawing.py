@@ -502,6 +502,28 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                             f"il manque au moins une référence ({' / '.join(suggested[:2])})."
                         ),
                     })
+                if stype == "cylindrical":
+                    raw_diam = str(parts.get("raw_text") or "")
+                    if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                        findings.append({
+                            "severity": "warning",
+                            "rule": "GTOL_MISSING_DIAMETER_ZONE",
+                            "message": (
+                                f"Sur la vue '{gview}', la localisation sur {gname} (axe/cylindre) n'a pas de symbole Ø "
+                                "devant la valeur de tolérance (ISO 1101)."
+                            ),
+                        })
+            elif sym and "CONC" in sym:
+                raw_diam = str(parts.get("raw_text") or "")
+                if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                    findings.append({
+                        "severity": "warning",
+                        "rule": "GTOL_MISSING_DIAMETER_ZONE",
+                        "message": (
+                            f"Sur la vue '{gview}', la concentricité sur {gname} n'a pas de symbole Ø "
+                            "devant la valeur de tolérance (ISO 1101)."
+                        ),
+                    })
     else:
         for view_ev in data.get("annotation_view_evidence") or []:
             for ann in view_ev.get("annotations") or []:
