@@ -24,6 +24,7 @@ import json
 import math
 import re
 import sys
+_POS_TRACE = bool(__import__("os").environ.get("POS_TRACE"))
 from pathlib import Path
 from typing import Any
 
@@ -1208,6 +1209,14 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         avail_by_axis: dict[int, list[float]] = {
             i: list(linear_only_values_mm) for i in range(3)
         }
+        # Distances already satisfied per axis (frame + value): a cote
+        # legitimately positions EVERY feature lying on the same reference
+        # line (collinear holes, seed + circular-pattern instances) —
+        # sharing prevents 'the plan HAS the cote' false positives when one
+        # physical dimension is claimed by several feature groups.
+        satisfied_dist_by_axis: dict[int, list[tuple[str, float]]] = {
+            0: [], 1: [], 2: []
+        }
         # Group cylinders by feature: a slot has two cylindrical ends but is
         # ONE feature — it must be checked once, not once per end.
         _feat_groups: dict[str, list[dict[str, Any]]] = {}
@@ -1265,6 +1274,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 for i in range(3):
                     if abs(float(ax[i])) <= 0.9:
                         axes_to_check.add(i)
+            if _POS_TRACE:
+                print(f" GRP {_gkey} Ø{d_mm} type={src_t} ends={len(group)}")
             missing_axes: list[str] = []
             # --- Bolt-circle / pitch-circle reference (Fix B): the plan
             # positions such features by a DIAMETRIC cote (4x M8 on Ø88,
@@ -1313,8 +1324,14 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         )
                         # Suggest the FIRST end's distance (deterministic, matches
                         # the legacy per-cylinder message).
+                        if _POS_TRACE:
+                            print(f"    end org={[round(x,2) for x in orig]} ax{i} dmin={dist_min:.2f} dmax={dist_max:.2f} dctr={dist_ctr:.2f}")
                         if nearest == float("inf"):
+                            # Never suggest a meaningless on-edge "0.00 mm":
+                            # fall back to the opposite side's distance.
                             nearest = min(dist_min, dist_max)
+                            if nearest < 0.2:
+                                nearest = max(dist_min, dist_max)
                         if is_hole and (dist_min < 0.2 or dist_max < 0.2):
                             axis_ok = True
                             break
@@ -1326,18 +1343,39 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         if dist_ctr <= TOL_MM:
                             axis_ok = True
                             break
+                        # Model-origin datum frame: many plans dimension
+                        # from the SolidWorks origin (datum 0 chains) which
+                        # is NOT the bbox centre on asymmetric parts.
+                        dist_org = abs(float(orig[i]))
+                        _frames = (
+                            ("min", dist_min), ("max", dist_max),
+                            ("ctr", dist_ctr), ("org", dist_org),
+                        )
+                        # Same reference line already satisfied (same frame
+                        # + value): share the cote instead of demanding a
+                        # duplicate instance for every feature on that line.
+                        if any(
+                            any(sf == f and abs(sd - dv) <= TOL_MM
+                                for sf, sd in satisfied_dist_by_axis[i])
+                            for f, dv in _frames
+                        ):
+                            axis_ok = True
+                            break
                         _avail = avail_by_axis[i]
                         _matched = next(
                             (v for v in _avail
-                             if abs(v - dist_min) <= TOL_MM
-                             or abs(v - dist_max) <= TOL_MM
-                             or abs(v - dist_ctr) <= TOL_MM),
+                             if any(abs(v - dv) <= TOL_MM for _, dv in _frames)),
                             None,
                         )
                         if _matched is not None:
                             _avail.remove(_matched)  # consume ONE cote instance
+                            for f, dv in _frames:
+                                if abs(dv - _matched) <= TOL_MM:
+                                    satisfied_dist_by_axis[i].append((f, dv))
                             axis_ok = True
                             break
+                if _POS_TRACE:
+                    print(f"  axis {i}: ok={axis_ok} bolt={_bolt_ok} nearest={nearest:.2f}")
                 if not axis_ok:
                     missing_axes.append(f"{nearest:.2f} mm")
             if missing_axes:
@@ -1400,6 +1438,26 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         found_depth_txt = True
                         break
                 if not found_depth_txt:
+                    # A callout for THIS diameter may carry a depth spec
+                    # different from the model face box (thread ↧10 vs
+                    # drill14, cbore ↧3.4 vs hole6.6): the plan DOES
+                    # specify a depth → not a missing depth.
+                    for _d in dims:
+                        _dv = _dim_value_mm(_d)
+                        if _dv is None or abs(_dv - float(d_mm)) > 0.02:
+                            continue
+                        _tp = _d.get("display_text_parts") or {}
+                        _joined = " ".join(
+                            str(_tp.get(k) or "")
+                            for k in ("prefix", "suffix", "callout_above", "callout_below")
+                        )
+                        if re.search(
+                            r"(?:<HOLE-DEPTH>|<MOD-DEEP>|↧|prof|depth|deep)",
+                            _joined, re.IGNORECASE,
+                        ):
+                            found_depth_txt = True
+                            break
+                if not found_depth_txt:
                     checked_depth_diams.add(d_key)
                     kind_lbl = "du perçage borgne" if src_t == "HoleWzd" else "de l'usinage borgne"
                     report["findings"].append({
@@ -1426,11 +1484,27 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     for fname, grp in by_feat.items():
         if len(grp) < 2:
             continue
+        # Circular/linear pattern features are never slots: their instances
+        # are separate holes sharing one feature name.
+        if re.search(r"répétition|repétition|pattern", fname, re.IGNORECASE):
+            continue
         c0 = grp[0]
         d0 = c0.get("diameter_mm")
         o0 = c0.get("origin_mm") or []
         ax0 = c0.get("axis") or []
         if not isinstance(d0, (int, float)) or len(o0) != 3 or len(ax0) != 3:
+            continue
+        # More than 2 distinct centres = several separate holes sharing one
+        # feature name (e.g. an extrude containing a row of holes), not the
+        # two ends of one slot.
+        _centers = {
+            tuple(round(float(x), 2) for x in (c.get("origin_mm") or [0, 0, 0]))
+            for c in grp
+            if isinstance(c.get("diameter_mm"), (int, float))
+            and abs(float(c["diameter_mm"]) - float(d0)) <= 0.05
+            and len(c.get("origin_mm") or []) == 3
+        }
+        if len(_centers) > 2:
             continue
         max_cc = 0.0
         for c1 in grp[1:]:
