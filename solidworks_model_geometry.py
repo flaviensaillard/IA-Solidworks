@@ -173,10 +173,12 @@ def _extract_brep_faces(
                         ox, oy, oz, ax, ay, az, rad_m = params
                         cyl_idx += 1
                         src_feat_type = None
+                        src_feat_name = None
                         try:
                             f_obj = _cast(typed, _com_value(face, "GetFeature"), "IFeature")
                             if f_obj is not None:
                                 src_feat_type = str(_com_value(f_obj, "GetTypeName2") or "")
+                                src_feat_name = str(_com_value(f_obj, "Name") or "")
                         except Exception:
                             pass
                         face_box_size_mm = None
