@@ -942,31 +942,32 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "ajoute le nom du profilé (Bulle --> propriété personnalisée --> Description)."
                 ),
             })
-        # Suppress ONLY BBOX_DIM_MISSING (cross-section) and longitudinal profile fillets/grooves
-        # whose cylinder axis is parallel to the profile extrusion axis (max BBox dimension).
-        # ALL machining holes perpendicular/angled to the extrusion axis are ALWAYS checked,
-        # regardless of diameter (e.g. M3, M4, Ø5, Ø30).
+        # 100% deterministic feature-origin rule via IFace2.GetFeature():
+        # suppress CYL_DIAMETER_MISSING ONLY for diameters whose faces ALL originate
+        # from WeldMemberFeat (raw extruded profile). EVERY face from any machining
+        # feature (cut, hole, thread, pocket, fillet, chamfer — any size/orientation)
+        # is ALWAYS checked.
         bbox = model_geom.get("bounding_box") or {}
         xyz = bbox.get("size_xyz_mm") or []
-        prof_axis_idx = max(range(3), key=lambda i: float(xyz[i])) if len(xyz) == 3 else None
-        longitudinal_diams: set[float] = set()
-        if prof_axis_idx is not None:
-            for c in model_geom.get("cylindrical_faces") or []:
-                ad = c.get("axis_direction") or []
-                d_mm = c.get("diameter_mm")
-                if len(ad) == 3 and isinstance(d_mm, (int, float)):
-                    if abs(float(ad[prof_axis_idx])) > 0.99:
-                        longitudinal_diams.add(round(float(d_mm), 3))
+        by_diam: dict[float, list[bool]] = {}
+        for c in model_geom.get("cylindrical_faces") or []:
+            d_mm = c.get("diameter_mm")
+            if isinstance(d_mm, (int, float)):
+                key_d = round(float(d_mm), 3)
+                by_diam.setdefault(key_d, []).append(bool(c.get("is_from_profile_feature")))
+        profile_only_diams: set[float] = {
+            d_mm for d_mm, flags in by_diam.items() if flags and all(flags)
+        }
 
         def _is_suppressed_profile_finding(f: dict[str, Any]) -> bool:
             rule = f.get("rule")
             if rule == "BBOX_DIM_MISSING":
                 return True
-            if rule == "CYL_DIAMETER_MISSING" and longitudinal_diams:
+            if rule == "CYL_DIAMETER_MISSING" and profile_only_diams:
                 m_d = re.search(r"Ø(\d+(?:\.\d+)?)", str(f.get("message") or ""))
                 if m_d:
                     val = float(m_d.group(1))
-                    if any(abs(val - ld) <= 0.02 for ld in longitudinal_diams):
+                    if any(abs(val - ld) <= 0.02 for ld in profile_only_diams):
                         return True
             return False
 

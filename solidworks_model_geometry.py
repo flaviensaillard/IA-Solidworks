@@ -172,6 +172,13 @@ def _extract_brep_faces(
                     if params is not None:
                         ox, oy, oz, ax, ay, az, rad_m = params
                         cyl_idx += 1
+                        src_feat_type = None
+                        try:
+                            f_obj = _cast(typed, _com_value(face, "GetFeature"), "IFeature")
+                            if f_obj is not None:
+                                src_feat_type = str(_com_value(f_obj, "GetTypeName2") or "")
+                        except Exception:
+                            pass
                         cylinders.append({
                             "face_id": f"cyl_{cyl_idx:04d}",
                             "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
@@ -179,6 +186,8 @@ def _extract_brep_faces(
                             "radius_mm": round(rad_m * 1000.0, 6),
                             "diameter_mm": round(rad_m * 2000.0, 6),
                             "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                            "source_feature_type": src_feat_type,
+                            "is_from_profile_feature": (src_feat_type == "WeldMemberFeat"),
                         })
                 elif is_pln:
                     params = _safe_float_list(_com_value(surf, "PlaneParams"), 6)
