@@ -1108,8 +1108,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 dist_max = abs(float(bmax[i]) - float(orig[i]))
                 if dist_min < 0.05 or dist_max < 0.05:
                     continue
-                if not _value_present(dist_min, dim_values_mm) and not _value_present(dist_max, dim_values_mm):
-                    missing_axes.append(f"{dist_min:.2f} mm (ou {dist_max:.2f} mm depuis le bord opposé)")
+                if not _value_present(dist_min, linear_only_values_mm) and not _value_present(dist_max, linear_only_values_mm):
+                    nearest = min(dist_min, dist_max)
+                    missing_axes.append(f"{nearest:.2f} mm")
             if missing_axes:
                 checked_pos_diams.add(d_key)
                 report["findings"].append({
@@ -1117,7 +1118,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "rule": "HOLE_POSITION_MISSING",
                     "message": (
                         f"Le perçage Ø{float(d_mm):.2f} mm n'est pas positionné : "
-                        f"il manque la cote de {' et '.join(missing_axes)}."
+                        f"il manque la cote de distance de {' et de '.join(missing_axes)}."
                     ),
                 })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
