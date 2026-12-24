@@ -1,15 +1,16 @@
 # Rapport d'adjudication consolidé — corpus M-260061 (36 plans)
 
-**État (lot2 + format X/Y/Z)** : branche `arena/905b3414-ia-solidworks` — les5 décisions
-Q1–Q5 (`ab5824f`) ont été **revalidées en production** sur le lot2 `Rapport-Alice-2/` :
-**9 findings identiques à l'attendu,32/36 propres,0 faux OK/non-OK** (section5).
-Le format de reporting **X/Y/Z** est livré (`363b50c`, section6). Détail des9 (section3),
-décisions appliquées (section4). Corpus de référence : les36 JSON de `Rapport-Alice-1/`
-(lot1) + les36 de `Rapport-Alice-2/` (lot2) + texte des PDF (`plans_pdf/`).
+**État (lot2 + format X/Y/Z + phase graphe)** : branche `arena/905b3414-ia-solidworks` —
+les5 décisions Q1–Q5 (`ab5824f`) ont été **revalidées en production** sur le lot2
+`Rapport-Alice-2/` : **9 findings identiques à l'attendu,32/36 propres,0 faux OK/non-OK**
+(section5). Format **X/Y/Z** livré (`363b50c`, section6) ; **chaîne de cotes
+sous-coté/surcoté** livrée (`5b1e484`, section7) :7/7 cas de ta table, corpus +1 finding
+(4121, **à trancher** section7). Détail des9 (section3), décisions (section4).
+Corpus : `Rapport-Alice-1/` (lot1) + `Rapport-Alice-2/` (lot2) + PDF (`plans_pdf/`).
 
 ---
 
-## 1. Correctifs livrés sur cette arc (8 commits)
+## 1. Correctifs livrés sur cette arc (9 commits)
 
 | Commit | Contenu |
 |---|---|
@@ -21,6 +22,7 @@ décisions appliquées (section4). Corpus de référence : les36 JSON de `Rappor
 | `e822a5f` | **Prof : boss exclus, composite spot+bore traversant, motif hérité du through ; Ø taraudé implicite via designatif M** |
 | `ab5824f` | **Rulings Q1–Q5** : encoche en bord exemptée ; positions par angle/cercle + tangence+R ; chaînes somme/différence de cotes ; cote proche → incohérence (pas « manque ») ; prof de filet (cote attachée au filet cosmetique) suffit |
 | `363b50c` | **Format X/Y/Z** : messages de manque sans valeurs, cadre local (Z=prof, X/Y=positions), noms taraudage/perçage/usinage de la forme, fusion position+prof |
+| `5b1e484` | **Chaîne de cotes** : sous-coté (total seul) + surcoté (cotes en trop) toutes vues, refs entre parenthèses exclues, dédoublonnage prof/segment |
 
 **Bilan de cette arc : 36 → 29** findings err/warn ; plans propres **22 → 23** (4131 rejoint) —
 *état intermédiaire : **9** après les rulings Q1–Q5, voir section3*.
@@ -144,7 +146,41 @@ noms de features.
 
 ---
 
-## 7. Notes techniques
+## 7. Phase graphe — chaîne de cotes : sous-coté / surcoté (commit `5b1e484`)
+
+Règles nouvelles, tirées de ta table de classification (axe Ø10 + épaulement Ø20,
+total20 / segments10+10) :
+
+| Règle | Message | Ton cas couvert |
+|---|---|---|
+| `SEGMENT_CHAIN_UNDERCOTED` | « La pièce est sous-cotée sur X : segments non cotés : 10;10. » | `20` seul (total coté, segments non déterminables) |
+| `SEGMENT_CHAIN_SURCOTED` | « La pièce est surcotée sur X, cotes en trop : 20;10;10. » | `20;10;10` (cote retirable sans perdre la détermination) |
+| `OVERDIMENSIONED_CHAIN` (existant) | reformulé au même format avec l'axe | boucles fermées topologiques |
+
+- **Toutes vues confondues** (pool de cotes linéaires réelles ; les références
+  entre parenthèses ne comptent **plus** — `show_parenthesis` n'était pas honoré,
+  correctif inclus, zéro impact corpus).
+- **7/7 de ta table validés** sur fixture : `10`/`10+(20)ref`/`20`/`∅` → sous
+  (dont les2 premiers via le hors-tout manquant) ; `20;10` et `10;10+(20)ref` →
+  ok (dérivation autorisée) ; `20;10;10` → surcoté listant20;10;10.
+- **Dédoublonnage** : un segment non coté n'émet plus aussi « profondeur Z »
+  (le message de chaîne prime) ; chaîne topologique et chaîne de valeurs
+  fusionnées (un seul finding).
+- **Corpus72 plans : +1 finding seulement** — **4121 à trancher** :
+  « La pièce est surcotée sur Z, cotes en trop : 20;10;10;10. »
+  Analyse : plaque20 (cote20 en vue de mise en plan) ; la vue en coupe A-A
+  porte **deux cotes de10** (les deux moitiés autour du pas à Z=10) + un10 du
+  détail E → la chaîne Z {10;10} est mesurée trois fois en plus du total →
+  **surcoté vrai** (à confirmer : le20 en trop est le candidat naturel).
+- **Limites assumées** : la direction d'une cote n'est pas extraite — le
+  rattachement se fait par **valeur** (une cote d'un autre axe de même valeur
+  peut rejoindre la chaîne ; validé sur72 plans, seul4121 remonte) ; repères =
+  **épaules partagées** de faces non-trous (une se termine + une commence) ;
+  axe du message = **axe modèle** de la chaîne.
+
+---
+
+## 8. Notes techniques
 
 - **Alice (LLM) peut reformuler/dropper des lignes** : toujours se fier aux findings du moteur.
 - **Bug d'affichage images de la plateforme** : `plans_png/M-260061-4141.png` a servi3 fois
