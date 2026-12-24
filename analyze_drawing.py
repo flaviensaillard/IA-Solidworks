@@ -410,13 +410,30 @@ def _find_topological_chain(
     return None
 
 
+def _local_axis_labels(size_xyz: list[Any]) -> dict[int, str]:
+    """One single rule (user ruling): rank the bbox extents — largest =
+    'X', middle = 'Y', smallest = 'Z' — so every chain message uses the
+    same local frame whatever the model orientation."""
+    try:
+        sizes = [float(s) for s in size_xyz[:3]]
+    except (TypeError, ValueError):
+        return {}
+    if len(sizes) != 3:
+        return {}
+    order = sorted(range(3), key=lambda i: (-sizes[i], i))
+    return {order[0]: "X", order[1]: "Y", order[2]: "Z"}
+
+
 def _chain_axis_label(values: list[float], size_xyz: list[Any]) -> str | None:
-    """Map chain values to the model axis whose bbox extent they match."""
-    for v in values:
+    """Local label of the chain: the bbox extent a chain value matches.
+    Largest value first — the loop's total identifies the direction, a
+    smaller coincidental value must not steal the label."""
+    labels = _local_axis_labels(size_xyz)
+    for v in sorted(values, reverse=True):
         for i, s in enumerate(size_xyz[:3]):
             try:
                 if abs(float(s) - float(v)) <= TOL_MM:
-                    return "XYZ"[i]
+                    return labels.get(i)
             except (TypeError, ValueError):
                 continue
     return None
@@ -438,9 +455,15 @@ def _check_overdimensioning_chains(
     tol_mm: float = TOL_MM,
     max_hops: int = 5,
 ) -> list[dict[str, Any]]:
-    """Detect closed topological chains of non-reference linear dimensions in the same view."""
+    """Detect closed topological chains of non-reference linear dimensions.
+
+    User ruling: « une chaîne de cotes part d'un point et revient à ce
+    même point » — an edge of the chain MUST be the same physical point
+    (fingerprint), across ALL views (fingerprints are view-independent).
+    Cotes are never joined by value alone, so directions cannot mix.
+    """
     findings: list[dict[str, Any]] = []
-    by_view: dict[str, list[tuple[str, str, float, str, dict[str, Any]]]] = {}
+    all_edges: list[tuple[str, str, float, str, dict[str, Any]]] = []
     for d in dims:
         parts = d.get("display_text_parts") or {}
         prefix = str(parts.get("prefix") or "")
@@ -463,14 +486,12 @@ def _check_overdimensioning_chains(
         fp1 = ae[1].get("reference_fingerprint_sha256")
         if not fp0 or not fp1 or fp0 == fp1:
             continue
-        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
         aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
-        by_view.setdefault(view_key, []).append((fp0, fp1, v, aid, d))
+        all_edges.append((fp0, fp1, v, aid, d))
 
     seen_loops: set[frozenset[str]] = set()
-    for view_key, edges in by_view.items():
-        if len(edges) < 3:
-            continue
+    edges = all_edges
+    if len(edges) >= 3:
         adj: dict[str, list[tuple[str, float, str]]] = {}
         for fp0, fp1, v, aid, _ in edges:
             adj.setdefault(fp0, []).append((fp1, v, aid))
@@ -506,10 +527,6 @@ def _check_overdimensioning_chains(
                         "severity": "error",
                         "rule": "OVERDIMENSIONED_CHAIN",
                         "message": _surcote_message(_ax, loop_vals),
-                        "_sk": (
-                            _ax,
-                            tuple(sorted(round(float(v), 2) for v in loop_vals)),
-                        ),
                     })
     return findings
 
@@ -594,13 +611,16 @@ def _check_segment_chaining(
     under_out: dict[int, set[float]] | None = None,
     tol_mm: float = TOL_MM,
 ) -> list[dict[str, Any]]:
-    """User ruling — the chain of cotes over the whole piece (all views
-    pooled), value-based (no endpoint topology needed):
+    """User ruling — sous-coté on the chain of cotes (all views pooled):
 
     - sous-coté : the direct hors-tout cote exists but at least one segment
-      of the feature chain is not determinable (the '20 seul' case);
-    - surcoté  : a real cote is removable without losing the determination
-      of every segment (redundant cote listed by its value).
+      of the feature chain is not determinable (the '20 seul' case).
+
+    Topological gate (« une chaîne part d'un point et revient à ce même
+    point »): only cotes sharing an endpoint (fingerprint) with the direct
+    hors-tout cote may join the chain — cotes of other directions/axes
+    never mix in, whatever their value. Surcoté is handled by the closed
+    topological loop rule (_check_overdimensioning_chains).
 
     Segments = model feature spans along each bbox axis (faces PARALLEL to
     the axis; holes excluded — their depth belongs to the depth rule).
@@ -612,9 +632,15 @@ def _check_segment_chaining(
     bmax = bbox.get("max_mm") or []
     if len(bmin) != 3 or len(bmax) != 3:
         return findings
+    try:
+        sizes_xyz = [float(bmax[i]) - float(bmin[i]) for i in range(3)]
+    except (TypeError, ValueError):
+        return findings
+    local_labels = _local_axis_labels(sizes_xyz)
 
-    # Real (non-reference) linear cote instances, pooled across all views.
-    cote_vals: list[float] = []
+    # Real (non-reference) linear cote instances with their endpoints,
+    # pooled across all views.
+    cote_reals: list[tuple[float, str | None, str | None]] = []
     for d in dims:
         parts = d.get("display_text_parts") or {}
         prefix = str(parts.get("prefix") or "")
@@ -636,8 +662,19 @@ def _check_segment_chaining(
             continue
         v = _dim_value_mm(d)
         if v is not None and v > 0:
-            cote_vals.append(round(float(v), 3))
-    if not cote_vals:
+            ae = d.get("attached_entities") or []
+            f0 = (
+                ae[0].get("reference_fingerprint_sha256")
+                if len(ae) == 2
+                else None
+            )
+            f1 = (
+                ae[1].get("reference_fingerprint_sha256")
+                if len(ae) == 2
+                else None
+            )
+            cote_reals.append((round(float(v), 3), f0, f1))
+    if not cote_reals:
         return findings
 
     for axis in (0, 1, 2):
@@ -648,6 +685,44 @@ def _check_segment_chaining(
             continue
         if size <= tol_mm:
             continue
+        # Topological gate (user ruling): only cotes sharing a POINT with
+        # the direct hors-tout cote join this axis's chain — cotes from
+        # other directions/axes never mix in, whatever their value.
+        totals = [
+            (v, f0, f1) for v, f0, f1 in cote_reals
+            if abs(v - size) <= tol_mm
+        ]
+        if not totals:
+            continue  # no direct total: the bbox rules own this axis
+        total_ends: set[str] = set()
+        fps_ok = False
+        for _, f0, f1 in totals:
+            if f0 and f1 and f0 != f1:
+                fps_ok = True
+                total_ends.add(f0)
+                total_ends.add(f1)
+        if fps_ok:
+            sharing = [
+                v for v, f0, f1 in cote_reals
+                if (f0 and f0 in total_ends) or (f1 and f1 in total_ends)
+            ]
+            if len(sharing) <= len(totals):
+                # No other cote touches the total's points. Either the
+                # plan really has only the total (case '20 seul'), or the
+                # segments live in another view whose fingerprints do not
+                # link here (4121) — with other cotes present the truth is
+                # unknown: never guess, no finding.
+                if len(cote_reals) > len(totals):
+                    continue
+                chain_vals = [v for v, _, _ in totals]
+            else:
+                chain_vals = sharing
+        else:
+            # Endpoints unusable: with any other cote present the sharing
+            # cannot be verified — never guess (no finding).
+            if len(cote_reals) > len(totals):
+                continue
+            chain_vals = [v for v, _, _ in totals]
         # Interior landmarks = SHOULDERS: a boundary where one qualifying
         # face span ENDS and another BEGINS (turned/stepped features).
         # origin_mm is the face-box START along the axis, not its centre:
@@ -734,10 +809,10 @@ def _check_segment_chaining(
         def run_sum(i: int, j: int) -> float:
             return sum(gaps[i : j + 1])
 
-        # Each real cote instance -> the gap-runs it could measure.
+        # Each chain cote instance -> the gap-runs it could measure.
         cand_pairs: list[tuple[float, list[tuple[int, int]]]] = []
         has_total = False
-        for v in cote_vals:
+        for v in chain_vals:
             if v > size + tol_mm:
                 continue
             rr = [
@@ -755,29 +830,30 @@ def _check_segment_chaining(
             continue
         cand_runs = [rr for _, rr in cand_pairs]
         full, best, overflow = _chain_coverage(cand_runs, n)
-        if full:
-            # SURCOTÉ: a cote is 'en trop' when the chain stays fully
-            # determinable without it (any individually removable cote).
-            redundant: list[float] = []
-            for idx, (v, _) in enumerate(cand_pairs):
-                rest = cand_runs[:idx] + cand_runs[idx + 1 :]
-                rf, _, ro = _chain_coverage(rest, n)
-                if rf is True:
-                    redundant.append(v)
-            if redundant:
-                ax_lbl = "XYZ"[axis]
-                findings.append({
-                    "severity": "error",
-                    "rule": "SEGMENT_CHAIN_SURCOTED",
-                    "message": _surcote_message(ax_lbl, redundant),
-                    "_sk": (
-                        ax_lbl,
-                        tuple(
-                            sorted(round(float(v), 2) for v in redundant)
-                        ),
-                    ),
-                })
-        elif has_total and not overflow:
+        if not full and has_total and not overflow:
+            # Never claim « non coté » if ANY real cote of the plan (even
+            # in another view, even not sharing the total's points) could
+            # measure these segments: foreign values may only silence the
+            # finding, never assert one (4121: section cotes exist).
+            all_runs: list[list[tuple[int, int]]] = []
+            for v, _, _ in cote_reals:
+                if v > size + tol_mm:
+                    continue
+                rr_all = [
+                    (i, j)
+                    for i in range(n)
+                    for j in range(i, n)
+                    if abs(run_sum(i, j) - v) <= tol_mm
+                ]
+                if rr_all:
+                    all_runs.append(rr_all)
+            all_full, _, _ = _chain_coverage(all_runs, n) if all_runs else (
+                False,
+                set(),
+                False,
+            )
+            if all_full:
+                continue
             # SOUS-COTÉ: total coted, but some segment is not determinable.
             unknown = [
                 gaps[i] for i in range(n) if (i, i) not in best
@@ -785,7 +861,9 @@ def _check_segment_chaining(
             if unknown:
                 if under_out is not None:
                     under_out.setdefault(axis, set()).update(unknown)
-                ax_lbl = "XYZ"[axis]
+                ax_lbl = local_labels.get(axis)
+                if ax_lbl is None:
+                    continue
                 if len(unknown) == 1:
                     msg = (
                         f"La pièce est sous-cotée sur {ax_lbl} : "
@@ -2129,16 +2207,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     # "profondeur" message the depth block below would emit for the same
     # non-hole feature length (canonical case: total20 seul).
     _under_gaps: dict[int, set[float]] = {}
-    _seg_new = _check_segment_chaining(model_geom, dims, _under_gaps)
-    _ov_keys = {
-        f.get("_sk")
-        for f in report["findings"]
-        if f.get("rule") == "OVERDIMENSIONED_CHAIN"
-        and f.get("_sk") is not None
-    }
-    for _f in _seg_new:
-        if _f.get("_sk") is not None and _f["_sk"] in _ov_keys:
-            continue
+    for _f in _check_segment_chaining(model_geom, dims, _under_gaps):
         report["findings"].append(_f)
 
     # Geometric blind-hole depth check via IFace2.GetBox() (100% read-only, no AccessSelections)
