@@ -228,6 +228,74 @@ def _dim_value_mm(dim: dict[str, Any]) -> float | None:
     return float(val) * 1000.0
 
 
+def _fmt_g(x: Any) -> str:
+    """Shortest numeric label: 5.0 -> '5', 5.5 -> '5.5', 4.13 -> '4.13'."""
+    try:
+        return f"{float(x):g}"
+    except (TypeError, ValueError):
+        return str(x)
+
+
+def _norm_thread_nominal(tok: str) -> str | None:
+    """'M42' -> 'M4' (SolidWorks feature-instance digit), 'M2.5' -> 'M2.5'."""
+    t = tok.upper().replace(",", ".")
+    if t in ISO_METRIC_TAP_DRILL_MM:
+        return t
+    if len(t) > 2 and t[:-1] in ISO_METRIC_TAP_DRILL_MM:
+        return t[:-1]
+    return None
+
+
+def _feat_label(
+    d_mm: Any,
+    fname: str,
+    src_t: str,
+    is_hole: bool,
+    thread_lbl: dict[str, str],
+) -> str:
+    """French feature label for the X/Y/Z reporting style:
+    « taraudage M8x1.00 », « perçage Ø5 », « usinage de la forme "…" »."""
+    fn = (fname or "").strip()
+    if fn and re.search(r"taraud|\btap", fn, re.IGNORECASE):
+        m = re.search(r"M\d+(?:[.,]\d+)?", fn)
+        if m:
+            nom = _norm_thread_nominal(m.group(0))
+            if nom:
+                return f"le taraudage {thread_lbl.get(nom, nom)}"
+    if d_mm is not None and (is_hole or src_t == "HoleWzd"):
+        return f"le perçage Ø{_fmt_g(d_mm)}"
+    if fn and re.search(r"perçage|perfor", fn, re.IGNORECASE):
+        mo = re.search(r"Ø\s*(\d+(?:[.,]\d+)?)", fn)
+        if mo:
+            return f"le perçage Ø{_fmt_g(mo.group(1).replace(',', '.'))}"
+        return "le perçage"
+    if fn and fn.lower() != "usinage":
+        return f"l'usinage de la forme \"{fn}\""
+    if d_mm is not None:
+        return f"le perçage Ø{_fmt_g(d_mm)}"
+    return "l'usinage"
+
+
+def _depth_axis_index(group: list[dict[str, Any]]) -> int:
+    """Model axis (0=X, 1=Y, 2=Z) of the feature; default Z (vertical)."""
+    for c in group or []:
+        ax = c.get("axis")
+        if isinstance(ax, (list, tuple)) and len(ax) == 3:
+            try:
+                return max(range(3), key=lambda k: abs(float(ax[k])))
+            except (TypeError, ValueError):
+                continue
+    return 2
+
+
+def _pos_axis_labels(depth_ax: int, missing_axes: list[int]) -> list[str]:
+    """Local frame (user ruling): depth axis -> always 'Z'; the two
+    position axes -> 'X','Y' in model-axis order, whatever the orientation."""
+    pos = [a for a in (0, 1, 2) if a != depth_ax]
+    names = {a: ("X" if i == 0 else "Y") for i, a in enumerate(pos)}
+    return [names[a] for a in sorted(missing_axes, key=lambda a: names[a])]
+
+
 def _vec_dot(a: list[float], b: list[float]) -> float:
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
@@ -699,6 +767,43 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             unattached_dims.append(aid)
         if d.get("driven_state") is True:
             driven_dims.append(aid)
+
+    # Thread callout labels for the X/Y/Z reporting style:
+    # "M4" -> "M4", or "M8x1.00" when the plan writes the pitch.
+    _thread_lbl: dict[str, str] = {}
+    for _d in dims:
+        _txts: list[str] = []
+        _cte = _d.get("callout_text_evidence")
+        if isinstance(_cte, str):
+            _txts.append(_cte)
+        _pt = _d.get("display_text_parts")
+        if isinstance(_pt, dict):
+            _txts.extend(str(_v) for _v in _pt.values() if _v)
+        _mdn = str(_d.get("model_dimension_name") or "")
+        if _mdn:
+            _txts.append(_mdn)
+        for _t in _txts:
+            for _m in re.finditer(
+                r"M\d+(?:[.,]\d+)?(?:\s*[xX×]\s*\d+(?:[.,]\d+)?)?", _t
+            ):
+                _tok = (
+                    _m.group(0)
+                    .replace(" ", "")
+                    .replace("×", "x")
+                    .replace(",", ".")
+                )
+                _mm2 = re.match(
+                    r"(M\d+(?:\.\d+)?)(?:x(\d+(?:\.\d+)?))?", _tok, re.I
+                )
+                if not _mm2:
+                    continue
+                _nom = _norm_thread_nominal(_mm2.group(1))
+                if not _nom:
+                    continue
+                _lbl = _nom + (f"x{_mm2.group(2)}" if _mm2.group(2) else "")
+                _prev = _thread_lbl.get(_nom)
+                if _prev is None or ("x" not in _prev and "x" in _lbl):
+                    _thread_lbl[_nom] = _lbl
 
     # ISO 2768 mention check in notes and part custom properties (title block)
     iso2768_mentions: list[str] = []
@@ -1199,12 +1304,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     found_in_text = True
                     break
             if not found_in_text:
+                _lbl_m = _feat_label(None, fname, "", False, _thread_lbl)
                 report["findings"].append({
                     "severity": "error",
                     "rule": "MACHINING_DEPTH_MISSING",
-                    "message": (
-                        f"Il manque la profondeur ({depth_mm:.2f} mm) pour l'usinage borgne '{fname}'."
-                    ),
+                    "message": f"Pour {_lbl_m} il manque la profondeur Z.",
+                    "_feature": _lbl_m,
                 })
 
     # Build linear-only dimension values so a diameter like Ø30 never masks a missing linear position of 30 mm.
@@ -1618,7 +1723,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         # the plan rounds its cotes for display) when the plan DOES carry a
         # near cote within 0.5 mm — the Q4 ruling.
         for _it in _pending:
-            _missing: list[str] = []
+            _missing_axes: list[int] = []
             _near: list[str] = []
             for _i in sorted(_it["axes"]):
                 _res = _it["axes"][_i]
@@ -1632,30 +1737,52 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         f"mesure {float(_mv):.2f} mm (écart {float(_gap):.2f} mm)"
                     )
                 else:
-                    _missing.append(f"{float(_res['nearest']):.2f} mm")
-            if not _missing and not _near:
+                    _missing_axes.append(_i)
+            if not _missing_axes and not _near:
                 continue
             _d_key = round(float(_it["d_mm"]), 2)
             if _d_key in checked_pos_diams:
                 continue
             checked_pos_diams.add(_d_key)
-            # "usinage" only when we KNOW the feature is not HoleWzd;
-            # unknown type (old extraction) keeps the legacy "perçage".
-            _src_t = _it["src_t"]
-            _is_hole = _it["is_hole"]
-            _noun = "usinage" if (_src_t and not _is_hole) else "perçage"
-            # French elision: "L'usinage", but "Le perçage".
-            _article = "L'" if _noun == "usinage" else "Le "
-            if _missing:
+            if _missing_axes:
+                # X/Y/Z reporting style (user ruling): label + local frame,
+                # never the missing cote values.
+                _fname_it = ""
+                for _gc in _it["group"] or []:
+                    _fname_it = str(
+                        _gc.get("source_feature_name") or ""
+                    ).strip()
+                    if _fname_it:
+                        break
+                _lbl = _feat_label(
+                    _it["d_mm"],
+                    _fname_it,
+                    _it["src_t"],
+                    _it["is_hole"],
+                    _thread_lbl,
+                )
+                _pl = _pos_axis_labels(
+                    _depth_axis_index(_it["group"]), _missing_axes
+                )
                 report["findings"].append({
                     "severity": "error",
                     "rule": "HOLE_POSITION_MISSING",
                     "message": (
-                        f"{_article}{_noun} Ø{float(_it['d_mm']):.2f} mm n'est pas positionné : "
-                        f"il manque la cote de distance de {' et de '.join(_missing)}."
+                        f"Pour {_lbl} il manque la position en "
+                        f"{' et en '.join(_pl)}."
                     ),
+                    "_feature": _lbl,
+                    "_pos": _pl,
                 })
             else:
+                # Incohérence (Q4): the values ARE the finding — keep them.
+                # "usinage" only when we KNOW the feature is not HoleWzd;
+                # unknown type (old extraction) keeps the legacy "perçage".
+                _src_t = _it["src_t"]
+                _is_hole = _it["is_hole"]
+                _noun = "usinage" if (_src_t and not _is_hole) else "perçage"
+                # French elision: "L'usinage", but "Le perçage".
+                _article = "L'" if _noun == "usinage" else "Le "
                 report["findings"].append({
                     "severity": "warning",
                     "rule": "DIM_VALUE_MISMATCH",
@@ -1800,13 +1927,14 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         found_depth_txt = True
                 if not found_depth_txt:
                     checked_depth_diams.add(d_key)
-                    kind_lbl = "du perçage borgne" if src_t == "HoleWzd" else "de l'usinage borgne"
+                    _lbl_d = _feat_label(
+                        d_mm, _fname_c, src_t, src_t == "HoleWzd", _thread_lbl
+                    )
                     report["findings"].append({
                         "severity": "error",
                         "rule": "MACHINING_DEPTH_MISSING",
-                        "message": (
-                            f"Il manque la profondeur ({cyl_len:.2f} mm) {kind_lbl} Ø{float(d_mm):.2f} mm sur le plan."
-                        ),
+                        "message": f"Pour {_lbl_d} il manque la profondeur Z.",
+                        "_feature": _lbl_d,
                     })
 
     # Slot / elongated cut length check: group parallel equal-diameter cylinder ends
@@ -1939,6 +2067,58 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 })
         else:
             seen_dim_pairs[key] = (vkey, v)
+
+    # Fusion position + profondeur par feature (demande utilisateur) :
+    # « Pour le taraudage M8x1.00 il manque la profondeur Z et une cote en X. »
+    _feat_idx: dict[str, list[int]] = {}
+    for _fi, _f in enumerate(report["findings"]):
+        _fk = _f.get("_feature")
+        if _fk and _f.get("rule") in (
+            "HOLE_POSITION_MISSING",
+            "MACHINING_DEPTH_MISSING",
+        ):
+            _feat_idx.setdefault(str(_fk), []).append(_fi)
+    _drop: set[int] = set()
+    for _fk, _idxs in _feat_idx.items():
+        _fs = [report["findings"][_i] for _i in _idxs]
+        _poss = [f for f in _fs if f.get("rule") == "HOLE_POSITION_MISSING"]
+        _deps = [f for f in _fs if f.get("rule") == "MACHINING_DEPTH_MISSING"]
+        if _poss and _deps:
+            _pl = sorted(
+                {a for f in _poss for a in (f.get("_pos") or [])}
+            )
+            _parts = ["la profondeur Z"]
+            if len(_pl) == 1:
+                _parts.append(f"une cote en {_pl[0]}")
+            elif _pl:
+                _parts.append(f"la position en {' et en '.join(_pl)}")
+            report["findings"][_idxs[0]] = {
+                "severity": "error",
+                "rule": "HOLE_POSITION_MISSING",
+                "message": f"Pour {_fk} il manque {' et '.join(_parts)}.",
+            }
+            _drop.update(_idxs[1:])
+    if _drop:
+        report["findings"] = [
+            f for _i, f in enumerate(report["findings"]) if _i not in _drop
+        ]
+    # Strip internal keys; collapse exact duplicates of the new-style
+    # manque findings (same label emitted for several same-class groups).
+    _seen: set[tuple[str, str]] = set()
+    _uniq: list[dict[str, Any]] = []
+    for _f in report["findings"]:
+        _f.pop("_feature", None)
+        _f.pop("_pos", None)
+        if _f.get("rule") in (
+            "HOLE_POSITION_MISSING",
+            "MACHINING_DEPTH_MISSING",
+        ):
+            _k = (str(_f.get("rule")), str(_f.get("message")))
+            if _k in _seen:
+                continue
+            _seen.add(_k)
+        _uniq.append(_f)
+    report["findings"] = _uniq
 
     return report
 
