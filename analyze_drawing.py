@@ -987,6 +987,39 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         # Ø-values from callout texts are already in the hoisted list.
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
         if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
+            # Tap minor/drill diameter is implied by the thread designation
+            # the plan carries (4133/4143: feature 'Tap1/Tap2' Ø4.134 = M5
+            # minor diameter, plan shows 'M5') — explicit feature-name
+            # evidence + thread on the plan → never a missing Ø.
+            _tap_face_hit = False
+            for c in cylinders:
+                if not isinstance(c.get("diameter_mm"), (int, float)):
+                    continue
+                if abs(float(c["diameter_mm"]) - diam) > 0.02:
+                    continue
+                _fn_t = str(c.get("source_feature_name") or "")
+                if re.search(r"taraud", _fn_t, re.IGNORECASE) or re.match(
+                    r"tap\s*\d", _fn_t, re.IGNORECASE
+                ):
+                    _tap_face_hit = True
+                    break
+            if _tap_face_hit:
+                _tap_nominals: list[float] = []
+                for _d in dims:
+                    _tp2 = _d.get("display_text_parts") or {}
+                    _p2 = str(_tp2.get("prefix") or "").strip()
+                    _mm2 = re.match(r"^M\s*([0-9]+(?:[.,][0-9]+)?)", _p2, re.IGNORECASE)
+                    if _mm2:
+                        try:
+                            _tap_nominals.append(float(_mm2.group(1).replace(",", ".")))
+                        except ValueError:
+                            pass
+                    elif _p2.upper() == "M":
+                        _vv2 = _dim_value_mm(_d)
+                        if _vv2:
+                            _tap_nominals.append(float(_vv2))
+                if any(0.0 < n - diam <= 1.5 for n in _tap_nominals):
+                    continue
             is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
             if is_likely_tap_drill:
                 report["findings"].append({
@@ -1411,6 +1444,29 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         str(n) for n in model_geom.get("through_machining_features") or [] if n
     }
     if len(part_xyz) == 3:
+        # Composite through: coaxial faces of ONE feature that add up to the
+        # full part thickness (spot + bore meeting the opposite side, e.g.
+        # 4131: ↧3.4 + 6.6 = 10 = plate) are a through hole, not a blind
+        # depth to demand on the plan.
+        _feat_line_len: dict[tuple[str, int, tuple], float] = {}
+        for c in model_geom.get("cylindrical_faces") or []:
+            if c.get("is_from_profile_feature"):
+                continue
+            _st = str(c.get("source_feature_type") or "")
+            if "Fillet" in _st or "Round" in _st or _st.startswith("Rev"):
+                continue
+            _fn2 = str(c.get("source_feature_name") or "")
+            _fb2 = c.get("face_box_size_mm") or []
+            _ax2 = c.get("axis") or []
+            _o2 = c.get("origin_mm") or []
+            if not _fn2 or len(_fb2) != 3 or len(_ax2) != 3 or len(_o2) != 3:
+                continue
+            _ai2 = max(range(3), key=lambda k: abs(float(_ax2[k])))
+            if abs(float(_ax2[_ai2])) < 0.9 or float(_fb2[_ai2]) <= 0.1:
+                continue
+            _perp2 = tuple(round(float(_o2[k]), 2) for k in range(3) if k != _ai2)
+            _key2 = (_fn2, _ai2, _perp2)
+            _feat_line_len[_key2] = _feat_line_len.get(_key2, 0.0) + float(_fb2[_ai2])
         checked_depth_diams: set[float] = set()
         for c in model_geom.get("cylindrical_faces") or []:
             if c.get("is_from_profile_feature"):
@@ -1423,7 +1479,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             # and chamfers — never a reliable 'blind depth' to demand.
             if src_t.startswith("Rev"):
                 continue
-            if str(c.get("source_feature_name") or "") in through_feats:
+            _fname_c = str(c.get("source_feature_name") or "")
+            # Bosses add material: their extrusion height is a shape
+            # dimension (4122 Ø420 boss, total plate 5 already coted), never
+            # a 'profondeur de perçage'.
+            if _fname_c.lower().startswith("boss"):
+                continue
+            if _fname_c in through_feats:
                 continue
             fbox = c.get("face_box_size_mm") or []
             ax = c.get("axis") or []
@@ -1438,6 +1500,28 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             part_len = float(part_xyz[ai])
             if cyl_len <= 0.1 or cyl_len >= part_len - 0.5:
                 continue  # Through-all hole
+            _o_now = c.get("origin_mm") or []
+            if len(_o_now) == 3:
+                _perp_now = tuple(round(float(_o_now[k]), 2) for k in range(3) if k != ai)
+                # Composite through (spot+bore summing to the thickness).
+                if _feat_line_len.get((_fname_c, ai, _perp_now), 0.0) >= part_len - 0.5:
+                    continue
+            # A pattern/symmetry replicates its seed's end condition: if the
+            # same diameter exists on a non-pattern feature that IS through,
+            # these copies are through too (4113 CirPattern of a through ICE
+            # pocket; 4122 circular pattern of a through fraisage).
+            if _fname_c and re.search(
+                r"répétition|repétition|pattern|symétrie|symetrie",
+                _fname_c,
+                re.IGNORECASE,
+            ):
+                if any(
+                    str(c2.get("source_feature_name") or "") in through_feats
+                    and isinstance(c2.get("diameter_mm"), (int, float))
+                    and abs(float(c2["diameter_mm"]) - float(d_mm)) <= 0.02
+                    for c2 in model_geom.get("cylindrical_faces") or []
+                ):
+                    continue
             d_key = round(float(d_mm), 2)
             if d_key in checked_depth_diams:
                 continue
