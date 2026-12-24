@@ -1233,6 +1233,27 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if _v is not None:
             linear_only_values_mm.append(_v)
 
+    # Q5: depths attached to a cosmetic thread entity — the plan cotes the
+    # THREAD depth on the thread itself (↧ or plain) while the model stores
+    # the deeper drill. The extraction carries cosmetic-thread entities as
+    # attached_entities type_name == 'cosmetic_thread'.
+    thread_depth_values_mm: list[float] = []
+    for _d in dims:
+        if any(
+            (a or {}).get("type_name") == "cosmetic_thread"
+            for a in (_d.get("attached_entities") or [])
+        ):
+            _v = _dim_value_mm(_d)
+            if _v is not None:
+                thread_depth_values_mm.append(_v)
+    # Q2a: angle cotes (dimension code 3, radians) — the plan positions
+    # arcs / circular patterns by angle instead of linear distances.
+    _has_angle_dims = any(d.get("dimension_type_code") == 3 for d in dims)
+    # Coordinates of feature ends already positioned on an axis (any frame):
+    # chain references (Q3) and the slot-entraxe derivation reuse them
+    # without double-consuming cotes.
+    _sat_end_coords: dict[int, list[float]] = {0: [], 1: [], 2: []}
+
     # Hole / machining cylinder positioning check against part bounding box edges
     bbox_pos = model_geom.get("bounding_box") or {}
     bmin = bbox_pos.get("min_mm") or []
@@ -1241,6 +1262,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         # One position finding per diameter value (legacy behaviour: a bolt
         # pattern of 30 identical holes must not flood the report).
         checked_pos_diams: set[float] = set()
+        # Deferred per-group results: direct evaluation first, then the
+        # chain fixpoint (Q3), then one emission per diameter (Q4).
+        _pending: list[dict[str, Any]] = []
         # Per-axis AVAILABLE cote instances (multiset): a cote value is
         # consumed only once per axis, so a 30 mm cote that positions a hole
         # on X can never silently also position a slot on Y-of-another-feature
@@ -1317,7 +1341,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         axes_to_check.add(i)
             if _POS_TRACE:
                 print(f" GRP {_gkey} Ø{d_mm} type={src_t} ends={len(group)}")
-            missing_axes: list[str] = []
+            _axis_res: dict[int, dict[str, Any]] = {}
+            _axis_end_coords: dict[int, list[float]] = {}
             # --- Bolt-circle / pitch-circle reference (Fix B): the plan
             # positions such features by a DIAMETRIC cote (4x M8 on Ø88,
             # Ø60 pitch circles, ...) instead of linear distances. If a
@@ -1345,10 +1370,51 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ) or any(abs(_rad - _v) <= TOL_MM for _v in _hoist_radius_mm):
                         _bolt_ok = True
                         break
+            # Arc / circular-pattern definition (Q2a): the plan positions
+            # these features by an angle cote (dimension code 3) around a
+            # circle centred on the bbox centre — every end sits at the same
+            # radius, so the angle IS the position and no linear distance is
+            # coted (4121 slots Ø43, 4122 6×Ø5.5 at 60°, …).
+            _arc_ok = False
+            if _has_angle_dims and len(_perp) == 2:
+                _ctr = tuple(
+                    (float(bmin[k]) + float(bmax[k])) / 2.0 for k in range(3)
+                )
+                _ctr_set: set[tuple[float, float]] = set()
+                _rads: list[float] = []
+                for _cc in group:
+                    _o = _cc.get("origin_mm") or []
+                    if len(_o) != 3:
+                        continue
+                    _ctr_set.add(
+                        (round(float(_o[_perp[0]]), 2),
+                         round(float(_o[_perp[1]]), 2))
+                    )
+                    _rads.append(math.hypot(
+                        float(_o[_perp[0]]) - _ctr[_perp[0]],
+                        float(_o[_perp[1]]) - _ctr[_perp[1]],
+                    ))
+                if (
+                    len(_ctr_set) >= 2
+                    and len(_rads) >= 2
+                    and max(_rads) - min(_rads) <= 0.5
+                    and max(_rads) > 1.0
+                ):
+                    _arc_ok = True
             for i in sorted(axes_to_check):
-                axis_ok = _bolt_ok
+                axis_ok = _bolt_ok or _arc_ok
+                _axis_res.setdefault(i, {"ok": False, "nearest": float("inf")})
+                _axis_end_coords[i] = [
+                    float((c.get("origin_mm") or [0, 0, 0])[i])
+                    for c in group
+                    if len(c.get("origin_mm") or []) == 3
+                    and abs(float((c.get("axis") or [0.0, 0.0, 1.0])[i])) <= 0.9
+                ]
                 nearest = float("inf")
-                if not _bolt_ok:
+                # Already positioned (bolt circle / arc / …): do NOT walk
+                # the ends — a needless match would consume a cote that a
+                # later group needs for its own (chain) position.
+                if not axis_ok:
                     for c in group:
                         orig = c.get("origin_mm") or []
                         ax = c.get("axis") or []
@@ -1373,7 +1439,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                             nearest = min(dist_min, dist_max)
                             if nearest < 0.2:
                                 nearest = max(dist_min, dist_max)
-                        if is_hole and (dist_min < 0.2 or dist_max < 0.2):
+                        # A hole — and since the Q1 ruling ("le bord
+                        # suffit") any machining — sitting ON a bbox edge is
+                        # positioned by that edge itself: the plan cotes
+                        # only the other axis (open notch / edge opening,
+                        # e.g. 4162 encoche Ø15).
+                        if dist_min < 0.2 or dist_max < 0.2:
                             axis_ok = True
                             break
                         # Centreline / symmetry (Fix A): feature exactly on
@@ -1415,23 +1486,183 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                                     satisfied_dist_by_axis[i].append((f, dv))
                             axis_ok = True
                             break
+                        # Tangency + radius (Q2b): the plan positions the
+                        # feature with R touching the edge — a concentric
+                        # face of radius r reaches this edge and r is coted
+                        # (4171 encoches Ø8/Ø15 R7.5, 4141 fraisage R23).
+                        if not axis_ok:
+                            # Fillets/Rounds count here: the R cote of the
+                            # plan IS the tangent radius (4141 Congé5 R23
+                            # touches the edge at the boss position).
+                            for _tf in model_geom.get("cylindrical_faces") or []:
+                                if _tf.get("is_from_profile_feature"):
+                                    continue
+                                _to = _tf.get("origin_mm") or []
+                                _td = _tf.get("diameter_mm")
+                                if (
+                                    len(_to) != 3
+                                    or not isinstance(_td, (int, float))
+                                    or float(_td) <= 0
+                                ):
+                                    continue
+                                # Same position on the checked axis: the
+                                # tangent face and the feature sit at the
+                                # same distance from the edge.
+                                if abs(float(_to[i]) - float(orig[i])) > 0.1:
+                                    continue
+                                _tr = float(_td) / 2.0
+                                if (
+                                    abs(dist_min - _tr) > 0.2
+                                    and abs(dist_max - _tr) > 0.2
+                                ):
+                                    continue
+                                if any(
+                                    abs(_tr - _rv) <= TOL_MM
+                                    for _rv in _hoist_radius_mm
+                                ) or any(
+                                    abs(float(_td) - _dv2) <= TOL_MM
+                                    for _dv2 in _hoist_diam_mm
+                                ):
+                                    axis_ok = True
+                                    break
                 if _POS_TRACE:
-                    print(f"  axis {i}: ok={axis_ok} bolt={_bolt_ok} nearest={nearest:.2f}")
-                if not axis_ok:
-                    missing_axes.append(f"{nearest:.2f} mm")
-            if missing_axes:
-                checked_pos_diams.add(d_key)
-                # "usinage" only when we KNOW the feature is not HoleWzd;
-                # unknown type (old extraction) keeps the legacy "perçage".
-                _noun = "usinage" if (src_t and not is_hole) else "perçage"
-                # French elision: "L'usinage", but "Le perçage".
-                _article = "L'" if _noun == "usinage" else "Le "
+                    print(f"  axis {i}: ok={axis_ok} bolt={_bolt_ok} arc={_arc_ok} nearest={nearest:.2f}")
+                _axis_res[i] = {"ok": bool(axis_ok), "nearest": nearest}
+                if axis_ok:
+                    # Every end coordinate of this group becomes a usable
+                    # chain reference on this axis (Q3).
+                    _sat_end_coords[i].extend(_axis_end_coords.get(i) or [])
+            _pending.append({
+                "d_mm": d_mm,
+                "src_t": src_t,
+                "is_hole": is_hole,
+                "axes": _axis_res,
+                "coords": _axis_end_coords,
+                "group": group,
+            })
+
+        # Q4 first: when the plan DOES carry a cote within 0.5 mm of the
+        # required distance, the plan positions the feature directly —
+        # report the écart as an incohérence and keep a derived chain (Q3)
+        # from masking it. The bound is STRICT: a cote exactly 0.5 mm away
+        # (4161: model 20.5 vs plan 20) is not this feature's cote — its
+        # position then legitimately comes from the chain.
+        def _near_best(_it: dict[str, Any], _i: int):
+            _b = None
+            for _c in _it["group"]:
+                _o = _c.get("origin_mm") or []
+                _axv = _c.get("axis") or []
+                if len(_o) != 3 or abs(float(_axv[_i])) > 0.9:
+                    continue
+                _dm = abs(float(_o[_i]) - float(bmin[_i]))
+                _dM = abs(float(bmax[_i]) - float(_o[_i]))
+                _dc = abs(
+                    float(_o[_i]) - (float(bmin[_i]) + float(bmax[_i])) / 2.0
+                )
+                _do = abs(float(_o[_i]))
+                for _dv3 in (_dm, _dM, _dc, _do):
+                    for _pv in linear_only_values_mm:
+                        _gap = abs(_dv3 - _pv)
+                        if TOL_MM < _gap < 0.5 and (
+                            _b is None or _gap < _b[0]
+                        ):
+                            _b = (_gap, _dv3, _pv)
+            return _b
+
+        for _it in _pending:
+            for _i, _res in _it["axes"].items():
+                if _res["ok"]:
+                    continue
+                _b = _near_best(_it, _i)
+                if _b is not None:
+                    _res["near"] = _b
+
+        # Position by chain (Q3): a feature whose distance to a reference
+        # differs from an already-positioned feature by a cote of the plan
+        # (sum / difference of cotes) is positioned as well. Fixpoint: one
+        # chain can unlock the next one (4114 12.5+27, 4161 8+48.5/60.5,
+        # 4141 40+10, 4132 88+117.5…).
+        _chain_changed = True
+        while _chain_changed:
+            _chain_changed = False
+            for _it in _pending:
+                for _i, _res in _it["axes"].items():
+                    if _res["ok"] or "near" in _res:
+                        continue
+                    for _cv in _it["coords"].get(_i) or []:
+                        for _sv in _sat_end_coords.get(_i) or []:
+                            _delta = abs(float(_cv) - float(_sv))
+                            if _delta < 0.05:
+                                continue
+                            # The delta-cote is SHARED, never consumed: a
+                            # chain must not steal the instance another
+                            # feature matches directly (legacy behaviour
+                            # keeps every direct cote available).
+                            if not any(
+                                abs(v - _delta) <= TOL_MM
+                                for v in avail_by_axis[_i]
+                            ):
+                                continue
+                            satisfied_dist_by_axis[_i].append(("chain", _delta))
+                            _res["ok"] = True
+                            _sat_end_coords[_i].extend(
+                                _it["coords"].get(_i) or []
+                            )
+                            _chain_changed = True
+                            break
+                        if _res["ok"]:
+                            break
+
+        # Emit one finding per diameter: the legacy "manque" for genuinely
+        # uncoted distances; an incohérence (plan cote ≠ model distance —
+        # the plan rounds its cotes for display) when the plan DOES carry a
+        # near cote within 0.5 mm — the Q4 ruling.
+        for _it in _pending:
+            _missing: list[str] = []
+            _near: list[str] = []
+            for _i in sorted(_it["axes"]):
+                _res = _it["axes"][_i]
+                if _res["ok"]:
+                    continue
+                _best = _res.get("near")  # (gap, model_dist, plan_cote)
+                if _best is not None:
+                    _gap, _mv, _pv = _best
+                    _near.append(
+                        f"le plan indique {float(_pv):.2f} mm mais le modèle "
+                        f"mesure {float(_mv):.2f} mm (écart {float(_gap):.2f} mm)"
+                    )
+                else:
+                    _missing.append(f"{float(_res['nearest']):.2f} mm")
+            if not _missing and not _near:
+                continue
+            _d_key = round(float(_it["d_mm"]), 2)
+            if _d_key in checked_pos_diams:
+                continue
+            checked_pos_diams.add(_d_key)
+            # "usinage" only when we KNOW the feature is not HoleWzd;
+            # unknown type (old extraction) keeps the legacy "perçage".
+            _src_t = _it["src_t"]
+            _is_hole = _it["is_hole"]
+            _noun = "usinage" if (_src_t and not _is_hole) else "perçage"
+            # French elision: "L'usinage", but "Le perçage".
+            _article = "L'" if _noun == "usinage" else "Le "
+            if _missing:
                 report["findings"].append({
                     "severity": "error",
                     "rule": "HOLE_POSITION_MISSING",
                     "message": (
-                        f"{_article}{_noun} Ø{float(d_mm):.2f} mm n'est pas positionné : "
-                        f"il manque la cote de distance de {' et de '.join(missing_axes)}."
+                        f"{_article}{_noun} Ø{float(_it['d_mm']):.2f} mm n'est pas positionné : "
+                        f"il manque la cote de distance de {' et de '.join(_missing)}."
+                    ),
+                })
+            else:
+                report["findings"].append({
+                    "severity": "warning",
+                    "rule": "DIM_VALUE_MISMATCH",
+                    "message": (
+                        f"Incohérence de position pour {_article}{_noun} "
+                        f"Ø{float(_it['d_mm']):.2f} mm : "
+                        f"{'; '.join(_near)}."
                     ),
                 })
 
@@ -1554,6 +1785,19 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         ):
                             found_depth_txt = True
                             break
+                if not found_depth_txt and re.search(
+                    r"taraud|\btap", _fname_c, re.IGNORECASE
+                ):
+                    # Q5 ruling: the plan cotes the THREAD depth attached to
+                    # the cosmetic thread (↧10 / plain 10) while the model
+                    # stores the deeper drill (12.4 / 12.5) — the M
+                    # designation plus the thread depth suffice
+                    # (4133/4143/4163).
+                    if any(
+                        0.0 <= cyl_len - _tdv <= 3.0
+                        for _tdv in thread_depth_values_mm
+                    ):
+                        found_depth_txt = True
                 if not found_depth_txt:
                     checked_depth_diams.add(d_key)
                     kind_lbl = "du perçage borgne" if src_t == "HoleWzd" else "de l'usinage borgne"
@@ -1616,6 +1860,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if len(_fb) >= 2 and len(set(_fb)) > 1:
             continue
         max_cc = 0.0
+        _best_pair: tuple[list[float], list[float]] | None = None
         for c1 in grp[1:]:
             d1 = c1.get("diameter_mm")
             o1 = c1.get("origin_mm") or []
@@ -1627,9 +1872,26 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             dist = math.sqrt(px * px + py * py + pz * pz)
             if dist > max_cc:
                 max_cc = dist
+                _best_pair = (list(o0), list(o1))
         if max_cc > 0.5:
             total_len = max_cc + float(d0)
             if not _value_present(max_cc, linear_only_values_mm) and not _value_present(total_len, linear_only_values_mm):
+                # Q3: both ends positioned by the plan → the entraxe is the
+                # difference of their cotes (sum / difference of cotes):
+                # derivable, not missing (4132 88+117.5, 4122 37+191).
+                if _best_pair is not None:
+                    _dd = [
+                        abs(float(_best_pair[1][k]) - float(_best_pair[0][k]))
+                        for k in range(3)
+                    ]
+                    _la = max(range(3), key=lambda k: _dd[k])
+                    _satl = _sat_end_coords.get(_la) or []
+                    _e0 = float(_best_pair[0][_la])
+                    _e1 = float(_best_pair[1][_la])
+                    if any(abs(_e0 - s) <= 0.05 for s in _satl) and any(
+                        abs(_e1 - s) <= 0.05 for s in _satl
+                    ):
+                        continue
                 report["findings"].append({
                     "severity": "error",
                     "rule": "SLOT_LENGTH_MISSING",
