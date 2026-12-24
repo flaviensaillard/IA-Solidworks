@@ -1,8 +1,10 @@
 # Rapport d'adjudication consolidé — corpus M-260061 (36 plans)
 
-**État** : branche `arena/905b3414-ia-solidworks`, sorties Alice + **36 JSON fournis**
-(`Rapport-Alice-1/`), adjudication **ligne à ligne** sur les4 plans restants à voir +
-texte des PDF (`plans_pdf/`) pour tous les autres.
+**État (après réponses Q1–Q5)** : branche `arena/905b3414-ia-solidworks` — les5 décisions
+ont été implémentées (`ab5824f`) et le corpus re-run : **29 → 9** findings err/warn,
+plans propres **23 → 32**. Détail des9 ci-dessous (section3), décisions appliquées
+(section4). Corpus de référence : les36 JSON de `Rapport-Alice-1/` + texte des PDF
+(`plans_pdf/`).
 
 ---
 
@@ -16,8 +18,10 @@ texte des PDF (`plans_pdf/`) pour tous les autres.
 | `2dbd877` | Prof ignorée sur tournages `Rev*` ; callouts de filetage exclus du pool linéaire |
 | `c8028cb` | Rainure =2 extrémités à sections miroir (fbox identique) |
 | `e822a5f` | **Prof : boss exclus, composite spot+bore traversant, motif hérité du through ; Ø taraudé implicite via designatif M** |
+| `ab5824f` | **Rulings Q1–Q5** : encoche en bord exemptée ; positions par angle/cercle + tangence+R ; chaînes somme/différence de cotes ; cote proche → incohérence (pas « manque ») ; prof de filet (cote attachée au filet cosmetique) suffit |
 
-**Bilan corpus : 36 → 29** findings err/warn ; plans propres **22 → 23** (4131 rejoint).
+**Bilan de cette arc : 36 → 29** findings err/warn ; plans propres **22 → 23** (4131 rejoint) —
+*état intermédiaire : **9** après les rulings Q1–Q5, voir section3*.
 Les7 tués ce tour (tous FP prouvés) : 4113 prof Ø30 (motif d'un pocket traversant),
 4122 prof Ø5.5 (motif d'un fraisage traversant) + prof Ø420 (boss = matière ajoutée),
 4131 ×2 (trous traversants composites : ↧3.4+6.6=10 et ↧4.4+5.6=10), 4133/4143 Ø4.13
@@ -33,73 +37,60 @@ motif-through, taraudage avec/sans M) ; **régression legacy14 JSON :0 différen
 
 Le texte d'Alice est généré par le LLM local (Ollama) à partir des findings : sur **4133/4143
 il a « oublié » la ligne de profondeur** (le moteur, lui, la produit). La source de vérité =
-findings déterministes = **29** ci-dessous. Le récapitulatif Alice complet est dans
-`Rapport-Alice-1/avis_alice_M-260061-4100.txt`.
+findings déterministes = **9** ci-dessous (état après Q1–Q5). Le récapitulatif Alice complet
+est dans `Rapport-Alice-1/avis_alice_M-260061-4100.txt`.
 
 ---
 
-## 3. Les29 findings restants — chacun tranché
+## 3. Les9 findings restants — chacun tranché (re-run après Q1–Q5)
 
-### ✅ VRAI (2) — à ajouter sur le plan
+**Bilan : 29 → 9** (4 erreurs + 5 avertissements). Les20 autres ont été tués par les
+rulings : chaînes (4114, 4161 ×2, 4132, 4141 ×2, 4121-Ø6,4701/1451/1491 legacy),
+angles/cercle (4121-Ø43 + slot140, 4122-Ø45 + Ø5.5 ×15 + slot154), tangence+R
+(4141-Ø26, 4171 ×3), encoche en bord (4162-100), prof de filet (4133/4143/4163),
+incohérence remplaçant « manque » (4121-Ø5.5/Ø8 reclassés en warning).
+
+### ✅ VRAI — à ajouter sur le plan (4 erreurs)
 | Plan | Finding | Preuve |
 |---|---|---|
 | 4113 | hors-tout **184** | chaîne du plan 15+17+70+17+3 = 122 ; le fork n'est pas coté en longueur |
 | 4171 | hors-tout **98** | aucune cote directe (dérivable 83+2×R7,5 — à défaut, reste un vrai manque de cote de contrôle) |
+| 4121 | prof Ø3.3 = **11.50** | callout `4 x M4 - 6H` **sans ↧**, trou borgne 11.5 dans plaque 20 (Q5 : aucune prof de filet attachée au filet M4 → reste signalé) |
 
-### ✅ VRAI probable (1)
-| Plan | Finding | Preuve |
-|---|---|---|
-| 4121 | prof Ø3.3 = **11.50** | callout `4 x M4 - 6H` **sans ↧**, trou borgne 11.5 dans plaque 20 |
-
-### ℹ️ Avertissements informatifs (3) — comportement voulu « à vérifier »
-4124 (45 = 10+35 : les deux cotes sont bien sur le plan, chaîne probable ✓ message correct),
-4171 (26 = 8+18, 20 = 10+10 : sommes indicatives à confirmer manuellement).
-
-### ❓ À CONFIRMER avec toi (2)
+### ❓ À CONFIRMER avec toi (1)
 | Plan | Finding | Doute |
 |---|---|---|
 | 4113 | prof Ø40 = **74.24** | le plan a « 70 » dans la chaîne ; écart 4.24 = pointe de foret gonflée (FP) ou écart réel modèle/plan ? |
-| 4121 | position Ø6 = **101.50** | Extru.25 en (108.5,−62)/(108.5,13) ; cotes du détail non alignées — vrai manque ou repère de détail non mappé ? |
 
-### 🔄 INCOHÉRENCE / convention modèle↔plan (5) — Questions Q4/Q5
-| Plan | Finding | Fait |
+*(4121 position Ø6 = 101.50 : **résolu** par chaîne 38+70.5 — n'est plus signalé.)*
+
+### 🔄 Incohérences Q4 (2 avertissements — nouveau message, plus « manque »)
+| Plan | Finding | Message actuel |
 |---|---|---|
-| 4121 | Ø5.5 ×141.60&172.66 | plan a **172.5 et 142** → écarts 0.16 / 0.4 mm (Q4) |
-| 4121 | Ø8 ×141.60&172.66 | idem (trous jumeaux du Détail F) |
-| 4133 | prof Ø4.13 = **12.40** | plan : `M5` + cote **10** = prof de filet ; modèle = prof de perçage 12.4 (Q5) |
-| 4143 | prof Ø4.13 = **12.40** | idem (tige130 mm) |
-| 4163 | prof Ø2.5 = **12.50** | plan : `M3` + cote **10** ; modèle 12.5 (Q5) |
+| 4121 | Ø5.5 (Chambrage M53) | « le plan indique **142.00** mais le modèle mesure **141.60** (écart 0.40) ; le plan indique **172.50** mais le modèle mesure **172.66** (écart 0.17) » |
+| 4121 | Ø8 (perçage jumeau du Détail F) | idem — les deux cotes que tu mesures **sont bien sur le plan** ; l'écart modèle↔plan reste <0.5 mm (au-delà de l'arrondi d'affichage, donc à confirmer côté modèle) |
 
-### ❓ Q3 — positions définies par CHAÎNE de cotes (6)
-Le plan définit la position **somme de cotes**, jamais en direct :
-- **4114** Ø4.2 ×12.50 : plan `12,5` (trou A) + `27` → trou B = 39.5 = 12,5+27 (vérifié frame par frame : le12,5 est ancré à gauche, le trou B est à droite).
-- **4161** Ø4 ×20.50 et Ø4.5 ×8.50 : `8` + `48.5` / `8` + `60.5` (depuis le bord bas) → 77−56.5 = 20.5 et 77−68.5 = 8.5. *Tout colle exactement — aucun écart modèle.*
-- **4132** slot 170 : extrémités cotées `35.5` et `205.5` → 170 = différence.
-- **4122** slot 154 : extrémités cotées `37` et `191` → 154 = différence.
-- **4141** Ø5 ×22.50 : `10` (bord→Ø6) + `12,5` (Ø6→M6) → 22.5.
-
-### ❓ Q2 — positions définies par ANGLES / RAYONS / TANGENCE (9)
-- **4121** Ø43 position + **slot 140.13** : rainure en arc définie par **R21.5 + 57.5°/30° + 179**.
-- **4122** Ø45 position : idem (angles 12,5°/60° sur le cache plateau).
-- **4122** Ø5.5 ×15.00 : motif **60°** + x=97.5 → R195 dérivé, rien en direct.
-- **4141** Ø26 ×23&23 : le boss Ø46 est **tangent aux bords** gauche ET haut + `R23` → centre (0.5,166) = 23/23 sans cote.
-- **4141** Ø10 ×30.00 : position via `45`/`20`/`15` (entraxes des Ø10) — indirecte.
-- **4171** Ø8/Ø5.5/Ø15 ×7.50 : position par **entraxe 83 + R7,5 + symétrie** (les yeux sont concentriques aux R7,5 : 7.5 d'arête n'est jamais coté).
-
-### ❓ Q1 — encoche posée sur le bord (1)
-- **4162** Ø15 ×100.00 : l'encoche R7.5 est **dans le bord** (X=0 du bord, Y=16.75 ✓) ; la règle « usinage =2 cotes explicites » la signale. Conforme à la règle actuelle → à valider : exemption « encoche en bord » ?
+### ℹ️ Avertissements informatifs (3) — comportement voulu « à vérifier »
+4124 (45 = 10+35), 4171 (26 = 8+18, 20 = 10+10 : sommes indicatives à confirmer
+manuellement — cotes chaînées, pas de cote directe).
 
 ---
 
-## 4. Questions ouvertes (décisions requises)
+## 4. Décisions appliquées (Q1–Q5 — tes réponses)
 
-1. **Q1 — encoche en bord** (4162) : exempter ?
-2. **Q2 — définitions indirectes** (angles, rayons, tangence, entraxe) : accepter comme positions valides ?
-3. **Q3 — chaînes de cotes** : accepter les positions définies par somme/différence de cotes ?
-4. **Q4 — écarts modèle↔plan ≤0.4 mm** (4121 Détail F) : message « incohérence » dédié (tolérance ~0.5) plutôt que « manque » ?
-5. **Q5 — profondeur de taraudage** (4133/4143/4163) : la cote **10** (prof de filet) suffit-elle, ou le plan doit-il aussi coter la prof de perçage 12.4/12.5 ?
+| # | Ta décision | Implémentation (`ab5824f`) |
+|---|---|---|
+| **Q1** | *« Oui, le bord suffit »* — encoche/ouverture posée sur un bord | Usinage **non-HoleWzd dont le centre touche un bord de la bbox** → cet axe est exempté de cote de distance (4162-100 disparaît ; l'autre axe reste coté ✓) |
+| **Q2** | *« Oui, elles suffisent »* — angles, rayons, entraxes, tangences | (a) **Arc/motif circulaire** : ≥2 extrémités à rayon égal du centre + un angle (code3) sur le plan → positionnées (4121-Ø43+slot140, 4122-Ø45/Ø5.5/slot154) ; (b) **Tangence+R** : face concentrique de rayon r touchant le bord + r coté R/Ø sur le plan → positionnée (4141-Ø26 via R23+Congé5, 4171 ×3 via R7,5) |
+| **Q3** | *« Oui, accepter les chaînes »* — somme/différence de cotes | Fixpoint : une position = distance d'un repère déjà positionné ± une cote du plan (partagée, jamais consommée) → 4114 (12,5+27), 4161 (8+48,5 / 8+60,5), 4132/4122 (extrémités de rainure), 4141 (40+10, 10+12,5), 4121-Ø6 (38+70,5)… Les rainures dont les **2 extrémités sont positionnées** n'exigent plus l'entraxe (dérivable) |
+| **Q4** | *« il y a bien 172.5 et 142 … regarder l'arrondi »* | Une cote du plan **à <0,5 mm (strict)** de la distance demandée → **warning `DIM_VALUE_MISMATCH`** « le plan indique X mais le modèle mesure Y (écart Z) » au lieu de « manque ». L'incohérence prime sur les chaînes (la cote directe existe). Borné strictement : 4161 (écart pile 0,5) reste une chaîne Q3 ✓. L'arrondi d'affichage (135,492 → « 135,5 ») est déjà couvert par la tolérance stricte0,05 |
+| **Q5** | *« Oui, la prof de filet suffit »* | Une cote **attachée à l'entité filet cosmetique** (`attached_entities.type_name == "cosmetic_thread"`, ex. cote 10 des deux bouts de filet M5/M3) avec écart ≤3 mm à la prof modèle → prof acceptée (4133/4143/4163 tués). Garde-fou : sans lien au filet (4121-M4 : la seule cote attachée au filet est Ø4), le finding reste — **pas de faux OK** |
 
-*(Après réponses : implémentation + un dernier re-run → les29 tomberont à ~12 vrais/à-corriger.)*
+**Validation après implémentation** : corpus **9** findings (4 err + 5 warn, section3) ;
+smoke **15/15** (T1–T9 + Q1/Q2/Q3/Q4/Q5 + garde-fous Q5) ; **régression legacy33 JSON :
+13 fichiers changés — tous attribuables aux rulings** (manque→incohérence, manque→résolu
+par chaîne/angle/tangence ; plus aucun flood de doublons),0 exception ; `debug_4111` =
+0 erreur.
 
 ---
 
