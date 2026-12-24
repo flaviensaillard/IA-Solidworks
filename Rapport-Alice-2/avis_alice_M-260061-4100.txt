@@ -1,0 +1,127 @@
+=== M-260061-4100.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4110.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4111.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4112.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4113.SLDDRW ===
+Il manque la cote hors-tout de 184.00 mm et la profondeur de perçage de 74.24 mm pour le perçage borgne Ø40.00 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4114.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4115.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4116.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4120.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4121.SLDDRW ===
+Le perçage Ø5.50 mm indiqué à 142.00 mm sur le plan diffère de la mesure du modèle de 0.40 mm.
+
+Le perçage Ø5.50 mm indiqué à 172.50 mm sur le plan diffère de la mesure du modèle de 0.16 mm.
+
+Le perçage Ø8.00 mm indiqué à 142.00 mm sur le plan diffère de la mesure du modèle de 0.40 mm.
+
+Le perçage Ø8.00 mm indiqué à 172.50 mm sur le plan diffère de la mesure du modèle de 0.16 mm.
+
+Il manque la profondeur (11.50 mm) du perçage borgne Ø3.30 mm sur le plan.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4122.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4123.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4124.SLDDRW ===
+Il semble que la cote de 45.00 mm soit absente en cote directe, alors que la somme numérique indicative (10.00 + 35.00 mm) est présente. Il faut vérifier manuellement si il s'agit d'une chaîne de cotes continues dans la même direction ou si c'est deux cotes indépendantes.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4130.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4131.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4132.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4133.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4140.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4141.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4142.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4143.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4150.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4151.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4152.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4153.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4154.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4155.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4160.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4161.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4162.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4163.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4170.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4171.SLDDRW ===
+Il manque la cote hors-tout de 98.00 mm sur le plan.
+
+Les cotes 8.00 mm et 18.00 mm semblent être une chaîne continue, vérifie que la cote directe est de 26.00 mm.
+
+Les cotes 10.00 mm et 10.00 mm semblent être une chaîne continue, vérifie que la cote directe est de 20.00 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4172.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4173.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-5111.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
