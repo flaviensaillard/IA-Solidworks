@@ -1,14 +1,15 @@
 # Rapport d'adjudication consolidé — corpus M-260061 (36 plans)
 
-**État (après réponses Q1–Q5)** : branche `arena/905b3414-ia-solidworks` — les5 décisions
-ont été implémentées (`ab5824f`) et le corpus re-run : **29 → 9** findings err/warn,
-plans propres **23 → 32**. Détail des9 ci-dessous (section3), décisions appliquées
-(section4). Corpus de référence : les36 JSON de `Rapport-Alice-1/` + texte des PDF
-(`plans_pdf/`).
+**État (lot2 + format X/Y/Z)** : branche `arena/905b3414-ia-solidworks` — les5 décisions
+Q1–Q5 (`ab5824f`) ont été **revalidées en production** sur le lot2 `Rapport-Alice-2/` :
+**9 findings identiques à l'attendu,32/36 propres,0 faux OK/non-OK** (section5).
+Le format de reporting **X/Y/Z** est livré (`363b50c`, section6). Détail des9 (section3),
+décisions appliquées (section4). Corpus de référence : les36 JSON de `Rapport-Alice-1/`
+(lot1) + les36 de `Rapport-Alice-2/` (lot2) + texte des PDF (`plans_pdf/`).
 
 ---
 
-## 1. Correctifs livrés sur cette arc (6 commits)
+## 1. Correctifs livrés sur cette arc (8 commits)
 
 | Commit | Contenu |
 |---|---|
@@ -19,6 +20,7 @@ plans propres **23 → 32**. Détail des9 ci-dessous (section3), décisions appl
 | `c8028cb` | Rainure =2 extrémités à sections miroir (fbox identique) |
 | `e822a5f` | **Prof : boss exclus, composite spot+bore traversant, motif hérité du through ; Ø taraudé implicite via designatif M** |
 | `ab5824f` | **Rulings Q1–Q5** : encoche en bord exemptée ; positions par angle/cercle + tangence+R ; chaînes somme/différence de cotes ; cote proche → incohérence (pas « manque ») ; prof de filet (cote attachée au filet cosmetique) suffit |
+| `363b50c` | **Format X/Y/Z** : messages de manque sans valeurs, cadre local (Z=prof, X/Y=positions), noms taraudage/perçage/usinage de la forme, fusion position+prof |
 
 **Bilan de cette arc : 36 → 29** findings err/warn ; plans propres **22 → 23** (4131 rejoint) —
 *état intermédiaire : **9** après les rulings Q1–Q5, voir section3*.
@@ -94,7 +96,55 @@ par chaîne/angle/tangence ; plus aucun flood de doublons),0 exception ; `debug_
 
 ---
 
-## 5. Notes techniques
+## 5. Lot2 — `Rapport-Alice-2/` (re-run post-rulings, adjudiqué)
+
+36 JSON frais poussés par toi + `avis_alice_M-260061-4100.txt` (126 lignes), analysés
+avec le moteur `ab5824f` :
+
+- **9 findings err/warn = exactement les9 attendus** (section3) : 4113 (hors-tout184 +
+  prof Ø40 74.24), 4121 (`DIM_VALUE_MISMATCH` Ø5.5 + Ø8 — les deux axes par Ø — +
+  prof M4 11.50), 4124 (somme45), 4171 (hors-tout98 + somme26 + somme20).
+  **32/36 plans propres.**
+- **0 faux OK, 0 faux non-OK, 0 finding inattendu** → les rulings Q1–Q5 tournent en
+  production.
+- Avis Alice : lignes61–126 toutes « Aucune erreur » sauf4171 (les3 attendus) ; deux
+  particularités LLM **sans impact moteur** : l'avis4121 éclate les incohérences en4 lignes
+  (le moteur émet2 findings, un par Ø, axes groupés dans un même message) ; l'avis5111
+  s'arrête à l'en-tête (pas de rendu — le moteur, lui, le dit propre).
+- Liste de surveillance inchangée : 4113-184 & 4171-98 (VRAI), 4121-M4-11.50 (VRAI),
+  4113-74.24 (à confirmer), sommes 4124/4171 (informatifs), Q4 4121-Ø5.5/Ø8.
+
+---
+
+## 6. Format de reporting X/Y/Z (commit `363b50c`)
+
+Demande : **plus de valeurs** dans les messages de manque, **cadre local** d'axes,
+noms de features.
+
+| Avant | Après |
+|---|---|
+| « Il manque la profondeur (11.50 mm) du perçage borgne Ø3.30 mm sur le plan. » | **« Pour le taraudage M4 il manque la profondeur Z. »** |
+| « Le perçage Ø4.00 mm n'est pas positionné : il manque la cote de distance de 20.50 mm et de 8.50 mm. » | **« Pour le perçage Ø4 il manque la position en X et en Y. »** |
+| (aucun format combiné) | **« Pour le taraudage M8x1.00 il manque la profondeur Z et une cote en X. »** |
+
+- **Cadre local** : Z = toujours la profondeur, X/Y = les2 positions, **peu importe
+  l'orientation** (un trou horizontal de l'axe modèle X affiche ses positions en X/Y local,
+  sa prof en Z — vérifié sur fixture).
+- **Noms de features** : `taraudage M4` / `taraudage M8x1.00` (fname « Trou taraudé M42 »
+  → M4 ; pas repris du callout quand il est écrit), `perçage Ød`,
+  `usinage de la forme "…"`.
+- **Fusion** : un même feature sans position ET sans prof → **un seul message**
+  (« …il manque la profondeur Z et une cote en X. »).
+- **Conservé avec valeurs** : incohérences Q4, hors-tout, sommes — ce ne sont pas des
+  cotes manquantes.
+- **Validation** :72 plans (lot1+lot2) → **18 findings avant /18 après,0 écart de
+  règle ou sévérité,0 message hors cible** ; fixture synthétique **4/4** formats
+  (position simple un axe, position+prof fusionnés, taraudage avec pas, cadre local
+  horizontal).
+
+---
+
+## 7. Notes techniques
 
 - **Alice (LLM) peut reformuler/dropper des lignes** : toujours se fier aux findings du moteur.
 - **Bug d'affichage images de la plateforme** : `plans_png/M-260061-4141.png` a servi3 fois
