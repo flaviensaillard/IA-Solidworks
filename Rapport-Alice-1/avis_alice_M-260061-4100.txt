@@ -1,0 +1,173 @@
+=== M-260061-4100.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4110.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4111.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4112.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4113.SLDDRW ===
+Il manque la cote hors-tout de 184.00 mm sur le plan. Ajoute-la rapidement.
+
+La profondeur du perçage borgne Ø40.00 mm est de 74.24 mm, ajoute-la.
+
+La profondeur de l'usinage borgne Ø30.00 mm est de 21.88 mm, il faut aussi l'ajouter.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4114.SLDDRW ===
+Le perçage Ø4.20 mm n'est pas positionné : il manque la cote de distance de 12.50 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4115.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4116.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4120.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4121.SLDDRW ===
+L'usinage Ø43.00 mm n'est pas positionné : manque la cote de distance de 141.60 mm et de 194.84 mm.
+
+Le perçage Ø5.50 mm n'est pas positionné : manque la cote de distance de 141.60 mm et de 172.66 mm.
+
+Le perçage Ø8.00 mm n'est pas positionné : manque la cote de distance de 141.60 mm et de 172.66 mm.
+
+L'usinage Ø6.00 mm n'est pas positionné : manque la cote de distance de 101.50 mm.
+
+Il manque la profondeur (11.50 mm) du perçage borgne Ø3.30 mm sur le plan.
+
+Il manque la longueur de l'usinage (140.13 mm entraxe ou 183.13 mm hors-tout).
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4122.SLDDRW ===
+L'usinage Ø45.00 mm n'est pas positionné : manque la cote de distance de 141.66 mm et de 194.85 mm.
+
+Le perçage Ø5.50 mm n'est pas positionné : manque la cote de distance de 15.00 mm.
+
+Il manque la profondeur (3.00 mm) de l'usinage borgne Ø420.00 mm sur le plan.
+
+Il manque la profondeur (2.55 mm) de l'usinage borgne Ø5.50 mm sur le plan.
+
+Il manque la longueur de l'usinage (154.00 mm entraxe ou 166.00 mm hors-tout).
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4123.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4124.SLDDRW ===
+La cote 45.00 mm absente en cote directe pourrait être la somme de 10.00 mm + 35.00 mm. Vérifie manuellement si c'est une chaîne de cotes continues sur la même direction et non deux cotes indépendantes.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4130.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4131.SLDDRW ===
+Il manque la profondeur du perçage borgne Ø3.40 mm de 6.60 mm.
+
+Il manque la profondeur du perçage borgne Ø4.50 mm de 5.60 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4132.SLDDRW ===
+Il manque la longueur de l'usinage (170.00 mm entraxe ou 182.00 mm hors-tout).
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4133.SLDDRW ===
+Il manque la cote du diamètre Ø4.13 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4140.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4141.SLDDRW ===
+L'usinage Ø10.00 mm n'est pas positionné : il manque la cote de distance de 30.00 mm.
+
+L'usinage Ø26.00 mm n'est pas positionné : il manque les cotes de distance de 23.00 mm et de 23.00 mm.
+
+Le perçage Ø5.00 mm n'est pas positionné : il manque la cote de distance de 22.50 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4142.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4143.SLDDRW ===
+Il manque la cote du diamètre Ø4.13 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4150.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4151.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4152.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4153.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4154.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4155.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4160.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4161.SLDDRW ===
+Le perçage Ø4.00 mm n'est pas positionné : manque la cote de distance de 20.50 mm.
+
+Le perçage Ø4.50 mm n'est pas positionné : manque la cote de distance de 8.50 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4162.SLDDRW ===
+L'usinage Ø15.00 mm n'est pas positionné : il manque la cote de distance de 100.00 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4163.SLDDRW ===
+Il manque la profondeur (12.50 mm) du perçage borgne Ø2.50 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4170.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4171.SLDDRW ===
+Il manque la cote hors-tout de 98.00 mm.
+
+Les cotes 26.00 mm et 20.00 mm sont absentes en cote directe ; il doit s'agir de chaînes de cotes continues.
+
+Le perçage Ø8.00 mm n'est pas positionné ; il manque la cote de distance de 7.50 mm.
+
+Le perçage Ø5.50 mm n'est pas positionné ; il manque la cote de distance de 7.50 mm.
+
+L'usinage Ø15.00 mm n'est pas positionné ; il manque la cote de distance de 7.50 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-4172.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-4173.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-5111.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !

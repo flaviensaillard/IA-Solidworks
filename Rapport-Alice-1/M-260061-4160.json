@@ -1,0 +1,1342 @@
+{
+  "extractor_version": "1.0.0",
+  "extraction_kind": "solidworks_native_drawing_extraction",
+  "probe_schema_version": "0.1.0",
+  "probe_kind": "solidworks_drawing_attachment_diagnostic",
+  "probe_scope": "dimensions_and_attachments",
+  "read_only": true,
+  "drawing_file_name": "M-260061-4160.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "system_value_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+  "document_units_evidence": {
+    "method": "IModelDoc2.GetUnits",
+    "status": "returned",
+    "returned_value_count": 5,
+    "raw_values": [
+      0,
+      1,
+      0,
+      2,
+      0
+    ],
+    "field_order": [
+      "length_unit_code",
+      "fraction_base_code",
+      "fraction_value_code",
+      "significant_digits",
+      "round_to_fraction_code"
+    ],
+    "display_units_only": true,
+    "api_reference": "https://help.solidworks.com/2023/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IModelDoc2~GetUnits.html",
+    "unit_code_enum_reference": "https://help.solidworks.com/2018/English/api/swconst/SolidWorks.Interop.swconst~SolidWorks.Interop.swconst.swLengthUnit_e.html",
+    "length_unit_code": 0,
+    "length_unit_name": "swMM",
+    "length_unit_symbol": "mm",
+    "fraction_base_code": 1,
+    "fraction_value_code": 0,
+    "significant_digits": 2,
+    "round_to_fraction_code": 0
+  },
+  "model_identity_evidence": [
+    {
+      "model_identity_id": "M0001",
+      "source_method": "IView.ReferencedDocument + IView.ReferencedConfiguration",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "model_kind": "assembly",
+      "configuration": "De base",
+      "model_scope": "2b8452c84962d2289f23",
+      "file_identity": {
+        "status": "hashed",
+        "file_name": "M-260061-4160.SLDASM",
+        "file_size_bytes": 381729,
+        "sha256": "f395fcea093a2da9545d26c9afd505e6a54a18389e436536f31904605b789298",
+        "path_scope_sha256": "469d6a2a1a76f5206a15c39b4d9696ab6d405aa441bda6494124c1383e4088f6"
+      },
+      "document_save_state_evidence": {
+        "method": "IModelDoc2.GetSaveFlag",
+        "status": "returned",
+        "value": true,
+        "meaning": "true indicates the document reports unsaved changes"
+      },
+      "identity_status": "incomplete_or_unsaved_source_state"
+    }
+  ],
+  "dimensions_requested": true,
+  "dimensions": [],
+  "annotation_feature_link_scope": "display_dimensions_with_directly_attached_faces_only",
+  "annotation_feature_links": [],
+  "annotations_requested": true,
+  "annotation_scan_status": "returned",
+  "annotation_view_evidence": [
+    {
+      "sheet": "Feuille1",
+      "view": "Feuille1",
+      "view_kind": "sheet",
+      "method": "IView.GetAnnotations",
+      "status": "returned",
+      "reported_annotation_count": 3,
+      "extracted_annotation_count": 3,
+      "truncated": false,
+      "annotations": [
+        {
+          "index": 0,
+          "annotation_name": "Objet de détail774",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "NOT FOR MANUFACTURING"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 1,
+          "annotation_name": "Objet de détail775",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "No sharp edges"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 2,
+          "annotation_name": "Objet de détail776",
+          "annotation_type_code": 14,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned"
+        }
+      ],
+      "warnings": [],
+      "get_annotations_read_status": "returned",
+      "model_file_name": null,
+      "configuration": null,
+      "model_scope": null,
+      "model_identity_id": null,
+      "model_identity_status": "referenced_document_unavailable"
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "method": "IView.GetFirstAnnotation3 -> IAnnotation.GetNext3",
+      "status": "empty",
+      "reported_annotation_count": 0,
+      "extracted_annotation_count": 0,
+      "truncated": false,
+      "annotations": [],
+      "warnings": [],
+      "get_annotations_read_status": "null_return",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "configuration": "De base",
+      "model_scope": "2b8452c84962d2289f23",
+      "model_identity_id": "M0001",
+      "model_identity_status": "incomplete_or_unsaved_source_state"
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan2",
+      "view_kind": "model_view",
+      "method": "IView.GetFirstAnnotation3 -> IAnnotation.GetNext3",
+      "status": "empty",
+      "reported_annotation_count": 0,
+      "extracted_annotation_count": 0,
+      "truncated": false,
+      "annotations": [],
+      "warnings": [],
+      "get_annotations_read_status": "null_return",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "configuration": "De base",
+      "model_scope": "2b8452c84962d2289f23",
+      "model_identity_id": "M0001",
+      "model_identity_status": "incomplete_or_unsaved_source_state"
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "method": "IView.GetFirstAnnotation3 -> IAnnotation.GetNext3",
+      "status": "empty",
+      "reported_annotation_count": 0,
+      "extracted_annotation_count": 0,
+      "truncated": false,
+      "annotations": [],
+      "warnings": [],
+      "get_annotations_read_status": "null_return",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "configuration": "De base",
+      "model_scope": "2b8452c84962d2289f23",
+      "model_identity_id": "M0001",
+      "model_identity_status": "incomplete_or_unsaved_source_state"
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "method": "IView.GetFirstAnnotation3 -> IAnnotation.GetNext3",
+      "status": "empty",
+      "reported_annotation_count": 0,
+      "extracted_annotation_count": 0,
+      "truncated": false,
+      "annotations": [],
+      "warnings": [],
+      "get_annotations_read_status": "null_return",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "configuration": "De base",
+      "model_scope": "2b8452c84962d2289f23",
+      "model_identity_id": "M0001",
+      "model_identity_status": "incomplete_or_unsaved_source_state"
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "method": "IView.GetAnnotations",
+      "status": "returned",
+      "reported_annotation_count": 5,
+      "extracted_annotation_count": 5,
+      "truncated": false,
+      "annotations": [
+        {
+          "index": 0,
+          "annotation_name": "Objet de détail777",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "3"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 1,
+          "annotation_name": "Objet de détail778",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "4"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 2,
+          "annotation_name": "Objet de détail779",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "2"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 3,
+          "annotation_name": "Objet de détail780",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "1"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 4,
+          "annotation_name": "Objet de détail781",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "5"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        }
+      ],
+      "warnings": [],
+      "get_annotations_read_status": "returned",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "configuration": "De base",
+      "model_scope": "2b8452c84962d2289f23",
+      "model_identity_id": "M0001",
+      "model_identity_status": "incomplete_or_unsaved_source_state"
+    }
+  ],
+  "notes_requested": true,
+  "note_scan_status": "returned",
+  "notes": [
+    {
+      "note_id": "N00001",
+      "sheet": "Feuille1",
+      "view": "Feuille1",
+      "view_kind": "sheet",
+      "name": "Objet de détail774",
+      "name_read_status": "returned",
+      "text": "NOT FOR MANUFACTURING",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    },
+    {
+      "note_id": "N00002",
+      "sheet": "Feuille1",
+      "view": "Feuille1",
+      "view_kind": "sheet",
+      "name": "Objet de détail775",
+      "name_read_status": "returned",
+      "text": "No sharp edges",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    },
+    {
+      "note_id": "N00003",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "name": "Objet de détail777",
+      "name_read_status": "returned",
+      "text": "3",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    },
+    {
+      "note_id": "N00004",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "name": "Objet de détail778",
+      "name_read_status": "returned",
+      "text": "4",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    },
+    {
+      "note_id": "N00005",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "name": "Objet de détail779",
+      "name_read_status": "returned",
+      "text": "2",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    },
+    {
+      "note_id": "N00006",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "name": "Objet de détail780",
+      "name_read_status": "returned",
+      "text": "1",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    },
+    {
+      "note_id": "N00007",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "name": "Objet de détail781",
+      "name_read_status": "returned",
+      "text": "5",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    }
+  ],
+  "note_view_evidence": [
+    {
+      "sheet": "Feuille1",
+      "view": null,
+      "view_kind": "title_block",
+      "method": "IDrawingDoc.Sheet -> ISheet.TitleBlock.GetNotes",
+      "title_block_accessor": "ISheet.TitleBlock",
+      "status": "no_title_block",
+      "reported_note_count": 0,
+      "extracted_note_count": 0,
+      "truncated": false,
+      "warnings": [],
+      "title_block_method_read_status": "method_unavailable"
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Feuille1",
+      "view_kind": "sheet",
+      "method": "IView.GetNotes",
+      "status": "returned",
+      "reported_note_count": 2,
+      "extracted_note_count": 2,
+      "truncated": false,
+      "warnings": []
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "method": "IView.GetNotes",
+      "status": "returned",
+      "reported_note_count": 0,
+      "extracted_note_count": 0,
+      "truncated": false,
+      "warnings": []
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan2",
+      "view_kind": "model_view",
+      "method": "IView.GetNotes",
+      "status": "returned",
+      "reported_note_count": 0,
+      "extracted_note_count": 0,
+      "truncated": false,
+      "warnings": []
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "method": "IView.GetNotes",
+      "status": "returned",
+      "reported_note_count": 0,
+      "extracted_note_count": 0,
+      "truncated": false,
+      "warnings": []
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "method": "IView.GetNotes",
+      "status": "returned",
+      "reported_note_count": 0,
+      "extracted_note_count": 0,
+      "truncated": false,
+      "warnings": []
+    },
+    {
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "method": "IView.GetNotes",
+      "status": "returned",
+      "reported_note_count": 5,
+      "extracted_note_count": 5,
+      "truncated": false,
+      "warnings": []
+    }
+  ],
+  "view_context_evidence": [
+    {
+      "view_context_id": "S001/V000",
+      "sheet_index": 1,
+      "view_index": 0,
+      "sheet": "Feuille1",
+      "view": "Feuille1",
+      "view_kind": "sheet",
+      "view_to_sheet_transform_evidence": {
+        "method": "IView.GetXform",
+        "read_status": "returned",
+        "data": {
+          "origin_sheet_mm": [
+            0.0,
+            0.0
+          ],
+          "scale": 1.0,
+          "xy_mapping": "sheet_xy_mm = origin_sheet_mm + points_view_mm_xy * scale"
+        }
+      },
+      "model_to_view_transform_evidence": {
+        "method": "IView.GetViewXform",
+        "read_status": "not_applicable_sheet_view",
+        "data": null
+      },
+      "limitations": [
+        "Les transformations de vue ne sont pas appliquées à IAnnotation.GetPosition par la sonde.",
+        "La présence d'une transformation ne démontre pas à elle seule le repère de la position d'annotation ni son alignement avec une page PDF."
+      ],
+      "model_identity_id": null,
+      "model_file_name": null,
+      "model_scope": null,
+      "configuration": null
+    },
+    {
+      "view_context_id": "S001/V001",
+      "sheet_index": 1,
+      "view_index": 1,
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "view_to_sheet_transform_evidence": {
+        "method": "IView.GetXform",
+        "read_status": "returned",
+        "data": {
+          "origin_sheet_mm": [
+            320.180227,
+            206.903438
+          ],
+          "scale": 1.0,
+          "xy_mapping": "sheet_xy_mm = origin_sheet_mm + points_view_mm_xy * scale"
+        }
+      },
+      "model_to_view_transform_evidence": {
+        "method": "IView.GetViewXform",
+        "read_status": "returned",
+        "data": {
+          "rotation_3x3": [
+            [
+              0.707106781187,
+              -0.408204055911,
+              0.5773815452
+            ],
+            [
+              0.0,
+              0.816540811886,
+              0.577287712086
+            ],
+            [
+              -0.707106781187,
+              -0.408204055911,
+              0.5773815452
+            ]
+          ],
+          "translation_mm": [
+            331.847489,
+            213.638805,
+            -9.526795
+          ],
+          "scale": 1.0
+        }
+      },
+      "limitations": [
+        "Les transformations de vue ne sont pas appliquées à IAnnotation.GetPosition par la sonde.",
+        "La présence d'une transformation ne démontre pas à elle seule le repère de la position d'annotation ni son alignement avec une page PDF."
+      ],
+      "model_identity_id": "M0001",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "model_scope": "2b8452c84962d2289f23",
+      "configuration": "De base"
+    },
+    {
+      "view_context_id": "S001/V002",
+      "sheet_index": 1,
+      "view_index": 2,
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan2",
+      "view_kind": "model_view",
+      "view_to_sheet_transform_evidence": {
+        "method": "IView.GetXform",
+        "read_status": "returned",
+        "data": {
+          "origin_sheet_mm": [
+            -134.858143,
+            408.625641
+          ],
+          "scale": 1.0,
+          "xy_mapping": "sheet_xy_mm = origin_sheet_mm + points_view_mm_xy * scale"
+        }
+      },
+      "model_to_view_transform_evidence": {
+        "method": "IView.GetViewXform",
+        "read_status": "returned",
+        "data": {
+          "rotation_3x3": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "translation_mm": [
+            -134.858143,
+            408.625641,
+            -16.5
+          ],
+          "scale": 1.0
+        }
+      },
+      "limitations": [
+        "Les transformations de vue ne sont pas appliquées à IAnnotation.GetPosition par la sonde.",
+        "La présence d'une transformation ne démontre pas à elle seule le repère de la position d'annotation ni son alignement avec une page PDF."
+      ],
+      "model_identity_id": "M0001",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "model_scope": "2b8452c84962d2289f23",
+      "configuration": "De base"
+    },
+    {
+      "view_context_id": "S001/V003",
+      "sheet_index": 1,
+      "view_index": 3,
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "view_to_sheet_transform_evidence": {
+        "method": "IView.GetXform",
+        "read_status": "returned",
+        "data": {
+          "origin_sheet_mm": [
+            -134.858143,
+            295.74674
+          ],
+          "scale": 1.0,
+          "xy_mapping": "sheet_xy_mm = origin_sheet_mm + points_view_mm_xy * scale"
+        }
+      },
+      "model_to_view_transform_evidence": {
+        "method": "IView.GetViewXform",
+        "read_status": "returned",
+        "data": {
+          "rotation_3x3": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              -0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              -0.0
+            ]
+          ],
+          "translation_mm": [
+            -134.858143,
+            312.24674,
+            0.0
+          ],
+          "scale": 1.0
+        }
+      },
+      "limitations": [
+        "Les transformations de vue ne sont pas appliquées à IAnnotation.GetPosition par la sonde.",
+        "La présence d'une transformation ne démontre pas à elle seule le repère de la position d'annotation ni son alignement avec une page PDF."
+      ],
+      "model_identity_id": "M0001",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "model_scope": "2b8452c84962d2289f23",
+      "configuration": "De base"
+    },
+    {
+      "view_context_id": "S001/V004",
+      "sheet_index": 1,
+      "view_index": 4,
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan4",
+      "view_kind": "model_view",
+      "view_to_sheet_transform_evidence": {
+        "method": "IView.GetXform",
+        "read_status": "returned",
+        "data": {
+          "origin_sheet_mm": [
+            -134.858143,
+            122.086892
+          ],
+          "scale": 1.0,
+          "xy_mapping": "sheet_xy_mm = origin_sheet_mm + points_view_mm_xy * scale"
+        }
+      },
+      "model_to_view_transform_evidence": {
+        "method": "IView.GetViewXform",
+        "read_status": "returned",
+        "data": {
+          "rotation_3x3": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              -1.0,
+              -0.0
+            ],
+            [
+              0.0,
+              0.0,
+              -1.0
+            ]
+          ],
+          "translation_mm": [
+            -134.858143,
+            122.086892,
+            16.5
+          ],
+          "scale": 1.0
+        }
+      },
+      "limitations": [
+        "Les transformations de vue ne sont pas appliquées à IAnnotation.GetPosition par la sonde.",
+        "La présence d'une transformation ne démontre pas à elle seule le repère de la position d'annotation ni son alignement avec une page PDF."
+      ],
+      "model_identity_id": "M0001",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "model_scope": "2b8452c84962d2289f23",
+      "configuration": "De base"
+    },
+    {
+      "view_context_id": "S001/V005",
+      "sheet_index": 1,
+      "view_index": 5,
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan5",
+      "view_kind": "model_view",
+      "view_to_sheet_transform_evidence": {
+        "method": "IView.GetXform",
+        "read_status": "returned",
+        "data": {
+          "origin_sheet_mm": [
+            158.627,
+            209.785115
+          ],
+          "scale": 1.0,
+          "xy_mapping": "sheet_xy_mm = origin_sheet_mm + points_view_mm_xy * scale"
+        }
+      },
+      "model_to_view_transform_evidence": {
+        "method": "IView.GetViewXform",
+        "read_status": "returned",
+        "data": {
+          "rotation_3x3": [
+            [
+              0.707106781187,
+              -0.408204055911,
+              0.5773815452
+            ],
+            [
+              0.0,
+              -0.816540811886,
+              -0.577287712086
+            ],
+            [
+              0.707106781187,
+              0.408204055911,
+              -0.5773815452
+            ]
+          ],
+          "translation_mm": [
+            146.959738,
+            203.049748,
+            9.526795
+          ],
+          "scale": 1.0
+        }
+      },
+      "limitations": [
+        "Les transformations de vue ne sont pas appliquées à IAnnotation.GetPosition par la sonde.",
+        "La présence d'une transformation ne démontre pas à elle seule le repère de la position d'annotation ni son alignement avec une page PDF."
+      ],
+      "model_identity_id": "M0001",
+      "model_file_name": "M-260061-4160.SLDASM",
+      "model_scope": "2b8452c84962d2289f23",
+      "configuration": "De base"
+    }
+  ],
+  "cylindrical_face_comparisons": [],
+  "view_line_evidence_requested": false,
+  "view_edge_visibility_comparison_requested": false,
+  "view_edge_visibility_only": false,
+  "view_line_evidence": [],
+  "warnings": [],
+  "limitations": [
+    "L'extraction ne conclut pas à elle seule qu'une annotation est un doublon ou qu'un dessin est conforme.",
+    "Les liens annotation_feature_links ne décrivent que la relation API directe annotation -> face attachée -> IFeature retourné par IFace2.GetFeature. Ils ne prouvent pas que ce feature est la caractéristique fonctionnelle visée, ni qu'il représente à lui seul une caractéristique physique complète.",
+    "same_persistent_face prouve que les deux références visent la même face cylindrique persistante dans le même modèle/configuration; l'ingénieur doit confirmer que cette face représente bien la caractéristique fonctionnelle cotée.",
+    "different_persistent_faces ne prouve pas que les annotations visent des caractéristiques physiques distinctes: une caractéristique peut être constituée de plusieurs faces.",
+    "Les empreintes SHA-256 de références sont des traces de cette lecture, pas des identifiants stables ni des clés de rapprochement.",
+    "La position d'une annotation est conservée depuis IAnnotation.GetPosition, en mm après conversion d'unités seulement; aucune transformation de vue n'est appliquée et son repère n'est pas inféré. view_context_evidence expose les transformations IView.GetXform/GetViewXform pour audit, mais ne prouve pas que ces transformations s'appliquent directement à cette position ni qu'elle correspond à un point du texte affiché sur un PDF.",
+    "L'évidence des polylignes, lorsqu'elle est demandée, décrit les lignes projetées exposées par l'API dans le mode d'affichage courant; leur présence, leur absence ou leur style ne prouve pas seul l'identité d'une caractéristique.",
+    "L'association par indice entre le tableau d'entités source et les enregistrements de polylignes GetPolylines7 suit le contrat documenté; elle ne constitue pas une identité persistante avec une arête topologique du modèle ni une preuve du rendu caché.",
+    "GetPolylines7 peut ne rien renvoyer selon le mode d'affichage et l'état de génération des vues; la sonde ne change pas le mode et ne force pas ViewZoomtofit2.",
+    "IView.HiddenEdges est lu exclusivement par son getter et reste distinct de la géométrie des arêtes occultées rendues en HLR/HLV; une liste vide ou nulle ne prouve pas l'absence de traits cachés.",
+    "GetCenterLines/GetCenterMarks et leurs lignes IDisplayData, ainsi que GetLines4/GetArcs4, sont rapportés dans des catégories séparées; les derniers ne renvoient que les segments esquissés par l'utilisateur dans la vue.",
+    "Les vues d'assemblage, références manquantes, entités silhouette et comparaisons API non prises en charge restent non résolues.",
+    "Les fragments GetText restent distincts; les observations callout API et les indicateurs (filetage, H7, FIT, profondeur, multiplicité) ne reconstruisent pas un affichage complet, ne calculent aucune limite et ne remplacent pas une validation SolidWorks native.",
+    "Les notes de vues et les notes accessibles du bloc-titre sont conservées comme texte brut; aucune note n'est filtrée ou interprétée comme profil ISO, exigence ou tolérance générale. Aucun état de visibilité ou d'export n'est exposé sans getter fiable validé.",
+    "Le parcours IView.GetAnnotations/GetFirstAnnotation* est optionnel et rapporte uniquement les membres effectivement disponibles; il n'applique aucune transformation de position ni ne modifie le dessin.",
+    "IModelDoc2.GetUnits consigne les unités d'affichage du document; cela ne prouve pas l'unité associée aux chaînes de valeurs GTol du XML. Les valeurs GTol restent brutes et non converties.",
+    "Pour une cote angulaire, angular_shorter_side_length reste null tant qu'une longueur nominale de côté court n'est pas directement établie. Aucune longueur d'arête attachée, valeur d'angle, position ou mesure voisine n'est substituée."
+  ],
+  "gdt_evidence": {
+    "schema_version": "1.0.2",
+    "views_scanned": 6,
+    "annotations_scanned": 8,
+    "datum_count": 0,
+    "datums": [],
+    "gtol_count": 0,
+    "gtols": [],
+    "sheet_format_note_count": 7,
+    "sheet_format_notes": [
+      {
+        "view": "Feuille1",
+        "annotation_name": "Objet de détail774",
+        "text": "NOT FOR MANUFACTURING"
+      },
+      {
+        "view": "Feuille1",
+        "annotation_name": "Objet de détail775",
+        "text": "No sharp edges"
+      },
+      {
+        "view": "Vue de mise en plan5",
+        "annotation_name": "Objet de détail777",
+        "text": "3"
+      },
+      {
+        "view": "Vue de mise en plan5",
+        "annotation_name": "Objet de détail778",
+        "text": "4"
+      },
+      {
+        "view": "Vue de mise en plan5",
+        "annotation_name": "Objet de détail779",
+        "text": "2"
+      },
+      {
+        "view": "Vue de mise en plan5",
+        "annotation_name": "Objet de détail780",
+        "text": "1"
+      },
+      {
+        "view": "Vue de mise en plan5",
+        "annotation_name": "Objet de détail781",
+        "text": "5"
+      }
+    ],
+    "sheet_templates": [
+      {
+        "sheet_name": "Feuille1",
+        "template_path": "R:\\Ressources\\Gabarits CAO\\Gabarit Solidworks\\Alp'_gabarit\\Fond de plan\\A3 - iso V2 - Anglais.slddrt"
+      }
+    ],
+    "warnings": []
+  },
+  "model_geometry_evidence": {
+    "schema_version": "1.4.0",
+    "model_file_name": "M-260061-4160",
+    "active_configuration": "De base",
+    "configuration_names": [
+      "De base"
+    ],
+    "read_only": true,
+    "is_weldment": false,
+    "weldment_features": [],
+    "profile_names": [],
+    "bounding_box": {
+      "status": "error",
+      "error": "(-2147352562, 'Nombre de paramètres non valide.', None, None)"
+    },
+    "cylindrical_face_count": 0,
+    "cylindrical_faces": [],
+    "planar_face_count": 0,
+    "planar_faces": [],
+    "sketch_relation_count": 0,
+    "sketch_relation_summary": {},
+    "sketch_relations": [],
+    "custom_properties": {
+      "config_name": "",
+      "property_count": 12,
+      "properties": {
+        "Client": {
+          "raw": "Schneider Electric",
+          "resolved": "Schneider Electric"
+        },
+        "Titre affaire": {
+          "raw": "M-260061",
+          "resolved": "M-260061"
+        },
+        "Sous ensemble": {
+          "raw": "4100 - Fermeture bloc",
+          "resolved": "4100 - Fermeture bloc"
+        },
+        "Description": {
+          "raw": "S-A Guidage primaire",
+          "resolved": "S-A Guidage primaire"
+        },
+        "Révision": {
+          "raw": "A",
+          "resolved": "A"
+        },
+        "Finition": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Traitement": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Dessiné par": {
+          "raw": "FSD",
+          "resolved": "FSD"
+        },
+        "Fabricant": {
+          "raw": "Alp Conception",
+          "resolved": "Alp Conception"
+        },
+        "Matériau": {
+          "raw": "",
+          "resolved": ""
+        },
+        "DateCréation": {
+          "raw": "$PRP:\"SW-Short Date\"",
+          "resolved": "24/12/2026"
+        },
+        "Masse": {
+          "raw": "\"SW-Mass@M-260061-4160.SLDASM\"",
+          "resolved": "0.24"
+        }
+      }
+    },
+    "materials_by_config": {},
+    "config_custom_properties": {
+      "De base": {
+        "config_name": "De base",
+        "property_count": 0,
+        "properties": {}
+      }
+    },
+    "through_machining_features": [],
+    "warnings": [
+      "GetBodies2(0, True) for body box failed: (-2147352562, 'Nombre de paramètres non valide.', None, None)",
+      "GetPartBox(True) failed: (-2147352562, 'Nombre de paramètres non valide.', None, None)",
+      "GetBodies2(0, True) failed: (-2147352562, 'Nombre de paramètres non valide.', None, None)",
+      "GetMaterialPropertyName2('De base') failed: (-2147352562, 'Nombre de paramètres non valide.', None, None)"
+    ]
+  },
+  "drawing_path_scope_sha256": "90ee04a0711705b0e7dce5707668891165002e206ea3fa47f2de47eb83df0f9e",
+  "drawing_source_identity": {
+    "status": "hashed",
+    "file_name": "M-260061-4160.SLDDRW",
+    "file_size_bytes": 957335,
+    "sha256": "dcb72160383cfeae96bfcddfceb0fe598d281187dcd71ccb48668018f36ce0d3",
+    "path_scope_sha256": "90ee04a0711705b0e7dce5707668891165002e206ea3fa47f2de47eb83df0f9e",
+    "hash_method": "SHA-256 of source file bytes",
+    "integrity_status": "unchanged_during_extraction",
+    "sha256_after_extraction": "dcb72160383cfeae96bfcddfceb0fe598d281187dcd71ccb48668018f36ce0d3"
+  },
+  "read_only_execution_evidence": {
+    "drawing_open_method": "ISldWorks.OpenDoc6",
+    "open_options_code": 3,
+    "open_options_meaning": [
+      "swOpenDocOptions_Silent",
+      "swOpenDocOptions_ReadOnly"
+    ],
+    "reused_previously_open_drawing": false,
+    "document_close_evidence": {
+      "method": "ISldWorks.CloseDoc",
+      "status": "closed_and_absence_verified",
+      "closed_document_title": "M-260061-4160 - Feuille1"
+    },
+    "save_or_edit_calls_made": false,
+    "source_hash_unchanged": true
+  },
+  "opened_by_extractor": true,
+  "opened_readonly_by_extractor": true,
+  "opened_by_probe": true,
+  "opened_readonly_by_probe": true
+}
