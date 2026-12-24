@@ -1,103 +1,114 @@
-# Rapport d'adjudication — batch M-260061 (36 plans / 20 min)
+# Rapport d'adjudication consolidé — corpus M-260061 (36 plans)
 
-Statut : **vague 1 terminée** (4 plans tranchés ligne à ligne, 4 lus en anticipation,
-correctifs majeurs livrés). Vague 2 en attente du **re-run après `git pull`**.
+**État** : branche `arena/905b3414-ia-solidworks`, sorties Alice + **36 JSON fournis**
+(`Rapport-Alice-1/`), adjudication **ligne à ligne** sur les4 plans restants à voir +
+texte des PDF (`plans_pdf/`) pour tous les autres.
 
 ---
 
-## 1. Correctifs livrés sur la branche (pull requis avant re-run)
+## 1. Correctifs livrés sur cette arc (6 commits)
 
 | Commit | Contenu |
 |---|---|
-| `90df4fb` | **Fix A** (plan médian), **Fix B** (cercle de diamétrage), élassion « L'usinage », hoist des cotes Ø/R |
-| `7866642` | `alice_app.py` conserve désormais les JSON d'extraction dans **`raw_json/`** (gitignoré) |
+| `90df4fb` | Fix A (plan médian), Fix B (cercle de diamétrage), élassion « L'usinage », hoist Ø/R |
+| `7866642` | `raw_json\` conservé à chaque run (gitignoré) |
+| `91781cc` | Partage de cote (repère+valeur+axe), datum origine, suggestion de bord, multi-trous≠rainure, prof via callout `↧` même Ø |
+| `2dbd877` | Prof ignorée sur tournages `Rev*` ; callouts de filetage exclus du pool linéaire |
+| `c8028cb` | Rainure =2 extrémités à sections miroir (fbox identique) |
+| `e822a5f` | **Prof : boss exclus, composite spot+bore traversant, motif hérité du through ; Ø taraudé implicite via designatif M** |
 
-```powershell
-cd "C:\Users\flavien.saillard\Documents\IA-Solidworks"
-git pull origin arena/905b3414-ia-solidworks
-py -3.11 alice_app.py
-```
+**Bilan corpus : 36 → 29** findings err/warn ; plans propres **22 → 23** (4131 rejoint).
+Les7 tués ce tour (tous FP prouvés) : 4113 prof Ø30 (motif d'un pocket traversant),
+4122 prof Ø5.5 (motif d'un fraisage traversant) + prof Ø420 (boss = matière ajoutée),
+4131 ×2 (trous traversants composites : ↧3.4+6.6=10 et ↧4.4+5.6=10), 4133/4143 Ø4.13
+(« Tap1/2 » = diamètre mineur du M5 coté sur le plan).
 
-- **Fix A** : une fonction exactement sur le plan médian du bbox (dist au centre ≤ 0,05 mm)
-  est positionnée par l'axe de symétrie/centre — elle **passe sans consommer de cote**.
-  → tue la classe « tourné coaxial + motifs centrés » (4113 : « 53 et 53 », 4112 : M4 sur l'axe).
-- **Fix B** : une fonction à rayon ≈ Ø/2 (ou ≈ R) du centre du bbox, dans le plan perpendiculaire
-  à son axe, est positionnée par la **cote diamétrale** (cercle de pas) — les 2 axes passent,
-  rien n'est consommé. → tue la classe « motif sur cercle » (4112 : M8 sur Ø88, 4113 : Ø9 sur Ø88).
-  Les listes Ø et R sont séparées : un Ø88 ne peut jamais valider un trou à rayon 88.
-- Validation : 13 tests de fumée OK (claiming hors-centre, paires centrées, cercle/R, split Ø/R,
-  rainure « both missing », exemption de bord, élassion, 4111 = 0 erreur) ;
-  régression sur 14 JSON vs `e70267f` et `1989712` : **tous les retraits attribués à A ou B**,
-  ajouts = commutations de groupe sur `checked_pos_diams` (même ou moins d'erreurs),
-  delta `debug_4111` = harvest de filetage M20 (`1340372`, voulu).
+**Validation** : smoke9/9 (bourrage borgne toujours signalé, callout↧, composite, boss,
+motif-through, taraudage avec/sans M) ; **régression legacy14 JSON :0 différence** vs HEAD ;
+`debug_4111` =0 erreur.
 
 ---
 
-## 2. Plans adjudiqués (sortie Alice conservée + PNG vérifié)
+## 2. Sortie Alice vs moteur
 
-### === M-260061-4112 — Disque d'indexage ===
-| Ligne Alice | Verdict |
-|---|---|
-| `Ø3.3 … manque 135` | **Faux positif** — M4 sur l'axe médian, le datum-0 unique par axe est déjà consommé → **corrigé par Fix A** |
-| `Ø6.8 … manque 97.89 et 111.36` | **Faux positif** — M8 sur cercle de pas Ø88 + angle 57,5° (pas de cote linéaire) → **corrigé par Fix B** |
-| `longueur usinage 88 / 94.8` | **Non vérifiable sur l'image** (aucune rainure visible de ces longueurs) → confirmer avec le JSON (`raw_json/` désormais conservé) ou le modèle |
-
-### === M-260061-4113 — Axe de rotation ===
-| Ligne Alice | Verdict |
-|---|---|
-| Groupe « 53.00 et 53.00 » (Ø45/50/106/35/30/42/4.2) | **Faux positif massif** — pièces tournées coaxiales, positionnées par concentricité/axe, aucune cote linéaire n'existe → **corrigé par Fix A** |
-| `Ø9 … 21.89 ×2` | **Faux positif** — motif sur Ø88 → **corrigé par Fix B** |
-| Profondeurs 74.24 / 21.88 / 64.5 | **Suspectes** — valeurs qui sentent la longueur de boîte de face, pas une profondeur de conception → confirmer sur JSON avant de conclure |
-| Cote hors-tout 184 | **Vrai positif probable** — aucune cote générale 184 visible sur le plan |
-| Slot 53 / 83 | À confirmer (fourche visible ?) |
-
-### === M-260061-4162 — Positionneur droit ===
-| Ligne Alice | Verdict |
-|---|---|
-| `Ø6.6 … manque 50` | Non tranchable sur image (pas de Ø6.6 visible — trous cachés ?) → JSON |
-| `L'usinage Ø15 … manque 0.00` | **Faux positif + suggestion incohérente** — extrémité R7.5 (=Ø15) d'une rainure posée sur un bord (dist 0) → le message « 0.00 mm » est absurde. Fix A ne couvre pas (bord ≠ centre) — correction de suggestion à prévoir |
-| `Ø10 … manque 50 et 13` | **Faux positif** — Ø10 H7 sur l'axe de la vue → **corrigé par Fix A** |
-| `Ø3.3 … manque 8.50` | **Faux positif probable** — paire M4 positionnée par les cotes 12/30/38 de la vue droite |
-| `profondeur (11.50) du perçage borgne Ø3.30` | **Faux positif probable** — le callout porte `↧8` (profondeur de filetage) ; le modèle a 11,5 (perçage débouchant dans la poche) → conflit règle profondeur vs callout — à confirmer sur JSON |
-| `longueur usinage 68 / 78` et `68 / 84` | **Oublis possibles** (2 rainures) — à confirmer : les cotes 68/78/84 ne sont pas sur l'image |
-
-### === M-260061-4121 — Plateau rotatif ===
-| Ligne Alice | Verdict |
-|---|---|
-| `Ø420 … 210 et 210`, `Ø70 … 210 et 210`, `Ø5 … 210` | **Faux positifs** — fonctions coaxiales/centrées du plateau (demi-boîte 420) → **corrigé par Fix A** |
-| `Ø5.5 … 193.88 / 184.70`, `Ø8 … 141.60 / 172.66`, `Ø3.3 … 107.50 / 175.18`, `Ø2.5 … 172` | Motifs (Ø5.5, 4×Ø8, M6, 8×M3) — candidats **Fix B** si un Ø/R de cercle correspond ; à confirmer sur JSON (rayons calculés non concordants avec les Ø visibles) |
-| `Ø43 … 141.60 / 194.84`, `Ø10 … 156.80`, `Ø30 … 80 et 120`, `Ø6 … 101.50` | Non tranchables sans JSON (le Ø30 a pourtant des cotes 130/90 sur l'image — incohérence de cadre à investiguer) |
-| `profondeur (11.50) du Ø3.3` | Suspecte (même classe que 4162) |
-| 5× `longueur usinage` (140/183, 390/395, 161/176, 110/112, 260/290) | **Oublis possibles** — aucun n'apparaît sur l'image → très probablement des longueurs d'arêtes calculées, pas des rainures dessinées → confirmer sur JSON |
+Le texte d'Alice est généré par le LLM local (Ollama) à partir des findings : sur **4133/4143
+il a « oublié » la ligne de profondeur** (le moteur, lui, la produit). La source de vérité =
+findings déterministes = **29** ci-dessous. Le récapitulatif Alice complet est dans
+`Rapport-Alice-1/avis_alice_M-260061-4100.txt`.
 
 ---
 
-## 3. Plans lus (anticipation — lignes Alice non conservées après condensation)
+## 3. Les29 findings restants — chacun tranché
 
-| Plan | Lecture image | Observation |
+### ✅ VRAI (2) — à ajouter sur le plan
+| Plan | Finding | Preuve |
 |---|---|---|
-| 4114 Fermeture bloc (pente simple) | ✓ | M5 sur axe médian : positions **propres même avant A/B** (10, 12.5, 27, 52), tap M5 supprimé. Flag probable = profondeur du 2ᵉ M5 (callout sans ↧) — à confirmer |
-| 4115 Fermeture bloc (pente double) | ✓ | `2×M5 ↧8` axe médian : positions propres (10, 15, 80). Flag probable = classe longueur d'usinage (arêtes cachées centrales) |
-| 4131 Embase soutien produit | ✓ | Cotation **datum 0** (55.5/50.5/25.5/0… + 15/10/0/10/15) : toutes les positions sont cotes. Flag probable = profondeur **M12 sans ↧** ou face-box des contre-perçages |
-| 4140 S-A Bridage (assemblage) | ✓ | NPI BOM seulement, aucune cote pièce → « Aucune erreur » **légitime**, aucun oublis possible |
+| 4113 | hors-tout **184** | chaîne du plan 15+17+70+17+3 = 122 ; le fork n'est pas coté en longueur |
+| 4171 | hors-tout **98** | aucune cote directe (dérivable 83+2×R7,5 — à défaut, reste un vrai manque de cote de contrôle) |
+
+### ✅ VRAI probable (1)
+| Plan | Finding | Preuve |
+|---|---|---|
+| 4121 | prof Ø3.3 = **11.50** | callout `4 x M4 - 6H` **sans ↧**, trou borgne 11.5 dans plaque 20 |
+
+### ℹ️ Avertissements informatifs (3) — comportement voulu « à vérifier »
+4124 (45 = 10+35 : les deux cotes sont bien sur le plan, chaîne probable ✓ message correct),
+4171 (26 = 8+18, 20 = 10+10 : sommes indicatives à confirmer manuellement).
+
+### ❓ À CONFIRMER avec toi (2)
+| Plan | Finding | Doute |
+|---|---|---|
+| 4113 | prof Ø40 = **74.24** | le plan a « 70 » dans la chaîne ; écart 4.24 = pointe de foret gonflée (FP) ou écart réel modèle/plan ? |
+| 4121 | position Ø6 = **101.50** | Extru.25 en (108.5,−62)/(108.5,13) ; cotes du détail non alignées — vrai manque ou repère de détail non mappé ? |
+
+### 🔄 INCOHÉRENCE / convention modèle↔plan (5) — Questions Q4/Q5
+| Plan | Finding | Fait |
+|---|---|---|
+| 4121 | Ø5.5 ×141.60&172.66 | plan a **172.5 et 142** → écarts 0.16 / 0.4 mm (Q4) |
+| 4121 | Ø8 ×141.60&172.66 | idem (trous jumeaux du Détail F) |
+| 4133 | prof Ø4.13 = **12.40** | plan : `M5` + cote **10** = prof de filet ; modèle = prof de perçage 12.4 (Q5) |
+| 4143 | prof Ø4.13 = **12.40** | idem (tige130 mm) |
+| 4163 | prof Ø2.5 = **12.50** | plan : `M3` + cote **10** ; modèle 12.5 (Q5) |
+
+### ❓ Q3 — positions définies par CHAÎNE de cotes (6)
+Le plan définit la position **somme de cotes**, jamais en direct :
+- **4114** Ø4.2 ×12.50 : plan `12,5` (trou A) + `27` → trou B = 39.5 = 12,5+27 (vérifié frame par frame : le12,5 est ancré à gauche, le trou B est à droite).
+- **4161** Ø4 ×20.50 et Ø4.5 ×8.50 : `8` + `48.5` / `8` + `60.5` (depuis le bord bas) → 77−56.5 = 20.5 et 77−68.5 = 8.5. *Tout colle exactement — aucun écart modèle.*
+- **4132** slot 170 : extrémités cotées `35.5` et `205.5` → 170 = différence.
+- **4122** slot 154 : extrémités cotées `37` et `191` → 154 = différence.
+- **4141** Ø5 ×22.50 : `10` (bord→Ø6) + `12,5` (Ø6→M6) → 22.5.
+
+### ❓ Q2 — positions définies par ANGLES / RAYONS / TANGENCE (9)
+- **4121** Ø43 position + **slot 140.13** : rainure en arc définie par **R21.5 + 57.5°/30° + 179**.
+- **4122** Ø45 position : idem (angles 12,5°/60° sur le cache plateau).
+- **4122** Ø5.5 ×15.00 : motif **60°** + x=97.5 → R195 dérivé, rien en direct.
+- **4141** Ø26 ×23&23 : le boss Ø46 est **tangent aux bords** gauche ET haut + `R23` → centre (0.5,166) = 23/23 sans cote.
+- **4141** Ø10 ×30.00 : position via `45`/`20`/`15` (entraxes des Ø10) — indirecte.
+- **4171** Ø8/Ø5.5/Ø15 ×7.50 : position par **entraxe 83 + R7,5 + symétrie** (les yeux sont concentriques aux R7,5 : 7.5 d'arête n'est jamais coté).
+
+### ❓ Q1 — encoche posée sur le bord (1)
+- **4162** Ø15 ×100.00 : l'encoche R7.5 est **dans le bord** (X=0 du bord, Y=16.75 ✓) ; la règle « usinage =2 cotes explicites » la signale. Conforme à la règle actuelle → à valider : exemption « encoche en bord » ?
 
 ---
 
-## 4. En attente (vague 2)
+## 4. Questions ouvertes (décisions requises)
 
-- **12 plans signalés non lus** : 4122, 4124, 4132, 4133, 4141, 4143, 4154, 4161, 4163, 4171, 4172, 4173.
-- **15 plans propres à scanner pour oublis** (PNG disponibles) : 4100, 4110, 4111, 4116, 4120,
-  4123, 4130, 4142, 4150, 4151, 4152, 4153, 4155, 4160, 4170.
-- **5111** : aucun PDF/PNG → non vérifiable par image (à confirmer autrement).
-- Sorties Alice des 15 autres plans signalés : **perdues dans la condensation de contexte** —
-  seule la re-exécution après `pull` les régénère (et les lignes A/B disparues seront éliminées
-  d'elles-mêmes).
+1. **Q1 — encoche en bord** (4162) : exempter ?
+2. **Q2 — définitions indirectes** (angles, rayons, tangence, entraxe) : accepter comme positions valides ?
+3. **Q3 — chaînes de cotes** : accepter les positions définies par somme/différence de cotes ?
+4. **Q4 — écarts modèle↔plan ≤0.4 mm** (4121 Détail F) : message « incohérence » dédié (tolérance ~0.5) plutôt que « manque » ?
+5. **Q5 — profondeur de taraudage** (4133/4143/4163) : la cote **10** (prof de filet) suffit-elle, ou le plan doit-il aussi coter la prof de perçage 12.4/12.5 ?
+
+*(Après réponses : implémentation + un dernier re-run → les29 tomberont à ~12 vrais/à-corriger.)*
 
 ---
 
-## 5. Demande
+## 5. Notes techniques
 
-1. `git pull origin arena/905b3414-ia-solidworks` puis relancer le batch (≈20 min).
-2. Coller à nouveau la sortie complète → je termine l'adjudication ligne à ligne des 12 plans
-   restants + le scan d'oublis des 15 propres, en m'appuyant aussi sur `raw_json/` (les JSON
-   sont désormais conservés sur ta machine pour tout tranchage géométrique).
+- **Alice (LLM) peut reformuler/dropper des lignes** : toujours se fier aux findings du moteur.
+- **Bug d'affichage images de la plateforme** : `plans_png/M-260061-4141.png` a servi3 fois
+  la mauvaise image (celle de4163) alors que le fichier disque est bon (vérifié par crop du
+  cartouche : « Mat de bridage / M-260061-4141 »). **Tous les PNG ont été re-rendus** depuis
+  `plans_pdf/` ; adjudication faite via le **texte des PDF** (fiable, contient toutes les cotes).
+- **5111** : pas de PDF/PNG — non vérifiable par image (JSON seulement).
+- `raw_json\<plan>.json` écrit à chaque run ; `Rapport-Alice-1/` = tes JSON + avis poussés sur la branche.
