@@ -410,8 +410,31 @@ def _find_topological_chain(
     return None
 
 
+def _chain_axis_label(values: list[float], size_xyz: list[Any]) -> str | None:
+    """Map chain values to the model axis whose bbox extent they match."""
+    for v in values:
+        for i, s in enumerate(size_xyz[:3]):
+            try:
+                if abs(float(s) - float(v)) <= TOL_MM:
+                    return "XYZ"[i]
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _surcote_message(axis: str | None, values: list[float]) -> str:
+    vals = ";".join(_fmt_g(v) for v in values)
+    head = (
+        f"La pièce est surcotée sur {axis}, cotes en trop"
+        if axis
+        else "La pièce est surcotée, cotes en trop"
+    )
+    return f"{head} : {vals}."
+
+
 def _check_overdimensioning_chains(
     dims: list[dict[str, Any]],
+    size_xyz: list[Any] | None = None,
     tol_mm: float = TOL_MM,
     max_hops: int = 5,
 ) -> list[dict[str, Any]]:
@@ -477,17 +500,310 @@ def _check_overdimensioning_chains(
                 loop_ids = frozenset([target_aid] + [p[0] for p in matched_loop])
                 if loop_ids not in seen_loops:
                     seen_loops.add(loop_ids)
-                    vals_str = " ; ".join(
-                        f'"{p[1]:.2f} mm"' for p in matched_loop
-                    ) + f' ; "{target_v:.2f} mm"'
+                    loop_vals = [p[1] for p in matched_loop] + [target_v]
+                    _ax = _chain_axis_label(loop_vals, size_xyz or [])
                     findings.append({
                         "severity": "error",
                         "rule": "OVERDIMENSIONED_CHAIN",
-                        "message": (
-                            f"Sur la vue '{view_key}', le plan est surcoté, "
-                            f"une de ces cotes est en trop : {vals_str}"
+                        "message": _surcote_message(_ax, loop_vals),
+                        "_sk": (
+                            _ax,
+                            tuple(sorted(round(float(v), 2) for v in loop_vals)),
                         ),
                     })
+    return findings
+
+
+def _interval_closure(assigned: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """Derivable interval sums from assigned runs (i..j over gap indices).
+
+    Rules: contiguous sums, and differences sharing a start or an end
+    (S(i,j) - S(i,k) = S(k+1,j) ...). Closure is monotone to a fixpoint.
+    """
+    known = set(assigned)
+    changed = True
+    while changed:
+        changed = False
+        for (i, j) in list(known):
+            for (k, l) in list(known):
+                if j + 1 == k and (i, l) not in known:
+                    known.add((i, l))
+                    changed = True
+                if l + 1 == i and (k, j) not in known:
+                    known.add((k, j))
+                    changed = True
+                if i == k:
+                    if j < l and (j + 1, l) not in known:
+                        known.add((j + 1, l))
+                        changed = True
+                    if l < j and (l + 1, j) not in known:
+                        known.add((l + 1, j))
+                        changed = True
+                if j == l:
+                    if i < k and (i, k - 1) not in known:
+                        known.add((i, k - 1))
+                        changed = True
+                    if k < i and (k, i - 1) not in known:
+                        known.add((k, i - 1))
+                        changed = True
+    return known
+
+
+def _chain_coverage(
+    cand_runs: list[list[tuple[int, int]]],
+    n: int,
+    max_states: int = 120000,
+) -> tuple[bool | None, set[tuple[int, int]], bool]:
+    """Best gap coverage over assignments (each candidate: one of its runs,
+    or skipped). Returns (full_covered, covered_singles, overflow).
+    full_covered is None when the search overflows — callers must treat
+    unknown as 'no finding' (never guess)."""
+    best: set[tuple[int, int]] = set()
+    overflow = False
+    states = 0
+
+    def rec(idx: int, assigned: frozenset[tuple[int, int]]) -> None:
+        nonlocal best, overflow, states
+        if overflow:
+            return
+        states += 1
+        if states > max_states:
+            overflow = True
+            return
+        if idx >= len(cand_runs):
+            got = {(i, i) for i in range(n)} & _interval_closure(set(assigned))
+            if len(got) >= len(best):
+                best = got
+            return
+        for run in cand_runs[idx]:
+            rec(idx + 1, assigned | {run})
+            if overflow:
+                return
+        rec(idx + 1, assigned)
+
+    rec(0, frozenset())
+    full_set = {(i, i) for i in range(n)}
+    if overflow:
+        return None, set(), True
+    return full_set <= best, best, False
+
+
+def _check_segment_chaining(
+    model_geom: dict[str, Any],
+    dims: list[dict[str, Any]],
+    under_out: dict[int, set[float]] | None = None,
+    tol_mm: float = TOL_MM,
+) -> list[dict[str, Any]]:
+    """User ruling — the chain of cotes over the whole piece (all views
+    pooled), value-based (no endpoint topology needed):
+
+    - sous-coté : the direct hors-tout cote exists but at least one segment
+      of the feature chain is not determinable (the '20 seul' case);
+    - surcoté  : a real cote is removable without losing the determination
+      of every segment (redundant cote listed by its value).
+
+    Segments = model feature spans along each bbox axis (faces PARALLEL to
+    the axis; holes excluded — their depth belongs to the depth rule).
+    Reference (parenthesised) cotes never count.
+    """
+    findings: list[dict[str, Any]] = []
+    bbox = model_geom.get("bounding_box") or {}
+    bmin = bbox.get("min_mm") or []
+    bmax = bbox.get("max_mm") or []
+    if len(bmin) != 3 or len(bmax) != 3:
+        return findings
+
+    # Real (non-reference) linear cote instances, pooled across all views.
+    cote_vals: list[float] = []
+    for d in dims:
+        parts = d.get("display_text_parts") or {}
+        prefix = str(parts.get("prefix") or "")
+        suffix = str(parts.get("suffix") or "")
+        disp_text = str(d.get("display_text") or "").strip()
+        is_paren = (
+            bool(
+                d.get("is_parenthesized")
+                or d.get("parenthesized")
+                or d.get("show_parenthesis")
+            )
+            or (prefix.startswith("(") and suffix.endswith(")"))
+            or (disp_text.startswith("(") and disp_text.endswith(")"))
+        )
+        if d.get("diametric") or d.get("is_reference_dimension") or is_paren:
+            continue
+        ref_ev = d.get("reference_dimension_evidence") or {}
+        if isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True:
+            continue
+        v = _dim_value_mm(d)
+        if v is not None and v > 0:
+            cote_vals.append(round(float(v), 3))
+    if not cote_vals:
+        return findings
+
+    for axis in (0, 1, 2):
+        try:
+            b0 = float(bmin[axis])
+            size = float(bmax[axis]) - b0
+        except (TypeError, ValueError):
+            continue
+        if size <= tol_mm:
+            continue
+        # Interior landmarks = SHOULDERS: a boundary where one qualifying
+        # face span ENDS and another BEGINS (turned/stepped features).
+        # origin_mm is the face-box START along the axis, not its centre:
+        # try both [o, o+f] and [o-f, o], keep the overlap with the bbox
+        # (ties = ambiguous orientation -> face skipped).
+        starts: dict[float, int] = {}
+        ends: dict[float, int] = {}
+
+        def _bump(table: dict[float, int], m: float) -> None:
+            key = round(m, 3)
+            for k in table:
+                if abs(k - key) <= max(tol_mm, 0.01):
+                    table[k] += 1
+                    return
+            table[key] = 1
+
+        for c in model_geom.get("cylindrical_faces") or []:
+            ax = c.get("axis") or []
+            if len(ax) != 3:
+                continue
+            try:
+                if abs(float(ax[axis])) <= 0.9:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            src_t = str(c.get("source_feature_type") or "")
+            if "Fillet" in src_t or "Round" in src_t or src_t == "HoleWzd":
+                continue
+            fname = str(c.get("source_feature_name") or "")
+            if re.search(
+                r"taraud|\btap|perçage|perfor", fname, re.IGNORECASE
+            ):
+                continue
+            fbox = c.get("face_box_size_mm") or []
+            org = c.get("origin_mm") or []
+            if len(fbox) != 3 or len(org) != 3:
+                continue
+            try:
+                o = float(org[axis])
+                f = float(fbox[axis])
+            except (TypeError, ValueError):
+                continue
+            if f <= tol_mm:
+                continue
+            b1 = b0 + size
+
+            def _ovl(sp: tuple[float, float]) -> float:
+                return max(
+                    0.0, min(sp[1], b1) - max(sp[0], b0)
+                )
+
+            # Orientation from the axis vector sign (the face extends
+            # along its own axis); fall back to the other side when the
+            # sign does not overlap the bbox (arbitrary axis directions).
+            span = (o, o + f) if float(ax[axis]) >= 0 else (o - f, o)
+            if _ovl(span) <= tol_mm:
+                span = (o - f, o) if span[0] == o else (o, o + f)
+                if _ovl(span) <= tol_mm:
+                    continue
+            lo = max(span[0], b0)
+            hi = min(span[1], b1)
+            if tol_mm < (lo - b0) < size - tol_mm:
+                _bump(starts, lo)
+            if tol_mm < (hi - b0) < size - tol_mm:
+                _bump(ends, hi)
+        interior = sorted(
+            m
+            for m in set(starts) | set(ends)
+            if starts.get(m, 0) >= 1 and ends.get(m, 0) >= 1
+        )
+        merged: list[float] = []
+        for m in interior:
+            if not merged or m - merged[-1] > max(tol_mm, 0.01):
+                merged.append(m)
+        interior = merged
+        if not interior:
+            continue
+        pts = [b0] + interior + [float(bmax[axis])]
+        gaps = [round(pts[i + 1] - pts[i], 3) for i in range(len(pts) - 1)]
+        if len(gaps) < 2 or any(g <= tol_mm for g in gaps):
+            continue
+        n = len(gaps)
+
+        def run_sum(i: int, j: int) -> float:
+            return sum(gaps[i : j + 1])
+
+        # Each real cote instance -> the gap-runs it could measure.
+        cand_pairs: list[tuple[float, list[tuple[int, int]]]] = []
+        has_total = False
+        for v in cote_vals:
+            if v > size + tol_mm:
+                continue
+            rr = [
+                (i, j)
+                for i in range(n)
+                for j in range(i, n)
+                if abs(run_sum(i, j) - v) <= tol_mm
+            ]
+            if not rr:
+                continue
+            cand_pairs.append((v, rr))
+            if any(i == 0 and j == n - 1 for i, j in rr):
+                has_total = True
+        if not cand_pairs:
+            continue
+        cand_runs = [rr for _, rr in cand_pairs]
+        full, best, overflow = _chain_coverage(cand_runs, n)
+        if full:
+            # SURCOTÉ: a cote is 'en trop' when the chain stays fully
+            # determinable without it (any individually removable cote).
+            redundant: list[float] = []
+            for idx, (v, _) in enumerate(cand_pairs):
+                rest = cand_runs[:idx] + cand_runs[idx + 1 :]
+                rf, _, ro = _chain_coverage(rest, n)
+                if rf is True:
+                    redundant.append(v)
+            if redundant:
+                ax_lbl = "XYZ"[axis]
+                findings.append({
+                    "severity": "error",
+                    "rule": "SEGMENT_CHAIN_SURCOTED",
+                    "message": _surcote_message(ax_lbl, redundant),
+                    "_sk": (
+                        ax_lbl,
+                        tuple(
+                            sorted(round(float(v), 2) for v in redundant)
+                        ),
+                    ),
+                })
+        elif has_total and not overflow:
+            # SOUS-COTÉ: total coted, but some segment is not determinable.
+            unknown = [
+                gaps[i] for i in range(n) if (i, i) not in best
+            ]
+            if unknown:
+                if under_out is not None:
+                    under_out.setdefault(axis, set()).update(unknown)
+                ax_lbl = "XYZ"[axis]
+                if len(unknown) == 1:
+                    msg = (
+                        f"La pièce est sous-cotée sur {ax_lbl} : "
+                        f"le segment de {_fmt_g(unknown[0])} mm "
+                        f"n'est pas coté."
+                    )
+                else:
+                    msg = (
+                        f"La pièce est sous-cotée sur {ax_lbl} : "
+                        "segments non cotés : "
+                        + ";".join(_fmt_g(g) for g in unknown)
+                        + "."
+                    )
+                findings.append({
+                    "severity": "error",
+                    "rule": "SEGMENT_CHAIN_UNDERCOTED",
+                    "message": msg,
+                })
     return findings
 
 
@@ -740,7 +1056,17 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         prefix_s = str(parts.get("prefix") or "").strip() if isinstance(parts, dict) else ""
         suffix_s = str(parts.get("suffix") or "").strip() if isinstance(parts, dict) else ""
         is_ref_parens = prefix_s.startswith("(") and suffix_s.endswith(")")
-        is_reference = (isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True) or is_ref_parens
+        # Parenthesised references (user ruling): the plan writes the
+        # hors-tout "entre parenthèses" for information — it does NOT count
+        # for coverage. The extraction carries the flag as show_parenthesis.
+        is_paren_flag = bool(
+            d.get("show_parenthesis") or d.get("parenthesized")
+        )
+        is_reference = (
+            (isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True)
+            or is_ref_parens
+            or is_paren_flag
+        )
         if is_reference:
             ref_dims.append(aid)
             # Reference dimensions (in parentheses) are indicative only and do not count for coverage
@@ -1195,7 +1521,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     report["findings"].extend(gdt_findings)
     report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
     report["findings"].extend(_check_material_treatment_compatibility(model_geom))
-    report["findings"].extend(_check_overdimensioning_chains(dims))
+    _size_xyz = (model_geom.get("bounding_box") or {}).get(
+        "size_xyz_mm"
+    ) or []
+    report["findings"].extend(
+        _check_overdimensioning_chains(dims, _size_xyz)
+    )
     # Commercial / extruded profile rule (e.g. Bosch 45x45, IPN 80, tubes):
     # require profile name note on drawing, suppress raw section BBox/cylinder errors.
     profile_names = model_geom.get("profile_names") or []
@@ -1793,6 +2124,23 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ),
                 })
 
+    # Segment chain analysis (user ruling) — placed after the position
+    # block: an undercotated segment gap also suppresses the duplicate
+    # "profondeur" message the depth block below would emit for the same
+    # non-hole feature length (canonical case: total20 seul).
+    _under_gaps: dict[int, set[float]] = {}
+    _seg_new = _check_segment_chaining(model_geom, dims, _under_gaps)
+    _ov_keys = {
+        f.get("_sk")
+        for f in report["findings"]
+        if f.get("rule") == "OVERDIMENSIONED_CHAIN"
+        and f.get("_sk") is not None
+    }
+    for _f in _seg_new:
+        if _f.get("_sk") is not None and _f["_sk"] in _ov_keys:
+            continue
+        report["findings"].append(_f)
+
     # Geometric blind-hole depth check via IFace2.GetBox() (100% read-only, no AccessSelections)
     part_xyz = bbox_pos.get("size_xyz_mm") or []
     # Features whose end condition defines depth by geometry (ThroughAll,
@@ -1927,15 +2275,37 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         found_depth_txt = True
                 if not found_depth_txt:
                     checked_depth_diams.add(d_key)
-                    _lbl_d = _feat_label(
-                        d_mm, _fname_c, src_t, src_t == "HoleWzd", _thread_lbl
-                    )
-                    report["findings"].append({
-                        "severity": "error",
-                        "rule": "MACHINING_DEPTH_MISSING",
-                        "message": f"Pour {_lbl_d} il manque la profondeur Z.",
-                        "_feature": _lbl_d,
-                    })
+                    # Duplicate suppression: a non-hole feature length
+                    # already reported as an undercotated chain segment
+                    # (« segments non cotés ») — the chain message wins.
+                    _skip_depth_dup = False
+                    if src_t != "HoleWzd" and _under_gaps:
+                        _cax = c.get("axis") or []
+                        if len(_cax) == 3:
+                            _dax = max(
+                                range(3),
+                                key=lambda k: abs(float(_cax[k])),
+                            )
+                            _skip_depth_dup = any(
+                                abs(float(cyl_len) - _g) <= TOL_MM
+                                for _g in _under_gaps.get(_dax, ())
+                            )
+                    if not _skip_depth_dup:
+                        _lbl_d = _feat_label(
+                            d_mm,
+                            _fname_c,
+                            src_t,
+                            src_t == "HoleWzd",
+                            _thread_lbl,
+                        )
+                        report["findings"].append({
+                            "severity": "error",
+                            "rule": "MACHINING_DEPTH_MISSING",
+                            "message": (
+                                f"Pour {_lbl_d} il manque la profondeur Z."
+                            ),
+                            "_feature": _lbl_d,
+                        })
 
     # Slot / elongated cut length check: group parallel equal-diameter cylinder ends
     # originating from the same machining feature (source_feature_name).
@@ -2109,6 +2479,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     for _f in report["findings"]:
         _f.pop("_feature", None)
         _f.pop("_pos", None)
+        _f.pop("_sk", None)
         if _f.get("rule") in (
             "HOLE_POSITION_MISSING",
             "MACHINING_DEPTH_MISSING",
