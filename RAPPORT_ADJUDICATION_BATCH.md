@@ -4,8 +4,11 @@
 les5 décisions Q1–Q5 (`ab5824f`) ont été **revalidées en production** sur le lot2
 `Rapport-Alice-2/` : **9 findings identiques à l'attendu,32/36 propres,0 faux OK/non-OK**
 (section5). Format **X/Y/Z** livré (`363b50c`, section6) ; **chaîne de cotes
-sous-coté/surcoté** livrée (`5b1e484`, section7) :7/7 cas de ta table, corpus +1 finding
-(4121, **à trancher** section7). Détail des9 (section3), décisions (section4).
+sous-coté/surcoté** livrée puis **revue sur tes3 points** (`b8cbe31`, section7) :
+cadre local X/Y/Z partout, chaînes **topologiques uniquement** (aucun mélange par la
+valeur), fixture **8/8**, corpus **18 =18 zéro delta**,4121 non signalé (vues sans
+entités communes). Image d'explication jointe : `explication_chaine_4121.png`.
+Détail des9 (section3), décisions (section4).
 Corpus : `Rapport-Alice-1/` (lot1) + `Rapport-Alice-2/` (lot2) + PDF (`plans_pdf/`).
 
 ---
@@ -146,37 +149,45 @@ noms de features.
 
 ---
 
-## 7. Phase graphe — chaîne de cotes : sous-coté / surcoté (commit `5b1e484`)
+## 7. Phase graphe — chaîne de cotes : sous-coté / surcoté (commit `b8cbe31`)
 
-Règles nouvelles, tirées de ta table de classification (axe Ø10 + épaulement Ø20,
-total20 / segments10+10) :
+Règles **revues et validées par toi** (3 points de ta réponse) :
 
-| Règle | Message | Ton cas couvert |
+**1. Cadre local, une seule et même règle.** L'axe local d'une pièce :
+plus grande dimension du bbox = **X**, dimension du milieu = **Y**, plus
+petite = **Z** (la profondeur, toujours, quel que soit l'orientation de
+la vue). Tous les messages de chaîne l'utilisent :
+« La pièce est surcotée sur X, cotes en trop : 10;10;20. ».
+
+**2. Aucun mélange de cotes.** Une chaîne part d'un point et revient au
+même point : deux cotes ne se relient **que si elles partagent un point
+de mesure** (empreinte d'entité), **jamais par la valeur**.
+
+| Règle | Message | Déclencheur |
 |---|---|---|
-| `SEGMENT_CHAIN_UNDERCOTED` | « La pièce est sous-cotée sur X : segments non cotés : 10;10. » | `20` seul (total coté, segments non déterminables) |
-| `SEGMENT_CHAIN_SURCOTED` | « La pièce est surcotée sur X, cotes en trop : 20;10;10. » | `20;10;10` (cote retirable sans perdre la détermination) |
-| `OVERDIMENSIONED_CHAIN` (existant) | reformulé au même format avec l'axe | boucles fermées topologiques |
+| `SEGMENT_CHAIN_UNDERCOTED` | « La pièce est sous-cotée sur X : segments non cotés : 10;10. » | total coté, segments non déterminables par les cotes connectées, **et aucune cote du plan (même d'une autre vue) ne peut les mesurer** |
+| `OVERDIMENSIONED_CHAIN` (reformulé) | « La pièce est surcotée sur X, cotes en trop : … » | **boucle fermée topologique** entre vues : cotes partageant leurs points d'extrémité, ≥2 sauts, somme = total ± tol — seule détection de surcoté |
 
-- **Toutes vues confondues** (pool de cotes linéaires réelles ; les références
-  entre parenthèses ne comptent **plus** — `show_parenthesis` n'était pas honoré,
-  correctif inclus, zéro impact corpus).
-- **7/7 de ta table validés** sur fixture : `10`/`10+(20)ref`/`20`/`∅` → sous
-  (dont les2 premiers via le hors-tout manquant) ; `20;10` et `10;10+(20)ref` →
-  ok (dérivation autorisée) ; `20;10;10` → surcoté listant20;10;10.
-- **Dédoublonnage** : un segment non coté n'émet plus aussi « profondeur Z »
-  (le message de chaîne prime) ; chaîne topologique et chaîne de valeurs
-  fusionnées (un seul finding).
-- **Corpus72 plans : +1 finding seulement** — **4121 à trancher** :
-  « La pièce est surcotée sur Z, cotes en trop : 20;10;10;10. »
-  Analyse : plaque20 (cote20 en vue de mise en plan) ; la vue en coupe A-A
-  porte **deux cotes de10** (les deux moitiés autour du pas à Z=10) + un10 du
-  détail E → la chaîne Z {10;10} est mesurée trois fois en plus du total →
-  **surcoté vrai** (à confirmer : le20 en trop est le candidat naturel).
-- **Limites assumées** : la direction d'une cote n'est pas extraite — le
-  rattachement se fait par **valeur** (une cote d'un autre axe de même valeur
-  peut rejoindre la chaîne ; validé sur72 plans, seul4121 remonte) ; repères =
-  **épaules partagées** de faces non-trous (une se termine + une commence) ;
-  axe du message = **axe modèle** de la chaîne.
+- Les valeurs étrangères ne servent **qu'à taire** un finding (jamais à
+  en affirmer un) : si d'autres cotes pourraient couvrir les segments,
+  on reste silencieux plutôt que de dire « non coté » à tort.
+- Références (parenthèses) exclues ; dédup « profondeur Z » conservée ;
+  un seul finding par état.
+
+**3. Validation.**
+- Fixture **8/8** : les7 cas de ta table + cas « cote d'un autre axe qui
+  partage un point » → propre.
+- Corpus72 plans : **identique à l'état validé —18 =18, zéro delta**.
+- **Pourquoi4121 n'affiche plus rien** : ses vues n'ont aucune entité
+  commune (empreintes distinctes) → aucune chaîne n'est relée, et par la
+  règle « jamais par la valeur », aucun finding. Son surplus réel de cotes
+  n'est pas détectable sans rattachement de direction — **limite assumée**.
+- Image jointe : `explication_chaine_4121.png` (la boucle10+10 vs20).
+
+**Limites assumées** : pas de direction de cote extraite (rattachement =
+empreintes partagées uniquement) ; repères = épaules partagées de faces
+non-trous ; surcoté = boucles topologiques seulement (un surplus sans
+boucle — comme4121 — n'est pas vu).
 
 ---
 
