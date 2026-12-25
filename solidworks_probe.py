@@ -6870,6 +6870,37 @@ def extract_probe(
                             entity_record["fingerprint_fallback_note"] = str(exc)
                     if entity_fingerprint is not None:
                         entity_record["reference_fingerprint_sha256"] = entity_fingerprint
+                    if type_code in (1, "1") and raw_entity is not None:
+                        # Endpoints of the attached model edge (model space,
+                        # mm): lets the analyzer chain cotes that share a
+                        # physical point (user ruling: « une chaîne part
+                        # d'un point et revient à ce même point »).
+                        try:
+                            _edge_for_pts = typed(raw_entity, "IEdge")
+                            _sv = _safe_method(_edge_for_pts, "GetStartVertex")
+                            _ev = _safe_method(_edge_for_pts, "GetEndVertex")
+                            _pts_mm = []
+                            for _vtx in (_sv, _ev):
+                                _pt = (
+                                    _safe_method(typed(_vtx, "IVertex"), "GetPoint")
+                                    if _vtx is not None
+                                    else None
+                                )
+                                if _pt is not None:
+                                    _pts_mm.append(
+                                        [round(float(_x) * 1000.0, 6) for _x in _pt]
+                                    )
+                            if len(_pts_mm) == 2:
+                                entity_record["start_mm"] = _pts_mm[0]
+                                entity_record["end_mm"] = _pts_mm[1]
+                                entity_record["endpoint_evidence"] = {
+                                    "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
+                                    "unit": "mm",
+                                }
+                        except Exception as _exc:
+                            entity_record["endpoint_error"] = (
+                                f"{type(_exc).__name__}: {str(_exc)[:160]}"
+                            )
 
                     if raw_entity is None:
                         dimension_warnings.append(f"Entité attachée {entity_index} est nulle (détachée ou non prise en charge).")

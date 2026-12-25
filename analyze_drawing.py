@@ -246,6 +246,22 @@ def _norm_thread_nominal(tok: str) -> str | None:
     return None
 
 
+_G_PIPE_DENOMS = {"1", "2", "4", "8", "16", "32", "64"}
+
+
+def _g_thread_designation(fname: str) -> str | None:
+    """« Trou taraudé G1/81 » -> « G1/8 » (SolidWorks glues an instance
+    counter to the designation, same pattern as « M201 » = M20 + counter)."""
+    m = re.search(r"G\s*\d+\s*/\s*\d+", fname or "")
+    if not m:
+        return None
+    raw = re.sub(r"\s+", "", m.group(0)).upper()
+    num, _, den = raw.partition("/")
+    if den not in _G_PIPE_DENOMS and len(den) > 1 and den[:-1] in _G_PIPE_DENOMS:
+        den = den[:-1]
+    return f"{num}/{den}"
+
+
 def _feat_label(
     d_mm: Any,
     fname: str,
@@ -262,6 +278,12 @@ def _feat_label(
             nom = _norm_thread_nominal(m.group(0))
             if nom:
                 return f"le taraudage {thread_lbl.get(nom, nom)}"
+        g = _g_thread_designation(fn)
+        if g:
+            return f"le taraudage {g}"
+        # A tapped hole must never be named after its pre-drill (Ø):
+        # « le taraudage » beats a wrong « le perçage Ø8.8 ».
+        return "le taraudage"
     if d_mm is not None and (is_hole or src_t == "HoleWzd"):
         return f"le perçage Ø{_fmt_g(d_mm)}"
     if fn and re.search(r"perçage|perfor", fn, re.IGNORECASE):
@@ -449,6 +471,47 @@ def _surcote_message(axis: str | None, values: list[float]) -> str:
     return f"{head} : {vals}."
 
 
+def _dim_geom_segment(d: dict[str, Any]) -> tuple[int, float, float] | None:
+    """(axis, start, end) of a dimension from its attached model-edge
+    endpoints (extractor start_mm/end_mm, model space, mm).
+
+    One attached edge = the edge the cote measures (span parallel to the
+    cote); two = the reference edges the cote spans between (axis = the
+    direction joining their midpoints). Returns None without endpoint
+    geometry (older extractions — callers fall back to fingerprints).
+    """
+    ae = d.get("attached_entities") or []
+    edges: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
+    for e in ae:
+        s = e.get("start_mm")
+        t = e.get("end_mm")
+        if not (isinstance(s, (list, tuple)) and isinstance(t, (list, tuple))):
+            continue
+        if len(s) != 3 or len(t) != 3:
+            continue
+        try:
+            edges.append(
+                (
+                    (float(s[0]), float(s[1]), float(s[2])),
+                    (float(t[0]), float(t[1]), float(t[2])),
+                )
+            )
+        except (TypeError, ValueError):
+            continue
+    if not edges:
+        return None
+    if len(edges) == 1:
+        a, b = edges[0]
+        axis = max(range(3), key=lambda k: abs(b[k] - a[k]))
+        lo, hi = sorted((a[axis], b[axis]))
+        return axis, lo, hi
+    m1 = tuple(sum(p[k] for p in edges[0]) / 2.0 for k in range(3))
+    m2 = tuple(sum(p[k] for p in edges[1]) / 2.0 for k in range(3))
+    axis = max(range(3), key=lambda k: abs(m2[k] - m1[k]))
+    coords = [p[axis] for ed in edges for p in ed]
+    return axis, min(coords), max(coords)
+
+
 def _check_overdimensioning_chains(
     dims: list[dict[str, Any]],
     size_xyz: list[Any] | None = None,
@@ -458,12 +521,16 @@ def _check_overdimensioning_chains(
     """Detect closed topological chains of non-reference linear dimensions.
 
     User ruling: « une chaîne de cotes part d'un point et revient à ce
-    même point » — an edge of the chain MUST be the same physical point
-    (fingerprint), across ALL views (fingerprints are view-independent).
-    Cotes are never joined by value alone, so directions cannot mix.
+    même point » — chain members MUST share a physical point, never a
+    value. Two point-based topologies:
+
+    - endpoint geometry (extractor start_mm/end_mm): shared coordinates
+      on the measurement axis, scoped per view (the plan's own chains);
+    - endpoint fingerprints for older extractions without geometry.
     """
     findings: list[dict[str, Any]] = []
     all_edges: list[tuple[str, str, float, str, dict[str, Any]]] = []
+    geom_segs: list[tuple[str, int, float, float, float, str]] = []
     for d in dims:
         parts = d.get("display_text_parts") or {}
         prefix = str(parts.get("prefix") or "")
@@ -479,15 +546,21 @@ def _check_overdimensioning_chains(
         v = _dim_value_mm(d)
         if v is None or v <= 0:
             continue
-        ae = d.get("attached_entities") or []
-        if len(ae) != 2:
-            continue
-        fp0 = ae[0].get("reference_fingerprint_sha256")
-        fp1 = ae[1].get("reference_fingerprint_sha256")
-        if not fp0 or not fp1 or fp0 == fp1:
-            continue
         aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
-        all_edges.append((fp0, fp1, v, aid, d))
+        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        ae = d.get("attached_entities") or []
+        if len(ae) == 2:
+            fp0 = ae[0].get("reference_fingerprint_sha256")
+            fp1 = ae[1].get("reference_fingerprint_sha256")
+            if fp0 and fp1 and fp0 != fp1:
+                all_edges.append((fp0, fp1, v, aid, d))
+        gseg = _dim_geom_segment(d)
+        if gseg is not None:
+            g_axis, g_s, g_e = gseg
+            # The edge span must equal the cote value: a lone REFERENCE
+            # edge (perpendicular to the cote) never equals it → rejected.
+            if abs((g_e - g_s) - v) <= tol_mm:
+                geom_segs.append((view_key, g_axis, g_s, g_e, v, aid))
 
     seen_loops: set[frozenset[str]] = set()
     edges = all_edges
@@ -521,8 +594,63 @@ def _check_overdimensioning_chains(
                 loop_ids = frozenset([target_aid] + [p[0] for p in matched_loop])
                 if loop_ids not in seen_loops:
                     seen_loops.add(loop_ids)
-                    loop_vals = [p[1] for p in matched_loop] + [target_v]
+                    loop_vals = [target_v] + [p[1] for p in matched_loop]
                     _ax = _chain_axis_label(loop_vals, size_xyz or [])
+                    findings.append({
+                        "severity": "error",
+                        "rule": "OVERDIMENSIONED_CHAIN",
+                        "message": _surcote_message(_ax, loop_vals),
+                    })
+
+    # Geometry path — shared endpoint coordinates, scoped per view (a
+    # chain lives on ONE view of the plan; a same overall cote repeated
+    # in another view is DUPLICATE_DIM_ACROSS_VIEWS' business).
+    local_labels = _local_axis_labels(size_xyz or [])
+    by_view_axis: dict[tuple[str, int], list[tuple[str, int, float, float, float, str]]] = {}
+    for g in geom_segs:
+        by_view_axis.setdefault((g[0], g[1]), []).append(g)
+    for (view_key, g_axis), segs in by_view_axis.items():
+        if len(segs) < 2:
+            continue
+
+        def _nk(x: float) -> int:
+            return round(x, 3)
+
+        adj: dict[int, list[tuple[int, float, str]]] = {}
+        for _, _, s, e, v, aid in segs:
+            adj.setdefault(_nk(s), []).append((_nk(e), v, aid))
+            adj.setdefault(_nk(e), []).append((_nk(s), v, aid))
+        for _, _, s, e, target_v, target_aid in segs:
+            src, dst = _nk(s), _nk(e)
+            stack: list[tuple[int, float, set[int], list[tuple[str, float]]]] = [
+                (src, 0.0, {src}, [])
+            ]
+            matched_path: list[tuple[str, float]] | None = None
+            while stack:
+                node, total, visited, path = stack.pop()
+                if (
+                    node == dst
+                    and len(path) >= 2
+                    and abs(total - target_v) <= tol_mm
+                ):
+                    matched_path = path
+                    break
+                if len(path) >= max_hops or total >= target_v + tol_mm:
+                    continue
+                for nxt, val, aid in adj.get(node, []):
+                    if aid == target_aid or nxt in visited:
+                        continue
+                    nxt_total = total + val
+                    if nxt_total <= target_v + tol_mm:
+                        stack.append(
+                            (nxt, nxt_total, visited | {nxt}, path + [(aid, val)])
+                        )
+            if matched_path is not None:
+                loop_ids = frozenset([target_aid] + [p[0] for p in matched_path])
+                if loop_ids not in seen_loops:
+                    seen_loops.add(loop_ids)
+                    loop_vals = [target_v] + [p[1] for p in matched_path]
+                    _ax = local_labels.get(g_axis)
                     findings.append({
                         "severity": "error",
                         "rule": "OVERDIMENSIONED_CHAIN",
@@ -1551,7 +1679,28 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 if is_fillet:
                     msg = f"Il manque la cote du rayon R{diam/2.0:.2f} mm sur le plan."
                 else:
-                    msg = f"Il manque la cote du diamètre Ø{diam:.2f} mm sur le plan."
+                    # A tapped hole's missing cote is the THREAD callout,
+                    # never its pre-drill Ø (« Trou taraudé G1/81 » → the
+                    # plan must carry « G1/8 », not « Ø8.80 »).
+                    _is_tap_face = False
+                    _tap_desig: str | None = None
+                    for c in cylinders:
+                        if not isinstance(c.get("diameter_mm"), (int, float)):
+                            continue
+                        if abs(float(c["diameter_mm"]) - diam) > 0.02:
+                            continue
+                        _fn_g = str(c.get("source_feature_name") or "")
+                        if re.search(r"taraud|\btap", _fn_g, re.IGNORECASE):
+                            _is_tap_face = True
+                            _d_g = _g_thread_designation(_fn_g)
+                            if _d_g:
+                                _tap_desig = _d_g
+                                break
+                    if _is_tap_face:
+                        _suffix = f" {_tap_desig}" if _tap_desig else ""
+                        msg = f"Il manque la cote du taraudage{_suffix} sur le plan."
+                    else:
+                        msg = f"Il manque la cote du diamètre Ø{diam:.2f} mm sur le plan."
                 report["findings"].append({
                     "severity": "warning" if downgrade_machined_errors else "error",
                     "rule": "CYLINDER_DIAMETER_MISSING",
@@ -2482,13 +2631,16 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if d.get("is_reference_dimension") or is_paren:
             continue
         ae = d.get("attached_entities") or []
-        if len(ae) != 2:
+        if len(ae) not in (1, 2):
             continue
-        fp0 = ae[0].get("reference_fingerprint_sha256")
-        fp1 = ae[1].get("reference_fingerprint_sha256")
-        if not fp0 or not fp1 or fp0 == fp1:
+        fps = [
+            str(e.get("reference_fingerprint_sha256") or "")
+            for e in ae
+        ]
+        fps = [f for f in fps if f]
+        if not fps or len(set(fps)) != len(fps):
             continue
-        key = tuple(sorted([fp0, fp1]))
+        key = tuple(sorted(set(fps)))
         vkey = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
         v = _dim_value_mm(d)
         if v is None:

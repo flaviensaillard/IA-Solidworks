@@ -189,6 +189,29 @@ empreintes partagées uniquement) ; repères = épaules partagées de faces
 non-trous ; surcoté = boucles topologiques seulement (un surplus sans
 boucle — comme4121 — n'est pas vu).
 
+### Plan de test « pièce test 2 » (M-260060) — 3 correctifs
+
+1. **Nommmage taraudage** : un trou taraudé ne réclame plus jamais son
+   préperçage — « Il manque la cote du **taraudage G1/8** sur le plan. » et
+   « Pour le **taraudage G1/8** il manque la profondeur Z et la position en
+   X et en Y. » au lieu de « Ø8.80 » / « perçage Ø8.8 ». La désignation est
+   lue dans le nom du feature, compteur SolidWorks géré
+   (« Trou taraudé G1/81 » → « G1/8 », même logique que « M201 » → M20).
+2. **Surcoté par points partagés** : l'extracteur expose maintenant les
+   points de bout des arêtes attachées (`start_mm`/`end_mm`) ; les boucles
+   se construisent par **coordonnées partagées, vue par vue** (jamais par
+   la valeur) → sur ce plan : « La pièce est surcotée sur **X**, cotes en
+   trop : 100;50;50. » et « … sur **Y** … » (le 100 = 50+50 dans les deux
+   sens). **Ré-extraction nécessaire** pour bénéficier du point 2 (les
+   extraits existants n'ont pas les points).
+3. **Doublon inter-vues** : `DUPLICATE_DIM_ACROSS_VIEWS` accepte les cotes
+   à une entité attachée → « La cote 100.00 mm est cotée en double entre la
+   vue de mise en plan1 et la plan2 » (le 100 répété entre les deux vues).
+
+Validé : plan test 2 (avec points injectés) 6/6 attendus, fixture **8/8**
+(message de boucle au format de ton exemple : « cotes en trop : 20;10;10 »),
+corpus **18 = 18, zéro delta**.
+
 ---
 
 ## 8. Notes techniques
