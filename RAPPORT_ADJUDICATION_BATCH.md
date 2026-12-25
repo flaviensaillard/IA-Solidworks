@@ -246,6 +246,9 @@ nommé), JSON simulé ré-extrait (position X manquante détectée,
 profondeur fusionnée), fixture **8/8**, corpus **18 = 18 par règle**
 (seul le texte bbox précise l'axe, ex. 4113/4171 « sur X »).
 
+**Validation utilisateur (pièce test 2-2) : sortie conforme point par
+point — « tout juste ». Code validé bon par l'utilisateur.**
+
 ---
 
 ## 8. Notes techniques
