@@ -1444,10 +1444,80 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     bbox = model_geom.get("bounding_box") or {}
     bbox_missing: list[float] = []
     bbox_sizes = bbox.get("size_sorted_desc_mm") or []
-    for sz in bbox_sizes:
-        sz_f = float(sz)
-        if not _value_present(sz_f, dim_values_mm):
-            chain = _find_topological_chain(sz_f, dims)
+
+    # Axis-aware presence (« pièce test 2 »): a cote whose endpoint
+    # geometry pins it to an axis only proves THAT axis — the notch 50s
+    # measured along X/Y must not « cover » the missing thickness 50 (Z).
+    # Cotes without geometry (older extractions) and axis-less callout
+    # values (Ø, tap drills) keep counting for every axis, as before.
+    _pinned_by_axis: dict[int, list[float]] = {0: [], 1: [], 2: []}
+    _axisless_vals: list[float] = []
+    for _d in dims:
+        _ref_ev = _d.get("reference_dimension_evidence") or {}
+        _parts = _d.get("display_text_parts")
+        _pfx = (
+            str(_parts.get("prefix") or "").strip()
+            if isinstance(_parts, dict)
+            else ""
+        )
+        _sfx = (
+            str(_parts.get("suffix") or "").strip()
+            if isinstance(_parts, dict)
+            else ""
+        )
+        if (
+            (isinstance(_ref_ev, dict) and _ref_ev.get("is_reference") is True)
+            or (_pfx.startswith("(") and _sfx.endswith(")"))
+            or bool(_d.get("show_parenthesis") or _d.get("parenthesized"))
+        ):
+            continue
+        _seg_ax = _dim_geom_segment(_d)
+        _v = _dim_value_mm(_d)
+        if _v is not None:
+            if _seg_ax is None:
+                _axisless_vals.append(round(_v, 4))
+            else:
+                _pinned_by_axis[_seg_ax[0]].append(round(_v, 4))
+        if isinstance(_parts, dict):
+            _combined = " ".join(str(x) for x in _parts.values() if x)
+            for _num in re.findall(
+                r"<MOD-DIAM>\s*(\d+(?:[.,]\d+)?)", _combined
+            ):
+                try:
+                    _axisless_vals.append(
+                        round(float(_num.replace(",", ".")), 4)
+                    )
+                except ValueError:
+                    pass
+            for _thr in re.findall(
+                r"\b(M(?:2\.5|2|3|4|5|6|8|10|12|14|16|20|24))\b", _combined
+            ):
+                if _thr in ISO_METRIC_TAP_DRILL_MM:
+                    _axisless_vals.append(ISO_METRIC_TAP_DRILL_MM[_thr])
+
+    _xyz = bbox.get("size_xyz_mm") or []
+    _has_xyz = len(_xyz) == 3 and len(bbox_sizes) == 3
+    if _has_xyz:
+        _axis_order = sorted(range(3), key=lambda _i: -float(_xyz[_i]))
+        _axis_sizes: list[tuple[int | None, float]] = [
+            (_i, float(_xyz[_i])) for _i in _axis_order
+        ]
+    else:
+        _axis_sizes = [(None, float(_sz)) for _sz in bbox_sizes]
+
+    for _ax, sz_f in _axis_sizes:
+        if _ax is None:
+            _vals_here = dim_values_mm
+            _dims_here = dims
+        else:
+            _vals_here = _pinned_by_axis[_ax] + _axisless_vals
+            _dims_here = [
+                _dd
+                for _dd in dims
+                if (_sg2 := _dim_geom_segment(_dd)) is None or _sg2[0] == _ax
+            ]
+        if not _value_present(sz_f, _vals_here):
+            chain = _find_topological_chain(sz_f, _dims_here)
             if chain is not None:
                 view_key, chain_path = chain
                 expr = " + ".join(f"{val:.2f}" for _, val in chain_path)
@@ -1460,7 +1530,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ),
                 })
                 continue
-            sum_pair = _find_sum_pair(sz_f, dim_values_mm)
+            sum_pair = _find_sum_pair(sz_f, _vals_here)
             if sum_pair is not None:
                 report["findings"].append({
                     "severity": "warning",

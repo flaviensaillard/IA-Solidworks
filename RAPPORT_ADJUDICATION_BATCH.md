@@ -208,9 +208,18 @@ boucle — comme4121 — n'est pas vu).
    à une entité attachée → « La cote 100.00 mm est cotée en double entre la
    vue de mise en plan1 et la plan2 » (le 100 répété entre les deux vues).
 
-Validé : plan test 2 (avec points injectés) 6/6 attendus, fixture **8/8**
-(message de boucle au format de ton exemple : « cotes en trop : 20;10;10 »),
-corpus **18 = 18, zéro delta**.
+4. **Épaisseur non cotée détectée** : la présence d'une cote est
+   maintenant vérifiée **par axe** — une cote attachée géométriquement à
+   un axe ne prouve que cet axe. Les50 des encoches (mesurés en X/Y)
+   ne « couvrent » plus l'épaisseur50 (Z) du bloc : « Cote hors-tout
+   50.00 mm absente des cotes contrôlées du plan : il faut l'ajouter sur
+   le plan. » Les extraits sans points (anciens) gardent l'ancien
+   comportement valeur seule.
+
+Validé : plan test 2 (avec points injectés) 7 findings attendus (dont
+l'épaisseur manquante), fixture **8/8** (message de boucle au format de
+ton exemple : « cotes en trop : 20;10;10 »), corpus **18 = 18, zéro
+delta**.
 
 ---
 
