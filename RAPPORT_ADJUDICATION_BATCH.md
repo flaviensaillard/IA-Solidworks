@@ -286,6 +286,16 @@ Validé : 30 cas bibliothèque (trempe/T6/anodisation/cémentation/
 nitruration/zingage × grades) conformes, fixture **8/8**, corpus
 **18 = 18, zéro delta exact** (ancien CSV inclus dans la comparaison).
 
+8. **Zingage/brunissage — couverture complétée** : déjà incompatibles
+   sur inox, aluminiums, plastiques, composite et caoutchouc ; sur
+   acier (S235/C45/42CrMo4) ils restent compatibles (traitements
+   courants de l'acier). Seul trou comblé : **brunissage sur
+   cuivres/laitons** (CuZn28/CuZn36Pb3/CuSn12), zingage déjà couvert.
+
+Validé : 10 cas (cuivres + brunissage/zingage signalés, aciers +
+zingage/brunissage acceptés), fixture **8/8**, corpus **18 = 18,
+zéro delta exact**.
+
 ---
 
 ## 8. Notes techniques
