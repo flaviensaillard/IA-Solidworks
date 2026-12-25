@@ -1203,6 +1203,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
             # thread dimension (« G1/8 » stored as Ø9.728) must be named
             # as the thread, not as an anonymous « cote 9.73 mm ».
             _pos_sur = f"sur {gname}"
+            _is_thread_target = False
             _num_m = re.search(r"([0-9]+(?:[.,][0-9]+)?)\s*mm", gname)
             if _num_m:
                 try:
@@ -1241,10 +1242,11 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                         if abs(_num - _maj) <= _tol_p and any(
                             abs(_cv - _num) <= _tol_p for _cv in _cos_vals
                         ):
-                            _pos_sur = (
-                                f"sur le taraudage {_lbl_p} "
-                                f"(cote Ø{_num:.2f} mm)"
-                            )
+                            # User ruling: a thread is coted ONLY by its
+                            # designation (« G1/8 », « M6 ») — never by the
+                            # stored major-diameter value (Ø9.728).
+                            _pos_sur = f"sur le taraudage {_lbl_p}"
+                            _is_thread_target = True
                             break
                     else:
                         if gname.lstrip().startswith("Ø"):
@@ -1255,42 +1257,47 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
                     })
                 elif "CYL" in sym and stype != "cylindrical":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
                     })
                 elif ("CIRC" in sym or "CONC" in sym or "RUN" in sym) and stype == "planar":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
                     })
             if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
                 if gt_datums and "RUN" not in sym:
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_FORM_WITH_DATUM",
-                        "message": f"Sur la vue '{gview}', la tolérance de forme ({sym}) sur {gname} ne doit pas avoir de référence ({', '.join(gt_datums)}).",
+                        "message": f"Sur la vue '{gview}', la tolérance de forme ({sym}) {_pos_sur} ne doit pas avoir de référence ({', '.join(gt_datums)}).",
                     })
             elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
                 if not gt_datums:
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_MISSING_REQUIRED_DATUM",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} n'a aucune référence : il faut en ajouter une.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} n'a aucune référence : il faut en ajouter une.",
                     })
                 if "CONC" in sym:
                     raw_diam = str(parts.get("raw_text") or "")
-                    if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                    if (
+                        not _is_thread_target
+                        and "DIAM" not in raw_diam.upper()
+                        and "Ø" not in raw_diam
+                        and "⌀" not in raw_diam
+                    ):
                         findings.append({
                             "severity": "warning",
                             "rule": "GTOL_MISSING_DIAMETER_ZONE",
                             "message": (
-                                f"Sur la vue '{gview}', la concentricité sur {gname} n'a pas de symbole Ø "
+                                f"Sur la vue '{gview}', la concentricité {_pos_sur} n'a pas de symbole Ø "
                                 "devant la valeur de tolérance (ISO 1101)."
                             ),
                         })
@@ -1308,23 +1315,33 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                     })
                 if stype == "cylindrical":
                     raw_diam = str(parts.get("raw_text") or "")
-                    if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                    if (
+                        not _is_thread_target
+                        and "DIAM" not in raw_diam.upper()
+                        and "Ø" not in raw_diam
+                        and "⌀" not in raw_diam
+                    ):
                         findings.append({
                             "severity": "warning",
                             "rule": "GTOL_MISSING_DIAMETER_ZONE",
                             "message": (
-                                f"Sur la vue '{gview}', la localisation sur {gname} (axe/cylindre) n'a pas de symbole Ø "
+                                f"Sur la vue '{gview}', la localisation {_pos_sur} (axe/cylindre) n'a pas de symbole Ø "
                                 "devant la valeur de tolérance (ISO 1101)."
                             ),
                         })
             elif sym and "CONC" in sym:
                 raw_diam = str(parts.get("raw_text") or "")
-                if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                if (
+                    not _is_thread_target
+                    and "DIAM" not in raw_diam.upper()
+                    and "Ø" not in raw_diam
+                    and "⌀" not in raw_diam
+                ):
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_MISSING_DIAMETER_ZONE",
                         "message": (
-                            f"Sur la vue '{gview}', la concentricité sur {gname} n'a pas de symbole Ø "
+                            f"Sur la vue '{gview}', la concentricité {_pos_sur} n'a pas de symbole Ø "
                             "devant la valeur de tolérance (ISO 1101)."
                         ),
                     })

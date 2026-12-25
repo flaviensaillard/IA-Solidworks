@@ -235,9 +235,11 @@ delta**.
      l'axe).
    - **Épaisseur explicite** : « Cote hors-tout 50.00 mm **sur Z
      (épaisseur de la pièce)** absente… » au lieu d'un simple « 50 mm ».
-   - **Le « 9.73 » expliqué** : c'est la valeur stockée du grand diamètre
-     du G1/8, affichée « G1/8 » sur le plan — le message GTol dit
-     désormais « la localisation sur le **taraudage G1/8 (cote Ø9.73 mm)** ».
+   - **Le « 9.73 » supprimé des messages** (décision utilisateur) : un
+     taraudage ne se cote que par sa désignation (« G1/8 », « M6 »), jamais
+     par la valeur Ø9.728 stockée — le GTol dit « la localisation sur le
+     **taraudage G1/8** », et le finding « symbole Ø devant la tolérance »
+     ne se déclenche plus sur une cible taraudée.
 
 Validé retest : JSON brut (taraudage reconnu, épaisseur sur Z, GTol
 nommé), JSON simulé ré-extrait (position X manquante détectée,
