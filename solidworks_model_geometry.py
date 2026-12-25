@@ -13,6 +13,7 @@ All SOLIDWORKS COM values are read-only; no save, rebuild, or edit calls are mad
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 # SolidWorks swConstraintType_e (subset of most relevant sketch relations)
@@ -171,6 +172,26 @@ def _extract_brep_faces(
                     if params is not None:
                         ox, oy, oz, ax, ay, az, rad_m = params
                         cyl_idx += 1
+                        src_feat_type = None
+                        src_feat_name = None
+                        try:
+                            f_obj = _cast(typed, _com_value(face, "GetFeature"), "IFeature")
+                            if f_obj is not None:
+                                src_feat_type = str(_com_value(f_obj, "GetTypeName2") or "")
+                                src_feat_name = str(_com_value(f_obj, "Name") or "")
+                        except Exception:
+                            pass
+                        face_box_size_mm = None
+                        try:
+                            fb = _safe_float_list(_com_value(face, "GetBox"), 6)
+                            if fb is not None:
+                                face_box_size_mm = [
+                                    round(abs(fb[3] - fb[0]) * 1000.0, 3),
+                                    round(abs(fb[4] - fb[1]) * 1000.0, 3),
+                                    round(abs(fb[5] - fb[2]) * 1000.0, 3),
+                                ]
+                        except Exception:
+                            pass
                         cylinders.append({
                             "face_id": f"cyl_{cyl_idx:04d}",
                             "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
@@ -178,6 +199,10 @@ def _extract_brep_faces(
                             "radius_mm": round(rad_m * 1000.0, 6),
                             "diameter_mm": round(rad_m * 2000.0, 6),
                             "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                            "source_feature_type": src_feat_type,
+                            "source_feature_name": src_feat_name,
+                            "is_from_profile_feature": (src_feat_type == "WeldMemberFeat"),
+                            "face_box_size_mm": face_box_size_mm,
                         })
                 elif is_pln:
                     params = _safe_float_list(_com_value(surf, "PlaneParams"), 6)
@@ -206,11 +231,16 @@ def _extract_sketch_relations_and_weldment(
     """Walk feature tree and extract sketch relations + weldment detection."""
     relations: list[dict[str, Any]] = []
     weldment_features: list[str] = []
+    profile_names: list[str] = []
+    _profile_re = re.compile(
+        r"\b(bosch|ipn|ipe|hea|heb|upn|uap|tube|profil[ée]?|corni[èe]re|item|t-slot)\b",
+        re.IGNORECASE,
+    )
     try:
         feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
     except Exception as exc:
         warnings.append(f"FirstFeature failed: {exc}")
-        return relations, False, weldment_features
+        return relations, False, weldment_features, profile_names
 
     seen_features = 0
     while feat is not None and seen_features < 5000:
@@ -221,7 +251,13 @@ def _extract_sketch_relations_and_weldment(
             if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat", "SolidBodyFolder"):
                 if type_name in ("WeldmentFeature", "CutListFolder", "WeldMemberFeat"):
                     weldment_features.append(f"{type_name}:{feat_name}")
+                    if type_name == "WeldMemberFeat" and feat_name.strip():
+                        if feat_name.strip() not in profile_names:
+                            profile_names.append(feat_name.strip())
             if type_name in ("ProfileFeature", "3DProfileFeature"):
+                if feat_name.strip() and _profile_re.search(feat_name):
+                    if feat_name.strip() not in profile_names:
+                        profile_names.append(feat_name.strip())
                 sketch = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
                 if sketch is not None:
                     rel_mgr = _cast(typed, _com_value(sketch, "RelationManager"), "ISketchRelationManager")
@@ -246,7 +282,7 @@ def _extract_sketch_relations_and_weldment(
             feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
         except Exception:
             break
-    return relations, bool(weldment_features), weldment_features
+    return relations, bool(weldment_features), weldment_features, profile_names
 
 
 def _extract_custom_properties(
@@ -457,15 +493,26 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                         if isinstance(val, (int, float)):
                                             is_diam = False
                                             try:
-                                                prefix = str(_com_value(dd, "GetText", 0) or "")
+                                                _gt = getattr(dd, "GetText")
+                                                prefix = str(
+                                                    (_gt(0) if callable(_gt) else _gt) or ""
+                                                )
                                                 if "<MOD-DIAM>" in prefix or "Ø" in prefix or "⌀" in prefix:
                                                     is_diam = True
                                             except Exception:
                                                 pass
                                             if not is_diam:
                                                 try:
-                                                    # swDimensionType_e: swDiameterDimension = 4
-                                                    if int(_com_value(dd, "Type2")) == 4:
+                                                    if bool(_com_value(dd, "Diametric")):
+                                                        is_diam = True
+                                                except Exception:
+                                                    pass
+                                            if not is_diam:
+                                                try:
+                                                    # swDimensionType_e diameter
+                                                    # variants (4 / 5 observed on
+                                                    # cosmetic-thread dimensions)
+                                                    if int(_com_value(dd, "Type2")) in (4, 5):
                                                         is_diam = True
                                                 except Exception:
                                                     pass
@@ -525,6 +572,107 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
     }
 
 
+# swEndConditions_e values whose depth is defined by geometry, not by a
+# dimensionable value → treated like ThroughAll (no depth cote required):
+#   1 = ThroughAll (« à travers tout »)
+#   2 = ThroughNext (« jusqu'à la prochaine surface »)
+#   4 = UpToSurface (« jusqu'à la surface »)
+#   9 = legacy through value observed on HoleWzd
+_THROUGH_END_CONDS = frozenset({1, 2, 4, 9})
+
+
+def _extract_machining_depths(
+    model_doc: Any, warnings: list[str], *, typed: Any = None
+) -> list[dict[str, Any]]:
+    """Read-only extraction of blind depths for Cut/Extrude (ICE) and Hole Wizard (HoleWzd) features."""
+    depths: list[dict[str, Any]] = []
+    try:
+        feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
+    except Exception:
+        return depths
+    seen = 0
+    while feat is not None and seen < 5000:
+        seen += 1
+        try:
+            tname = str(_com_value(feat, "GetTypeName2") or "")
+            fname = str(_com_value(feat, "Name") or "")
+            if tname in ("ICE", "HoleWzd", "Cut"):
+                defn = _com_value(feat, "GetDefinition")
+                if defn is not None:
+                    end_cond = None
+                    depth_mm = None
+                    is_through = False
+                    if tname == "HoleWzd":
+                        try:
+                            hd = _cast(typed, defn, "IWizardHoleFeatureData2")
+                            end_cond = _com_value(hd, "EndCondition")
+                            if end_cond in _THROUGH_END_CONDS:
+                                is_through = True
+                            else:
+                                dv = _com_value(hd, "HoleDepth")
+                                if not isinstance(dv, (int, float)) or dv <= 0:
+                                    dv = _com_value(hd, "Depth")
+                                if isinstance(dv, (int, float)) and dv > 0:
+                                    depth_mm = round(float(dv) * 1000.0, 3)
+                        except Exception:
+                            pass
+                    else:
+                        try:
+                            ed = _cast(typed, defn, "IExtrudeFeatureData2") or defn
+                            try:
+                                end_cond = ed.GetEndCondition(True)
+                            except Exception:
+                                end_cond = _com_value(ed, "GetEndCondition", True)
+                            if end_cond in _THROUGH_END_CONDS:
+                                is_through = True
+                            else:
+                                try:
+                                    dv = ed.GetDepth(True)
+                                except Exception:
+                                    dv = _com_value(ed, "GetDepth", True)
+                                if isinstance(dv, (int, float)) and dv > 0:
+                                    depth_mm = round(float(dv) * 1000.0, 3)
+                        except Exception as exc:
+                            warnings.append(f"machining_depths '{fname}' ({tname}): {exc}")
+                    # Read-only fallback via IFeature.GetFirstDisplayDimension() (needs no AccessSelections)
+                    if not is_through and depth_mm is None:
+                        try:
+                            dd = feat.GetFirstDisplayDimension()
+                            while dd is not None:
+                                try:
+                                    dim = dd.GetDimension2(0)
+                                    if dim is not None:
+                                        full_name = str(dim.FullName or "").lower()
+                                        if any(k in full_name for k in ("d1@", "depth", "prof")):
+                                            dv = dim.SystemValue
+                                            if isinstance(dv, (int, float)) and dv > 0:
+                                                depth_mm = round(float(dv) * 1000.0, 3)
+                                                break
+                                except Exception:
+                                    pass
+                                try:
+                                    dd = feat.GetNextDisplayDimension(dd)
+                                except Exception:
+                                    break
+                        except Exception as exc:
+                            warnings.append(f"machining_depths display_dim '{fname}' ({tname}): {exc}")
+                    if is_through or depth_mm is not None:
+                        depths.append({
+                            "feature_name": fname,
+                            "feature_type": tname,
+                            "end_condition": end_cond,
+                            "depth_mm": depth_mm,
+                            "is_through": bool(is_through),
+                        })
+        except Exception:
+            pass
+        try:
+            feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
+        except Exception:
+            break
+    return depths
+
+
 def extract_model_geometry_evidence(
     model_doc: Any, model_file_name: str = "", *, typed: Any = None
 ) -> dict[str, Any]:
@@ -533,9 +681,10 @@ def extract_model_geometry_evidence(
     part_doc = _cast(typed, model_doc, "IPartDoc")
     bbox = _extract_part_box(part_doc, warnings, typed=typed)
     cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
-    sketch_relations, is_weldment, weldment_features = _extract_sketch_relations_and_weldment(
+    sketch_relations, is_weldment, weldment_features, profile_names = _extract_sketch_relations_and_weldment(
         model_doc, warnings, typed=typed
     )
+    machining_depths = _extract_machining_depths(model_doc, warnings, typed=typed)
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
     materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
 
@@ -564,6 +713,7 @@ def extract_model_geometry_evidence(
         "read_only": True,
         "is_weldment": is_weldment,
         "weldment_features": weldment_features,
+        "profile_names": profile_names,
         "bounding_box": bbox,
         "cylindrical_face_count": len(cylinders),
         "cylindrical_faces": cylinders,
@@ -575,5 +725,12 @@ def extract_model_geometry_evidence(
         "custom_properties": custom_props,
         "materials_by_config": materials,
         "config_custom_properties": config_props,
+        # Features whose depth is geometry-defined (ThroughAll / ThroughNext /
+        # UpToSurface …) → no depth cote required on the plan.
+        "through_machining_features": [
+            str(md.get("feature_name") or "")
+            for md in machining_depths
+            if md.get("is_through") and md.get("feature_name")
+        ],
         "warnings": warnings,
     }

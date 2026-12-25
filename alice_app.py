@@ -36,10 +36,10 @@ SYSTEM_PROMPT = (
     "Ne liste pas les compteurs techniques inutiles (nombre de faces planes, coaxiaux, etc.). "
     "Présente UNE ligne d'erreur par cote (ne regroupe jamais plusieurs cotes sur une même ligne). "
     "N'écris pas de détails internes SolidWorks entre parenthèses comme '(Objet de détail86)'. "
-    "Va droit au but avec des phrases concrètes et tranchées citant exactement les éléments du rapport JSON "
-    "(vue, valeur en mm, lettre de référence, matériau ou traitement s'ils posent problème). "
-    "Quand il y a des erreurs, termine par exactement : 'Sinon, je ne détecte pas d'autres erreurs.' "
-    "(ne dis jamais que le plan 'semble correct' s'il contient des erreurs). "
+    "Va droit au but avec des phrases concrètes et tranchées en reprenant UNIQUEMENT les informations présentes dans le rapport JSON "
+    "(ne mentionne jamais de lettre de référence, de vue ou de matériau s'ils ne sont pas dans le message). "
+    "N'écris JAMAIS la phrase de conclusion 'Sinon, je ne détecte pas d'autres erreurs.' : "
+    "elle sera ajoutée automatiquement à la toute fin. "
     "S'il n'y a aucune erreur ni avertissement, réponds exactement : "
     "'Aucune erreur détectée, tu peux envoyer en fabrication !' "
     "N'invente JAMAIS de valeur ou de défaut qui n'est pas dans le JSON."
@@ -47,12 +47,20 @@ SYSTEM_PROMPT = (
 
 
 def call_ollama(model: str, report: dict) -> str:
+    # Strip severity=="info" entries so the LLM never turns internal counters into fake warnings.
+    filtered_findings = [
+        f for f in (report.get("findings") or [])
+        if str(f.get("severity") or "").lower() in ("error", "warning")
+    ]
+    if not filtered_findings:
+        return "Aucune erreur détectée, tu peux envoyer en fabrication !"
+    slim_report = {"findings": filtered_findings}
     payload = {
         "model": model,
         "system": SYSTEM_PROMPT,
         "prompt": (
             "Voici le rapport JSON du plan SolidWorks à relire :\n\n"
-            + json.dumps(report, ensure_ascii=False, indent=2)
+            + json.dumps(slim_report, ensure_ascii=False, indent=2)
         ),
         "stream": False,
         "options": {"temperature": 0.2},
@@ -66,7 +74,15 @@ def call_ollama(model: str, report: dict) -> str:
     try:
         with urllib.request.urlopen(req, timeout=180) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            return str(body.get("response") or "").strip()
+            text = str(body.get("response") or "").strip()
+            closing = "Sinon, je ne détecte pas d'autres erreurs."
+            no_err = "Aucune erreur détectée, tu peux envoyer en fabrication !"
+            text = text.replace(closing, "").replace(no_err, "").replace(
+                "Aucune autre erreur détectée, tu peux envoyer en fabrication !", ""
+            ).strip()
+            if text:
+                text = f"{text}\n\n{closing}"
+            return text
     except urllib.error.URLError as exc:
         raise RuntimeError(
             f"Impossible de joindre Ollama sur {OLLAMA_URL}. Vérifie qu'Ollama est lancé.\n({exc})"
@@ -110,11 +126,14 @@ class AliceApp(ctk.CTk):
         ctrl = ctk.CTkFrame(self)
         ctrl.pack(fill="x", padx=20, pady=8)
 
-        self.file_label = ctk.CTkLabel(ctrl, text="Aucun plan sélectionné", anchor="w")
+        self.file_label = ctk.CTkLabel(ctrl, text="Aucun plan ou dossier sélectionné", anchor="w")
         self.file_label.pack(side="left", fill="x", expand=True, padx=12, pady=10)
 
-        ctk.CTkButton(ctrl, text="Parcourir…", width=110, command=self._pick_file).pack(
-            side="left", padx=6, pady=10
+        ctk.CTkButton(ctrl, text="Plan…", width=90, command=self._pick_file).pack(
+            side="left", padx=4, pady=10
+        )
+        ctk.CTkButton(ctrl, text="Dossier…", width=95, command=self._pick_folder).pack(
+            side="left", padx=4, pady=10
         )
 
         self.model_var = ctk.StringVar(value="qwen2.5:7b")
@@ -165,9 +184,27 @@ class AliceApp(ctk.CTk):
         if not path_str:
             return
         self.selected_file = Path(path_str)
+        self.selected_files = [self.selected_file]
         self.file_label.configure(text=self.selected_file.name)
         self.analyze_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
+
+    def _pick_folder(self) -> None:
+        dir_str = filedialog.askdirectory(title="Choisir un dossier contenant des plans .SLDDRW")
+        if not dir_str:
+            return
+        folder = Path(dir_str)
+        files = sorted(
+            [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".slddrw" and not p.name.startswith("~$")]
+        )
+        if not files:
+            messagebox.showwarning("Dossier vide", "Aucun fichier .SLDDRW trouvé dans ce dossier.")
+            return
+        self.selected_file = files[0]
+        self.selected_files = files
+        self.file_label.configure(text=f"{folder.name} ({len(files)} plans)")
+        self.analyze_btn.configure(state="normal")
+        self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name}")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
         self.after(0, lambda: self.status_label.configure(text=text))
@@ -184,7 +221,7 @@ class AliceApp(ctk.CTk):
         self.after(0, _update)
 
     def _start_analysis(self) -> None:
-        if not self.selected_file:
+        if not getattr(self, "selected_files", None):
             return
         self.analyze_btn.configure(state="disabled")
         self.export_btn.configure(state="disabled")
@@ -193,70 +230,106 @@ class AliceApp(ctk.CTk):
 
     def _run_pipeline(self) -> None:
         try:
-            drawing = self.selected_file
-            assert drawing is not None
+            drawings: list[Path] = list(getattr(self, "selected_files", []))
             py_exe = sys.executable
+            model = self.model_var.get()
+            sections: list[str] = []
+            ok_count = 0
+            warn_count = 0
+            err_count = 0
 
-            with tempfile.TemporaryDirectory(prefix="alice_sw_") as tmp:
-                tmp_dir = Path(tmp)
-                raw_json = tmp_dir / f"{drawing.stem}.json"
-                report_json = tmp_dir / f"rapport_{drawing.stem}.json"
+            for idx, drawing in enumerate(drawings, start=1):
+                prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
+                # Raw extraction JSONs are kept PERSISTENTLY in raw_json/
+                # (instead of the deleted temp dir) so any finding can be
+                # re-adjudicated after the run. The extractor refuses to
+                # overwrite an existing --out file: clear a stale export.
+                raw_dir = APP_DIR / "raw_json"
+                raw_dir.mkdir(exist_ok=True)
+                with tempfile.TemporaryDirectory(prefix="alice_sw_") as tmp:
+                    tmp_dir = Path(tmp)
+                    raw_json = raw_dir / f"{drawing.stem}.json"
+                    if raw_json.exists():
+                        raw_json.unlink()
+                    report_json = tmp_dir / f"rapport_{drawing.stem}.json"
 
-                # Step 1: SolidWorks native extraction (read-only)
-                self._set_status("Étape 1/3 : extraction SolidWorks en lecture seule…", "Extraction…", "#2563eb")
-                p1 = subprocess.run(
-                    [
-                        py_exe,
-                        str(APP_DIR / "solidworks_extractor.py"),
-                        str(drawing),
-                        "--include-model-geometry",
-                        "--out",
-                        str(raw_json),
-                    ],
-                    capture_output=True,
-                    text=True,
-                )
-                if p1.returncode != 0:
-                    raise RuntimeError(f"Échec de l'extracteur SolidWorks :\n{p1.stderr or p1.stdout}")
+                    # Step 1: SolidWorks native extraction (read-only)
+                    self._set_status(
+                        f"{prefix}Extraction SolidWorks : {drawing.name}…",
+                        f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Extraction…",
+                        "#2563eb",
+                    )
+                    p1 = subprocess.run(
+                        [
+                            py_exe,
+                            str(APP_DIR / "solidworks_extractor.py"),
+                            str(drawing),
+                            "--include-model-geometry",
+                            "--out",
+                            str(raw_json),
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if p1.returncode != 0:
+                        err_count += 1
+                        sections.append(f"=== {drawing.name} ===\nÉchec extraction : {p1.stderr or p1.stdout}")
+                        self._set_output("\n\n".join(sections))
+                        continue
 
-                # Step 2: Deterministic rules
-                self._set_status("Étape 2/3 : contrôle des règles déterministes…", "Analyse…", "#2563eb")
-                p2 = subprocess.run(
-                    [
-                        py_exe,
-                        str(APP_DIR / "analyze_drawing.py"),
-                        str(raw_json),
-                        "--out",
-                        str(report_json),
-                    ],
-                    capture_output=True,
-                    text=True,
-                )
-                if p2.returncode != 0:
-                    raise RuntimeError(f"Échec de analyze_drawing.py :\n{p2.stderr or p2.stdout}")
+                    # Step 2: Offline deterministic analysis
+                    self._set_status(f"{prefix}Analyse des règles : {drawing.name}…")
+                    p2 = subprocess.run(
+                        [
+                            py_exe,
+                            str(APP_DIR / "analyze_drawing.py"),
+                            str(raw_json),
+                            "--out",
+                            str(report_json),
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if p2.returncode != 0:
+                        err_count += 1
+                        sections.append(f"=== {drawing.name} ===\nÉchec analyse : {p2.stderr or p2.stdout}")
+                        self._set_output("\n\n".join(sections))
+                        continue
 
-                report = json.loads(report_json.read_text(encoding="utf-8"))
-                findings = report.get("findings") or []
-                n_err = sum(1 for f in findings if f.get("severity") == "error")
-                n_warn = sum(1 for f in findings if f.get("severity") == "warning")
+                    report = json.loads(report_json.read_text(encoding="utf-8"))
+                    findings = report.get("findings") or []
+                    has_err = any(f.get("severity") == "error" for f in findings)
+                    has_warn = any(f.get("severity") == "warning" for f in findings)
+                    if has_err:
+                        err_count += 1
+                    elif has_warn:
+                        warn_count += 1
+                    else:
+                        ok_count += 1
 
-                if n_err > 0:
-                    badge_text, color = f"{n_err} erreur(s)", "#dc2626"
-                elif n_warn > 0:
-                    badge_text, color = f"{n_warn} à vérifier", "#d97706"
+                    # Step 3: Local Ollama review
+                    self._set_status(f"{prefix}Rédaction Alice ({model}) : {drawing.name}…")
+                    review = call_ollama(model, report)
+                    if len(drawings) > 1:
+                        sections.append(f"=== {drawing.name} ===\n{review}")
+                    else:
+                        sections.append(review)
+                    self._set_output("\n\n".join(sections))
+
+            if len(drawings) > 1:
+                summary = f"Terminé : {ok_count}/{len(drawings)} OK, {warn_count} avertissement(s), {err_count} erreur(s)."
+                badge_color = "#16a34a" if (err_count == 0 and warn_count == 0) else ("#d97706" if err_count == 0 else "#dc2626")
+                self._set_status(summary, f"{ok_count}/{len(drawings)} OK", badge_color)
+            else:
+                if err_count:
+                    self._set_status("Analyse terminée avec erreur(s).", "Erreurs", "#dc2626")
+                elif warn_count:
+                    self._set_status("Analyse terminée avec avertissement(s).", "À vérifier", "#d97706")
                 else:
-                    badge_text, color = "OK", "#16a34a"
-
-                # Step 3: Ollama review by Alice
-                model = self.model_var.get()
-                self._set_status(f"Étape 3/3 : Alice relit le rapport avec {model}…", badge_text, color)
-                alice_reply = call_ollama(model, report)
-
-                self._set_output(alice_reply)
-                self._set_status(f"Analyse terminée ({n_err} erreur(s), {n_warn} avertissement(s)).", badge_text, color)
+                    self._set_status("Aucune erreur détectée.", "OK", "#16a34a")
         except Exception as exc:
-            self._set_status("Erreur pendant l'analyse.", "Erreur", "#dc2626")
             self._set_output(f"Oups, j'ai rencontré un souci :\n\n{exc}")
+            self._set_status("Erreur pendant l'analyse.", "Erreur", "#dc2626")
         finally:
             self.after(0, lambda: self.analyze_btn.configure(state="normal"))
 

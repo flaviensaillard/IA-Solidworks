@@ -24,6 +24,7 @@ import json
 import math
 import re
 import sys
+_POS_TRACE = bool(__import__("os").environ.get("POS_TRACE"))
 from pathlib import Path
 from typing import Any
 
@@ -153,6 +154,14 @@ ISO_METRIC_TAP_DRILL_MM: dict[str, float] = {
     "M24": 21.0,
     "M27": 24.0,
     "M30": 26.5,
+    # ISO metric theoretical minor diameters D1 (d - 0.866025*P) used by SolidWorks cosmetic threads
+    "M3_D1": 2.459,
+    "M4_D1": 3.242,
+    "M5_D1": 4.134,
+    "M6_D1": 4.917,
+    "M8_D1": 6.647,
+    "M10_D1": 8.376,
+    "M12_D1": 10.106,
     # ISO metric fine
     "M6X0.75": 5.2,
     "M8X1": 7.0,
@@ -217,6 +226,161 @@ def _dim_value_mm(dim: dict[str, Any]) -> float | None:
     if dim.get("angular_shorter_side_length") is not None:
         return None
     return float(val) * 1000.0
+
+
+def _fmt_g(x: Any) -> str:
+    """Shortest numeric label: 5.0 -> '5', 5.5 -> '5.5', 4.13 -> '4.13'."""
+    try:
+        return f"{float(x):g}"
+    except (TypeError, ValueError):
+        return str(x)
+
+
+def _norm_thread_nominal(tok: str) -> str | None:
+    """'M42' -> 'M4' (SolidWorks feature-instance digit), 'M2.5' -> 'M2.5'."""
+    t = tok.upper().replace(",", ".")
+    if t in ISO_METRIC_TAP_DRILL_MM:
+        return t
+    if len(t) > 2 and t[:-1] in ISO_METRIC_TAP_DRILL_MM:
+        return t[:-1]
+    return None
+
+
+_G_PIPE_DENOMS = {"1", "2", "4", "8", "16", "32", "64"}
+
+
+def _g_thread_designation(fname: str) -> str | None:
+    """« Trou taraudé G1/81 » -> « G1/8 » (SolidWorks glues an instance
+    counter to the designation, same pattern as « M201 » = M20 + counter)."""
+    m = re.search(r"G\s*\d+\s*/\s*\d+", fname or "")
+    if not m:
+        return None
+    raw = re.sub(r"\s+", "", m.group(0)).upper()
+    num, _, den = raw.partition("/")
+    if den not in _G_PIPE_DENOMS and len(den) > 1 and den[:-1] in _G_PIPE_DENOMS:
+        den = den[:-1]
+    return f"{num}/{den}"
+
+
+# ISO 228-1 G (pipe parallel) major diameters, mm — the value SolidWorks
+# stores on a cosmetic-thread dimension whose displayed text is « G1/8 ».
+_G_MAJOR_DIAMETER_MM = {
+    "G1/16": 7.723,
+    "G1/8": 9.728,
+    "G1/4": 13.157,
+    "G3/8": 16.662,
+    "G1/2": 20.955,
+    "G5/8": 22.911,
+    "G3/4": 26.441,
+    "G7/8": 30.201,
+}
+
+
+def _is_cosmetic_thread_dim(d: dict[str, Any]) -> bool:
+    return any(
+        (a or {}).get("type_name") == "cosmetic_thread"
+        or (a or {}).get("type_code") == 39
+        or (a or {}).get("selection_enum_name") == "swSelCTHREADS"
+        for a in (d.get("attached_entities") or [])
+    )
+
+
+def _plan_has_cosmetic_thread_cote(
+    fname: str, dims: list[dict[str, Any]]
+) -> bool:
+    """True when the plan carries the thread dimension of a tapped feature
+    whose designation is read from its model feature name.
+
+    The displayed designation text is not always extractable (hole callout
+    reads fail), but the dimension itself IS: a diametric cote attached to
+    a cosmetic-thread entity, valued at the designation's major diameter
+    (G: ISO 228-1 table; M: nominal). « Trou taraudé G1/81 » + a cosmetic
+    Ø9.728 cote = the plan already says « G1/8 »."""
+    fn = (fname or "").strip()
+    if not fn or not re.search(r"taraud|\btap", fn, re.IGNORECASE):
+        return False
+    g_desig = _g_thread_designation(fn)
+    g_major = _G_MAJOR_DIAMETER_MM.get(g_desig) if g_desig else None
+    m_nom: float | None = None
+    _mm = re.search(r"M\d+(?:[.,]\d+)?", fn)
+    if _mm:
+        _nom = _norm_thread_nominal(_mm.group(0))
+        if _nom:
+            try:
+                m_nom = float(_nom)
+            except ValueError:
+                m_nom = None
+    for d in dims:
+        if not _is_cosmetic_thread_dim(d):
+            continue
+        _parts = d.get("display_text_parts") or {}
+        _joined = " ".join(str(_v) for _v in _parts.values() if _v)
+        if g_desig and g_desig in re.sub(r"\s+", "", _joined).upper():
+            return True
+        v = _dim_value_mm(d)
+        if v is None:
+            continue
+        if g_major is not None and abs(float(v) - g_major) <= TOL_MM:
+            return True
+        if m_nom is not None and abs(float(v) - m_nom) <= TOL_MM:
+            return True
+    return False
+
+
+def _feat_label(
+    d_mm: Any,
+    fname: str,
+    src_t: str,
+    is_hole: bool,
+    thread_lbl: dict[str, str],
+) -> str:
+    """French feature label for the X/Y/Z reporting style:
+    « taraudage M8x1.00 », « perçage Ø5 », « usinage de la forme "…" »."""
+    fn = (fname or "").strip()
+    if fn and re.search(r"taraud|\btap", fn, re.IGNORECASE):
+        m = re.search(r"M\d+(?:[.,]\d+)?", fn)
+        if m:
+            nom = _norm_thread_nominal(m.group(0))
+            if nom:
+                return f"le taraudage {thread_lbl.get(nom, nom)}"
+        g = _g_thread_designation(fn)
+        if g:
+            return f"le taraudage {g}"
+        # A tapped hole must never be named after its pre-drill (Ø):
+        # « le taraudage » beats a wrong « le perçage Ø8.8 ».
+        return "le taraudage"
+    if d_mm is not None and (is_hole or src_t == "HoleWzd"):
+        return f"le perçage Ø{_fmt_g(d_mm)}"
+    if fn and re.search(r"perçage|perfor", fn, re.IGNORECASE):
+        mo = re.search(r"Ø\s*(\d+(?:[.,]\d+)?)", fn)
+        if mo:
+            return f"le perçage Ø{_fmt_g(mo.group(1).replace(',', '.'))}"
+        return "le perçage"
+    if fn and fn.lower() != "usinage":
+        return f"l'usinage de la forme \"{fn}\""
+    if d_mm is not None:
+        return f"le perçage Ø{_fmt_g(d_mm)}"
+    return "l'usinage"
+
+
+def _depth_axis_index(group: list[dict[str, Any]]) -> int:
+    """Model axis (0=X, 1=Y, 2=Z) of the feature; default Z (vertical)."""
+    for c in group or []:
+        ax = c.get("axis")
+        if isinstance(ax, (list, tuple)) and len(ax) == 3:
+            try:
+                return max(range(3), key=lambda k: abs(float(ax[k])))
+            except (TypeError, ValueError):
+                continue
+    return 2
+
+
+def _pos_axis_labels(depth_ax: int, missing_axes: list[int]) -> list[str]:
+    """Local frame (user ruling): depth axis -> always 'Z'; the two
+    position axes -> 'X','Y' in model-axis order, whatever the orientation."""
+    pos = [a for a in (0, 1, 2) if a != depth_ax]
+    names = {a: ("X" if i == 0 else "Y") for i, a in enumerate(pos)}
+    return [names[a] for a in sorted(missing_axes, key=lambda a: names[a])]
 
 
 def _vec_dot(a: list[float], b: list[float]) -> float:
@@ -333,14 +497,125 @@ def _find_topological_chain(
     return None
 
 
+def _local_axis_labels(size_xyz: list[Any]) -> dict[int, str]:
+    """One single rule (user ruling): rank the bbox extents — largest =
+    'X', middle = 'Y', smallest = 'Z' — so every chain message uses the
+    same local frame whatever the model orientation."""
+    try:
+        sizes = [float(s) for s in size_xyz[:3]]
+    except (TypeError, ValueError):
+        return {}
+    if len(sizes) != 3:
+        return {}
+    order = sorted(range(3), key=lambda i: (-sizes[i], i))
+    return {order[0]: "X", order[1]: "Y", order[2]: "Z"}
+
+
+def _chain_axis_label(values: list[float], size_xyz: list[Any]) -> str | None:
+    """Local label of the chain: the bbox extent a chain value matches.
+    Largest value first — the loop's total identifies the direction, a
+    smaller coincidental value must not steal the label."""
+    labels = _local_axis_labels(size_xyz)
+    for v in sorted(values, reverse=True):
+        for i, s in enumerate(size_xyz[:3]):
+            try:
+                if abs(float(s) - float(v)) <= TOL_MM:
+                    return labels.get(i)
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _surcote_message(axis: str | None, values: list[float]) -> str:
+    vals = ";".join(_fmt_g(v) for v in values)
+    head = (
+        f"La pièce est surcotée sur {axis}, cotes en trop"
+        if axis
+        else "La pièce est surcotée, cotes en trop"
+    )
+    return f"{head} : {vals}."
+
+
+def _dim_geom_segment(d: dict[str, Any]) -> tuple[int, float, float] | None:
+    """(axis, start, end) of a dimension from its attached model-edge
+    endpoints (extractor start_mm/end_mm, model space, mm).
+
+    One attached edge = the edge the cote measures (span parallel to the
+    cote); two = the reference edges the cote spans between (axis = the
+    direction joining their midpoints). Returns None without endpoint
+    geometry (older extractions — callers fall back to fingerprints).
+    """
+    ae = d.get("attached_entities") or []
+    if not ae or len(ae) > 2:
+        return None
+    edges: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
+    for e in ae:
+        s = e.get("start_mm")
+        t = e.get("end_mm")
+        # EVERY attached entity must carry endpoints: with only one of two
+        # references located, the measured span/axis cannot be established
+        # (e.g. a centerline sketch segment still missing its points).
+        if not (isinstance(s, (list, tuple)) and isinstance(t, (list, tuple))):
+            return None
+        if len(s) != 3 or len(t) != 3:
+            return None
+        try:
+            edges.append(
+                (
+                    (float(s[0]), float(s[1]), float(s[2])),
+                    (float(t[0]), float(t[1]), float(t[2])),
+                )
+            )
+        except (TypeError, ValueError):
+            return None
+    if not edges:
+        return None
+    if len(edges) == 1:
+        a, b = edges[0]
+        axis = max(range(3), key=lambda k: abs(b[k] - a[k]))
+        lo, hi = sorted((a[axis], b[axis]))
+        return axis, lo, hi
+    m1 = tuple(sum(p[k] for p in edges[0]) / 2.0 for k in range(3))
+    m2 = tuple(sum(p[k] for p in edges[1]) / 2.0 for k in range(3))
+    axis = max(range(3), key=lambda k: abs(m2[k] - m1[k]))
+    coords = [p[axis] for ed in edges for p in ed]
+    return axis, min(coords), max(coords)
+
+
+def _dim_geom_segment_checked(
+    d: dict[str, Any], tol_mm: float = TOL_MM
+) -> tuple[int, float, float] | None:
+    """Geometry segment kept only when its span equals the cote value —
+    a lone reference edge perpendicular to the cote never does, so it
+    cannot pin the cote to the wrong axis."""
+    seg = _dim_geom_segment(d)
+    if seg is None:
+        return None
+    v = _dim_value_mm(d)
+    if v is None or abs((seg[2] - seg[1]) - float(v)) > tol_mm:
+        return None
+    return seg
+
+
 def _check_overdimensioning_chains(
     dims: list[dict[str, Any]],
+    size_xyz: list[Any] | None = None,
     tol_mm: float = TOL_MM,
     max_hops: int = 5,
 ) -> list[dict[str, Any]]:
-    """Detect closed topological chains of non-reference linear dimensions in the same view."""
+    """Detect closed topological chains of non-reference linear dimensions.
+
+    User ruling: « une chaîne de cotes part d'un point et revient à ce
+    même point » — chain members MUST share a physical point, never a
+    value. Two point-based topologies:
+
+    - endpoint geometry (extractor start_mm/end_mm): shared coordinates
+      on the measurement axis, scoped per view (the plan's own chains);
+    - endpoint fingerprints for older extractions without geometry.
+    """
     findings: list[dict[str, Any]] = []
-    by_view: dict[str, list[tuple[str, str, float, str, dict[str, Any]]]] = {}
+    all_edges: list[tuple[str, str, float, str, dict[str, Any]]] = []
+    geom_segs: list[tuple[str, int, float, float, float, str]] = []
     for d in dims:
         parts = d.get("display_text_parts") or {}
         prefix = str(parts.get("prefix") or "")
@@ -356,27 +631,33 @@ def _check_overdimensioning_chains(
         v = _dim_value_mm(d)
         if v is None or v <= 0:
             continue
-        ae = d.get("attached_entities") or []
-        if len(ae) != 2:
-            continue
-        fp0 = ae[0].get("reference_fingerprint_sha256")
-        fp1 = ae[1].get("reference_fingerprint_sha256")
-        if not fp0 or not fp1 or fp0 == fp1:
-            continue
-        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
         aid = str(d.get("annotation_id") or d.get("annotation_name") or "?")
-        by_view.setdefault(view_key, []).append((fp0, fp1, v, aid, d))
+        view_key = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
+        ae = d.get("attached_entities") or []
+        if len(ae) == 2:
+            fp0 = ae[0].get("reference_fingerprint_sha256")
+            fp1 = ae[1].get("reference_fingerprint_sha256")
+            if fp0 and fp1 and fp0 != fp1:
+                all_edges.append((fp0, fp1, v, aid, d))
+        gseg = _dim_geom_segment(d)
+        if gseg is not None:
+            g_axis, g_s, g_e = gseg
+            # The edge span must equal the cote value: a lone REFERENCE
+            # edge (perpendicular to the cote) never equals it → rejected.
+            if abs((g_e - g_s) - v) <= tol_mm:
+                geom_segs.append((view_key, g_axis, g_s, g_e, v, aid))
 
     seen_loops: set[frozenset[str]] = set()
-    for view_key, edges in by_view.items():
-        if len(edges) < 3:
-            continue
+    edges = all_edges
+    if len(edges) >= 3:
         adj: dict[str, list[tuple[str, float, str]]] = {}
         for fp0, fp1, v, aid, _ in edges:
             adj.setdefault(fp0, []).append((fp1, v, aid))
             adj.setdefault(fp1, []).append((fp0, v, aid))
         for fp0, fp1, target_v, target_aid, _ in edges:
-            # First pass: exact closed loop (target shares both endpoints with chain)
+            # Strict closed topological loop only: chain MUST share both endpoints (fp0, fp1)
+            # with the target dimension. Never match unrelated chains summing numerically
+            # (prevents X+Y axis mixing false positives across multi-feature drawings).
             matched_loop = None
             stack: list[tuple[str, float, set[str], list[tuple[str, float]]]] = [
                 (fp0, 0.0, {fp0}, [])
@@ -394,41 +675,426 @@ def _check_overdimensioning_chains(
                     nxt_total = total + val
                     if nxt_total <= target_v + tol_mm:
                         stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
-            # Second pass: connected chain in the same view summing to target_v
-            # (handles target attached to another edge on the same planar face, e.g. inner vs outer circle)
-            if matched_loop is None:
-                for start_node in adj:
-                    stack = [(start_node, 0.0, {start_node}, [])]
-                    while stack:
-                        node, total, visited, path = stack.pop()
-                        if len(path) >= 2 and abs(total - target_v) <= tol_mm:
-                            matched_loop = path
-                            break
-                        if len(path) >= max_hops or total >= target_v + tol_mm:
-                            continue
-                        for nxt, val, aid in adj.get(node, []):
-                            if aid == target_aid or nxt in visited:
-                                continue
-                            nxt_total = total + val
-                            if nxt_total <= target_v + tol_mm:
-                                stack.append((nxt, nxt_total, visited | {nxt}, path + [(aid, val)]))
-                    if matched_loop is not None:
-                        break
             if matched_loop is not None:
                 loop_ids = frozenset([target_aid] + [p[0] for p in matched_loop])
                 if loop_ids not in seen_loops:
                     seen_loops.add(loop_ids)
-                    vals_str = " ; ".join(
-                        f'"{p[1]:.2f} mm"' for p in matched_loop
-                    ) + f' ; "{target_v:.2f} mm"'
+                    loop_vals = [target_v] + [p[1] for p in matched_loop]
+                    _ax = _chain_axis_label(loop_vals, size_xyz or [])
                     findings.append({
                         "severity": "error",
                         "rule": "OVERDIMENSIONED_CHAIN",
-                        "message": (
-                            f"Sur la vue '{view_key}', le plan est surcoté, "
-                            f"une de ces cotes est en trop : {vals_str}"
-                        ),
+                        "message": _surcote_message(_ax, loop_vals),
                     })
+
+    # Geometry path — shared endpoint coordinates, scoped per view (a
+    # chain lives on ONE view of the plan; a same overall cote repeated
+    # in another view is DUPLICATE_DIM_ACROSS_VIEWS' business).
+    local_labels = _local_axis_labels(size_xyz or [])
+    by_view_axis: dict[tuple[str, int], list[tuple[str, int, float, float, float, str]]] = {}
+    for g in geom_segs:
+        by_view_axis.setdefault((g[0], g[1]), []).append(g)
+    for (view_key, g_axis), segs in by_view_axis.items():
+        if len(segs) < 2:
+            continue
+
+        def _nk(x: float) -> int:
+            return round(x, 3)
+
+        adj: dict[int, list[tuple[int, float, str]]] = {}
+        for _, _, s, e, v, aid in segs:
+            adj.setdefault(_nk(s), []).append((_nk(e), v, aid))
+            adj.setdefault(_nk(e), []).append((_nk(s), v, aid))
+        for _, _, s, e, target_v, target_aid in segs:
+            src, dst = _nk(s), _nk(e)
+            stack: list[tuple[int, float, set[int], list[tuple[str, float]]]] = [
+                (src, 0.0, {src}, [])
+            ]
+            matched_path: list[tuple[str, float]] | None = None
+            while stack:
+                node, total, visited, path = stack.pop()
+                if (
+                    node == dst
+                    and len(path) >= 2
+                    and abs(total - target_v) <= tol_mm
+                ):
+                    matched_path = path
+                    break
+                if len(path) >= max_hops or total >= target_v + tol_mm:
+                    continue
+                for nxt, val, aid in adj.get(node, []):
+                    if aid == target_aid or nxt in visited:
+                        continue
+                    nxt_total = total + val
+                    if nxt_total <= target_v + tol_mm:
+                        stack.append(
+                            (nxt, nxt_total, visited | {nxt}, path + [(aid, val)])
+                        )
+            if matched_path is not None:
+                loop_ids = frozenset([target_aid] + [p[0] for p in matched_path])
+                if loop_ids not in seen_loops:
+                    seen_loops.add(loop_ids)
+                    loop_vals = [target_v] + [p[1] for p in matched_path]
+                    _ax = local_labels.get(g_axis)
+                    findings.append({
+                        "severity": "error",
+                        "rule": "OVERDIMENSIONED_CHAIN",
+                        "message": _surcote_message(_ax, loop_vals),
+                    })
+    return findings
+
+
+def _interval_closure(assigned: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    """Derivable interval sums from assigned runs (i..j over gap indices).
+
+    Rules: contiguous sums, and differences sharing a start or an end
+    (S(i,j) - S(i,k) = S(k+1,j) ...). Closure is monotone to a fixpoint.
+    """
+    known = set(assigned)
+    changed = True
+    while changed:
+        changed = False
+        for (i, j) in list(known):
+            for (k, l) in list(known):
+                if j + 1 == k and (i, l) not in known:
+                    known.add((i, l))
+                    changed = True
+                if l + 1 == i and (k, j) not in known:
+                    known.add((k, j))
+                    changed = True
+                if i == k:
+                    if j < l and (j + 1, l) not in known:
+                        known.add((j + 1, l))
+                        changed = True
+                    if l < j and (l + 1, j) not in known:
+                        known.add((l + 1, j))
+                        changed = True
+                if j == l:
+                    if i < k and (i, k - 1) not in known:
+                        known.add((i, k - 1))
+                        changed = True
+                    if k < i and (k, i - 1) not in known:
+                        known.add((k, i - 1))
+                        changed = True
+    return known
+
+
+def _chain_coverage(
+    cand_runs: list[list[tuple[int, int]]],
+    n: int,
+    max_states: int = 120000,
+) -> tuple[bool | None, set[tuple[int, int]], bool]:
+    """Best gap coverage over assignments (each candidate: one of its runs,
+    or skipped). Returns (full_covered, covered_singles, overflow).
+    full_covered is None when the search overflows — callers must treat
+    unknown as 'no finding' (never guess)."""
+    best: set[tuple[int, int]] = set()
+    overflow = False
+    states = 0
+
+    def rec(idx: int, assigned: frozenset[tuple[int, int]]) -> None:
+        nonlocal best, overflow, states
+        if overflow:
+            return
+        states += 1
+        if states > max_states:
+            overflow = True
+            return
+        if idx >= len(cand_runs):
+            got = {(i, i) for i in range(n)} & _interval_closure(set(assigned))
+            if len(got) >= len(best):
+                best = got
+            return
+        for run in cand_runs[idx]:
+            rec(idx + 1, assigned | {run})
+            if overflow:
+                return
+        rec(idx + 1, assigned)
+
+    rec(0, frozenset())
+    full_set = {(i, i) for i in range(n)}
+    if overflow:
+        return None, set(), True
+    return full_set <= best, best, False
+
+
+def _check_segment_chaining(
+    model_geom: dict[str, Any],
+    dims: list[dict[str, Any]],
+    under_out: dict[int, set[float]] | None = None,
+    tol_mm: float = TOL_MM,
+) -> list[dict[str, Any]]:
+    """User ruling — sous-coté on the chain of cotes (all views pooled):
+
+    - sous-coté : the direct hors-tout cote exists but at least one segment
+      of the feature chain is not determinable (the '20 seul' case).
+
+    Topological gate (« une chaîne part d'un point et revient à ce même
+    point »): only cotes sharing an endpoint (fingerprint) with the direct
+    hors-tout cote may join the chain — cotes of other directions/axes
+    never mix in, whatever their value. Surcoté is handled by the closed
+    topological loop rule (_check_overdimensioning_chains).
+
+    Segments = model feature spans along each bbox axis (faces PARALLEL to
+    the axis; holes excluded — their depth belongs to the depth rule).
+    Reference (parenthesised) cotes never count.
+    """
+    findings: list[dict[str, Any]] = []
+    bbox = model_geom.get("bounding_box") or {}
+    bmin = bbox.get("min_mm") or []
+    bmax = bbox.get("max_mm") or []
+    if len(bmin) != 3 or len(bmax) != 3:
+        return findings
+    try:
+        sizes_xyz = [float(bmax[i]) - float(bmin[i]) for i in range(3)]
+    except (TypeError, ValueError):
+        return findings
+    local_labels = _local_axis_labels(sizes_xyz)
+
+    # Real (non-reference) linear cote instances with their endpoints,
+    # pooled across all views.
+    cote_reals: list[tuple[float, str | None, str | None]] = []
+    for d in dims:
+        parts = d.get("display_text_parts") or {}
+        prefix = str(parts.get("prefix") or "")
+        suffix = str(parts.get("suffix") or "")
+        disp_text = str(d.get("display_text") or "").strip()
+        is_paren = (
+            bool(
+                d.get("is_parenthesized")
+                or d.get("parenthesized")
+                or d.get("show_parenthesis")
+            )
+            or (prefix.startswith("(") and suffix.endswith(")"))
+            or (disp_text.startswith("(") and disp_text.endswith(")"))
+        )
+        if d.get("diametric") or d.get("is_reference_dimension") or is_paren:
+            continue
+        ref_ev = d.get("reference_dimension_evidence") or {}
+        if isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True:
+            continue
+        v = _dim_value_mm(d)
+        if v is not None and v > 0:
+            ae = d.get("attached_entities") or []
+            f0 = (
+                ae[0].get("reference_fingerprint_sha256")
+                if len(ae) == 2
+                else None
+            )
+            f1 = (
+                ae[1].get("reference_fingerprint_sha256")
+                if len(ae) == 2
+                else None
+            )
+            cote_reals.append((round(float(v), 3), f0, f1))
+    if not cote_reals:
+        return findings
+
+    for axis in (0, 1, 2):
+        try:
+            b0 = float(bmin[axis])
+            size = float(bmax[axis]) - b0
+        except (TypeError, ValueError):
+            continue
+        if size <= tol_mm:
+            continue
+        # Topological gate (user ruling): only cotes sharing a POINT with
+        # the direct hors-tout cote join this axis's chain — cotes from
+        # other directions/axes never mix in, whatever their value.
+        totals = [
+            (v, f0, f1) for v, f0, f1 in cote_reals
+            if abs(v - size) <= tol_mm
+        ]
+        if not totals:
+            continue  # no direct total: the bbox rules own this axis
+        total_ends: set[str] = set()
+        fps_ok = False
+        for _, f0, f1 in totals:
+            if f0 and f1 and f0 != f1:
+                fps_ok = True
+                total_ends.add(f0)
+                total_ends.add(f1)
+        if fps_ok:
+            sharing = [
+                v for v, f0, f1 in cote_reals
+                if (f0 and f0 in total_ends) or (f1 and f1 in total_ends)
+            ]
+            if len(sharing) <= len(totals):
+                # No other cote touches the total's points. Either the
+                # plan really has only the total (case '20 seul'), or the
+                # segments live in another view whose fingerprints do not
+                # link here (4121) — with other cotes present the truth is
+                # unknown: never guess, no finding.
+                if len(cote_reals) > len(totals):
+                    continue
+                chain_vals = [v for v, _, _ in totals]
+            else:
+                chain_vals = sharing
+        else:
+            # Endpoints unusable: with any other cote present the sharing
+            # cannot be verified — never guess (no finding).
+            if len(cote_reals) > len(totals):
+                continue
+            chain_vals = [v for v, _, _ in totals]
+        # Interior landmarks = SHOULDERS: a boundary where one qualifying
+        # face span ENDS and another BEGINS (turned/stepped features).
+        # origin_mm is the face-box START along the axis, not its centre:
+        # try both [o, o+f] and [o-f, o], keep the overlap with the bbox
+        # (ties = ambiguous orientation -> face skipped).
+        starts: dict[float, int] = {}
+        ends: dict[float, int] = {}
+
+        def _bump(table: dict[float, int], m: float) -> None:
+            key = round(m, 3)
+            for k in table:
+                if abs(k - key) <= max(tol_mm, 0.01):
+                    table[k] += 1
+                    return
+            table[key] = 1
+
+        for c in model_geom.get("cylindrical_faces") or []:
+            ax = c.get("axis") or []
+            if len(ax) != 3:
+                continue
+            try:
+                if abs(float(ax[axis])) <= 0.9:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            src_t = str(c.get("source_feature_type") or "")
+            if "Fillet" in src_t or "Round" in src_t or src_t == "HoleWzd":
+                continue
+            fname = str(c.get("source_feature_name") or "")
+            if re.search(
+                r"taraud|\btap|perçage|perfor", fname, re.IGNORECASE
+            ):
+                continue
+            fbox = c.get("face_box_size_mm") or []
+            org = c.get("origin_mm") or []
+            if len(fbox) != 3 or len(org) != 3:
+                continue
+            try:
+                o = float(org[axis])
+                f = float(fbox[axis])
+            except (TypeError, ValueError):
+                continue
+            if f <= tol_mm:
+                continue
+            b1 = b0 + size
+
+            def _ovl(sp: tuple[float, float]) -> float:
+                return max(
+                    0.0, min(sp[1], b1) - max(sp[0], b0)
+                )
+
+            # Orientation from the axis vector sign (the face extends
+            # along its own axis); fall back to the other side when the
+            # sign does not overlap the bbox (arbitrary axis directions).
+            span = (o, o + f) if float(ax[axis]) >= 0 else (o - f, o)
+            if _ovl(span) <= tol_mm:
+                span = (o - f, o) if span[0] == o else (o, o + f)
+                if _ovl(span) <= tol_mm:
+                    continue
+            lo = max(span[0], b0)
+            hi = min(span[1], b1)
+            if tol_mm < (lo - b0) < size - tol_mm:
+                _bump(starts, lo)
+            if tol_mm < (hi - b0) < size - tol_mm:
+                _bump(ends, hi)
+        interior = sorted(
+            m
+            for m in set(starts) | set(ends)
+            if starts.get(m, 0) >= 1 and ends.get(m, 0) >= 1
+        )
+        merged: list[float] = []
+        for m in interior:
+            if not merged or m - merged[-1] > max(tol_mm, 0.01):
+                merged.append(m)
+        interior = merged
+        if not interior:
+            continue
+        pts = [b0] + interior + [float(bmax[axis])]
+        gaps = [round(pts[i + 1] - pts[i], 3) for i in range(len(pts) - 1)]
+        if len(gaps) < 2 or any(g <= tol_mm for g in gaps):
+            continue
+        n = len(gaps)
+
+        def run_sum(i: int, j: int) -> float:
+            return sum(gaps[i : j + 1])
+
+        # Each chain cote instance -> the gap-runs it could measure.
+        cand_pairs: list[tuple[float, list[tuple[int, int]]]] = []
+        has_total = False
+        for v in chain_vals:
+            if v > size + tol_mm:
+                continue
+            rr = [
+                (i, j)
+                for i in range(n)
+                for j in range(i, n)
+                if abs(run_sum(i, j) - v) <= tol_mm
+            ]
+            if not rr:
+                continue
+            cand_pairs.append((v, rr))
+            if any(i == 0 and j == n - 1 for i, j in rr):
+                has_total = True
+        if not cand_pairs:
+            continue
+        cand_runs = [rr for _, rr in cand_pairs]
+        full, best, overflow = _chain_coverage(cand_runs, n)
+        if not full and has_total and not overflow:
+            # Never claim « non coté » if ANY real cote of the plan (even
+            # in another view, even not sharing the total's points) could
+            # measure these segments: foreign values may only silence the
+            # finding, never assert one (4121: section cotes exist).
+            all_runs: list[list[tuple[int, int]]] = []
+            for v, _, _ in cote_reals:
+                if v > size + tol_mm:
+                    continue
+                rr_all = [
+                    (i, j)
+                    for i in range(n)
+                    for j in range(i, n)
+                    if abs(run_sum(i, j) - v) <= tol_mm
+                ]
+                if rr_all:
+                    all_runs.append(rr_all)
+            all_full, _, _ = _chain_coverage(all_runs, n) if all_runs else (
+                False,
+                set(),
+                False,
+            )
+            if all_full:
+                continue
+            # SOUS-COTÉ: total coted, but some segment is not determinable.
+            unknown = [
+                gaps[i] for i in range(n) if (i, i) not in best
+            ]
+            if unknown:
+                if under_out is not None:
+                    under_out.setdefault(axis, set()).update(unknown)
+                ax_lbl = local_labels.get(axis)
+                if ax_lbl is None:
+                    continue
+                if len(unknown) == 1:
+                    msg = (
+                        f"La pièce est sous-cotée sur {ax_lbl} : "
+                        f"le segment de {_fmt_g(unknown[0])} mm "
+                        f"n'est pas coté."
+                    )
+                else:
+                    msg = (
+                        f"La pièce est sous-cotée sur {ax_lbl} : "
+                        "segments non cotés : "
+                        + ";".join(_fmt_g(g) for g in unknown)
+                        + "."
+                    )
+                findings.append({
+                    "severity": "error",
+                    "rule": "SEGMENT_CHAIN_UNDERCOTED",
+                    "message": msg,
+                })
     return findings
 
 
@@ -473,6 +1139,26 @@ def _extract_texts_from_annotation(ann: dict[str, Any]) -> list[str]:
     return texts
 
 
+def _collect_text_strings(obj: Any) -> list[str]:
+    """Recursively collect non-empty strings from a text-evidence subtree.
+
+    Used to recover callout texts (e.g. 'M20', '4 x Ø 9') that live in
+    evidence structures (``display_text_part_evidence`` /
+    ``callout_text_evidence``) while ``display_text_parts`` is empty.
+    """
+    out: list[str] = []
+    if isinstance(obj, str):
+        if obj.strip():
+            out.append(obj.strip())
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            out.extend(_collect_text_strings(v))
+    elif isinstance(obj, list):
+        for v in obj:
+            out.extend(_collect_text_strings(v))
+    return out
+
+
 def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Deterministic GD&T check: DatumTag (swAnnotationType_e=2) vs GTol (swAnnotationType_e=5)."""
     declared_datums: set[str] = set()
@@ -513,48 +1199,105 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                 "POSI": "localisation",
             }
             sym_label = next((lbl for k, lbl in sym_labels.items() if k in sym), sym)
+            # Human-readable position target: a GTol hung on a cosmetic
+            # thread dimension (« G1/8 » stored as Ø9.728) must be named
+            # as the thread, not as an anonymous « cote 9.73 mm ».
+            _pos_sur = f"sur {gname}"
+            _is_thread_target = False
+            _num_m = re.search(r"([0-9]+(?:[.,][0-9]+)?)\s*mm", gname)
+            if _num_m:
+                try:
+                    _num = float(_num_m.group(1).replace(",", "."))
+                except ValueError:
+                    _num = None
+                if _num is not None:
+                    _cos_vals = [
+                        float(_cv)
+                        for _cv in (
+                            _dim_value_mm(_dd)
+                            for _dd in (data.get("dimensions") or [])
+                            if _is_cosmetic_thread_dim(_dd)
+                        )
+                        if _cv is not None
+                    ]
+                    _majors: list[tuple[float, str]] = []
+                    _mg = data.get("model_geometry_evidence") or {}
+                    for _c in _mg.get("cylindrical_faces") or []:
+                        _fn_p = str(_c.get("source_feature_name") or "")
+                        _g_p = _g_thread_designation(_fn_p)
+                        if _g_p and _g_p in _G_MAJOR_DIAMETER_MM:
+                            _majors.append((_G_MAJOR_DIAMETER_MM[_g_p], _g_p))
+                        _mm_p = re.search(r"M\d+(?:[.,]\d+)?", _fn_p)
+                        if _mm_p:
+                            _nom_p = _norm_thread_nominal(_mm_p.group(0))
+                            if _nom_p:
+                                try:
+                                    _majors.append(
+                                        (float(_nom_p), f"M{_nom_p}")
+                                    )
+                                except ValueError:
+                                    pass
+                    _tol_p = max(TOL_MM, 0.05)
+                    for _maj, _lbl_p in _majors:
+                        if abs(_num - _maj) <= _tol_p and any(
+                            abs(_cv - _num) <= _tol_p for _cv in _cos_vals
+                        ):
+                            # User ruling: a thread is coted ONLY by its
+                            # designation (« G1/8 », « M6 ») — never by the
+                            # stored major-diameter value (Ø9.728).
+                            _pos_sur = f"sur le taraudage {_lbl_p}"
+                            _is_thread_target = True
+                            break
+                    else:
+                        if gname.lstrip().startswith("Ø"):
+                            _pos_sur = f"sur le trou {gname}"
             # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
             if stype and sym:
                 if "FLAT" in sym and stype != "planar":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
                     })
                 elif "CYL" in sym and stype != "cylindrical":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
                     })
                 elif ("CIRC" in sym or "CONC" in sym or "RUN" in sym) and stype == "planar":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une face plane : elle ne s'applique qu'à une surface de révolution (cylindre, cône).",
                     })
             if sym and any(k in sym for k in ("FLAT", "STRG", "STRAIGHT", "CIRC", "CYL")):
                 if gt_datums and "RUN" not in sym:
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_FORM_WITH_DATUM",
-                        "message": f"Sur la vue '{gview}', la tolérance de forme ({sym}) sur {gname} ne doit pas avoir de référence ({', '.join(gt_datums)}).",
+                        "message": f"Sur la vue '{gview}', la tolérance de forme ({sym}) {_pos_sur} ne doit pas avoir de référence ({', '.join(gt_datums)}).",
                     })
             elif sym and any(k in sym for k in ("PERP", "PARA", "ANGU", "RUN", "CONC", "SYMM")):
                 if not gt_datums:
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_MISSING_REQUIRED_DATUM",
-                        "message": f"Sur la vue '{gview}', la {sym_label} sur {gname} n'a aucune référence : il faut en ajouter une.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} n'a aucune référence : il faut en ajouter une.",
                     })
                 if "CONC" in sym:
                     raw_diam = str(parts.get("raw_text") or "")
-                    if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                    if (
+                        not _is_thread_target
+                        and "DIAM" not in raw_diam.upper()
+                        and "Ø" not in raw_diam
+                        and "⌀" not in raw_diam
+                    ):
                         findings.append({
                             "severity": "warning",
                             "rule": "GTOL_MISSING_DIAMETER_ZONE",
                             "message": (
-                                f"Sur la vue '{gview}', la concentricité sur {gname} n'a pas de symbole Ø "
+                                f"Sur la vue '{gview}', la concentricité {_pos_sur} n'a pas de symbole Ø "
                                 "devant la valeur de tolérance (ISO 1101)."
                             ),
                         })
@@ -565,30 +1308,40 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                         "severity": "error",
                         "rule": "GTOL_POSITION_INCOMPLETE_DATUMS",
                         "message": (
-                            f"Sur la vue '{gview}', la localisation sur {gname} n'est définie que par "
+                            f"Sur la vue '{gview}', la localisation {_pos_sur} n'est définie que par "
                             f"{', '.join(gt_datums) if gt_datums else 'aucune référence'} : "
                             f"il manque au moins une référence ({' / '.join(suggested[:2])})."
                         ),
                     })
                 if stype == "cylindrical":
                     raw_diam = str(parts.get("raw_text") or "")
-                    if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                    if (
+                        not _is_thread_target
+                        and "DIAM" not in raw_diam.upper()
+                        and "Ø" not in raw_diam
+                        and "⌀" not in raw_diam
+                    ):
                         findings.append({
                             "severity": "warning",
                             "rule": "GTOL_MISSING_DIAMETER_ZONE",
                             "message": (
-                                f"Sur la vue '{gview}', la localisation sur {gname} (axe/cylindre) n'a pas de symbole Ø "
+                                f"Sur la vue '{gview}', la localisation {_pos_sur} (axe/cylindre) n'a pas de symbole Ø "
                                 "devant la valeur de tolérance (ISO 1101)."
                             ),
                         })
             elif sym and "CONC" in sym:
                 raw_diam = str(parts.get("raw_text") or "")
-                if "DIAM" not in raw_diam.upper() and "Ø" not in raw_diam and "⌀" not in raw_diam:
+                if (
+                    not _is_thread_target
+                    and "DIAM" not in raw_diam.upper()
+                    and "Ø" not in raw_diam
+                    and "⌀" not in raw_diam
+                ):
                     findings.append({
                         "severity": "warning",
                         "rule": "GTOL_MISSING_DIAMETER_ZONE",
                         "message": (
-                            f"Sur la vue '{gview}', la concentricité sur {gname} n'a pas de symbole Ø "
+                            f"Sur la vue '{gview}', la concentricité {_pos_sur} n'a pas de symbole Ø "
                             "devant la valeur de tolérance (ISO 1101)."
                         ),
                     })
@@ -661,7 +1414,17 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         prefix_s = str(parts.get("prefix") or "").strip() if isinstance(parts, dict) else ""
         suffix_s = str(parts.get("suffix") or "").strip() if isinstance(parts, dict) else ""
         is_ref_parens = prefix_s.startswith("(") and suffix_s.endswith(")")
-        is_reference = (isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True) or is_ref_parens
+        # Parenthesised references (user ruling): the plan writes the
+        # hors-tout "entre parenthèses" for information — it does NOT count
+        # for coverage. The extraction carries the flag as show_parenthesis.
+        is_paren_flag = bool(
+            d.get("show_parenthesis") or d.get("parenthesized")
+        )
+        is_reference = (
+            (isinstance(ref_ev, dict) and ref_ev.get("is_reference") is True)
+            or is_ref_parens
+            or is_paren_flag
+        )
         if is_reference:
             ref_dims.append(aid)
             # Reference dimensions (in parentheses) are indicative only and do not count for coverage
@@ -688,6 +1451,43 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             unattached_dims.append(aid)
         if d.get("driven_state") is True:
             driven_dims.append(aid)
+
+    # Thread callout labels for the X/Y/Z reporting style:
+    # "M4" -> "M4", or "M8x1.00" when the plan writes the pitch.
+    _thread_lbl: dict[str, str] = {}
+    for _d in dims:
+        _txts: list[str] = []
+        _cte = _d.get("callout_text_evidence")
+        if isinstance(_cte, str):
+            _txts.append(_cte)
+        _pt = _d.get("display_text_parts")
+        if isinstance(_pt, dict):
+            _txts.extend(str(_v) for _v in _pt.values() if _v)
+        _mdn = str(_d.get("model_dimension_name") or "")
+        if _mdn:
+            _txts.append(_mdn)
+        for _t in _txts:
+            for _m in re.finditer(
+                r"M\d+(?:[.,]\d+)?(?:\s*[xX×]\s*\d+(?:[.,]\d+)?)?", _t
+            ):
+                _tok = (
+                    _m.group(0)
+                    .replace(" ", "")
+                    .replace("×", "x")
+                    .replace(",", ".")
+                )
+                _mm2 = re.match(
+                    r"(M\d+(?:\.\d+)?)(?:x(\d+(?:\.\d+)?))?", _tok, re.I
+                )
+                if not _mm2:
+                    continue
+                _nom = _norm_thread_nominal(_mm2.group(1))
+                if not _nom:
+                    continue
+                _lbl = _nom + (f"x{_mm2.group(2)}" if _mm2.group(2) else "")
+                _prev = _thread_lbl.get(_nom)
+                if _prev is None or ("x" not in _prev and "x" in _lbl):
+                    _thread_lbl[_nom] = _lbl
 
     # ISO 2768 mention check in notes and part custom properties (title block)
     iso2768_mentions: list[str] = []
@@ -796,10 +1596,80 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     bbox = model_geom.get("bounding_box") or {}
     bbox_missing: list[float] = []
     bbox_sizes = bbox.get("size_sorted_desc_mm") or []
-    for sz in bbox_sizes:
-        sz_f = float(sz)
-        if not _value_present(sz_f, dim_values_mm):
-            chain = _find_topological_chain(sz_f, dims)
+
+    # Axis-aware presence (« pièce test 2 »): a cote whose endpoint
+    # geometry pins it to an axis only proves THAT axis — the notch 50s
+    # measured along X/Y must not « cover » the missing thickness 50 (Z).
+    # Cotes without geometry (older extractions) and axis-less callout
+    # values (Ø, tap drills) keep counting for every axis, as before.
+    _pinned_by_axis: dict[int, list[float]] = {0: [], 1: [], 2: []}
+    _axisless_vals: list[float] = []
+    for _d in dims:
+        _ref_ev = _d.get("reference_dimension_evidence") or {}
+        _parts = _d.get("display_text_parts")
+        _pfx = (
+            str(_parts.get("prefix") or "").strip()
+            if isinstance(_parts, dict)
+            else ""
+        )
+        _sfx = (
+            str(_parts.get("suffix") or "").strip()
+            if isinstance(_parts, dict)
+            else ""
+        )
+        if (
+            (isinstance(_ref_ev, dict) and _ref_ev.get("is_reference") is True)
+            or (_pfx.startswith("(") and _sfx.endswith(")"))
+            or bool(_d.get("show_parenthesis") or _d.get("parenthesized"))
+        ):
+            continue
+        _seg_ax = _dim_geom_segment_checked(_d)
+        _v = _dim_value_mm(_d)
+        if _v is not None:
+            if _seg_ax is None:
+                _axisless_vals.append(round(_v, 4))
+            else:
+                _pinned_by_axis[_seg_ax[0]].append(round(_v, 4))
+        if isinstance(_parts, dict):
+            _combined = " ".join(str(x) for x in _parts.values() if x)
+            for _num in re.findall(
+                r"<MOD-DIAM>\s*(\d+(?:[.,]\d+)?)", _combined
+            ):
+                try:
+                    _axisless_vals.append(
+                        round(float(_num.replace(",", ".")), 4)
+                    )
+                except ValueError:
+                    pass
+            for _thr in re.findall(
+                r"\b(M(?:2\.5|2|3|4|5|6|8|10|12|14|16|20|24))\b", _combined
+            ):
+                if _thr in ISO_METRIC_TAP_DRILL_MM:
+                    _axisless_vals.append(ISO_METRIC_TAP_DRILL_MM[_thr])
+
+    _xyz = bbox.get("size_xyz_mm") or []
+    _has_xyz = len(_xyz) == 3 and len(bbox_sizes) == 3
+    if _has_xyz:
+        _axis_order = sorted(range(3), key=lambda _i: -float(_xyz[_i]))
+        _axis_sizes: list[tuple[int | None, float]] = [
+            (_i, float(_xyz[_i])) for _i in _axis_order
+        ]
+    else:
+        _axis_sizes = [(None, float(_sz)) for _sz in bbox_sizes]
+
+    for _ax, sz_f in _axis_sizes:
+        if _ax is None:
+            _vals_here = dim_values_mm
+            _dims_here = dims
+        else:
+            _vals_here = _pinned_by_axis[_ax] + _axisless_vals
+            _dims_here = [
+                _dd
+                for _dd in dims
+                if (_sg2 := _dim_geom_segment(_dd)) is None or _sg2[0] == _ax
+            ]
+        if not _value_present(sz_f, _vals_here):
+            chain = _find_topological_chain(sz_f, _dims_here)
             if chain is not None:
                 view_key, chain_path = chain
                 expr = " + ".join(f"{val:.2f}" for _, val in chain_path)
@@ -812,7 +1682,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ),
                 })
                 continue
-            sum_pair = _find_sum_pair(sz_f, dim_values_mm)
+            sum_pair = _find_sum_pair(sz_f, _vals_here)
             if sum_pair is not None:
                 report["findings"].append({
                     "severity": "warning",
@@ -827,11 +1697,22 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 continue
             bbox_missing.append(round(sz_f, 3))
             is_non_integer = abs(sz_f - round(sz_f)) > 0.01
+            _axis_loc = (
+                _local_axis_labels(_xyz).get(_ax)
+                if _ax is not None and len(_xyz) == 3
+                else None
+            )
+            if _axis_loc == "Z":
+                _axis_phrase = " sur Z (épaisseur de la pièce)"
+            elif _axis_loc:
+                _axis_phrase = f" sur {_axis_loc}"
+            else:
+                _axis_phrase = ""
             report["findings"].append({
                 "severity": "warning" if (is_non_integer or downgrade_machined_errors) else "error",
                 "rule": "BBOX_DIM_MISSING",
                 "message": (
-                    f"Cote hors-tout {sz_f:.2f} mm absente des cotes contrôlées du plan : il faut l'ajouter sur le plan"
+                    f"Cote hors-tout {sz_f:.2f} mm{_axis_phrase} absente des cotes contrôlées du plan : il faut l'ajouter sur le plan"
                     + (" (valeur non entière : vérifier si pièce inclinée/congé/chanfrein)." if is_non_integer else ".")
                 ),
             })
@@ -841,10 +1722,189 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     coaxial_groups = _cluster_coaxial_cylinders(cylinders)
     unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
     missing_diameters: list[float] = []
-    iso_tap_drill_values = set(ISO_METRIC_TAP_DRILL_MM.values())
+    # 100% deterministic tap-drill rule: ONLY suppress a cylinder diameter as an implicit
+    # tap drill if a matching thread callout (e.g. 'M5', 'M8x1') actually appears on the drawing.
+    # Never guess from diameter alone (e.g. a plain Ø3.3 or Ø5.0 hole with no M4/M6 note MUST be flagged).
+    drawing_thread_diams: set[float] = set()
+    _thread_pat = re.compile(r"\b(M\d+(?:\.\d+)?(?:\s*[xX×]\s*\d+(?:\.\d+)?)?)\b")
+    _all_dim_texts: list[str] = []
+    for _d in dims:
+        _tp = _d.get("display_text_parts") or {}
+        for _k in ("prefix", "suffix", "callout_above", "callout_below"):
+            if _tp.get(_k):
+                _all_dim_texts.append(str(_tp[_k]))
+        # Evidence-level texts: display_text_parts may be empty while the
+        # GetText evidence still carries the callout (e.g. an 'M20' whose
+        # primary text read failed) → harvest those subtrees too.
+        _all_dim_texts.extend(_collect_text_strings(_d.get("display_text_part_evidence")))
+        _all_dim_texts.extend(_collect_text_strings(_d.get("callout_text_evidence")))
+    for _view_ev in data.get("annotation_view_evidence") or []:
+        for _ann in _view_ev.get("annotations") or []:
+            _all_dim_texts.extend(_extract_texts_from_annotation(_ann))
+            _all_dim_texts.extend(
+                _collect_text_strings(_ann.get("specific_annotation_text_evidence"))
+            )
+    # A thread callout may also live in a plain NOTE (texte libre avec
+    # leader, ex. "M20") — it is still a callout appearing on the drawing.
+    for _note in data.get("notes") or []:
+        _nt = _note.get("text")
+        if _nt:
+            _all_dim_texts.append(str(_nt))
+    # The sheet callout text is not always readable (GetText failures), but
+    # the MODEL feature name states the thread explicitly:
+    # "Trou taraudé M201" = M20 + instance counter 1,
+    # "Chambrage pour vis à six pans creux M81" = M8.
+    # Thread scan only — a feature name is NOT a drawing cote, so it must
+    # never satisfy the Ø-value check.
+    _feature_thread_texts: list[str] = []
+    for _c in cylinders:
+        _fn = str(_c.get("source_feature_name") or "").strip()
+        if _fn:
+            _feature_thread_texts.append(_fn)
+    for _fn in model_geom.get("through_machining_features") or []:
+        if isinstance(_fn, str) and _fn.strip():
+            _feature_thread_texts.append(_fn.strip())
+    for _txt in _all_dim_texts + _feature_thread_texts:
+        for _tm in _thread_pat.findall(_txt):
+            _norm_t = re.sub(r"\s+", "", _tm).upper().replace("×", "X")
+            _candidates = [_norm_t]
+            # Instance counter glued to the designation ("M201" = M20 + "1"):
+            # also try the designation without its trailing digit.
+            if len(_norm_t) > 2 and _norm_t[-1].isdigit():
+                _candidates.append(_norm_t[:-1])
+            for _cand in _candidates:
+                _hit = False
+                if _cand in ISO_METRIC_TAP_DRILL_MM:
+                    drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[_cand])
+                    _hit = True
+                if f"{_cand}_D1" in ISO_METRIC_TAP_DRILL_MM:
+                    drawing_thread_diams.add(ISO_METRIC_TAP_DRILL_MM[f"{_cand}_D1"])
+                    _hit = True
+                if _hit:
+                    break
+    iso_tap_drill_values = drawing_thread_diams
+    # Ø-values written in callout TEXTS: a counterbore callout may be stored
+    # with system_value = c'bore Ø15 while its text also says "4 x Ø 9" —
+    # any Ø<number> appearing on the drawing counts as diameter evidence.
+    _text_diam_pat = re.compile(r"(?:<MOD-DIAM>|Ø|⌀)\s*([0-9]+(?:[.,][0-9]+)?)")
+    _text_diam_values_mm: list[float] = []
+    for _txt in _all_dim_texts:
+        for _m in _text_diam_pat.findall(_txt):
+            try:
+                _text_diam_values_mm.append(float(_m.replace(",", ".")))
+            except ValueError:
+                pass
+    # --- Hoisted ONCE for all diameters: cote values that qualify as a
+    # diameter or radius reference, split Ø vs R. Used by (a) the strict
+    # diameter match below and (b) the bolt-circle position reference
+    # (feature on a Ø/R cote circle → no linear cote needed). The split
+    # prevents an Ø88 cote from "matching" a hole at radius 88 (Ø176). ---
+    _hoist_diam_mm: list[float] = []
+    _hoist_radius_mm: list[float] = []
+    for _d in dims:
+        _v = _dim_value_mm(_d)
+        if _v is None:
+            continue
+        _parts = _d.get("display_text_parts") or {}
+        _pfx = str(_parts.get("prefix") or "")
+        if "<MOD-DIAM>" in _pfx or "Ø" in _pfx or "⌀" in _pfx:
+            _hoist_diam_mm.append(_v)
+        elif "R" in _pfx:
+            _hoist_radius_mm.append(_v)
+        elif _d.get("diametric") or _d.get("dimension_type_code") in (3, 4):
+            # radial/diametric without an explicit marker: keep both
+            # interpretations (legacy behaviour of the mixed list).
+            _hoist_diam_mm.append(_v)
+            _hoist_radius_mm.append(_v)
+    _hoist_diam_mm.extend(_text_diam_values_mm)
     for diam in unique_diameters:
+        # Diametric/radial cote values (hoisted): a linear position like '30'
+        # does NOT hide a missing 'Ø30'.
+        diam_or_rad_values_mm: list[float] = list(_hoist_diam_mm) + list(_hoist_radius_mm)
+        # For slots / pockets (non-HoleWzd), the WIDTH cote is linear but IS
+        # the cylinder diameter → also match against linear dimension values.
+        # Holes keep the strict diametric-only match (a linear '30' position
+        # must not hide a missing 'Ø30').
+        _src_types_for_diam = {
+            str(c.get("source_feature_type") or "")
+            for c in cylinders
+            if isinstance(c.get("diameter_mm"), (int, float))
+            and abs(float(c["diameter_mm"]) - diam) <= 0.02
+        }
+        # Only a KNOWN non-HoleWzd type counts as slot-like; unknown type
+        # (old extraction without source_feature_type) keeps the strict
+        # diametric-only match so a linear cote never hides a missing Ø.
+        _known_types = {t for t in _src_types_for_diam if t}
+        _is_slot_like = bool(_known_types) and not any(
+            "HoleWzd" in t for t in _known_types
+        )
+        if _is_slot_like:
+            for _d in dims:
+                _v = _dim_value_mm(_d)
+                if _v is None:
+                    continue
+                _parts = _d.get("display_text_parts") or {}
+                _pfx = str(_parts.get("prefix") or "")
+                if (
+                    not _d.get("diametric")
+                    and _d.get("dimension_type_code") not in (3, 4)
+                    and "<MOD-DIAM>" not in _pfx
+                    and "Ø" not in _pfx
+                    and "⌀" not in _pfx
+                    and not _pfx.strip().startswith("R")
+                ):
+                    diam_or_rad_values_mm.append(_v)
+        # Ø-values from callout texts are already in the hoisted list.
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
-        if not _value_present(diam, dim_values_mm) and not _value_present(diam / 2.0, dim_values_mm):
+        if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
+            # Tap minor/drill diameter is implied by the thread designation
+            # the plan carries (4133/4143: feature 'Tap1/Tap2' Ø4.134 = M5
+            # minor diameter, plan shows 'M5') — explicit feature-name
+            # evidence + thread on the plan → never a missing Ø.
+            _tap_face_hit = False
+            for c in cylinders:
+                if not isinstance(c.get("diameter_mm"), (int, float)):
+                    continue
+                if abs(float(c["diameter_mm"]) - diam) > 0.02:
+                    continue
+                _fn_t = str(c.get("source_feature_name") or "")
+                if re.search(r"taraud", _fn_t, re.IGNORECASE) or re.match(
+                    r"tap\s*\d", _fn_t, re.IGNORECASE
+                ):
+                    _tap_face_hit = True
+                    break
+            if _tap_face_hit:
+                # Cosmetic-thread dimension on the plan (« G1/8 » stored as
+                # Ø9.728 on a swSelCTHREADS entity): the thread IS coted —
+                # nothing is missing, whatever the pre-drill Ø says.
+                _fn_tap = ""
+                for c in cylinders:
+                    if not isinstance(c.get("diameter_mm"), (int, float)):
+                        continue
+                    if abs(float(c["diameter_mm"]) - diam) > 0.02:
+                        continue
+                    _candidate = str(c.get("source_feature_name") or "")
+                    if re.search(r"taraud|\btap", _candidate, re.IGNORECASE):
+                        _fn_tap = _candidate
+                        break
+                if _fn_tap and _plan_has_cosmetic_thread_cote(_fn_tap, dims):
+                    continue
+                _tap_nominals: list[float] = []
+                for _d in dims:
+                    _tp2 = _d.get("display_text_parts") or {}
+                    _p2 = str(_tp2.get("prefix") or "").strip()
+                    _mm2 = re.match(r"^M\s*([0-9]+(?:[.,][0-9]+)?)", _p2, re.IGNORECASE)
+                    if _mm2:
+                        try:
+                            _tap_nominals.append(float(_mm2.group(1).replace(",", ".")))
+                        except ValueError:
+                            pass
+                    elif _p2.upper() == "M":
+                        _vv2 = _dim_value_mm(_d)
+                        if _vv2:
+                            _tap_nominals.append(float(_vv2))
+                if any(0.0 < n - diam <= 1.5 for n in _tap_nominals):
+                    continue
             is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
             if is_likely_tap_drill:
                 report["findings"].append({
@@ -857,10 +1917,42 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 })
             else:
                 missing_diameters.append(diam)
+                src_types = {
+                    str(c.get("source_feature_type") or "")
+                    for c in cylinders
+                    if isinstance(c.get("diameter_mm"), (int, float))
+                    and abs(float(c["diameter_mm"]) - diam) <= 0.02
+                }
+                is_fillet = bool(src_types) and all("Fillet" in t or "Round" in t for t in src_types)
+                if is_fillet:
+                    msg = f"Il manque la cote du rayon R{diam/2.0:.2f} mm sur le plan."
+                else:
+                    # A tapped hole's missing cote is the THREAD callout,
+                    # never its pre-drill Ø (« Trou taraudé G1/81 » → the
+                    # plan must carry « G1/8 », not « Ø8.80 »).
+                    _is_tap_face = False
+                    _tap_desig: str | None = None
+                    for c in cylinders:
+                        if not isinstance(c.get("diameter_mm"), (int, float)):
+                            continue
+                        if abs(float(c["diameter_mm"]) - diam) > 0.02:
+                            continue
+                        _fn_g = str(c.get("source_feature_name") or "")
+                        if re.search(r"taraud|\btap", _fn_g, re.IGNORECASE):
+                            _is_tap_face = True
+                            _d_g = _g_thread_designation(_fn_g)
+                            if _d_g:
+                                _tap_desig = _d_g
+                                break
+                    if _is_tap_face:
+                        _suffix = f" {_tap_desig}" if _tap_desig else ""
+                        msg = f"Il manque la cote du taraudage{_suffix} sur le plan."
+                    else:
+                        msg = f"Il manque la cote du diamètre Ø{diam:.2f} mm sur le plan."
                 report["findings"].append({
                     "severity": "warning" if downgrade_machined_errors else "error",
                     "rule": "CYLINDER_DIAMETER_MISSING",
-                    "message": f"Cylindre Ø{diam:.3f} mm (ou rayon R{diam/2.0:.3f} mm) présent dans le 3D mais non retrouvé dans les cotes 2D.",
+                    "message": msg,
                 })
 
     # Phase 2: Coplanar planes
@@ -904,7 +1996,885 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     report["findings"].extend(gdt_findings)
     report["findings"].extend(_check_iso2768m_redundant_tolerances(dims))
     report["findings"].extend(_check_material_treatment_compatibility(model_geom))
-    report["findings"].extend(_check_overdimensioning_chains(dims))
+    _size_xyz = (model_geom.get("bounding_box") or {}).get(
+        "size_xyz_mm"
+    ) or []
+    report["findings"].extend(
+        _check_overdimensioning_chains(dims, _size_xyz)
+    )
+    # Commercial / extruded profile rule (e.g. Bosch 45x45, IPN 80, tubes):
+    # require profile name note on drawing, suppress raw section BBox/cylinder errors.
+    profile_names = model_geom.get("profile_names") or []
+    if profile_names:
+        all_note_texts: list[str] = []
+        for view_ev in data.get("annotation_view_evidence") or []:
+            for ann in view_ev.get("annotations") or []:
+                all_note_texts.extend(_extract_texts_from_annotation(ann))
+        for sf_note in (data.get("gdt_evidence") or {}).get("sheet_format_notes") or []:
+            all_note_texts.append(str(sf_note))
+        norm_notes = re.sub(r"[\s×xX_-]+", "", " ".join(all_note_texts)).lower()
+        found_profile = False
+        _desig_re = re.compile(
+            r"(?:ipn|ipe|hea|heb|upe|upn|uap|bosch|tube|corni[èe]re|profil[ée]?)\s*[\dx×X./-]+",
+            re.IGNORECASE,
+        )
+        for pname in profile_names:
+            cleaned_p = re.sub(r"\s*\(\d+\)\s*$", "", str(pname))
+            cleaned_p = re.sub(r"<[^>]+>", "", cleaned_p)
+            norm_p = re.sub(r"[\s×xX_-]+", "", cleaned_p).lower()
+            if norm_p and norm_p in norm_notes:
+                found_profile = True
+                break
+            # Also match just the profile designation token (e.g. 'UPE 140' inside 'Poutrelle upe 140(1)')
+            for m in _desig_re.findall(cleaned_p):
+                norm_m = re.sub(r"[\s×xX_-]+", "", m).lower()
+                if len(norm_m) >= 3 and norm_m in norm_notes:
+                    found_profile = True
+                    break
+            if found_profile:
+                break
+        if not found_profile:
+            display_names: list[str] = []
+            for pname in profile_names:
+                cleaned_p = re.sub(r"\s*\(\d+\)\s*$", "", str(pname))
+                cleaned_p = re.sub(r"<[^>]+>", "", cleaned_p).strip()
+                m_desig = _desig_re.search(cleaned_p)
+                display_names.append(m_desig.group(0).upper() if m_desig else cleaned_p)
+            joined = ", ".join(f"'{p}'" for p in display_names)
+            report["findings"].append({
+                "severity": "error",
+                "rule": "PROFILE_NAME_MISSING",
+                "message": (
+                    f"Le profilé ({joined}) détecté dans le modèle 3D n'apparaît pas en note sur le plan : "
+                    "ajoute le nom du profilé (Bulle --> propriété personnalisée --> Description)."
+                ),
+            })
+        # 100% deterministic feature-origin rule via IFace2.GetFeature():
+        # suppress CYL_DIAMETER_MISSING ONLY for diameters whose faces ALL originate
+        # from WeldMemberFeat (raw extruded profile). EVERY face from any machining
+        # feature (cut, hole, thread, pocket, fillet, chamfer — any size/orientation)
+        # is ALWAYS checked.
+        bbox = model_geom.get("bounding_box") or {}
+        xyz = bbox.get("size_xyz_mm") or []
+        by_diam: dict[float, list[bool]] = {}
+        for c in model_geom.get("cylindrical_faces") or []:
+            d_mm = c.get("diameter_mm")
+            if isinstance(d_mm, (int, float)):
+                key_d = round(float(d_mm), 3)
+                by_diam.setdefault(key_d, []).append(bool(c.get("is_from_profile_feature")))
+        profile_only_diams: set[float] = {
+            d_mm for d_mm, flags in by_diam.items() if flags and all(flags)
+        }
+
+        def _is_suppressed_profile_finding(f: dict[str, Any]) -> bool:
+            rule = f.get("rule")
+            if rule == "BBOX_DIM_MISSING":
+                return True
+            if rule == "CYLINDER_DIAMETER_MISSING" and profile_only_diams:
+                m_d = re.search(r"Ø(\d+(?:\.\d+)?)", str(f.get("message") or ""))
+                if m_d:
+                    val = float(m_d.group(1))
+                    if any(abs(val - ld) <= 0.02 for ld in profile_only_diams):
+                        return True
+            return False
+
+        report["findings"] = [
+            f for f in report["findings"] if not _is_suppressed_profile_finding(f)
+        ]
+        raw_sizes = bbox.get("size_sorted_desc_mm") or xyz
+        sizes = [float(x) for x in raw_sizes if isinstance(x, (int, float))]
+        if sizes:
+            prof_len = max(sizes)
+            if not _value_present(prof_len, dim_values_mm):
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "PROFILE_LENGTH_MISSING",
+                    "message": (
+                        f"Il manque la longueur de coupe du profilé ({prof_len:.2f} mm) sur le plan."
+                    ),
+                })
+
+    # Blind machining depth check (HoleWzd / ICE / Cut — skips ThroughAll)
+    for md in model_geom.get("machining_depths") or []:
+        depth_mm = md.get("depth_mm")
+        fname = str(md.get("feature_name") or md.get("feature_type") or "usinage")
+        if not isinstance(depth_mm, (int, float)) or depth_mm <= 0:
+            continue
+        if not _value_present(float(depth_mm), dim_values_mm):
+            # Also check text callouts containing '↧ <depth>'
+            found_in_text = False
+            for _d in dims:
+                _tp = _d.get("display_text_parts") or {}
+                _joined = " ".join(str(_tp.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
+                if re.search(rf"(?:↧|prof|depth)?\s*{re.escape(f'{depth_mm:g}')}", _joined, re.IGNORECASE):
+                    found_in_text = True
+                    break
+            if not found_in_text:
+                _lbl_m = _feat_label(None, fname, "", False, _thread_lbl)
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "MACHINING_DEPTH_MISSING",
+                    "message": f"Pour {_lbl_m} il manque la profondeur Z.",
+                    "_feature": _lbl_m,
+                })
+
+    # Build linear-only dimension values so a diameter like Ø30 never masks a missing linear position of 30 mm.
+    # Axis-aware pools: a cote whose endpoint geometry pins it to one axis
+    # (span == value) positions ONLY that axis; cotes without usable
+    # geometry (older extractions) stay axis-less, available everywhere.
+    linear_only_values_mm: list[float] = []
+    linear_only_by_axis: dict[int, list[float]] = {0: [], 1: [], 2: []}
+    axisless_linear_values_mm: list[float] = []
+    for _d in dims:
+        _parts = _d.get("display_text_parts") or {}
+        _pfx = str(_parts.get("prefix") or "")
+        if (
+            _d.get("diametric")
+            or _d.get("dimension_type_code") in (3, 4, 5)
+            or "<MOD-DIAM>" in _pfx
+            or "Ø" in _pfx
+            or "⌀" in _pfx
+            or _pfx.strip().startswith("R")
+        ):
+            continue
+        # Thread designations (M45x1.5 stores value 45, '4x M5-6H' stores
+        # 4.2) are NOT linear position cotes — keep them out of the pool.
+        _joined_tp = " ".join(
+            str(_parts.get(k) or "")
+            for k in ("prefix", "suffix", "callout_above", "callout_below")
+        )
+        if re.search(r"M\s*[0-9]|6H|HOLE-DEPTH|MOD-DEEP|↧", _joined_tp, re.IGNORECASE):
+            continue
+        _v = _dim_value_mm(_d)
+        if _v is not None:
+            linear_only_values_mm.append(_v)
+            _seg_lin = _dim_geom_segment_checked(_d)
+            if _seg_lin is None:
+                axisless_linear_values_mm.append(_v)
+            else:
+                linear_only_by_axis[_seg_lin[0]].append(_v)
+
+    # Q5: depths attached to a cosmetic thread entity — the plan cotes the
+    # THREAD depth on the thread itself (↧ or plain) while the model stores
+    # the deeper drill. The extraction carries cosmetic-thread entities as
+    # attached_entities type_name == 'cosmetic_thread'.
+    thread_depth_values_mm: list[float] = []
+    for _d in dims:
+        if any(
+            (a or {}).get("type_name") == "cosmetic_thread"
+            for a in (_d.get("attached_entities") or [])
+        ):
+            _v = _dim_value_mm(_d)
+            if _v is not None:
+                thread_depth_values_mm.append(_v)
+    # Q2a: angle cotes (dimension code 3, radians) — the plan positions
+    # arcs / circular patterns by angle instead of linear distances.
+    _has_angle_dims = any(d.get("dimension_type_code") == 3 for d in dims)
+    # Coordinates of feature ends already positioned on an axis (any frame):
+    # chain references (Q3) and the slot-entraxe derivation reuse them
+    # without double-consuming cotes.
+    _sat_end_coords: dict[int, list[float]] = {0: [], 1: [], 2: []}
+
+    # Hole / machining cylinder positioning check against part bounding box edges
+    bbox_pos = model_geom.get("bounding_box") or {}
+    bmin = bbox_pos.get("min_mm") or []
+    bmax = bbox_pos.get("max_mm") or []
+    if len(bmin) == 3 and len(bmax) == 3:
+        # One position finding per diameter value (legacy behaviour: a bolt
+        # pattern of 30 identical holes must not flood the report).
+        checked_pos_diams: set[float] = set()
+        # Deferred per-group results: direct evaluation first, then the
+        # chain fixpoint (Q3), then one emission per diameter (Q4).
+        _pending: list[dict[str, Any]] = []
+        # Per-axis AVAILABLE cote instances (multiset): a cote value is
+        # consumed only once per axis, so a 30 mm cote that positions a hole
+        # on X can never silently also position a slot on Y-of-another-feature
+        # — while two features that both sit e.g. 100 mm from the same edge
+        # are each satisfied when the plan holds TWO 100 mm cotes. Independent
+        # per axis: a cote consumed on X stays available on Y.
+        avail_by_axis: dict[int, list[float]] = {
+            i: list(linear_only_by_axis[i]) + list(axisless_linear_values_mm)
+            for i in range(3)
+        }
+        # Distances already satisfied per axis (frame + value): a cote
+        # legitimately positions EVERY feature lying on the same reference
+        # line (collinear holes, seed + circular-pattern instances) —
+        # sharing prevents 'the plan HAS the cote' false positives when one
+        # physical dimension is claimed by several feature groups.
+        satisfied_dist_by_axis: dict[int, list[tuple[str, float]]] = {
+            0: [], 1: [], 2: []
+        }
+        # Group cylinders by feature: a slot has two cylindrical ends but is
+        # ONE feature — it must be checked once, not once per end.
+        _feat_groups: dict[str, list[dict[str, Any]]] = {}
+        _axis_group_reps: list[tuple[str, dict[str, Any]]] = []
+        for c in model_geom.get("cylindrical_faces") or []:
+            if c.get("is_from_profile_feature"):
+                continue
+            src_t = str(c.get("source_feature_type") or "")
+            if "Fillet" in src_t or "Round" in src_t:
+                continue
+            d_mm = c.get("diameter_mm")
+            orig = c.get("origin_mm") or []
+            ax = c.get("axis") or []
+            if not isinstance(d_mm, (int, float)) or len(orig) != 3 or len(ax) != 3:
+                continue
+            # One group per FEATURE (unique name): a counterbore stack shares
+            # its position cotes. When the extraction predates
+            # source_feature_name (null), fall back to COAXIAL grouping so
+            # the faces of one hole stack still share their cotes, while
+            # unrelated parallel holes are never merged.
+            _fname = str(c.get("source_feature_name") or "").strip()
+            if _fname:
+                _gkey = _fname
+            else:
+                _gkey = None
+                for _gk, _rep in _axis_group_reps:
+                    try:
+                        if _axes_coaxial(_rep, c):
+                            _gkey = _gk
+                            break
+                    except Exception:
+                        pass
+                if _gkey is None:
+                    _gkey = f"_axis_{len(_axis_group_reps)}"
+                    _axis_group_reps.append((_gkey, c))
+            _feat_groups.setdefault(_gkey, []).append(c)
+        for _gkey, group in _feat_groups.items():
+            c0 = group[0]
+            d_mm = c0.get("diameter_mm")
+            src_t = str(c0.get("source_feature_type") or "")
+            d_key = round(float(d_mm), 2)
+            if d_key in checked_pos_diams:
+                continue
+            # A real hole (HoleWzd) sitting on a bbox edge is legitimately
+            # positioned by that edge → no dimension needed on that axis.
+            # A slot / pocket / cut-extrude can sit ANYWHERE on the part →
+            # both perpendicular axes always require an explicit dimension.
+            is_hole = (src_t == "HoleWzd")
+            # Axes to check = union of perpendicular axes across all ends.
+            # For each such axis, the feature is positioned if ANY end has a
+            # matching cote (the two ends of a slot share the same cotes).
+            axes_to_check: set[int] = set()
+            for c in group:
+                ax = c.get("axis") or []
+                for i in range(3):
+                    if abs(float(ax[i])) <= 0.9:
+                        axes_to_check.add(i)
+            if _POS_TRACE:
+                print(f" GRP {_gkey} Ø{d_mm} type={src_t} ends={len(group)}")
+            _axis_res: dict[int, dict[str, Any]] = {}
+            _axis_end_coords: dict[int, list[float]] = {}
+            # --- Bolt-circle / pitch-circle reference (Fix B): the plan
+            # positions such features by a DIAMETRIC cote (4x M8 on Ø88,
+            # Ø60 pitch circles, ...) instead of linear distances. If a
+            # feature end sits at radius ≈ Ø/2 (or ≈ R) from the bbox
+            # centre in the plane perpendicular to its axis, both axes
+            # pass and NO linear cote is consumed (linear dims stay
+            # available for the features that really need them).
+            _bolt_ok = False
+            _ax0 = group[0].get("axis") or [0.0, 0.0, 1.0]
+            _perp = [k for k in range(3) if abs(float(_ax0[k])) <= 0.9]
+            if len(_perp) == 2:
+                _ctr = tuple(
+                    (float(bmin[k]) + float(bmax[k])) / 2.0 for k in range(3)
+                )
+                for _cc in group:
+                    _o = _cc.get("origin_mm") or []
+                    if len(_o) != 3:
+                        continue
+                    _rad = math.hypot(
+                        float(_o[_perp[0]]) - _ctr[_perp[0]],
+                        float(_o[_perp[1]]) - _ctr[_perp[1]],
+                    )
+                    if any(
+                        abs(_rad - _v / 2.0) <= TOL_MM for _v in _hoist_diam_mm
+                    ) or any(abs(_rad - _v) <= TOL_MM for _v in _hoist_radius_mm):
+                        _bolt_ok = True
+                        break
+            # Arc / circular-pattern definition (Q2a): the plan positions
+            # these features by an angle cote (dimension code 3) around a
+            # circle centred on the bbox centre — every end sits at the same
+            # radius, so the angle IS the position and no linear distance is
+            # coted (4121 slots Ø43, 4122 6×Ø5.5 at 60°, …).
+            _arc_ok = False
+            if _has_angle_dims and len(_perp) == 2:
+                _ctr = tuple(
+                    (float(bmin[k]) + float(bmax[k])) / 2.0 for k in range(3)
+                )
+                _ctr_set: set[tuple[float, float]] = set()
+                _rads: list[float] = []
+                for _cc in group:
+                    _o = _cc.get("origin_mm") or []
+                    if len(_o) != 3:
+                        continue
+                    _ctr_set.add(
+                        (round(float(_o[_perp[0]]), 2),
+                         round(float(_o[_perp[1]]), 2))
+                    )
+                    _rads.append(math.hypot(
+                        float(_o[_perp[0]]) - _ctr[_perp[0]],
+                        float(_o[_perp[1]]) - _ctr[_perp[1]],
+                    ))
+                if (
+                    len(_ctr_set) >= 2
+                    and len(_rads) >= 2
+                    and max(_rads) - min(_rads) <= 0.5
+                    and max(_rads) > 1.0
+                ):
+                    _arc_ok = True
+            for i in sorted(axes_to_check):
+                axis_ok = _bolt_ok or _arc_ok
+                _axis_res.setdefault(i, {"ok": False, "nearest": float("inf")})
+                _axis_end_coords[i] = [
+                    float((c.get("origin_mm") or [0, 0, 0])[i])
+                    for c in group
+                    if len(c.get("origin_mm") or []) == 3
+                    and abs(float((c.get("axis") or [0.0, 0.0, 1.0])[i])) <= 0.9
+                ]
+                nearest = float("inf")
+                # Already positioned (bolt circle / arc / …): do NOT walk
+                # the ends — a needless match would consume a cote that a
+                # later group needs for its own (chain) position.
+                if not axis_ok:
+                    for c in group:
+                        orig = c.get("origin_mm") or []
+                        ax = c.get("axis") or []
+                        if abs(float(ax[i])) > 0.9:
+                            continue
+                        dist_min = abs(float(orig[i]) - float(bmin[i]))
+                        dist_max = abs(float(bmax[i]) - float(orig[i]))
+                        # Many plans are dimensioned from a CENTERLINE datum
+                        # (0 at the middle of the part: cotes 56.5 / 112.5 / 135
+                        # from centre) → also accept the distance to the bbox
+                        # centre as a position match.
+                        dist_ctr = abs(
+                            float(orig[i]) - (float(bmin[i]) + float(bmax[i])) / 2.0
+                        )
+                        # Suggest the FIRST end's distance (deterministic, matches
+                        # the legacy per-cylinder message).
+                        if _POS_TRACE:
+                            print(f"    end org={[round(x,2) for x in orig]} ax{i} dmin={dist_min:.2f} dmax={dist_max:.2f} dctr={dist_ctr:.2f}")
+                        if nearest == float("inf"):
+                            # Never suggest a meaningless on-edge "0.00 mm":
+                            # fall back to the opposite side's distance.
+                            nearest = min(dist_min, dist_max)
+                            if nearest < 0.2:
+                                nearest = max(dist_min, dist_max)
+                        # A hole — and since the Q1 ruling ("le bord
+                        # suffit") any machining — sitting ON a bbox edge is
+                        # positioned by that edge itself: the plan cotes
+                        # only the other axis (open notch / edge opening,
+                        # e.g. 4162 encoche Ø15).
+                        if dist_min < 0.2 or dist_max < 0.2:
+                            axis_ok = True
+                            break
+                        # Centreline / symmetry (Fix A): feature exactly on
+                        # the bbox centre plane (turned coaxial parts,
+                        # centred patterns) — the plan positions it by the
+                        # centreline, no linear cote exists or is needed →
+                        # pass this axis WITHOUT consuming any cote.
+                        if dist_ctr <= TOL_MM:
+                            axis_ok = True
+                            break
+                        # Model-origin datum frame: many plans dimension
+                        # from the SolidWorks origin (datum 0 chains) which
+                        # is NOT the bbox centre on asymmetric parts.
+                        dist_org = abs(float(orig[i]))
+                        _frames = (
+                            ("min", dist_min), ("max", dist_max),
+                            ("ctr", dist_ctr), ("org", dist_org),
+                        )
+                        # Same reference line already satisfied (same frame
+                        # + value): share the cote instead of demanding a
+                        # duplicate instance for every feature on that line.
+                        if any(
+                            any(sf == f and abs(sd - dv) <= TOL_MM
+                                for sf, sd in satisfied_dist_by_axis[i])
+                            for f, dv in _frames
+                        ):
+                            axis_ok = True
+                            break
+                        _avail = avail_by_axis[i]
+                        _matched = next(
+                            (v for v in _avail
+                             if any(abs(v - dv) <= TOL_MM for _, dv in _frames)),
+                            None,
+                        )
+                        if _matched is not None:
+                            _avail.remove(_matched)  # consume ONE cote instance
+                            for f, dv in _frames:
+                                if abs(dv - _matched) <= TOL_MM:
+                                    satisfied_dist_by_axis[i].append((f, dv))
+                            axis_ok = True
+                            break
+                        # Tangency + radius (Q2b): the plan positions the
+                        # feature with R touching the edge — a concentric
+                        # face of radius r reaches this edge and r is coted
+                        # (4171 encoches Ø8/Ø15 R7.5, 4141 fraisage R23).
+                        if not axis_ok:
+                            # Fillets/Rounds count here: the R cote of the
+                            # plan IS the tangent radius (4141 Congé5 R23
+                            # touches the edge at the boss position).
+                            for _tf in model_geom.get("cylindrical_faces") or []:
+                                if _tf.get("is_from_profile_feature"):
+                                    continue
+                                _to = _tf.get("origin_mm") or []
+                                _td = _tf.get("diameter_mm")
+                                if (
+                                    len(_to) != 3
+                                    or not isinstance(_td, (int, float))
+                                    or float(_td) <= 0
+                                ):
+                                    continue
+                                # Same position on the checked axis: the
+                                # tangent face and the feature sit at the
+                                # same distance from the edge.
+                                if abs(float(_to[i]) - float(orig[i])) > 0.1:
+                                    continue
+                                _tr = float(_td) / 2.0
+                                if (
+                                    abs(dist_min - _tr) > 0.2
+                                    and abs(dist_max - _tr) > 0.2
+                                ):
+                                    continue
+                                if any(
+                                    abs(_tr - _rv) <= TOL_MM
+                                    for _rv in _hoist_radius_mm
+                                ) or any(
+                                    abs(float(_td) - _dv2) <= TOL_MM
+                                    for _dv2 in _hoist_diam_mm
+                                ):
+                                    axis_ok = True
+                                    break
+                if _POS_TRACE:
+                    print(f"  axis {i}: ok={axis_ok} bolt={_bolt_ok} arc={_arc_ok} nearest={nearest:.2f}")
+                _axis_res[i] = {"ok": bool(axis_ok), "nearest": nearest}
+                if axis_ok:
+                    # Every end coordinate of this group becomes a usable
+                    # chain reference on this axis (Q3).
+                    _sat_end_coords[i].extend(_axis_end_coords.get(i) or [])
+            _pending.append({
+                "d_mm": d_mm,
+                "src_t": src_t,
+                "is_hole": is_hole,
+                "axes": _axis_res,
+                "coords": _axis_end_coords,
+                "group": group,
+            })
+
+        # Q4 first: when the plan DOES carry a cote within 0.5 mm of the
+        # required distance, the plan positions the feature directly —
+        # report the écart as an incohérence and keep a derived chain (Q3)
+        # from masking it. The bound is STRICT: a cote exactly 0.5 mm away
+        # (4161: model 20.5 vs plan 20) is not this feature's cote — its
+        # position then legitimately comes from the chain.
+        def _near_best(_it: dict[str, Any], _i: int):
+            _b = None
+            for _c in _it["group"]:
+                _o = _c.get("origin_mm") or []
+                _axv = _c.get("axis") or []
+                if len(_o) != 3 or abs(float(_axv[_i])) > 0.9:
+                    continue
+                _dm = abs(float(_o[_i]) - float(bmin[_i]))
+                _dM = abs(float(bmax[_i]) - float(_o[_i]))
+                _dc = abs(
+                    float(_o[_i]) - (float(bmin[_i]) + float(bmax[_i])) / 2.0
+                )
+                _do = abs(float(_o[_i]))
+                for _dv3 in (_dm, _dM, _dc, _do):
+                    for _pv in linear_only_by_axis[_i] + axisless_linear_values_mm:
+                        _gap = abs(_dv3 - _pv)
+                        if TOL_MM < _gap < 0.5 and (
+                            _b is None or _gap < _b[0]
+                        ):
+                            _b = (_gap, _dv3, _pv)
+            return _b
+
+        for _it in _pending:
+            for _i, _res in _it["axes"].items():
+                if _res["ok"]:
+                    continue
+                _b = _near_best(_it, _i)
+                if _b is not None:
+                    _res["near"] = _b
+
+        # Position by chain (Q3): a feature whose distance to a reference
+        # differs from an already-positioned feature by a cote of the plan
+        # (sum / difference of cotes) is positioned as well. Fixpoint: one
+        # chain can unlock the next one (4114 12.5+27, 4161 8+48.5/60.5,
+        # 4141 40+10, 4132 88+117.5…).
+        _chain_changed = True
+        while _chain_changed:
+            _chain_changed = False
+            for _it in _pending:
+                for _i, _res in _it["axes"].items():
+                    if _res["ok"] or "near" in _res:
+                        continue
+                    for _cv in _it["coords"].get(_i) or []:
+                        for _sv in _sat_end_coords.get(_i) or []:
+                            _delta = abs(float(_cv) - float(_sv))
+                            if _delta < 0.05:
+                                continue
+                            # The delta-cote is SHARED, never consumed: a
+                            # chain must not steal the instance another
+                            # feature matches directly (legacy behaviour
+                            # keeps every direct cote available).
+                            if not any(
+                                abs(v - _delta) <= TOL_MM
+                                for v in avail_by_axis[_i]
+                            ):
+                                continue
+                            satisfied_dist_by_axis[_i].append(("chain", _delta))
+                            _res["ok"] = True
+                            _sat_end_coords[_i].extend(
+                                _it["coords"].get(_i) or []
+                            )
+                            _chain_changed = True
+                            break
+                        if _res["ok"]:
+                            break
+
+        # Emit one finding per diameter: the legacy "manque" for genuinely
+        # uncoted distances; an incohérence (plan cote ≠ model distance —
+        # the plan rounds its cotes for display) when the plan DOES carry a
+        # near cote within 0.5 mm — the Q4 ruling.
+        for _it in _pending:
+            _missing_axes: list[int] = []
+            _near: list[str] = []
+            for _i in sorted(_it["axes"]):
+                _res = _it["axes"][_i]
+                if _res["ok"]:
+                    continue
+                _best = _res.get("near")  # (gap, model_dist, plan_cote)
+                if _best is not None:
+                    _gap, _mv, _pv = _best
+                    _near.append(
+                        f"le plan indique {float(_pv):.2f} mm mais le modèle "
+                        f"mesure {float(_mv):.2f} mm (écart {float(_gap):.2f} mm)"
+                    )
+                else:
+                    _missing_axes.append(_i)
+            if not _missing_axes and not _near:
+                continue
+            _d_key = round(float(_it["d_mm"]), 2)
+            if _d_key in checked_pos_diams:
+                continue
+            checked_pos_diams.add(_d_key)
+            if _missing_axes:
+                # X/Y/Z reporting style (user ruling): label + local frame,
+                # never the missing cote values.
+                _fname_it = ""
+                for _gc in _it["group"] or []:
+                    _fname_it = str(
+                        _gc.get("source_feature_name") or ""
+                    ).strip()
+                    if _fname_it:
+                        break
+                _lbl = _feat_label(
+                    _it["d_mm"],
+                    _fname_it,
+                    _it["src_t"],
+                    _it["is_hole"],
+                    _thread_lbl,
+                )
+                _pl = _pos_axis_labels(
+                    _depth_axis_index(_it["group"]), _missing_axes
+                )
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "HOLE_POSITION_MISSING",
+                    "message": (
+                        f"Pour {_lbl} il manque la position en "
+                        f"{' et en '.join(_pl)}."
+                    ),
+                    "_feature": _lbl,
+                    "_pos": _pl,
+                })
+            else:
+                # Incohérence (Q4): the values ARE the finding — keep them.
+                # "usinage" only when we KNOW the feature is not HoleWzd;
+                # unknown type (old extraction) keeps the legacy "perçage".
+                _src_t = _it["src_t"]
+                _is_hole = _it["is_hole"]
+                _noun = "usinage" if (_src_t and not _is_hole) else "perçage"
+                # French elision: "L'usinage", but "Le perçage".
+                _article = "L'" if _noun == "usinage" else "Le "
+                report["findings"].append({
+                    "severity": "warning",
+                    "rule": "DIM_VALUE_MISMATCH",
+                    "message": (
+                        f"Incohérence de position pour {_article}{_noun} "
+                        f"Ø{float(_it['d_mm']):.2f} mm : "
+                        f"{'; '.join(_near)}."
+                    ),
+                })
+
+    # Segment chain analysis (user ruling) — placed after the position
+    # block: an undercotated segment gap also suppresses the duplicate
+    # "profondeur" message the depth block below would emit for the same
+    # non-hole feature length (canonical case: total20 seul).
+    _under_gaps: dict[int, set[float]] = {}
+    for _f in _check_segment_chaining(model_geom, dims, _under_gaps):
+        report["findings"].append(_f)
+
+    # Geometric blind-hole depth check via IFace2.GetBox() (100% read-only, no AccessSelections)
+    part_xyz = bbox_pos.get("size_xyz_mm") or []
+    # Features whose end condition defines depth by geometry (ThroughAll,
+    # ThroughNext « jusqu'à la prochaine surface », UpToSurface « jusqu'à la
+    # surface » …) need NO depth cote on the plan.
+    through_feats = {
+        str(n) for n in model_geom.get("through_machining_features") or [] if n
+    }
+    if len(part_xyz) == 3:
+        # Composite through: coaxial faces of ONE feature that add up to the
+        # full part thickness (spot + bore meeting the opposite side, e.g.
+        # 4131: ↧3.4 + 6.6 = 10 = plate) are a through hole, not a blind
+        # depth to demand on the plan.
+        _feat_line_len: dict[tuple[str, int, tuple], float] = {}
+        for c in model_geom.get("cylindrical_faces") or []:
+            if c.get("is_from_profile_feature"):
+                continue
+            _st = str(c.get("source_feature_type") or "")
+            if "Fillet" in _st or "Round" in _st or _st.startswith("Rev"):
+                continue
+            _fn2 = str(c.get("source_feature_name") or "")
+            _fb2 = c.get("face_box_size_mm") or []
+            _ax2 = c.get("axis") or []
+            _o2 = c.get("origin_mm") or []
+            if not _fn2 or len(_fb2) != 3 or len(_ax2) != 3 or len(_o2) != 3:
+                continue
+            _ai2 = max(range(3), key=lambda k: abs(float(_ax2[k])))
+            if abs(float(_ax2[_ai2])) < 0.9 or float(_fb2[_ai2]) <= 0.1:
+                continue
+            _perp2 = tuple(round(float(_o2[k]), 2) for k in range(3) if k != _ai2)
+            _key2 = (_fn2, _ai2, _perp2)
+            _feat_line_len[_key2] = _feat_line_len.get(_key2, 0.0) + float(_fb2[_ai2])
+        checked_depth_diams: set[float] = set()
+        for c in model_geom.get("cylindrical_faces") or []:
+            if c.get("is_from_profile_feature"):
+                continue
+            src_t = str(c.get("source_feature_type") or "")
+            if "Fillet" in src_t or "Round" in src_t:
+                continue
+            # Turned features (Revolution/RevCut): axial extents are profile
+            # chain dimensions (15/17/70…), and face boxes inflate on tapers
+            # and chamfers — never a reliable 'blind depth' to demand.
+            if src_t.startswith("Rev"):
+                continue
+            _fname_c = str(c.get("source_feature_name") or "")
+            # Bosses add material: their extrusion height is a shape
+            # dimension (4122 Ø420 boss, total plate 5 already coted), never
+            # a 'profondeur de perçage'.
+            if _fname_c.lower().startswith("boss"):
+                continue
+            if _fname_c in through_feats:
+                continue
+            fbox = c.get("face_box_size_mm") or []
+            ax = c.get("axis") or []
+            d_mm = c.get("diameter_mm")
+            if len(fbox) != 3 or len(ax) != 3 or not isinstance(d_mm, (int, float)):
+                continue
+            # Find dominant axis of cylinder
+            ai = max(range(3), key=lambda k: abs(float(ax[k])))
+            if abs(float(ax[ai])) < 0.9:
+                continue
+            cyl_len = float(fbox[ai])
+            part_len = float(part_xyz[ai])
+            if cyl_len <= 0.1 or cyl_len >= part_len - 0.5:
+                continue  # Through-all hole
+            _o_now = c.get("origin_mm") or []
+            if len(_o_now) == 3:
+                _perp_now = tuple(round(float(_o_now[k]), 2) for k in range(3) if k != ai)
+                # Composite through (spot+bore summing to the thickness).
+                if _feat_line_len.get((_fname_c, ai, _perp_now), 0.0) >= part_len - 0.5:
+                    continue
+            # A pattern/symmetry replicates its seed's end condition: if the
+            # same diameter exists on a non-pattern feature that IS through,
+            # these copies are through too (4113 CirPattern of a through ICE
+            # pocket; 4122 circular pattern of a through fraisage).
+            if _fname_c and re.search(
+                r"répétition|repétition|pattern|symétrie|symetrie",
+                _fname_c,
+                re.IGNORECASE,
+            ):
+                if any(
+                    str(c2.get("source_feature_name") or "") in through_feats
+                    and isinstance(c2.get("diameter_mm"), (int, float))
+                    and abs(float(c2["diameter_mm"]) - float(d_mm)) <= 0.02
+                    for c2 in model_geom.get("cylindrical_faces") or []
+                ):
+                    continue
+            d_key = round(float(d_mm), 2)
+            if d_key in checked_depth_diams:
+                continue
+            if not _value_present(cyl_len, linear_only_values_mm):
+                # Also accept depth written in a hole callout text (e.g. '↧ 1' or 'prof 1.0')
+                found_depth_txt = False
+                for _d in dims:
+                    _tp = _d.get("display_text_parts") or {}
+                    _joined = " ".join(str(_tp.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
+                    if re.search(rf"(?:<HOLE-DEPTH>|<MOD-DEEP>|↧|prof|depth|deep)\s*{re.escape(f'{cyl_len:g}')}", _joined, re.IGNORECASE):
+                        found_depth_txt = True
+                        break
+                if not found_depth_txt:
+                    # A callout for THIS diameter may carry a depth spec
+                    # different from the model face box (thread ↧10 vs
+                    # drill14, cbore ↧3.4 vs hole6.6): the plan DOES
+                    # specify a depth → not a missing depth.
+                    for _d in dims:
+                        _dv = _dim_value_mm(_d)
+                        if _dv is None or abs(_dv - float(d_mm)) > 0.02:
+                            continue
+                        _tp = _d.get("display_text_parts") or {}
+                        _joined = " ".join(
+                            str(_tp.get(k) or "")
+                            for k in ("prefix", "suffix", "callout_above", "callout_below")
+                        )
+                        if re.search(
+                            r"(?:<HOLE-DEPTH>|<MOD-DEEP>|↧|prof|depth|deep)",
+                            _joined, re.IGNORECASE,
+                        ):
+                            found_depth_txt = True
+                            break
+                if not found_depth_txt and re.search(
+                    r"taraud|\btap", _fname_c, re.IGNORECASE
+                ):
+                    # Q5 ruling: the plan cotes the THREAD depth attached to
+                    # the cosmetic thread (↧10 / plain 10) while the model
+                    # stores the deeper drill (12.4 / 12.5) — the M
+                    # designation plus the thread depth suffice
+                    # (4133/4143/4163).
+                    if any(
+                        0.0 <= cyl_len - _tdv <= 3.0
+                        for _tdv in thread_depth_values_mm
+                    ):
+                        found_depth_txt = True
+                if not found_depth_txt:
+                    checked_depth_diams.add(d_key)
+                    # Duplicate suppression: a non-hole feature length
+                    # already reported as an undercotated chain segment
+                    # (« segments non cotés ») — the chain message wins.
+                    _skip_depth_dup = False
+                    if src_t != "HoleWzd" and _under_gaps:
+                        _cax = c.get("axis") or []
+                        if len(_cax) == 3:
+                            _dax = max(
+                                range(3),
+                                key=lambda k: abs(float(_cax[k])),
+                            )
+                            _skip_depth_dup = any(
+                                abs(float(cyl_len) - _g) <= TOL_MM
+                                for _g in _under_gaps.get(_dax, ())
+                            )
+                    if not _skip_depth_dup:
+                        _lbl_d = _feat_label(
+                            d_mm,
+                            _fname_c,
+                            src_t,
+                            src_t == "HoleWzd",
+                            _thread_lbl,
+                        )
+                        report["findings"].append({
+                            "severity": "error",
+                            "rule": "MACHINING_DEPTH_MISSING",
+                            "message": (
+                                f"Pour {_lbl_d} il manque la profondeur Z."
+                            ),
+                            "_feature": _lbl_d,
+                        })
+
+    # Slot / elongated cut length check: group parallel equal-diameter cylinder ends
+    # originating from the same machining feature (source_feature_name).
+    by_feat: dict[str, list[dict[str, Any]]] = {}
+    for c in model_geom.get("cylindrical_faces") or []:
+        if c.get("is_from_profile_feature"):
+            continue
+        src_t = str(c.get("source_feature_type") or "")
+        if src_t == "HoleWzd" or "Fillet" in src_t or "Round" in src_t:
+            continue
+        fname = str(c.get("source_feature_name") or "").strip()
+        if fname:
+            by_feat.setdefault(fname, []).append(c)
+
+    for fname, grp in by_feat.items():
+        if len(grp) < 2:
+            continue
+        # Circular/linear pattern features are never slots: their instances
+        # are separate holes sharing one feature name.
+        if re.search(r"répétition|repétition|pattern", fname, re.IGNORECASE):
+            continue
+        c0 = grp[0]
+        d0 = c0.get("diameter_mm")
+        o0 = c0.get("origin_mm") or []
+        ax0 = c0.get("axis") or []
+        if not isinstance(d0, (int, float)) or len(o0) != 3 or len(ax0) != 3:
+            continue
+        # More than 2 distinct centres = several separate holes sharing one
+        # feature name (e.g. an extrude containing a row of holes), not the
+        # two ends of one slot.
+        _centers = {
+            tuple(round(float(x), 2) for x in (c.get("origin_mm") or [0, 0, 0]))
+            for c in grp
+            if isinstance(c.get("diameter_mm"), (int, float))
+            and abs(float(c["diameter_mm"]) - float(d0)) <= 0.05
+            and len(c.get("origin_mm") or []) == 3
+        }
+        if len(_centers) > 2:
+            continue
+        # Two same-Ø faces with DIFFERENT cross-sections (face boxes) are
+        # separate pockets sharing one feature, not the two caps of a slot
+        # (caps always mirror each other).
+        _fb = [
+            tuple(round(float(x), 2) for x in (c.get("face_box_size_mm") or []))
+            for c in grp
+            if isinstance(c.get("diameter_mm"), (int, float))
+            and abs(float(c["diameter_mm"]) - float(d0)) <= 0.05
+            and len(c.get("face_box_size_mm") or []) == 3
+        ]
+        if len(_fb) >= 2 and len(set(_fb)) > 1:
+            continue
+        max_cc = 0.0
+        _best_pair: tuple[list[float], list[float]] | None = None
+        for c1 in grp[1:]:
+            d1 = c1.get("diameter_mm")
+            o1 = c1.get("origin_mm") or []
+            if not isinstance(d1, (int, float)) or abs(float(d1) - float(d0)) > 0.05 or len(o1) != 3:
+                continue
+            dx, dy, dz = float(o1[0]) - float(o0[0]), float(o1[1]) - float(o0[1]), float(o1[2]) - float(o0[2])
+            proj = dx * float(ax0[0]) + dy * float(ax0[1]) + dz * float(ax0[2])
+            px, py, pz = dx - proj * float(ax0[0]), dy - proj * float(ax0[1]), dz - proj * float(ax0[2])
+            dist = math.sqrt(px * px + py * py + pz * pz)
+            if dist > max_cc:
+                max_cc = dist
+                _best_pair = (list(o0), list(o1))
+        if max_cc > 0.5:
+            total_len = max_cc + float(d0)
+            if not _value_present(max_cc, linear_only_values_mm) and not _value_present(total_len, linear_only_values_mm):
+                # Q3: both ends positioned by the plan → the entraxe is the
+                # difference of their cotes (sum / difference of cotes):
+                # derivable, not missing (4132 88+117.5, 4122 37+191).
+                if _best_pair is not None:
+                    _dd = [
+                        abs(float(_best_pair[1][k]) - float(_best_pair[0][k]))
+                        for k in range(3)
+                    ]
+                    _la = max(range(3), key=lambda k: _dd[k])
+                    _satl = _sat_end_coords.get(_la) or []
+                    _e0 = float(_best_pair[0][_la])
+                    _e1 = float(_best_pair[1][_la])
+                    if any(abs(_e0 - s) <= 0.05 for s in _satl) and any(
+                        abs(_e1 - s) <= 0.05 for s in _satl
+                    ):
+                        continue
+                report["findings"].append({
+                    "severity": "error",
+                    "rule": "SLOT_LENGTH_MISSING",
+                    "message": (
+                        f"Il manque la longueur de l'usinage "
+                        f"({max_cc:.2f} mm entraxe ou {total_len:.2f} mm hors-tout)."
+                    ),
+                })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     for d in dims:
@@ -920,13 +2890,16 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if d.get("is_reference_dimension") or is_paren:
             continue
         ae = d.get("attached_entities") or []
-        if len(ae) != 2:
+        if len(ae) not in (1, 2):
             continue
-        fp0 = ae[0].get("reference_fingerprint_sha256")
-        fp1 = ae[1].get("reference_fingerprint_sha256")
-        if not fp0 or not fp1 or fp0 == fp1:
+        fps = [
+            str(e.get("reference_fingerprint_sha256") or "")
+            for e in ae
+        ]
+        fps = [f for f in fps if f]
+        if not fps or len(set(fps)) != len(fps):
             continue
-        key = tuple(sorted([fp0, fp1]))
+        key = tuple(sorted(set(fps)))
         vkey = f"{d.get('sheet') or ''}/{d.get('view') or ''}"
         v = _dim_value_mm(d)
         if v is None:
@@ -944,6 +2917,59 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 })
         else:
             seen_dim_pairs[key] = (vkey, v)
+
+    # Fusion position + profondeur par feature (demande utilisateur) :
+    # « Pour le taraudage M8x1.00 il manque la profondeur Z et une cote en X. »
+    _feat_idx: dict[str, list[int]] = {}
+    for _fi, _f in enumerate(report["findings"]):
+        _fk = _f.get("_feature")
+        if _fk and _f.get("rule") in (
+            "HOLE_POSITION_MISSING",
+            "MACHINING_DEPTH_MISSING",
+        ):
+            _feat_idx.setdefault(str(_fk), []).append(_fi)
+    _drop: set[int] = set()
+    for _fk, _idxs in _feat_idx.items():
+        _fs = [report["findings"][_i] for _i in _idxs]
+        _poss = [f for f in _fs if f.get("rule") == "HOLE_POSITION_MISSING"]
+        _deps = [f for f in _fs if f.get("rule") == "MACHINING_DEPTH_MISSING"]
+        if _poss and _deps:
+            _pl = sorted(
+                {a for f in _poss for a in (f.get("_pos") or [])}
+            )
+            _parts = ["la profondeur Z"]
+            if len(_pl) == 1:
+                _parts.append(f"une cote en {_pl[0]}")
+            elif _pl:
+                _parts.append(f"la position en {' et en '.join(_pl)}")
+            report["findings"][_idxs[0]] = {
+                "severity": "error",
+                "rule": "HOLE_POSITION_MISSING",
+                "message": f"Pour {_fk} il manque {' et '.join(_parts)}.",
+            }
+            _drop.update(_idxs[1:])
+    if _drop:
+        report["findings"] = [
+            f for _i, f in enumerate(report["findings"]) if _i not in _drop
+        ]
+    # Strip internal keys; collapse exact duplicates of the new-style
+    # manque findings (same label emitted for several same-class groups).
+    _seen: set[tuple[str, str]] = set()
+    _uniq: list[dict[str, Any]] = []
+    for _f in report["findings"]:
+        _f.pop("_feature", None)
+        _f.pop("_pos", None)
+        _f.pop("_sk", None)
+        if _f.get("rule") in (
+            "HOLE_POSITION_MISSING",
+            "MACHINING_DEPTH_MISSING",
+        ):
+            _k = (str(_f.get("rule")), str(_f.get("message")))
+            if _k in _seen:
+                continue
+            _seen.add(_k)
+        _uniq.append(_f)
+    report["findings"] = _uniq
 
     return report
 
