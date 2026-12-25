@@ -266,6 +266,26 @@ Validé retest 2-3 : variantes matière (S235+trempe flag, C45+trempe ok,
 finding Ø mais trou plain toujours signalé, fixture **8/8**, corpus
 **18 = 18, zéro delta exact**.
 
+7. **Bibliothèque matières de l'utilisateur adaptée aux règles**
+   (`regles_matiere_traitement.csv` reconstruit sur ses grades) :
+   - **Alu trempables** 7075/6061/2017A (+6082) : T6 et anodisation OK,
+     cémentation/nitruration/zingage incompatibles. **Alu non
+     trempables** 5083/5754 : trempe/T6/durcissement structural
+     incompatibles, anodisation OK.
+   - **Aciers de construction** S235JR/S275JR/S355JR : trempe impossible,
+     cémentation/nitruration OK. **C45E** et **aciers outil**
+     (40CrMnMoS8-6, 90MnCrV8, 25CrMo4, 42CrMo4, 100Cr6, X210Cr12) :
+     trempe/cémentation OK, anodisation incompatible.
+   - **Inox austénitiques** 303/304/304L/316/316L : trempe impossible ;
+     **420 (1.4021) martensitique** : trempe OK.
+   - **CuZn28/CuZn36Pb3/CuSn12**, **plastiques** (POM, PA12, PEHD, PTFE,
+     PEEK, PC…), **composite ACP/EN 438**, **caoutchouc NBR** : listes
+     de traitements thermiques/métallurgiques incompatibles par famille.
+
+Validé : 30 cas bibliothèque (trempe/T6/anodisation/cémentation/
+nitruration/zingage × grades) conformes, fixture **8/8**, corpus
+**18 = 18, zéro delta exact** (ancien CSV inclus dans la comparaison).
+
 ---
 
 ## 8. Notes techniques
