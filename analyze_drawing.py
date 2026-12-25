@@ -262,6 +262,71 @@ def _g_thread_designation(fname: str) -> str | None:
     return f"{num}/{den}"
 
 
+# ISO 228-1 G (pipe parallel) major diameters, mm — the value SolidWorks
+# stores on a cosmetic-thread dimension whose displayed text is « G1/8 ».
+_G_MAJOR_DIAMETER_MM = {
+    "G1/16": 7.723,
+    "G1/8": 9.728,
+    "G1/4": 13.157,
+    "G3/8": 16.662,
+    "G1/2": 20.955,
+    "G5/8": 22.911,
+    "G3/4": 26.441,
+    "G7/8": 30.201,
+}
+
+
+def _is_cosmetic_thread_dim(d: dict[str, Any]) -> bool:
+    return any(
+        (a or {}).get("type_name") == "cosmetic_thread"
+        or (a or {}).get("type_code") == 39
+        or (a or {}).get("selection_enum_name") == "swSelCTHREADS"
+        for a in (d.get("attached_entities") or [])
+    )
+
+
+def _plan_has_cosmetic_thread_cote(
+    fname: str, dims: list[dict[str, Any]]
+) -> bool:
+    """True when the plan carries the thread dimension of a tapped feature
+    whose designation is read from its model feature name.
+
+    The displayed designation text is not always extractable (hole callout
+    reads fail), but the dimension itself IS: a diametric cote attached to
+    a cosmetic-thread entity, valued at the designation's major diameter
+    (G: ISO 228-1 table; M: nominal). « Trou taraudé G1/81 » + a cosmetic
+    Ø9.728 cote = the plan already says « G1/8 »."""
+    fn = (fname or "").strip()
+    if not fn or not re.search(r"taraud|\btap", fn, re.IGNORECASE):
+        return False
+    g_desig = _g_thread_designation(fn)
+    g_major = _G_MAJOR_DIAMETER_MM.get(g_desig) if g_desig else None
+    m_nom: float | None = None
+    _mm = re.search(r"M\d+(?:[.,]\d+)?", fn)
+    if _mm:
+        _nom = _norm_thread_nominal(_mm.group(0))
+        if _nom:
+            try:
+                m_nom = float(_nom)
+            except ValueError:
+                m_nom = None
+    for d in dims:
+        if not _is_cosmetic_thread_dim(d):
+            continue
+        _parts = d.get("display_text_parts") or {}
+        _joined = " ".join(str(_v) for _v in _parts.values() if _v)
+        if g_desig and g_desig in re.sub(r"\s+", "", _joined).upper():
+            return True
+        v = _dim_value_mm(d)
+        if v is None:
+            continue
+        if g_major is not None and abs(float(v) - g_major) <= TOL_MM:
+            return True
+        if m_nom is not None and abs(float(v) - m_nom) <= TOL_MM:
+            return True
+    return False
+
+
 def _feat_label(
     d_mm: Any,
     fname: str,
@@ -481,14 +546,19 @@ def _dim_geom_segment(d: dict[str, Any]) -> tuple[int, float, float] | None:
     geometry (older extractions — callers fall back to fingerprints).
     """
     ae = d.get("attached_entities") or []
+    if not ae or len(ae) > 2:
+        return None
     edges: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
     for e in ae:
         s = e.get("start_mm")
         t = e.get("end_mm")
+        # EVERY attached entity must carry endpoints: with only one of two
+        # references located, the measured span/axis cannot be established
+        # (e.g. a centerline sketch segment still missing its points).
         if not (isinstance(s, (list, tuple)) and isinstance(t, (list, tuple))):
-            continue
+            return None
         if len(s) != 3 or len(t) != 3:
-            continue
+            return None
         try:
             edges.append(
                 (
@@ -497,7 +567,7 @@ def _dim_geom_segment(d: dict[str, Any]) -> tuple[int, float, float] | None:
                 )
             )
         except (TypeError, ValueError):
-            continue
+            return None
     if not edges:
         return None
     if len(edges) == 1:
@@ -510,6 +580,21 @@ def _dim_geom_segment(d: dict[str, Any]) -> tuple[int, float, float] | None:
     axis = max(range(3), key=lambda k: abs(m2[k] - m1[k]))
     coords = [p[axis] for ed in edges for p in ed]
     return axis, min(coords), max(coords)
+
+
+def _dim_geom_segment_checked(
+    d: dict[str, Any], tol_mm: float = TOL_MM
+) -> tuple[int, float, float] | None:
+    """Geometry segment kept only when its span equals the cote value —
+    a lone reference edge perpendicular to the cote never does, so it
+    cannot pin the cote to the wrong axis."""
+    seg = _dim_geom_segment(d)
+    if seg is None:
+        return None
+    v = _dim_value_mm(d)
+    if v is None or abs((seg[2] - seg[1]) - float(v)) > tol_mm:
+        return None
+    return seg
 
 
 def _check_overdimensioning_chains(
@@ -1114,6 +1199,56 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                 "POSI": "localisation",
             }
             sym_label = next((lbl for k, lbl in sym_labels.items() if k in sym), sym)
+            # Human-readable position target: a GTol hung on a cosmetic
+            # thread dimension (« G1/8 » stored as Ø9.728) must be named
+            # as the thread, not as an anonymous « cote 9.73 mm ».
+            _pos_sur = f"sur {gname}"
+            _num_m = re.search(r"([0-9]+(?:[.,][0-9]+)?)\s*mm", gname)
+            if _num_m:
+                try:
+                    _num = float(_num_m.group(1).replace(",", "."))
+                except ValueError:
+                    _num = None
+                if _num is not None:
+                    _cos_vals = [
+                        float(_cv)
+                        for _cv in (
+                            _dim_value_mm(_dd)
+                            for _dd in (data.get("dimensions") or [])
+                            if _is_cosmetic_thread_dim(_dd)
+                        )
+                        if _cv is not None
+                    ]
+                    _majors: list[tuple[float, str]] = []
+                    _mg = data.get("model_geometry_evidence") or {}
+                    for _c in _mg.get("cylindrical_faces") or []:
+                        _fn_p = str(_c.get("source_feature_name") or "")
+                        _g_p = _g_thread_designation(_fn_p)
+                        if _g_p and _g_p in _G_MAJOR_DIAMETER_MM:
+                            _majors.append((_G_MAJOR_DIAMETER_MM[_g_p], _g_p))
+                        _mm_p = re.search(r"M\d+(?:[.,]\d+)?", _fn_p)
+                        if _mm_p:
+                            _nom_p = _norm_thread_nominal(_mm_p.group(0))
+                            if _nom_p:
+                                try:
+                                    _majors.append(
+                                        (float(_nom_p), f"M{_nom_p}")
+                                    )
+                                except ValueError:
+                                    pass
+                    _tol_p = max(TOL_MM, 0.05)
+                    for _maj, _lbl_p in _majors:
+                        if abs(_num - _maj) <= _tol_p and any(
+                            abs(_cv - _num) <= _tol_p for _cv in _cos_vals
+                        ):
+                            _pos_sur = (
+                                f"sur le taraudage {_lbl_p} "
+                                f"(cote Ø{_num:.2f} mm)"
+                            )
+                            break
+                    else:
+                        if gname.lstrip().startswith("Ø"):
+                            _pos_sur = f"sur le trou {gname}"
             # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
             if stype and sym:
                 if "FLAT" in sym and stype != "planar":
@@ -1166,7 +1301,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                         "severity": "error",
                         "rule": "GTOL_POSITION_INCOMPLETE_DATUMS",
                         "message": (
-                            f"Sur la vue '{gview}', la localisation sur {gname} n'est définie que par "
+                            f"Sur la vue '{gview}', la localisation {_pos_sur} n'est définie que par "
                             f"{', '.join(gt_datums) if gt_datums else 'aucune référence'} : "
                             f"il manque au moins une référence ({' / '.join(suggested[:2])})."
                         ),
@@ -1471,7 +1606,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             or bool(_d.get("show_parenthesis") or _d.get("parenthesized"))
         ):
             continue
-        _seg_ax = _dim_geom_segment(_d)
+        _seg_ax = _dim_geom_segment_checked(_d)
         _v = _dim_value_mm(_d)
         if _v is not None:
             if _seg_ax is None:
@@ -1545,11 +1680,22 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 continue
             bbox_missing.append(round(sz_f, 3))
             is_non_integer = abs(sz_f - round(sz_f)) > 0.01
+            _axis_loc = (
+                _local_axis_labels(_xyz).get(_ax)
+                if _ax is not None and len(_xyz) == 3
+                else None
+            )
+            if _axis_loc == "Z":
+                _axis_phrase = " sur Z (épaisseur de la pièce)"
+            elif _axis_loc:
+                _axis_phrase = f" sur {_axis_loc}"
+            else:
+                _axis_phrase = ""
             report["findings"].append({
                 "severity": "warning" if (is_non_integer or downgrade_machined_errors) else "error",
                 "rule": "BBOX_DIM_MISSING",
                 "message": (
-                    f"Cote hors-tout {sz_f:.2f} mm absente des cotes contrôlées du plan : il faut l'ajouter sur le plan"
+                    f"Cote hors-tout {sz_f:.2f} mm{_axis_phrase} absente des cotes contrôlées du plan : il faut l'ajouter sur le plan"
                     + (" (valeur non entière : vérifier si pièce inclinée/congé/chanfrein)." if is_non_integer else ".")
                 ),
             })
@@ -1711,6 +1857,21 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     _tap_face_hit = True
                     break
             if _tap_face_hit:
+                # Cosmetic-thread dimension on the plan (« G1/8 » stored as
+                # Ø9.728 on a swSelCTHREADS entity): the thread IS coted —
+                # nothing is missing, whatever the pre-drill Ø says.
+                _fn_tap = ""
+                for c in cylinders:
+                    if not isinstance(c.get("diameter_mm"), (int, float)):
+                        continue
+                    if abs(float(c["diameter_mm"]) - diam) > 0.02:
+                        continue
+                    _candidate = str(c.get("source_feature_name") or "")
+                    if re.search(r"taraud|\btap", _candidate, re.IGNORECASE):
+                        _fn_tap = _candidate
+                        break
+                if _fn_tap and _plan_has_cosmetic_thread_cote(_fn_tap, dims):
+                    continue
                 _tap_nominals: list[float] = []
                 for _d in dims:
                     _tp2 = _d.get("display_text_parts") or {}
@@ -1941,7 +2102,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 })
 
     # Build linear-only dimension values so a diameter like Ø30 never masks a missing linear position of 30 mm.
+    # Axis-aware pools: a cote whose endpoint geometry pins it to one axis
+    # (span == value) positions ONLY that axis; cotes without usable
+    # geometry (older extractions) stay axis-less, available everywhere.
     linear_only_values_mm: list[float] = []
+    linear_only_by_axis: dict[int, list[float]] = {0: [], 1: [], 2: []}
+    axisless_linear_values_mm: list[float] = []
     for _d in dims:
         _parts = _d.get("display_text_parts") or {}
         _pfx = str(_parts.get("prefix") or "")
@@ -1965,6 +2131,11 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         _v = _dim_value_mm(_d)
         if _v is not None:
             linear_only_values_mm.append(_v)
+            _seg_lin = _dim_geom_segment_checked(_d)
+            if _seg_lin is None:
+                axisless_linear_values_mm.append(_v)
+            else:
+                linear_only_by_axis[_seg_lin[0]].append(_v)
 
     # Q5: depths attached to a cosmetic thread entity — the plan cotes the
     # THREAD depth on the thread itself (↧ or plain) while the model stores
@@ -2005,7 +2176,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         # are each satisfied when the plan holds TWO 100 mm cotes. Independent
         # per axis: a cote consumed on X stays available on Y.
         avail_by_axis: dict[int, list[float]] = {
-            i: list(linear_only_values_mm) for i in range(3)
+            i: list(linear_only_by_axis[i]) + list(axisless_linear_values_mm)
+            for i in range(3)
         }
         # Distances already satisfied per axis (frame + value): a cote
         # legitimately positions EVERY feature lying on the same reference
@@ -2294,7 +2466,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 )
                 _do = abs(float(_o[_i]))
                 for _dv3 in (_dm, _dM, _dc, _do):
-                    for _pv in linear_only_values_mm:
+                    for _pv in linear_only_by_axis[_i] + axisless_linear_values_mm:
                         _gap = abs(_dv3 - _pv)
                         if TOL_MM < _gap < 0.5 and (
                             _b is None or _gap < _b[0]

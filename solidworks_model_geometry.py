@@ -493,15 +493,26 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                                         if isinstance(val, (int, float)):
                                             is_diam = False
                                             try:
-                                                prefix = str(_com_value(dd, "GetText", 0) or "")
+                                                _gt = getattr(dd, "GetText")
+                                                prefix = str(
+                                                    (_gt(0) if callable(_gt) else _gt) or ""
+                                                )
                                                 if "<MOD-DIAM>" in prefix or "Ø" in prefix or "⌀" in prefix:
                                                     is_diam = True
                                             except Exception:
                                                 pass
                                             if not is_diam:
                                                 try:
-                                                    # swDimensionType_e: swDiameterDimension = 4
-                                                    if int(_com_value(dd, "Type2")) == 4:
+                                                    if bool(_com_value(dd, "Diametric")):
+                                                        is_diam = True
+                                                except Exception:
+                                                    pass
+                                            if not is_diam:
+                                                try:
+                                                    # swDimensionType_e diameter
+                                                    # variants (4 / 5 observed on
+                                                    # cosmetic-thread dimensions)
+                                                    if int(_com_value(dd, "Type2")) in (4, 5):
                                                         is_diam = True
                                                 except Exception:
                                                     pass

@@ -221,6 +221,29 @@ l'épaisseur manquante), fixture **8/8** (message de boucle au format de
 ton exemple : « cotes en trop : 20;10;10 »), corpus **18 = 18, zéro
 delta**.
 
+5. **Retest « pièce test 2-2 » (G1/8 et 30 encadré présents)** :
+   - **Taraudage déjà coté reconnu** : la cote RD7 est attachée à
+     l'entité filet cosmétique (`swSelCTHREADS`) avec la valeur du grand
+     diamètre ISO 228-1 du G1/8 (**Ø9.728**) — le plan dit bien « G1/8 »,
+     le faux « cote du taraudage manquante » disparaît.
+   - **Position par axe** : l'extracteur expose maintenant aussi les
+     extrémités des segments d'esquisse/axes attachés (repère esquisse →
+     modèle via l'inverse du `ModelToSketchTransform`). Le 30 encadré ne
+     positionne donc que **Y** ; le finding fusionné devient « Pour le
+     taraudage G1/8 il manque la profondeur Z et **une cote en X**. »
+     (ré-extraction requise : l'ancien JSON n'a pas les extrémités de
+     l'axe).
+   - **Épaisseur explicite** : « Cote hors-tout 50.00 mm **sur Z
+     (épaisseur de la pièce)** absente… » au lieu d'un simple « 50 mm ».
+   - **Le « 9.73 » expliqué** : c'est la valeur stockée du grand diamètre
+     du G1/8, affichée « G1/8 » sur le plan — le message GTol dit
+     désormais « la localisation sur le **taraudage G1/8 (cote Ø9.73 mm)** ».
+
+Validé retest : JSON brut (taraudage reconnu, épaisseur sur Z, GTol
+nommé), JSON simulé ré-extrait (position X manquante détectée,
+profondeur fusionnée), fixture **8/8**, corpus **18 = 18 par règle**
+(seul le texte bbox précise l'axe, ex. 4113/4171 « sur X »).
+
 ---
 
 ## 8. Notes techniques

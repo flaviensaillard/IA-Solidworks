@@ -6901,6 +6901,91 @@ def extract_probe(
                             entity_record["endpoint_error"] = (
                                 f"{type(_exc).__name__}: {str(_exc)[:160]}"
                             )
+                    elif type_code in (
+                        _SW_SEL_SKETCH_SEGS,
+                        _SW_SEL_EXT_SKETCH_SEGS,
+                    ) and raw_entity is not None:
+                        # Endpoints of an attached sketch segment (centerlines
+                        # included): ISketchSegment.GetStartPoint2/GetEndPoint2
+                        # are SKETCH-frame points, so transform them to model
+                        # space with the inverse ModelToSketchTransform before
+                        # exposing them as start_mm/end_mm (analyzer chains
+                        # cotes by shared physical points).
+                        try:
+                            _seg = typed(raw_entity, "ISketchSegment")
+                            _pts_m: list[tuple[float, float, float]] = []
+                            for _raw_pt in (
+                                _safe_method(_seg, "GetStartPoint2"),
+                                _safe_method(_seg, "GetEndPoint2"),
+                            ):
+                                _pt, _pt_err = _point_coordinates(_raw_pt, typed)
+                                if _pt is not None and _pt_err is None:
+                                    _pts_m.append(_pt)
+                            if len(_pts_m) == 2:
+                                entity_record["sketch_start_mm"] = [
+                                    round(float(_x) * 1000.0, 6) for _x in _pts_m[0]
+                                ]
+                                entity_record["sketch_end_mm"] = [
+                                    round(float(_x) * 1000.0, 6) for _x in _pts_m[1]
+                                ]
+                                _sketch = _safe_method(_seg, "GetSketch")
+                                _xform = None
+                                if _sketch is not None:
+                                    _xform = _safe_attribute(
+                                        typed(_sketch, "ISketch"),
+                                        "ModelToSketchTransform",
+                                    )
+                                    if callable(_xform):
+                                        try:
+                                            _xform = _xform()
+                                        except Exception:
+                                            _xform = None
+                                _inverse = (
+                                    _safe_method(
+                                        typed(_xform, "IMathTransform"), "Inverse"
+                                    )
+                                    if _xform is not None
+                                    else None
+                                )
+                                _model_pts_mm: list[list[float]] = []
+                                _transform_error: str | None = None
+                                if _inverse is None:
+                                    _transform_error = (
+                                        "ModelToSketchTransform inverse unavailable"
+                                    )
+                                else:
+                                    for _pt_m in _pts_m:
+                                        _tp, _terr = _transform_point_coordinates(
+                                            _pt_m, _inverse, math_utility, typed
+                                        )
+                                        if _tp is None:
+                                            _transform_error = _terr
+                                            break
+                                        _model_pts_mm.append(
+                                            [
+                                                round(float(_x) * 1000.0, 6)
+                                                for _x in _tp
+                                            ]
+                                        )
+                                if len(_model_pts_mm) == 2:
+                                    entity_record["start_mm"] = _model_pts_mm[0]
+                                    entity_record["end_mm"] = _model_pts_mm[1]
+                                    entity_record["endpoint_evidence"] = {
+                                        "method": (
+                                            "ISketchSegment.GetStartPoint2/GetEndPoint2 "
+                                            "(sketch frame) -> inverse "
+                                            "ModelToSketchTransform (model frame)"
+                                        ),
+                                        "unit": "mm",
+                                    }
+                                elif _transform_error:
+                                    entity_record[
+                                        "endpoint_transform_error"
+                                    ] = str(_transform_error)[:180]
+                        except Exception as _exc:
+                            entity_record["endpoint_error"] = (
+                                f"{type(_exc).__name__}: {str(_exc)[:160]}"
+                            )
 
                     if raw_entity is None:
                         dimension_warnings.append(f"Entité attachée {entity_index} est nulle (détachée ou non prise en charge).")
