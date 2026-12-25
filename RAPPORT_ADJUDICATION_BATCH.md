@@ -249,6 +249,23 @@ profondeur fusionnée), fixture **8/8**, corpus **18 = 18 par règle**
 **Validation utilisateur (pièce test 2-2) : sortie conforme point par
 point — « tout juste ». Code validé bon par l'utilisateur.**
 
+6. **Retest « pièce test 2-3 » (S235JR + trempe conservée)** :
+   - **GTol sur le Ø8,80 du trou taraudé** : la cible est reconnue comme
+     le **taraudage G1/8** via le diamètre de perçage de la face taraudée
+     (« pour les taraudages, on ne s'occupe pas des diamètres de
+     perçage ») — plus de finding « symbole Ø manquant » sur cette cible ;
+     il ne se déclenche toujours que pour un trou plain.
+   - **Nuances matière/trempe** (`regles_matiere_traitement.csv`) :
+     aciers de construction bas carbone **S235/S275/S355 (1.0037…)** et
+     inox austénitiques **1.4301/1.4404** + « trempe » →
+     « Trempe impossible sur cet acier… non trempable ». Un C45 trempé
+     reste accepté, une cémentation/nitruration sur S235 aussi (surface).
+
+Validé retest 2-3 : variantes matière (S235+trempe flag, C45+trempe ok,
+1.4301+trempe flag, S235+cémentation ok), GTol Ø8,80 taraudé sans
+finding Ø mais trou plain toujours signalé, fixture **8/8**, corpus
+**18 = 18, zéro delta exact**.
+
 ---
 
 ## 8. Notes techniques

@@ -1249,7 +1249,38 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                             _is_thread_target = True
                             break
                     else:
-                        if gname.lstrip().startswith("Ø"):
+                        # GTol hung on the drilled circle (Ø8.80) of a tapped
+                        # hole: still a THREAD target — user ruling « pour les
+                        # taraudages et filetages, on ne s'occupe pas des
+                        # diametres de percage ». Name the designation from
+                        # the tapped face whose drill diameter matches.
+                        _drill_lbl: str | None = None
+                        for _c in _mg.get("cylindrical_faces") or []:
+                            _fn_d = str(_c.get("source_feature_name") or "")
+                            if not re.search(
+                                r"taraud|\btap", _fn_d, re.IGNORECASE
+                            ):
+                                continue
+                            _fd = _c.get("diameter_mm")
+                            if not isinstance(_fd, (int, float)):
+                                continue
+                            if abs(_num - float(_fd)) > _tol_p:
+                                continue
+                            _drill_lbl = _g_thread_designation(_fn_d)
+                            if not _drill_lbl:
+                                _mm_d = re.search(r"M\d+(?:[.,]\d+)?", _fn_d)
+                                if _mm_d:
+                                    _nom_d = _norm_thread_nominal(
+                                        _mm_d.group(0)
+                                    )
+                                    if _nom_d:
+                                        _drill_lbl = f"M{_nom_d}"
+                            if _drill_lbl:
+                                break
+                        if _drill_lbl:
+                            _pos_sur = f"sur le taraudage {_drill_lbl}"
+                            _is_thread_target = True
+                        elif gname.lstrip().startswith("Ø"):
                             _pos_sur = f"sur le trou {gname}"
             # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
             if stype and sym:
