@@ -550,6 +550,16 @@ touché. Côté utilisateur : rebuild puis raccourci vers
 `dist\Alice\Alice.exe` ; les JSON d'extraction vivent
 désormais dans `dist\Alice\raw_json\`.
 
+21. **build_exe supprime l'ancien onefile après le build** :
+    après le passage onedir (§20), l'ancien `dist\Alice.exe`
+    (fichier onefile) subsiste dans `dist\` — PyInstaller ne le
+    supprime pas — et peut être relancé par erreur (raccourci ou
+    double-clic sur le fichier), reproduisant l'erreur
+    « Failed to load Python DLL ... \_MEI...\python311.dll ».
+    `build_exe.bat` (et le .ps1) suppriment donc `dist\Alice.exe`
+    après un build réussi, avant d'annoncer le lancement de
+    `dist\Alice\Alice.exe`.
+
 ---
 
 ## 8. Notes techniques
