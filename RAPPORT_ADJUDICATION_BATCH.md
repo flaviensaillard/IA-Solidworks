@@ -1634,6 +1634,68 @@ Si un inventaire exhaustif des manquantes doit revenir
 un jour, ce sera sur demande explicite nouvelle — pas
 sous cette forme.
 
+## 53. Poche, rainure, chanfrein plat, épaulements : les formes planes enfin vues
+
+Retour utilisateur sur la pièce test 3 : Alice ne voit
+pas la poche carrée à coins R5 (ni ses cotes, ni sa
+position, ni sa profondeur), parle de Ø10 pour la
+rainure (une largeur, pas un diamètre — et dans le
+modèle les faces latérales sont à X=25/X=35, soit une
+largeur mesurée de 10 mm), et ne mentionne ni le
+chanfrein ni les épaulements.
+
+Lecture des faces de l'extraction (les faces planes
+n'ont pas de nom de feature : seule leur géométrie
+parle) :
+
+- **rainure** (Enlèv. mat.-Extru.1) : faces latérales
+  X=25/X=35, extrémités en demi-cylindres Ø10 à
+  Y=69/Y=85 — une oblongue de largeur 10, entraxe 16 ;
+- **poche** : fond plan X=95 (profondeur 5 depuis la
+  face X=100), côtés Y=3/Y=47 et Z=∓22 → **44×44**,
+  coins = congés R5 (Congé2, §49 ne cotait que le R5) ;
+- **chanfrein d'angle** : face plane de normale
+  (+0,707, −0,707, 0), intercepts (0,90)/(10,100) →
+  **10 × 45°** à l'angle (0,100) ;
+- **épaulements** : plans X=50 (2500 mm²) et Y=50
+  (2500 mm²), la marche de la pièce en L.
+
+Correctif plan (§53, section 7, pièces non tournées) :
+
+- **rainure** : paires de demi-cylindres (boîte
+  transverse 2R×R, même feature) → cote de **largeur**
+  entre points d'arêtes réelles ; les Ø10 d'extrémité
+  ne sont plus générés ;
+- **poche** : rectangle déduit des centres des
+  congés-coins (±R), fond = plan axial intérieur le
+  plus proche ; cotes profondeur, côtés, positions
+  (écarts aux bords min) — points sur arêtes du fond,
+  du rebord et des faces extrêmes ;
+- **chanfrein plat** : normale à deux composantes
+  égales → jambes + angle, points aux intercepts ;
+- **épaulements** : plans axiaux intérieurs hors
+  poche/rainure, surface ≥ 10 % de la section bbox
+  (les micro-faces de 4116 — fonds de perçage 8–13 mm²
+  — sont écartées), dédoublonnés par offset, variantes
+  de points sur arêtes.
+
+Pièce test 3 : 12 → **19 cotes** (100·100·50, G1/8,
+R2, R5×4, largeur rainure 10, profondeur poche 5,
+côtés 44×44, positions poche 3/3, chanfrein 10×45°,
+épaulements 50/50, positions 30X/30Y/39/16 — zéro Ø10
+sur la rainure). Corpus : 2-2 passe 6 → 8 (vrais
+épaulements X50/Y50 de la même famille, faces 2500 mm² —
+nouvelle base assumée) ; 2-5/2-6 (9), 2-4 (8), 4116 (8)
+inchangés (pièces tournées exclues du §7, micro-faces
+filtrées). Pose des nouvelles cotes par points du plan
++ direction mesurée, valeur relue toujours vérifiée ;
+suites faux COM §40/§42/§45–§48 + §53 repassées ;
+dispatch analyse inchangé (2-5 : 7 hors info).
+
+Limite assumée : l'analyseur gelé reste aveugle à la
+poche (§52 : pas de relevé ajouté) — c'est le plan de
+cotation qui couvre ces formes désormais.
+
 ---
 
 ## 8. Notes techniques
