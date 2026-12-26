@@ -1169,6 +1169,40 @@ Alice » : le journal doit maintenant montrer la valeur
 relue de chaque cote posée — c'est la preuve que
 SolidWorks a réellement créé la cote.
 
+## 41. Extraction : réutilisation du document ouvert, plus d'OpenDoc6 sur un vivant
+
+Cinquième mort (retour terrain après §40) : les deux formes
+d'OpenDoc6 (byref puis simple) répondent « Le serveur RPC
+n'est pas disponible » — SolidWorks était déjà mort ou
+meurt à cet appel sur un modèle déjà ouvert. Le toolkit
+libre solidworks-automation-toolkit ouvre autrement :
+GetOpenDocumentByName d'abord ; si le document est là, on
+le prend tel quel et on ne referme jamais ; OpenDoc6 ne
+sert que pour un document fermé. SolidworksMCP applique
+le même repli (_use_open_document, _open_or_find_assembly).
+
+Correctif : le modèle déjà ouvert (cas de l'utilisateur,
+retrouvé parmi les documents ouverts) est réutilisé sans
+aucun OpenDoc6 ni fermeture ; GetOpenDocumentByName est
+tenté avant tout OpenDoc6 ; celui-ci (Silent byref, repli
+simple) ne sert plus qu'au modèle fermé, avec arrêt
+immédiat si le serveur est mort (plus de second essai sur
+un cadavre). Journal d'étapes 1/5→4/5 avec contrôle de vie
+(RevisionNumber) après chaque phase : si SolidWorks meurt
+encore, la dernière ligne affichée désigne la phase
+(traversée des vues, réutilisation, ou lecture géométrie
+BRep — seul suspect restant, déjà vu aux §37/§38).
+
+Validé hors SolidWorks sur faux objets COM (fermé :
+réutilisation tentée puis OpenDoc6 Silent + copie
+refermée ; ouvert : réutilisé sans OpenDoc6 ni fermeture ;
+dégradé : rc 1 sans JSON) ; dispatch analyse inchangé
+(pièce test 2-5 : 7 findings hors info). À retester via
+le bouton « Mettre à jour Alice » (sauvegarde manuelle du
+plan d'abord) ; en cas de nouvelle fermeture, coller le
+journal complet sans réessayer : l'étape affichée dira
+où SolidWorks meurt.
+
 ---
 
 ## 8. Notes techniques
