@@ -666,6 +666,29 @@ sur 2-5) ; dispatch cotation-extract sans SolidWorks = échec
 propre code 1. Reste à confirmer sur le PC Windows : la lecture
 du document ouvert et la pose (retour terrain de l'utilisateur).
 
+26. **Cotation : recherche du plan ouvert et du modèle référencé
+    durcies (retour terrain)** : deux échecs enchaînés sur
+    « pièce test 3 » — d'abord « Plan non ouvert », puis « Aucun
+    modèle référencé ». Causes, dans `cotation_extraction.py`
+    uniquement (probe et géométrie intacts) : (1) la correspondance
+    titre comparait le titre SolidWorks (« pièce test 3 -
+    Feuille1 ») au nom de fichier AVEC extension — jamais égal ;
+    et les égalités de chemins échouent sur les noms courts 8.3
+    (`FLAVIE~1...`). Correspondance désormais : chemin normalisé,
+    nom de fichier seul (extraction OS-indépendante), ou titre
+    sans suffixe « - Feuille… » en égalité stricte (évite le
+    faux positif « pièce test 3 » vs « pièce test 30 »).
+    (2) les vues étaient lues sans cast d'interface : navigation
+    désormais fidèle au probe (CastTo IDrawingDoc, GetFirstView
+    -> ReferencedDocument cast IView -> GetNextView), plus repli
+    « document modèle ouvert de même nom (.SLDPRT/.SLDASM) ».
+    En cas d'échec, le journal liste les documents ouverts.
+
+Validé hors SolidWorks : batterie de correspondances
+(titre/feuille, piège 30, chemin 8.3, chemin exact, homonymes)
+100 % verte ; dispatch sans SolidWorks toujours en échec propre.
+À retester sur le PC Windows (retour terrain).
+
 ---
 
 ## 8. Notes techniques

@@ -56,50 +56,109 @@ def _connecter_solidworks():
                       "Ouvre SolidWorks avec ton plan, puis reessaie.")
 
 
-def _trouve_document(sw, chemin: Path):
+def _cast(obj, interface):
+    """Cast COM vers une interface SolidWorks (comme le probe) ; repli = objet tel quel."""
+    if obj is None:
+        return None
+    try:
+        import win32com.client
+
+        return win32com.client.CastTo(obj, interface)
+    except Exception:
+        return obj
+
+
+def _norm_chemin(p: str) -> str:
+    return str(p).replace("\\", "/").lower()
+
+
+def _titre_sans_feuille(titre: str) -> str:
+    """'pièce test 3 - Feuille1' -> 'pièce test 3' (comparaison au stem du fichier)."""
+    t = str(titre).strip()
+    if " - " in t:
+        t = t.rsplit(" - ", 1)[0]
+    return t.lower()
+
+
+def _basename_windows(p: str) -> str:
+    """Nom de fichier d'un chemin Windows, indépendamment de l'OS courant."""
+    s = str(p).replace("/", "\\")
+    return s.rsplit("\\", 1)[-1] if "\\" in s else s
+
+
+def _stem_suffix_windows(p_or_name: str) -> tuple[str, str]:
+    base = _basename_windows(p_or_name)
+    if "." in base:
+        racine, suffixe = base.rsplit(".", 1)
+        return racine, "." + suffixe
+    return base, ""
+
+
+def _correspondance(titre_doc: str, chemin_doc: str, chemin_cible: Path) -> bool:
+    """Le document ouvert correspond-il au plan cible ? (chemin, nom, titre)
+
+    Tolérant aux chemins courts 8.3 (FLAVIE~1...) : le nom de fichier seul
+    suffit en repli ; le titre est comparé sans suffixe « - Feuille… » ni
+    extension, en égalité stricte (évite 'pièce test 3' vs 'pièce test 30').
+    """
+    nom_cible = chemin_cible.name.lower()
+    stem_cible = chemin_cible.stem.lower()
+    if chemin_doc:
+        if _norm_chemin(chemin_doc) == _norm_chemin(str(chemin_cible)):
+            return True
+        if _basename_windows(chemin_doc).lower() == nom_cible:
+            return True
+    if titre_doc and _titre_sans_feuille(titre_doc) == stem_cible:
+        return True
+    return False
+
+
+def _documents_ouverts(sw):
+    """[(doc, titre, chemin), ...] des documents ouverts (diagnostic inclus)."""
     docs, _err = _com_get(sw, "GetDocuments")
     candidats = list(docs) if docs else []
     if not candidats:
         doc, _ = _com_get(sw, "ActiveDoc")
         if doc is not None:
             candidats = [doc]
-    cible = str(chemin).replace("\\", "/").lower()
-    stem = chemin.name.lower()
-    for doc in candidats:
-        p, _ = _com_get(doc, "GetPathName")
-        if p and str(p).replace("\\", "/").lower() == cible:
-            return doc
-    for doc in candidats:
-        t, _ = _com_get(doc, "GetTitle")
-        if t and str(t).lower().startswith(stem):
-            return doc
-    return None
+    out = []
+    for d in candidats:
+        titre, _ = _com_get(d, "GetTitle")
+        chemin, _ = _com_get(d, "GetPathName")
+        out.append((d, str(titre or ""), str(chemin or "")))
+    return out
 
 
 def _premier_modele_reference(doc_plan):
     """Premier document modèle référencé par les vues du plan (lecture seule).
 
-    Même navigation que le probe : GetFirstView -> ReferencedDocument ->
-    GetNextView, entièrement défensive.
+    Même navigation que le probe : cast IDrawingDoc, puis
+    GetFirstView -> ReferencedDocument (cast IView) -> GetNextView.
     """
-    vues_raw, _err = _com_get(doc_plan, "GetViews")
-    # Voie moderne : tableau de vues. Repli : chaînage GetFirstView.
-    if vues_raw:
-        for v in vues_raw:
-            rd, _ = _com_get(v, "ReferencedDocument")
-            if rd is not None:
-                titre, _ = _com_get(rd, "GetTitle")
-                return rd, str(titre or "")
-        return None, ""
-    v_iter, _ = _com_get(doc_plan, "GetFirstView")
+    drawing = _cast(doc_plan, "IDrawingDoc")
+    v_iter, _ = _com_get(drawing, "GetFirstView")
     garde = 0
     while v_iter is not None and garde < 100:
         garde += 1
-        rd, _ = _com_get(v_iter, "ReferencedDocument")
+        vue = _cast(v_iter, "IView")
+        rd, _ = _com_get(vue, "ReferencedDocument")
         if rd is not None:
             titre, _ = _com_get(rd, "GetTitle")
             return rd, str(titre or "")
-        v_iter, _ = _com_get(v_iter, "GetNextView")
+        v_iter, _ = _com_get(vue, "GetNextView")
+    return None, ""
+
+
+def _modele_ouvert_meme_nom(ouverts, chemin_plan: Path):
+    """Repli : document modèle (.SLDPRT/.SLDASM) ouvert de même nom que le plan."""
+    stem = chemin_plan.stem.lower()
+    for doc, _titre, chemin in ouverts:
+        if not chemin:
+            continue
+        racine, suffixe = _stem_suffix_windows(chemin)
+        if racine.lower() == stem and suffixe.lower() in (".sldprt", ".sldasm"):
+            titre, _ = _com_get(doc, "GetTitle")
+            return doc, str(titre or _basename_windows(chemin))
     return None, ""
 
 
@@ -119,15 +178,27 @@ def main(argv=None) -> int:
     if sw is None:
         print(err)
         return 1
-    doc = _trouve_document(sw, chemin_plan)
+    ouverts = _documents_ouverts(sw)
+    doc = None
+    for cand_doc, cand_titre, cand_chemin in ouverts:
+        if _correspondance(cand_titre, cand_chemin, chemin_plan):
+            doc = cand_doc
+            break
     if doc is None:
-        print(f"Plan non ouvert dans SolidWorks : {chemin_plan.name}. "
-              "Ouvre-le dans SolidWorks (déjà fait ? vérifie qu'il s'agit bien de ce plan), "
+        print(f"Plan non ouvert dans SolidWorks : {chemin_plan.name}.")
+        print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
+        print("Ouvre-le dans SolidWorks (déjà fait ? vérifie qu'il s'agit bien de ce plan), "
               "puis reclique sur « Coter le plan ».")
         return 1
     ref_doc, ref_nom = _premier_modele_reference(doc)
     if ref_doc is None:
-        print("Aucun modèle référencé trouvé dans les vues du plan : impossible de coter.")
+        ref_doc, ref_nom = _modele_ouvert_meme_nom(ouverts, chemin_plan)
+        if ref_doc is not None:
+            print(f"(Modèle référencé retrouvé parmi les documents ouverts : {ref_nom})")
+    if ref_doc is None:
+        print("Aucun modèle référencé trouvé dans les vues du plan, et aucun document "
+              "modèle ouvert de même nom (.SLDPRT/.SLDASM) : impossible de coter.")
+        print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
         return 1
     try:
         mg = extract_model_geometry_evidence(ref_doc, ref_nom)
