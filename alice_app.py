@@ -637,6 +637,19 @@ class AliceApp(ctk.CTk):
         box.pack(fill="both", expand=True, padx=16, pady=(4, 8))
         box.insert("end", texte)
         box.configure(state="disabled")
+
+        def copie_journal():
+            """Copie le journal complet dans le presse-papiers (un clic)."""
+            try:
+                win.clipboard_clear()
+                win.clipboard_append(texte)
+                win.update()
+                copie_btn.configure(text="Journal copié ✓")
+            except Exception:
+                pass
+
+        copie_btn = ctk.CTkButton(win, text="Copier le journal", command=copie_journal)
+        copie_btn.pack(pady=(0, 4))
         ctk.CTkButton(win, text="Fermer", command=win.destroy).pack(pady=(0, 14))
         try:
             win.transient(self)
