@@ -2083,6 +2083,56 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     cylinders = model_geom.get("cylindrical_faces") or []
     model_threads = model_geom.get("model_cosmetic_threads") or []
     coaxial_groups = _cluster_coaxial_cylinders(cylinders)
+    # --- Rainures (§54, dégel utilisateur) : paires de demi-cylindres ------
+    # Une rainure = 2 extrémités en demi-cylindre (boîte transverse 2R×R),
+    # même feature, même rayon, axes parallèles. Elles ne sont PAS des
+    # diamètres : cotées en largeur (bloc formes plus bas).
+    def _norm54(v):
+        try:
+            vv = [float(x) for x in v]
+            nn = math.sqrt(sum(x * x for x in vv))
+            return [x / nn for x in vv] if nn > 1e-9 else None
+        except Exception:
+            return None
+
+    def _orig54(f):
+        try:
+            return [float(x) for x in (f.get("origin_mm") or [0.0, 0.0, 0.0])]
+        except Exception:
+            return [0.0, 0.0, 0.0]
+
+    _slots54: list[dict] = []
+    _slot_face_ids: set[str] = set()
+    _par_feat54: dict[str, list] = {}
+    for _f54 in cylinders:
+        if isinstance(_f54.get("diameter_mm"), (int, float)) and _f54.get("source_feature_name"):
+            _par_feat54.setdefault(str(_f54["source_feature_name"]), []).append(_f54)
+    for _nom54, _faces54 in _par_feat54.items():
+        for _i54 in range(len(_faces54)):
+            for _j54 in range(_i54 + 1, len(_faces54)):
+                _fa54, _fb54 = _faces54[_i54], _faces54[_j54]
+                if str(_fa54.get("face_id")) in _slot_face_ids or str(_fb54.get("face_id")) in _slot_face_ids:
+                    continue
+                if abs(float(_fa54["diameter_mm"]) - float(_fb54["diameter_mm"])) > 0.01:
+                    continue
+                _aa54 = _norm54(_fa54.get("axis") or [0.0, 0.0, 0.0])
+                _ab54 = _norm54(_fb54.get("axis") or [0.0, 0.0, 0.0])
+                if _aa54 is None or _ab54 is None:
+                    continue
+                if abs(abs(sum(_aa54[k] * _ab54[k] for k in range(3))) - 1.0) > 0.01:
+                    continue
+                _box54 = _fa54.get("face_box_size_mm") or []
+                if len(_box54) != 3:
+                    continue
+                _ax54 = max(range(3), key=lambda k: abs(_aa54[k]))
+                _tr54 = [k for k in range(3) if k != _ax54]
+                _r54 = float(_fa54["radius_mm"]) if isinstance(_fa54.get("radius_mm"), (int, float)) else float(_fa54["diameter_mm"]) / 2.0
+                if _r54 <= 0 or max(float(_box54[_tr54[0]]), float(_box54[_tr54[1]])) < 1.5 * _r54 or min(float(_box54[_tr54[0]]), float(_box54[_tr54[1]])) > 1.3 * _r54:
+                    continue
+                _w54 = _tr54[0] if float(_box54[_tr54[0]]) >= float(_box54[_tr54[1]]) else _tr54[1]
+                _slots54.append({"faces": [_fa54, _fb54], "r": _r54, "w_idx": _w54, "feat": _nom54})
+                _slot_face_ids.add(str(_fa54.get("face_id")))
+                _slot_face_ids.add(str(_fb54.get("face_id")))
     unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
     missing_diameters: list[float] = []
     # 100% deterministic tap-drill rule: ONLY suppress a cylinder diameter as an implicit
@@ -2181,6 +2231,11 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             _hoist_radius_mm.append(_v)
     _hoist_diam_mm.extend(_text_diam_values_mm)
     for diam in unique_diameters:
+        _faces_diam = [c for c in cylinders if isinstance(c.get("diameter_mm"), (int, float))
+                       and abs(float(c["diameter_mm"]) - diam) <= 0.02
+                       and str(c.get("face_id")) not in _slot_face_ids]
+        if not _faces_diam:
+            continue
         # Diametric/radial cote values (hoisted): a linear position like '30'
         # does NOT hide a missing 'Ø30'.
         diam_or_rad_values_mm: list[float] = list(_hoist_diam_mm) + list(_hoist_radius_mm)
@@ -2190,7 +2245,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         # must not hide a missing 'Ø30').
         _src_types_for_diam = {
             str(c.get("source_feature_type") or "")
-            for c in cylinders
+            for c in _faces_diam
             if isinstance(c.get("diameter_mm"), (int, float))
             and abs(float(c["diameter_mm"]) - diam) <= 0.02
         }
@@ -2225,7 +2280,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             # minor diameter, plan shows 'M5') — explicit feature-name
             # evidence + thread on the plan → never a missing Ø.
             _tap_face_hit = False
-            for c in cylinders:
+            for c in _faces_diam:
                 if not isinstance(c.get("diameter_mm"), (int, float)):
                     continue
                 if abs(float(c["diameter_mm"]) - diam) > 0.02:
@@ -2241,7 +2296,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 # Ø9.728 on a swSelCTHREADS entity): the thread IS coted —
                 # nothing is missing, whatever the pre-drill Ø says.
                 _fn_tap = ""
-                for c in cylinders:
+                for c in _faces_diam:
                     if not isinstance(c.get("diameter_mm"), (int, float)):
                         continue
                     if abs(float(c["diameter_mm"]) - diam) > 0.02:
@@ -2282,7 +2337,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 missing_diameters.append(diam)
                 src_types = {
                     str(c.get("source_feature_type") or "")
-                    for c in cylinders
+                    for c in _faces_diam
                     if isinstance(c.get("diameter_mm"), (int, float))
                     and abs(float(c["diameter_mm"]) - diam) <= 0.02
                 }
@@ -2295,7 +2350,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     # plan must carry « G1/8 », not « Ø8.80 »).
                     _is_tap_face = False
                     _tap_desig: str | None = None
-                    for c in cylinders:
+                    for c in _faces_diam:
                         if not isinstance(c.get("diameter_mm"), (int, float)):
                             continue
                         if abs(float(c["diameter_mm"]) - diam) > 0.02:
@@ -3795,6 +3850,171 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             })
         for _d in _gdl:
             _dup_aids.add(_aid_of(_d))
+
+    # --- Formes planaires exhaustives (§54, dégel utilisateur) -------------
+    # Poche, largeur de rainure, chanfrein plat, épaulements : détectés
+    # géométriquement (faces planes sans nom de feature), présence par
+    # valeur linéaire. Pièces de révolution exclues (hors rainure).
+    _bb54 = model_geom.get("bounding_box") or {}
+    _min54 = [float(x or 0.0) for x in (_bb54.get("min_mm") or [0.0, 0.0, 0.0])]
+    _max54 = [float(x or 0.0) for x in (_bb54.get("max_mm") or [0.0, 0.0, 0.0])]
+    _size54 = [float(x or 0.0) for x in (_bb54.get("size_xyz_mm") or [0.0, 0.0, 0.0])]
+    _lin54: list[float] = []
+    for _d54 in dims:
+        _v54 = _dim_value_mm(_d54)
+        if _v54 is not None and not _d54.get("diametric") and _d54.get("dimension_type_code") not in (3, 4):
+            _lin54.append(_v54)
+
+    def _lin54_present(target):
+        return _value_present(float(target), _lin54)
+
+    _plan54 = model_geom.get("planar_faces") or []
+    _off_excl54: dict[int, set] = {0: set(), 1: set(), 2: set()}
+    for _sl54 in _slots54:
+        _w54 = 2.0 * _sl54["r"]
+        _lw54 = "XYZ"[_sl54["w_idx"]]
+        if not _lin54_present(_w54):
+            report["findings"].append({
+                "severity": "error", "rule": "SLOT_WIDTH_MISSING",
+                "message": f"Il manque la largeur de la rainure \u00ab {_sl54['feat']} \u00bb : {_w54:.2f} mm (en {_lw54})",
+            })
+        _o54 = _orig54(_sl54["faces"][0])
+        _off_excl54[_sl54["w_idx"]].add(round(_o54[_sl54["w_idx"]] - _sl54["r"], 3))
+        _off_excl54[_sl54["w_idx"]].add(round(_o54[_sl54["w_idx"]] + _sl54["r"], 3))
+
+    _tournee54 = any(str(_c54.get("source_feature_type") or "").startswith("Rev") for _c54 in cylinders)
+    if not _tournee54:
+        # --- Poche : coins = groupe de congés cylindriques parallèles ------
+        _par_conge54: dict[str, list] = {}
+        for _f54 in cylinders:
+            _t54 = str(_f54.get("source_feature_type") or "").lower()
+            if ("fillet" in _t54 or "round" in _t54) and _f54.get("source_feature_name"):
+                _par_conge54.setdefault(str(_f54["source_feature_name"]), []).append(_f54)
+        for _nom54, _faces54 in _par_conge54.items():
+            if len(_faces54) < 2:
+                continue
+            _axes54 = [_norm54(_f54.get("axis") or [0.0, 0.0, 0.0]) for _f54 in _faces54]
+            if any(_a54 is None for _a54 in _axes54):
+                continue
+            _A54 = max(range(3), key=lambda k: abs(_axes54[0][k]))
+            if any(abs(abs(sum(_axes54[0][k] * _a54[k] for k in range(3))) - 1.0) > 0.01 for _a54 in _axes54):
+                continue
+            _B54, _C54 = [k for k in range(3) if k != _A54]
+            _ray54 = [float(_f54["radius_mm"]) for _f54 in _faces54 if isinstance(_f54.get("radius_mm"), (int, float))]
+            if not _ray54 or max(_ray54) - min(_ray54) > 0.01:
+                continue
+            _r54 = _ray54[0]
+            _cent54 = [_orig54(_f54) for _f54 in _faces54]
+            _bmin54 = min(_c54[_B54] for _c54 in _cent54) - _r54
+            _bmax54 = max(_c54[_B54] for _c54 in _cent54) + _r54
+            _cmin54 = min(_c54[_C54] for _c54 in _cent54) - _r54
+            _cmax54 = max(_c54[_C54] for _c54 in _cent54) + _r54
+            if _bmax54 - _bmin54 < 0.05 or _cmax54 - _cmin54 < 0.05:
+                continue
+            _moyA54 = sum(_c54[_A54] for _c54 in _cent54) / len(_cent54)
+            _fond54 = None
+            for _pl54 in _plan54:
+                _n54 = _norm54(_pl54.get("normal") or [0.0, 0.0, 0.0])
+                if _n54 is None or abs(abs(_n54[_A54]) - 1.0) > 0.01:
+                    continue
+                _off54 = _orig54(_pl54)[_A54]
+                if not (_min54[_A54] + 0.01 < _off54 < _max54[_A54] - 0.01):
+                    continue
+                _dist54 = abs(_off54 - _moyA54)
+                if _fond54 is None or _dist54 < _fond54[0]:
+                    _fond54 = (_dist54, _off54)
+            if _fond54 is None:
+                continue
+            _fondA54 = _fond54[1]
+            _extA54 = _max54[_A54] if _fondA54 >= (_min54[_A54] + _max54[_A54]) / 2.0 else _min54[_A54]
+            _prof54 = abs(_extA54 - _fondA54)
+            _LA54, _LB54, _LC54 = "XYZ"[_A54], "XYZ"[_B54], "XYZ"[_C54]
+            if _prof54 > 0.05 and not _lin54_present(_prof54):
+                report["findings"].append({
+                    "severity": "error", "rule": "POCKET_DEPTH_MISSING",
+                    "message": f"Pour la poche \u00ab {_nom54} \u00bb (fond en {_LA54} à {_fondA54:.2f}) il manque la profondeur : {_prof54:.2f} mm",
+                })
+            _szB54, _szC54 = _bmax54 - _bmin54, _cmax54 - _cmin54
+            if not _lin54_present(_szB54):
+                report["findings"].append({
+                    "severity": "error", "rule": "POCKET_SIZE_MISSING",
+                    "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque le côté en {_LB54} : {_szB54:.2f} mm",
+                })
+            if not _lin54_present(_szC54):
+                report["findings"].append({
+                    "severity": "error", "rule": "POCKET_SIZE_MISSING",
+                    "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque le côté en {_LC54} : {_szC54:.2f} mm",
+                })
+            _gapB54, _gapC54 = _bmin54 - _min54[_B54], _cmin54 - _min54[_C54]
+            if _gapB54 > 0.05 and not _lin54_present(_gapB54):
+                report["findings"].append({
+                    "severity": "error", "rule": "POCKET_POSITION_MISSING",
+                    "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque la position en {_LB54} : {_gapB54:.2f} mm",
+                })
+            if _gapC54 > 0.05 and not _lin54_present(_gapC54):
+                report["findings"].append({
+                    "severity": "error", "rule": "POCKET_POSITION_MISSING",
+                    "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque la position en {_LC54} : {_gapC54:.2f} mm",
+                })
+            _off_excl54[_A54].add(round(_fondA54, 3))
+            _off_excl54[_B54].update((round(_bmin54, 3), round(_bmax54, 3)))
+            _off_excl54[_C54].update((round(_cmin54, 3), round(_cmax54, 3)))
+
+        # --- Chanfrein d'angle plat ------------------------------------------
+        for _pl54 in _plan54:
+            _n54 = _norm54(_pl54.get("normal") or [0.0, 0.0, 0.0])
+            if _n54 is None:
+                continue
+            _comps54 = [k for k in range(3) if abs(_n54[k]) > 0.3]
+            if len(_comps54) != 2:
+                continue
+            _a54, _b54 = _comps54
+            if abs(abs(_n54[_a54]) - abs(_n54[_b54])) > 0.02:
+                continue
+            _o54 = _orig54(_pl54)
+            _off54 = sum(_n54[i] * _o54[i] for i in range(3))
+            _ca54 = _min54[_a54] if _n54[_a54] > 0 else _max54[_a54]
+            _cb54 = _min54[_b54] if _n54[_b54] > 0 else _max54[_b54]
+            _ya54 = (_off54 - _n54[_a54] * _ca54) / _n54[_b54]
+            _xb54 = (_off54 - _n54[_b54] * _cb54) / _n54[_a54]
+            _lega54, _legb54 = abs(_ca54 - _xb54), abs(_cb54 - _ya54)
+            if _lega54 < 0.05 or _legb54 < 0.05:
+                continue
+            if not _lin54_present(_lega54):
+                _ang54 = math.degrees(math.atan2(_legb54, _lega54))
+                report["findings"].append({
+                    "severity": "error", "rule": "FLAT_CHAMFER_MISSING",
+                    "message": f"Il manque la cote du chanfrein d'angle : {_lega54:.2f} mm \u00d7 {_ang54:.2f}\u00b0 (en {'XYZ'[_a54]} et {'XYZ'[_b54]})",
+                })
+
+        # --- Épaulements ------------------------------------------------------
+        _epau_vus54: set = set()
+        for _pl54 in _plan54:
+            _n54 = _norm54(_pl54.get("normal") or [0.0, 0.0, 0.0])
+            if _n54 is None:
+                continue
+            _A54 = max(range(3), key=lambda i: abs(_n54[i]))
+            if abs(abs(_n54[_A54]) - 1.0) > 0.01:
+                continue
+            _off54 = _orig54(_pl54)[_A54]
+            if not (_min54[_A54] + 0.01 < _off54 < _max54[_A54] - 0.01):
+                continue
+            if round(_off54, 3) in _off_excl54.get(_A54, set()):
+                continue
+            _cle54 = (_A54, round(_off54, 3))
+            if _cle54 in _epau_vus54:
+                continue
+            _cross54 = _size54[(_A54 + 1) % 3] * _size54[(_A54 + 2) % 3]
+            _aire54 = _pl54.get("area_m2")
+            if not isinstance(_aire54, (int, float)) or _cross54 <= 0 or float(_aire54) * 1e6 < 0.10 * _cross54:
+                continue
+            _epau_vus54.add(_cle54)
+            _val54 = _off54 - _min54[_A54]
+            if not _lin54_present(_val54):
+                report["findings"].append({
+                    "severity": "error", "rule": "SHOULDER_POSITION_MISSING",
+                    "message": f"Il manque la position de l'épaulement en {'XYZ'[_A54]} : {_val54:.2f} mm",
+                })
 
     # Fusion position + profondeur par feature (demande utilisateur) :
     # « Pour le taraudage M8x1.00 il manque la profondeur Z et une cote en X. »
