@@ -612,6 +612,35 @@ JSON d'extraction — la vue de chaque cote sera déterminée en
 session SolidWorks à la phase « pose » (écriture COM, à itérer
 sur le PC Windows avec l'utilisateur).
 
+24. **Cotation phase 2 : pose des cotes dans SolidWorks +
+    enregistrement** : le bouton « Coter le plan » pose désormais
+    les cotes calculées dans les vues du plan ouvert, puis
+    enregistre une copie `<plan>_coté.SLDDRW` à côté de
+    l'original (jamais d'écrasement de l'original tant que la
+    pose n'est pas éprouvée). Nouveau module séparé
+    `cotation_pose.py`, lancé en sous-processus comme
+    l'extraction (dispatch gelé `--alice-cotation-pose`) :
+    GetActiveObject sur l'instance ouverte, document retrouvé
+    par chemin/titre, vues lues en session (mêmes conventions
+    que le probe : ModelToViewTransform + GetViewXform), choix
+    de vue par cote (face pour diamètres/filetages/positions,
+    profil pour encombrements/chanfreins/congés), sélection des
+    entités par points projetés (SelectByID2) puis
+    InsertDimension2, décalage du texte croissant par
+    (vue, type). Filetages : cote diamétrique sur le perçage +
+    tentative de note de désignation. Chaque cote est
+    journalisée ([posée]/[non posée] + raison) ; un échec de
+    pose n'interrompt jamais les autres. SaveAs3 de la copie.
+
+Validé hors SolidWorks (sandbox sans SolidWorks/pywin32) :
+fonctions pures testées (projection modèle→vue, direction de
+vue, conversion feuille, choix de vue face/profil sur matrices
+synthétiques) ; dispatch analyse inchangé (7 findings sur
+2-5) ; dispatch pose sans SolidWorks = échec propre code 1,
+sans traceback. La pose COM réelle (sélection d'entités,
+InsertDimension2, renommage des filetages) est à itérer sur le
+PC Windows avec l'utilisateur, pièce par pièce.
+
 ---
 
 ## 8. Notes techniques

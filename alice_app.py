@@ -25,11 +25,15 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
         raise SystemExit(_extract_main(sys.argv[2:], tool_name="solidworks_extractor"))
+    if sys.argv[1] == "--alice-cotation-pose":
+        from cotation_pose import main as _pose_main
+
+        raise SystemExit(_pose_main(sys.argv[2:]))
     from analyze_drawing import main as _analyze_main
 
     raise SystemExit(_analyze_main(sys.argv[2:]))
@@ -574,9 +578,25 @@ class AliceApp(ctk.CTk):
                 plan_path.write_text(
                     json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
                 )
+                # Phase 2 : pose des cotes dans SolidWorks + enregistrement copie
+                self._set_status(f"{prefix}Pose des cotes dans SolidWorks : {drawing.name}…")
+                _pose_cmd = (
+                    [py_exe, "--alice-cotation-pose"]
+                    if getattr(sys, "frozen", False)
+                    else [py_exe, str(APP_DIR / "cotation_pose.py")]
+                )
+                try:
+                    p3 = subprocess.run(
+                        _pose_cmd + [str(raw_json), str(plan_path), str(drawing)],
+                        capture_output=True, text=True, timeout=900,
+                    )
+                    sortie_pose = ((p3.stdout or "") + (p3.stderr or "")).strip()
+                except subprocess.TimeoutExpired:
+                    sortie_pose = "Pose interrompue (délai dépassé) : vérifie SolidWorks."
                 sections.append(
                     f"=== {drawing.name} ===\n{render_plan_text(plan)}\n"
-                    f"Plan enregistré : {plan_path.name}"
+                    f"Plan de cotation enregistré : {plan_path.name}\n"
+                    f"Pose des cotes :\n{sortie_pose or '(aucune sortie)'}"
                 )
             self._set_status("Plan de cotation prêt.", "Cotation", "#7c3aed")
         except Exception as exc:
@@ -599,7 +619,7 @@ class AliceApp(ctk.CTk):
             pass
         ctk.CTkLabel(
             win,
-            text="Pose des cotes dans SolidWorks : prochaine étape (validation du plan d'abord).",
+            text="Cotes posées dans SolidWorks (voir le journal) ; copie « _coté » enregistrée à côté de ton plan. Relis et déplace ce qui doit l'être.",
             text_color="gray",
         ).pack(anchor="w", padx=16, pady=(14, 4))
         box = ctk.CTkTextbox(win, wrap="word", font=ctk.CTkFont(size=12))

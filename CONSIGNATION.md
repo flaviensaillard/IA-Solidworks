@@ -36,8 +36,9 @@ puis résumé). L'analyseur seul se lance en CLI sur un JSON déjà extrait
 
 | Fichier | Lignes | Rôle |
 |---|---:|---|
-| `alice_app.py` | 826 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
+| `alice_app.py` | 846 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
 | `cotation_plan.py` | 406 | Cotation automatique (fonctionnalité séparée de l'analyse) : calcule un plan de cotation (encombrements, diamètres, filetages, chanfreins, congés, positions) depuis le JSON d'extraction du probe — lecture seule, autonome (stdlib) ; bouton « Coter le plan » dans l'UI. Pose des cotes dans SolidWorks : phase suivante, en session COM. |
+| `cotation_pose.py` | 534 | Pose des cotes dans SolidWorks (phase 2 de la cotation) : connexion COM en écriture à l'instance ouverte, pose des cotes du plan dans les vues (SelectByID2 + InsertDimension2), enregistrement d'une copie `_coté.SLDDRW` ; journal par cote, jamais fatal. Lancé en sous-processus (--alice-cotation-pose). |
 | `solidworks_extractor.py` | 24 | CLI publique supportée de l'extracteur natif ; délègue à `solidworks_probe.main`. |
 | `solidworks_probe.py` | 7 940 | Extracteur COM SolidWorks : cotes (valeurs, types, préfixes `<MOD-DIAM>`/`R`/`Ø`, parenthèses), entités attachées (empreintes `reference_fingerprint_sha256`, extrémités `start_mm`/`end_mm` quand disponibles), vues, annotations/notes, GD&T, traits d'axe et marques de centre (`null_return` = aucun), lignes de vue. `main()` L7839. |
 | `solidworks_model_geometry.py` | 936 | Géométrie B-Rep du modèle (schéma **1.5.0**, L903) : faces cylindriques, planes, **coniques** (chanfreins, cônes de foret) et **toriques** (congés), filetages cosmétiques du modèle (sous-features `CosmeticThread`, désignation + `BlindDepth` + diamètre), bbox, profilés, soudé/multi-config. |
@@ -206,8 +207,9 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 | `solidworks_probe.py` | `d90086cfb97e9a2d383b26067c713c1a6a4b67b4a8ce6e6f47bf035b0ae512fe` |
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
-| `alice_app.py` | `86b44ff9c4b8aa3453081cf7260ab13f5f9fd4acfc99cbd92ec012f7afda20d0` |
+| `alice_app.py` | `0ccd6c9bd851cdd3da876cd23438a18a328323b83a1ca46e9f466751c909b70e` |
 | `cotation_plan.py` | `bc71d0c00e1fb438b0d5b2c1ace3de652331e71745d25cea859efd38cc184014` |
+| `cotation_pose.py` | `d5ed0266ddca96914faf4ea6463be38ac12dc322880ab8b5857b8af2e10e8d25` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
 | `alice.spec` | `ca9a9cdd8d6d2761a60ae3e7db4a52415e21096aeccf52fbf44069b2dd52f754` |
 | `RAPPORT_ADJUDICATION_BATCH.md` | `7fdfe3eefb80ba3a058d6ee5c4faa6c0e6532f672e747c1bd48695daeb17419d` |

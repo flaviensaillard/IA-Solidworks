@@ -1,0 +1,534 @@
+"""Alice — pose des cotes du plan de cotation dans SolidWorks (phase 2).
+
+Se connecte a l'instance SolidWorks DEJA OUVERTE (GetActiveObject),
+retrouve le plan demande parmi les documents ouverts, pose chaque cote
+du plan produit par ``cotation_plan.py`` dans la vue adaptee (directions
+de vue lues en session via IView.ModelToViewTransform — meme convention
+que le probe), puis enregistre une copie ``<plan>_coté.SLDDRW`` a cote
+de l'original (l'original n'est jamais ecrase tant que la pose n'est
+pas eprouvee).
+
+Chaque cote est posee independamment : un echec est journalise, jamais
+fatal. L'utilisateur relit ensuite dans SolidWorks (pose directe).
+
+Interface CLI (lancee par l'UI en sous-processus) :
+    python cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>
+Sortie : journal texte sur stdout. Code retour 0 = session terminee
+(avec eventuellement des cotes ratees), 1 = SolidWorks/plan introuvable.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+
+# ----------------------------------------------------------------------
+# Fonctions pures (testables hors SolidWorks)
+# ----------------------------------------------------------------------
+
+def _unitaire(v):
+    try:
+        n = math.sqrt(float(v[0]) ** 2 + float(v[1]) ** 2 + float(v[2]) ** 2)
+    except Exception:
+        return None
+    if n <= 0:
+        return None
+    return (float(v[0]) / n, float(v[1]) / n, float(v[2]) / n)
+
+
+def _dot(a, b) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def projette_xy(array_data, p_mm):
+    """Point modele (mm) -> coordonnees vue (metres, xy).
+
+    Meme convention que le probe : ArrayData = rotation 3x3 row-major,
+    translation, echelle ; p_vue = scale * R @ p + T (p en metres).
+    """
+    if array_data is None or len(array_data) < 13:
+        return None
+    try:
+        R = [float(x) for x in array_data[:9]]
+        T = [float(x) for x in array_data[9:12]]
+        s = float(array_data[12])
+        p = (float(p_mm[0]) / 1000.0, float(p_mm[1]) / 1000.0, float(p_mm[2]) / 1000.0)
+    except Exception:
+        return None
+    return (
+        s * (R[0] * p[0] + R[1] * p[1] + R[2] * p[2]) + T[0],
+        s * (R[3] * p[0] + R[4] * p[1] + R[5] * p[2]) + T[1],
+    )
+
+
+def direction_vue(array_data):
+    """3e ligne de R = direction de vue en coordonnees modele (unitaire)."""
+    if array_data is None or len(array_data) < 13:
+        return None
+    return _unitaire((array_data[6], array_data[7], array_data[8]))
+
+
+def vers_feuille(array_mtv, array_vue, p_mm):
+    """Point modele (mm) -> coordonnees feuille (metres) pour SelectByID2.
+
+    Meme mapping que le probe : feuille = origine(GetViewXform) +
+    point_vue * echelle(GetViewXform).
+    """
+    pv = projette_xy(array_mtv, p_mm)
+    if pv is None or array_vue is None or len(array_vue) < 13:
+        return None
+    try:
+        ox, oy = float(array_vue[9]), float(array_vue[10])
+        ech = float(array_vue[12])
+    except Exception:
+        return None
+    return (ox + pv[0] * ech, oy + pv[1] * ech)
+
+
+def choisit_vue(vues, dir_modele, mode):
+    """Choisit la vue adaptee a une direction modele.
+
+    mode 'face'   : la direction est alignée avec la direction de vue
+                    (|dot| ~ 1, cercle en vraie grandeur) ;
+    mode 'profil' : la direction est dans le plan de vue (|dot| ~ 0).
+    Retourne la vue retenue ou None (aucune vue orthogonale adaptée).
+    """
+    u = _unitaire(dir_modele) if dir_modele is not None else None
+    if u is None:
+        return None
+    meilleure, meilleur_score = None, -1.0
+    for v in vues:
+        if v.get("dir") is None:
+            continue
+        d = abs(_dot(u, v["dir"]))
+        score = d if mode == "face" else 1.0 - d
+        if score > meilleur_score:
+            meilleure, meilleur_score = v, score
+    if meilleure is None or meilleur_score < 0.99:
+        return None
+    return meilleure
+
+
+def vecteur_perpendiculaire(axe):
+    """Un vecteur unitaire perpendiculaire a axe (pour pointer un cercle)."""
+    a = _unitaire(axe)
+    if a is None:
+        return None
+    base = min(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+               key=lambda e: abs(_dot(a, e)))
+    v = (a[1] * base[2] - a[2] * base[1],
+         a[2] * base[0] - a[0] * base[2],
+         a[0] * base[1] - a[1] * base[0])
+    return _unitaire(v)
+
+
+# ----------------------------------------------------------------------
+# Appels COM defensifs
+# ----------------------------------------------------------------------
+
+def _com_get(obj, nom):
+    try:
+        v = getattr(obj, nom)
+        return (v() if callable(v) else v), None
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+
+
+def _array_data(transform):
+    v, _err = _com_get(transform, "ArrayData")
+    if v is None:
+        return None
+    try:
+        vals = [float(x) for x in v]
+    except Exception:
+        return None
+    return vals if len(vals) >= 13 else None
+
+
+def _connecter():
+    try:
+        import win32com.client  # import paresseux : module importable sans pywin32
+    except Exception as exc:
+        return None, f"pywin32 indisponible ({type(exc).__name__})."
+    try:
+        return win32com.client.GetActiveObject("SldWorks.Application"), None
+    except Exception as exc:
+        return None, (f"SolidWorks injoignable ({type(exc).__name__} : {exc}). "
+                      "Ouvre SolidWorks et le plan, puis reessaie.")
+
+
+def _document_ouvert(sw, chemin: Path):
+    docs, _err = _com_get(sw, "GetDocuments")
+    candidats = list(docs) if docs else []
+    if not candidats:
+        doc, _ = _com_get(sw, "ActiveDoc")
+        if doc is not None:
+            candidats = [doc]
+    cible = str(chemin).replace("\\", "/").lower()
+    stem = chemin.name.lower()
+    for doc in candidats:
+        p, _ = _com_get(doc, "GetPathName")
+        if p and str(p).replace("\\", "/").lower() == cible:
+            return doc
+    for doc in candidats:
+        t, _ = _com_get(doc, "GetTitle")
+        if t and str(t).lower().startswith(stem):
+            return doc
+    return None
+
+
+def _vues_plan(doc):
+    vues = []
+    raw, _err = _com_get(doc, "GetViews")
+    if not raw:
+        return vues
+    for i, v in enumerate(raw):
+        if i == 0:
+            continue  # la premiere entree est la feuille
+        nom, _ = _com_get(v, "GetName2")
+        mtv_t, _ = _com_get(v, "ModelToViewTransform")
+        mtv = _array_data(mtv_t)
+        vx_t, _ = _com_get(v, "GetViewXform")
+        vx = _array_data(vx_t)
+        vues.append({
+            "nom": nom or f"Vue {i}",
+            "objet": v,
+            "mtv": mtv,
+            "vue_xform": vx,
+            "dir": direction_vue(mtv) if mtv else None,
+        })
+    return vues
+
+
+def _selectionne(model, x_m, y_m, append: bool) -> bool:
+    ext, _err = _com_get(model, "Extension")
+    if ext is None:
+        return False
+    try:
+        return bool(ext.SelectByID2("", "EDGE", float(x_m), float(y_m), 0.0,
+                                    bool(append), 0, None, 0))
+    except Exception:
+        return False
+
+
+def _clear(model) -> None:
+    try:
+        model.ClearSelection2(True)
+    except Exception:
+        pass
+
+
+def _pose_dimension(model, vue, points_mm, rang: int) -> bool:
+    """Projette les points modele en feuille, les selectionne, insere la cote."""
+    pts = []
+    for p in points_mm:
+        f = vers_feuille(vue["mtv"], vue["vue_xform"], p)
+        if f is None:
+            return False
+        pts.append(f)
+    _clear(model)
+    for j, (x, y) in enumerate(pts):
+        if not _selectionne(model, x, y, append=(j > 0)):
+            _clear(model)
+            return False
+    mx = sum(p[0] for p in pts) / len(pts)
+    my = sum(p[1] for p in pts) / len(pts)
+    dec = 0.008 + 0.004 * rang  # decalage du texte, en metres sur la feuille
+    if len(pts) >= 2:
+        dx, dy = pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]
+        norme = math.hypot(dx, dy)
+        if norme > 1e-12:
+            cx, cy = mx - (dy / norme) * dec, my + (dx / norme) * dec
+        else:
+            cx, cy = mx, my + dec
+    else:
+        cx, cy = mx - dec * 0.7, my + dec * 0.7
+    try:
+        res = model.InsertDimension2(float(cx), float(cy), 0.0)
+    except Exception:
+        res = False
+    _clear(model)
+    return bool(res)
+
+
+def _note_texte(model, vue, point_mm, texte: str) -> bool:
+    """Note de plan ancree pres d'un point (repli pour les filetages)."""
+    f = vers_feuille(vue["mtv"], vue["vue_xform"], point_mm)
+    if f is None:
+        return False
+    try:
+        note = model.InsertNote(float(f[0]), float(f[1]), 0.0)
+    except Exception:
+        return False
+    if note is None:
+        return False
+    try:
+        note.Text = texte
+        return True
+    except Exception:
+        return False
+
+
+# ----------------------------------------------------------------------
+# Pose des cotes du plan
+# ----------------------------------------------------------------------
+
+def _faces_par_id(extraction: dict) -> dict:
+    mg = extraction.get("model_geometry_evidence") or {}
+    out = {}
+    for cle in ("cylindrical_faces", "conical_faces", "toroidal_faces", "planar_faces"):
+        for f in mg.get(cle) or []:
+            if f.get("face_id"):
+                out[f["face_id"]] = f
+    return out
+
+
+def _bbox(extraction: dict):
+    mg = extraction.get("model_geometry_evidence") or {}
+    bb = mg.get("bounding_box") or {}
+    mn = bb.get("min_mm") or [0.0, 0.0, 0.0]
+    size = bb.get("size_xyz_mm") or [0.0, 0.0, 0.0]
+    mx = [float(mn[i]) + float(size[i]) for i in range(3)]
+    return [float(x) for x in mn], mx
+
+
+def _point_sur_cercle(face, rayon: float):
+    origine = face.get("origin_mm")
+    axe = face.get("axis")
+    u = vecteur_perpendiculaire(axe) if axe else None
+    if origine is None or u is None:
+        return None
+    return (float(origine[0]) + rayon * u[0],
+            float(origine[1]) + rayon * u[1],
+            float(origine[2]) + rayon * u[2])
+
+
+def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str]) -> None:
+    frame = plan.get("frame") or {}
+    axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
+    centre_bbox = [(bbox_min[i] + bbox_max[i]) / 2.0 for i in range(3)]
+    rangs: dict[tuple, int] = {}
+
+    def rang_suivant(nom_vue, kind):
+        cle = (nom_vue, kind)
+        r = rangs.get(cle, 0)
+        rangs[cle] = r + 1
+        return r
+
+    def unite_modele(axe_local):
+        idx = axes_modele.get(axe_local)
+        if idx is None:
+            return None
+        v = [0.0, 0.0, 0.0]
+        v[int(idx)] = 1.0
+        return tuple(v)
+
+    def face_de(cote):
+        for fid in cote.get("entities") or []:
+            if fid in faces:
+                return faces[fid]
+        return None
+
+    def echec(cote, raison):
+        journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
+
+    def pose(cote, vue, points, note_extra=None):
+        rang = rang_suivant(vue["nom"], cote["kind"])
+        if _pose_dimension(model, vue, points, rang):
+            extra = f" — {note_extra}" if note_extra else ""
+            journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
+            return True
+        echec(cote, f"insertion refusée dans « {vue['nom']} » (entités introuvables ?)")
+        return False
+
+    centres_precedents: dict[str, tuple] = {}  # axe local -> dernier centre (positions)
+    for cote in plan.get("dimensions") or []:
+        kind = cote.get("kind")
+        try:
+            if kind == "overall":
+                idx = int(axes_modele.get(cote["axis"], 0))
+                vue = choisit_vue(vues, unite_modele(cote["axis"]), "profil")
+                if vue is None:
+                    echec(cote, "aucune vue de profil pour cet axe")
+                    continue
+                p1 = list(centre_bbox); p1[idx] = bbox_min[idx]
+                p2 = list(centre_bbox); p2[idx] = bbox_max[idx]
+                pose(cote, vue, [tuple(p1), tuple(p2)])
+
+            elif kind == "diameter":
+                face = face_de(cote)
+                if face is None:
+                    echec(cote, "face modèle introuvable")
+                    continue
+                vue = choisit_vue(vues, face.get("axis"), "face")
+                if vue is None:
+                    echec(cote, "aucune vue de face pour cet axe")
+                    continue
+                pt = _point_sur_cercle(face, float(cote["value_mm"]) / 2.0)
+                if pt is None:
+                    echec(cote, "point de sélection indéterminé")
+                    continue
+                pose(cote, vue, [pt])
+
+            elif kind == "thread":
+                face = face_de(cote)
+                # Cylindre du groupe le plus proche du nominal du filetage.
+                nominal = cote.get("nominal_mm")
+                cands = [faces[fid] for fid in (cote.get("entities") or []) if fid in faces]
+                if cands and nominal:
+                    face = min(cands, key=lambda f: abs(float(f.get("diameter_mm") or 0) - float(nominal)))
+                if face is None:
+                    echec(cote, "aucun cylindre associé")
+                    continue
+                vue = choisit_vue(vues, face.get("axis"), "face")
+                if vue is None:
+                    echec(cote, "aucune vue de face pour cet axe")
+                    continue
+                rayon = face.get("radius_mm")
+                if not isinstance(rayon, (int, float)) and face.get("diameter_mm"):
+                    rayon = float(face["diameter_mm"]) / 2.0
+                if not isinstance(rayon, (int, float)):
+                    echec(cote, "rayon du cylindre indéterminé")
+                    continue
+                pt = _point_sur_cercle(face, float(rayon))
+                if pt is None:
+                    echec(cote, "point de sélection indéterminé")
+                    continue
+                texte = cote.get("designation") or ""
+                if cote.get("depth_mm"):
+                    texte += f", prof. {cote['depth_mm']:.2f}".replace(".", ",")
+                if pose(cote, vue, [pt]):
+                    if not _note_texte(model, vue, pt, texte):
+                        journal.append(f"  (note filetage « {texte} » non ajoutée : à écrire à la main)")
+
+            elif kind == "chamfer":
+                face = face_de(cote)
+                if face is None:
+                    echec(cote, "face modèle introuvable")
+                    continue
+                vue = choisit_vue(vues, face.get("axis"), "profil")
+                if vue is None:
+                    echec(cote, "aucune vue de profil pour cet axe")
+                    continue
+                u = vecteur_perpendiculaire(face.get("axis"))
+                origine = face.get("origin_mm")
+                r_ref = face.get("reference_radius_mm")
+                if u is None or origine is None or not isinstance(r_ref, (int, float)):
+                    echec(cote, "géométrie du cône incomplète")
+                    continue
+                p1 = tuple(float(origine[i]) + float(r_ref) * u[i] for i in range(3))
+                p2 = tuple(float(origine[i]) - float(r_ref) * u[i] for i in range(3))
+                pose(cote, vue, [p1, p2], note_extra="vérifier le diamètre d'embouchure")
+
+            elif kind == "radius":
+                face = face_de(cote)
+                if face is None:
+                    echec(cote, "face modèle introuvable")
+                    continue
+                vue = choisit_vue(vues, face.get("axis"), "profil")
+                if vue is None:
+                    echec(cote, "aucune vue de profil pour cet axe")
+                    continue
+                rayon_ext = float(face.get("major_radius_mm") or 0) + float(cote["value_mm"])
+                pt = _point_sur_cercle(face, rayon_ext)
+                if pt is None:
+                    echec(cote, "point de sélection indéterminé")
+                    continue
+                pose(cote, vue, [pt])
+
+            elif kind in ("position", "spacing"):
+                face = face_de(cote)
+                if face is None:
+                    echec(cote, "face modèle introuvable")
+                    continue
+                vue = choisit_vue(vues, face.get("axis"), "face")
+                if vue is None:
+                    echec(cote, "aucune vue de face pour cet axe")
+                    continue
+                centre = tuple(float(x) for x in (face.get("origin_mm") or (0, 0, 0)))
+                axe_local = cote.get("axis")
+                if kind == "position" or axe_local not in centres_precedents:
+                    idx = int(axes_modele.get(axe_local, 0))
+                    bord = list(centre); bord[idx] = bbox_min[idx]
+                    source = tuple(bord)
+                else:
+                    source = centres_precedents[axe_local]
+                centres_precedents[axe_local] = centre
+                pose(cote, vue, [source, centre])
+
+            else:
+                echec(cote, "type de cote inconnu")
+        except Exception as exc:  # jamais fatal : on journalise et on continue
+            echec(cote, f"exception {type(exc).__name__} : {exc}")
+
+
+def enregistrer(doc, chemin_plan: Path, journal: list[str]):
+    dest = chemin_plan.with_name(chemin_plan.stem + "_coté" + (chemin_plan.suffix or ".SLDDRW"))
+    try:
+        res = doc.SaveAs3(str(dest), 0, 1)
+        if res is not None and not res:
+            raise RuntimeError("SaveAs3 a retourné False")
+    except Exception:
+        try:
+            doc.SaveAs(str(dest))
+        except Exception as exc:
+            journal.append(f"[échec] enregistrement du plan coté ({dest.name}) : {exc}")
+            return None
+    journal.append(f"[enregistré] {dest}")
+    return dest
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    journal: list[str] = []
+    if len(argv) < 3:
+        print("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>")
+        return 2
+    try:
+        extraction = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
+        plan = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        chemin_plan = Path(argv[2])
+    except Exception as exc:
+        print(f"Entrées illisibles : {exc}")
+        return 1
+
+    sw, err = _connecter()
+    if sw is None:
+        print(err)
+        return 1
+    doc = _document_ouvert(sw, chemin_plan)
+    if doc is None:
+        print(f"Plan non ouvert dans SolidWorks : {chemin_plan.name}. "
+              "Ouvre-le dans SolidWorks puis relance la cotation.")
+        return 1
+
+    titre, _ = _com_get(doc, "GetTitle")
+    journal.append(f"Document : {titre or chemin_plan.name}")
+    try:  # activer le document pour travailler dessus
+        sw.ActivateDoc3(str(titre), False, 0, None)
+    except Exception:
+        pass
+
+    vues = _vues_plan(doc)
+    vues_ok = [v for v in vues if v["mtv"] is not None and v["vue_xform"] is not None]
+    journal.append("Vues détectées : " + (", ".join(
+        f"{v['nom']} (dir. vue OK)" if v["dir"] else f"{v['nom']} (matrice absente)"
+        for v in vues) or "aucune"))
+    if not vues_ok:
+        journal.append("[arrêt] aucune vue avec matrice exploitable : pose impossible.")
+        print("\n".join(journal))
+        return 1
+
+    faces = _faces_par_id(extraction)
+    bbox_min, bbox_max = _bbox(extraction)
+    poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal)
+    enregistrer(doc, chemin_plan, journal)
+    print("\n".join(journal))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -31,6 +31,7 @@ _hidden = [
     "solidworks_model_geometry",
     "analyze_drawing",
     "cotation_plan",
+    "cotation_pose",
     "customtkinter",
     "PIL.Image",
     "darkdetect",
