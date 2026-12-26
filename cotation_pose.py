@@ -539,6 +539,9 @@ def _vues_plan(doc):
         pos_vals = _valeurs(_com_get(v, "Position")[0])
         pos_mm = ([pos_vals[0] * 1000.0, pos_vals[1] * 1000.0]
                   if pos_vals is not None and len(pos_vals) >= 2 else None)
+        outline_vals = _valeurs(_com_get(v, "GetOutline")[0])
+        outline_mm = (tuple(float(x) * 1000.0 for x in outline_vals[:4])
+                      if outline_vals is not None and len(outline_vals) >= 4 else None)
         ech_brut, _e_ech = _com_get(v, "ScaleDecimal")
         try:
             echelle = float(ech_brut) if ech_brut is not None else None
@@ -552,6 +555,7 @@ def _vues_plan(doc):
             "dir": direction_vue(mtv) if mtv else None,
             "mtv_directe": mtv_directe,
             "pos_mm": pos_mm,
+            "outline_mm": outline_mm,
             "echelle": echelle,
         })
 
@@ -692,6 +696,7 @@ def _cree_dimension(model, kind, pts, cx, cy):
         else:
             methodes = ["AddDimension2"]
     model = _late(model)  # creation en liaison tardive (meme raison que _selectionne)
+    # retourne (ok, detail, valeur_relue_mm, objet_cree)
     dernier = ""
     for nom_methode in methodes:
         fn = getattr(model, nom_methode, None)
@@ -707,15 +712,17 @@ def _cree_dimension(model, kind, pts, cx, cy):
             dernier = f"{nom_methode}: retour vide"
             continue
         detail = ""
+        valeur = None
         try:
             dim = res.GetDimension2(0)
             val, _err = _com_get(dim, "SystemValue")
             if isinstance(val, (int, float)):
-                detail = f"{nom_methode}, {float(val) * 1000.0:.2f} mm relue"
+                valeur = float(val) * 1000.0
+                detail = f"{nom_methode}, {valeur:.2f} mm relue"
         except Exception:
             detail = nom_methode
-        return True, detail
-    return False, dernier
+        return True, detail, valeur, res
+    return False, dernier, None, None
 
 
 def _clear(model) -> None:
@@ -754,51 +761,166 @@ def _nb_selectionnes(model):
     return None
 
 
-def _pose_dimension(model, vue, points_mm, rang: int, kind="overall"):
-    """Projette les points modele en feuille, les selectionne, insere la cote.
+def _supprime_dimension(model, display) -> bool:
+    """Supprime une cote creee mais fausse (valeur relue non conforme).
 
-    Sequence copiee de SolidworksMCP.add_dimension : clear, activation de
-    la vue, pick EDGE puis VERTEX a chaque point feuille, compteur de
-    selection verifie, creation par methode specialisee selon le type et
-    l'orientation feuille du segment, valeur relue, pauses settle entre
-    operations. Retourne (statut, pts_feuille_m, nb_selectionnes, detail).
+    Pattern SolidworksMCP (pitfall #30) : IAnnotation.Select3 ne
+    selectionne rien en liaison tardive ; on selectionne par
+    GetNameForSelection + type "DIMENSION", puis DeleteSelection2.
     """
-    model = _late(model)  # toute la sequence en liaison tardive (§44)
-    pts = []
-    for p in points_mm:
-        f = vers_feuille(vue, p)
-        if f is None:
-            return "projection", pts, None, ""
-        pts.append(f)
-    _clear(model)
-    _pause(0.25)
-    _active_vue(model, vue.get("nom"))
-    for j, (x, y) in enumerate(pts):
-        ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
-        if not ok_sel:
-            _clear(model)
-            return "selection", pts, _nb_selectionnes(model), detail_sel
-        _pause(0.25)
-    nb = _nb_selectionnes(model)
-    if nb is not None and nb < len(pts):
+    if display is None:
+        return False
+    model = _late(model)
+    sel_name = None
+    for expr in (lambda: display.GetNameForSelection(),):
+        try:
+            sel_name = expr()
+        except Exception:
+            sel_name = None
+    if not sel_name:
+        try:
+            an = display.GetAnnotation()
+            spec = an.GetSpecificAnnotation() if an is not None else None
+            sel_name = spec.GetNameForSelection() if spec is not None else None
+        except Exception:
+            sel_name = None
+    if not sel_name:
+        return False
+    ext, _err = _com_get(model, "Extension")
+    if ext is None:
+        return False
+    ext = _late(ext)
+    _flag_members(ext, "SelectByID2", "DeleteSelection2")
+    try:
         _clear(model)
-        return "selection", pts, nb, ""
+        _pause(0.25)
+        if not ext.SelectByID2(str(sel_name), "DIMENSION", 0.0, 0.0, 0.0,
+                               False, 0, _callout_vide(), 0):
+            return False
+        _pause(0.25)
+        ok = bool(ext.DeleteSelection2(0))
+        _clear(model)
+        _pause(0.25)
+        return ok
+    except Exception:
+        return False
+
+
+def _place_texte(vue, pts, rang):
+    """Position du texte de cote (metres feuille), hors de la vue si possible.
+
+    Sans contour connu : decalage perpendiculaire historique (8 mm +).
+    Avec outline (GetOutline) : on pousse le texte perpendiculairement
+    au segment, du cote oppose au centre de la vue, jusqu'a sortir du
+    contour + 8 mm (+ 4 mm par rang) — les cotes d'encombrement ne
+    traversent plus la piece (terrain §44 : textes au milieu des vues).
+    """
     mx = sum(p[0] for p in pts) / len(pts)
     my = sum(p[1] for p in pts) / len(pts)
-    dec = 0.008 + 0.004 * rang  # decalage du texte, en metres sur la feuille
+    dec = 0.008 + 0.004 * rang
+    outline = vue.get("outline_mm") if isinstance(vue, dict) else None
+    if len(pts) >= 2 and outline and len(outline) >= 4:
+        dx, dy = pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]
+        norme = math.hypot(dx, dy)
+        if norme > 1e-12:
+            # tout en mm pour le calcul de sortie de contour
+            mxmm, mymm = mx * 1000.0, my * 1000.0
+            px, py = -dy / norme, dx / norme
+            cxo, cyo = (outline[0] + outline[2]) / 2.0, (outline[1] + outline[3]) / 2.0
+            if px * (mxmm - cxo) + py * (mymm - cyo) < 0:
+                px, py = -px, -py
+            t_sortie = None
+            for pcomp, mcomp, bornee in ((px, mxmm, outline[2] if px > 0 else outline[0]),
+                                         (py, mymm, outline[3] if py > 0 else outline[1])):
+                if abs(pcomp) > 1e-12:
+                    t = (bornee - mcomp) / pcomp
+                    if t >= 0 and (t_sortie is None or t < t_sortie):
+                        t_sortie = t
+            if t_sortie is not None:
+                dist_mm = t_sortie + 8.0 + 4.0 * rang
+                return mx + px * dist_mm / 1000.0, my + py * dist_mm / 1000.0
     if len(pts) >= 2:
         dx, dy = pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]
         norme = math.hypot(dx, dy)
         if norme > 1e-12:
-            cx, cy = mx - (dy / norme) * dec, my + (dx / norme) * dec
-        else:
-            cx, cy = mx, my + dec
-    else:
-        cx, cy = mx - dec * 0.7, my + dec * 0.7
-    ok_crea, detail_crea = _cree_dimension(model, kind, pts, cx, cy)
-    _clear(model)
-    _pause(0.25)
-    return ("ok" if ok_crea else "insertion"), pts, nb, detail_crea
+            return mx - (dy / norme) * dec, my + (dx / norme) * dec
+        return mx, my + dec
+    return mx - dec * 0.7, my + dec * 0.7
+
+
+def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
+                    attendu_mm=None, variantes=None):
+    """Projette les points modele en feuille, les selectionne, insere la cote.
+
+    Sequence SolidworksMCP.add_dimension en liaison tardive, avec deux
+    durcissements terrain (§44 : 98,00 au lieu de 100, Ø68 au lieu de
+    Ø10) : (1) variantes de points essayées dans l'ordre (autres points
+    du cercle, autres positions le long de la face extrême) jusqu'à une
+    sélection complète ; (2) valeur relue comparée à la valeur attendue
+    du plan — écart > 0,05 mm : la cote créée est supprimée et la
+    variante suivante est tentée, jamais laissée sur le plan.
+    Retourne (statut, pts_feuille_m, nb_selectionnes, detail).
+    """
+    model = _late(model)  # toute la sequence en liaison tardive (§44)
+    toutes = list(variantes) if variantes else [list(points_mm)]
+    dernier_statut, dernier_detail, dernier_nb = "selection", "", None
+    for points in toutes:
+        pts = []
+        projection_ok = True
+        for p in points:
+            f = vers_feuille(vue, p)
+            if f is None:
+                projection_ok = False
+                break
+            pts.append(f)
+        if not projection_ok:
+            dernier_statut, dernier_detail = "projection", ""
+            continue
+        _clear(model)
+        _pause(0.25)
+        _active_vue(model, vue.get("nom"))
+        echec_sel = None
+        for j, (x, y) in enumerate(pts):
+            ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
+            if not ok_sel:
+                echec_sel = detail_sel
+                break
+            _pause(0.25)
+        if echec_sel is not None:
+            _clear(model)
+            dernier_statut = "selection"
+            dernier_detail = echec_sel
+            dernier_nb = _nb_selectionnes(model)
+            continue
+        nb = _nb_selectionnes(model)
+        if nb is not None and nb < len(pts):
+            _clear(model)
+            dernier_statut, dernier_detail, dernier_nb = "selection", "", nb
+            continue
+        cx, cy = _place_texte(vue, pts, rang)
+        ok_crea, detail_crea, valeur, cree = _cree_dimension(model, kind, pts, cx, cy)
+        _clear(model)
+        _pause(0.25)
+        if not ok_crea:
+            dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
+            continue
+        if (attendu_mm is not None and valeur is not None
+                and abs(valeur - float(attendu_mm)) > 0.05):
+            supprimee = _supprime_dimension(model, cree)
+            etat = "supprimée" if supprimee else "NON supprimable (à retirer à la main)"
+            dernier_statut = "insertion"
+            dernier_detail = (f"valeur relue {valeur:.2f} mm ≠ attendue "
+                              f"{float(attendu_mm):.2f} mm — cote {etat}")
+            dernier_nb = nb
+            continue
+        return "ok", pts, nb, detail_crea
+    # pts du journal : ceux de la derniere variante projetee, si possible
+    pts_r = []
+    for p in (toutes[-1] if toutes else []):
+        f = vers_feuille(vue, p)
+        if f is not None:
+            pts_r.append(f)
+    return dernier_statut, pts_r, dernier_nb, dernier_detail
 
 def _note_texte(model, vue, point_mm, texte: str) -> bool:
     """Note de plan ancree pres d'un point (repli pour les filetages)."""
@@ -852,6 +974,33 @@ def _point_sur_cercle(face, rayon: float):
             float(origine[2]) + rayon * u[2])
 
 
+def _points_sur_cercle(face, rayon: float):
+    """4 points du cercle (0/90/180/270 deg autour de l'axe) : variantes de pick."""
+    origine = face.get("origin_mm")
+    axe = _unitaire(face.get("axis")) if face.get("axis") else None
+    u = vecteur_perpendiculaire(axe) if axe else None
+    if origine is None or u is None or axe is None:
+        return []
+    v = _unitaire((axe[1] * u[2] - axe[2] * u[1],
+                   axe[2] * u[0] - axe[0] * u[2],
+                   axe[0] * u[1] - axe[1] * u[0]))
+    if v is None:
+        return []
+    pts = []
+    for a, b in ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)):
+        pts.append(tuple(float(origine[i]) + float(rayon) * (a * u[i] + b * v[i])
+                         for i in range(3)))
+    return pts
+
+
+def _rayon_face(face):
+    r = face.get("radius_mm") if face else None
+    if isinstance(r, (int, float)):
+        return float(r)
+    d = face.get("diameter_mm") if face else None
+    return float(d) / 2.0 if isinstance(d, (int, float)) else None
+
+
 def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str]) -> None:
     frame = plan.get("frame") or {}
     axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
@@ -881,10 +1030,13 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     def echec(cote, raison):
         journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
 
-    def pose(cote, vue, points, note_extra=None):
+    def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None):
         rang = rang_suivant(vue["nom"], cote["kind"])
+        if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
+            attendu = float(cote["value_mm"])
         statut, pts, nb, detail = _pose_dimension(
-            model, vue, points, rang, kind=str(cote.get("kind") or ""))
+            model, vue, points, rang, kind=str(cote.get("kind") or ""),
+            attendu_mm=attendu, variantes=variantes)
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             if detail:
@@ -912,9 +1064,20 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if vue is None:
                     echec(cote, "aucune vue de profil pour cet axe")
                     continue
-                p1 = list(centre_bbox); p1[idx] = bbox_min[idx]
-                p2 = list(centre_bbox); p2[idx] = bbox_max[idx]
-                pose(cote, vue, [tuple(p1), tuple(p2)])
+                # Variantes le long des faces extremes : le centre de la
+                # face peut tomber sur un evidencia (encoche) sans arete
+                # selectionnable, ou sur mauvaise arete (98 au lieu de
+                # 100, terrain §44) — la valeur relue tranche.
+                variantes = []
+                for frac in (0.5, 0.25, 0.75, 0.1, 0.9):
+                    q1, q2 = list(centre_bbox), list(centre_bbox)
+                    for j in range(3):
+                        if j != idx:
+                            val = bbox_min[j] + frac * (bbox_max[j] - bbox_min[j])
+                            q1[j] = val; q2[j] = val
+                    q1[idx] = bbox_min[idx]; q2[idx] = bbox_max[idx]
+                    variantes.append([tuple(q1), tuple(q2)])
+                pose(cote, vue, variantes[0], variantes=variantes)
 
             elif kind == "diameter":
                 face = face_de(cote)
@@ -925,11 +1088,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if vue is None:
                     echec(cote, "aucune vue de face pour cet axe")
                     continue
-                pt = _point_sur_cercle(face, float(cote["value_mm"]) / 2.0)
-                if pt is None:
+                pts_cercle = _points_sur_cercle(face, float(cote["value_mm"]) / 2.0)
+                if not pts_cercle:
                     echec(cote, "point de sélection indéterminé")
                     continue
-                pose(cote, vue, [pt])
+                pose(cote, vue, [pts_cercle[0]],
+                     variantes=[[p] for p in pts_cercle])
 
             elif kind == "thread":
                 face = face_de(cote)
@@ -945,20 +1109,20 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if vue is None:
                     echec(cote, "aucune vue de face pour cet axe")
                     continue
-                rayon = face.get("radius_mm")
-                if not isinstance(rayon, (int, float)) and face.get("diameter_mm"):
-                    rayon = float(face["diameter_mm"]) / 2.0
-                if not isinstance(rayon, (int, float)):
+                rayon = _rayon_face(face)
+                if rayon is None:
                     echec(cote, "rayon du cylindre indéterminé")
                     continue
-                pt = _point_sur_cercle(face, float(rayon))
-                if pt is None:
+                pts_cercle = _points_sur_cercle(face, rayon)
+                if not pts_cercle:
                     echec(cote, "point de sélection indéterminé")
                     continue
+                pt = pts_cercle[0]
                 texte = cote.get("designation") or ""
                 if cote.get("depth_mm"):
                     texte += f", prof. {cote['depth_mm']:.2f}".replace(".", ",")
-                if pose(cote, vue, [pt]):
+                if pose(cote, vue, [pt], variantes=[[p] for p in pts_cercle],
+                        attendu=rayon * 2.0):
                     if not _note_texte(model, vue, pt, texte):
                         journal.append(f"  (note filetage « {texte} » non ajoutée : à écrire à la main)")
 
@@ -991,11 +1155,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     echec(cote, "aucune vue de profil pour cet axe")
                     continue
                 rayon_ext = float(face.get("major_radius_mm") or 0) + float(cote["value_mm"])
-                pt = _point_sur_cercle(face, rayon_ext)
-                if pt is None:
+                pts_cercle = _points_sur_cercle(face, rayon_ext)
+                if not pts_cercle:
                     echec(cote, "point de sélection indéterminé")
                     continue
-                pose(cote, vue, [pt])
+                pose(cote, vue, [pts_cercle[0]],
+                     variantes=[[p] for p in pts_cercle])
 
             elif kind in ("position", "spacing"):
                 face = face_de(cote)
@@ -1015,7 +1180,14 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 else:
                     source = centres_precedents[axe_local]
                 centres_precedents[axe_local] = centre
-                pose(cote, vue, [source, centre])
+                # Variantes : points du bord du cercle cible (le centre
+                # tombe dans le vide du trou et peut ne rien selectionner).
+                variantes = [[source, centre]]
+                rayon_cible = _rayon_face(face)
+                if rayon_cible is not None:
+                    for p_rim in _points_sur_cercle(face, rayon_cible):
+                        variantes.append([source, p_rim])
+                pose(cote, vue, [source, centre], variantes=variantes)
 
             else:
                 echec(cote, "type de cote inconnu")
