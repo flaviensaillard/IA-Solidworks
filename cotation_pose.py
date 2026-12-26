@@ -1038,8 +1038,9 @@ def _ouvre_plan(sw, chemin_plan: Path):
 
     Pattern SolidworksMCP.open_model adapte : liaison tardive, sorties
     byref (repli simple), pause document, verification du chemin relu.
-    Retourne (doc, detail_erreur). Le document ouvert par Alice est
-    laisse ouvert apres enregistrement (l'utilisateur le relit).
+    Retourne (doc, detail_erreur). Cycle complet demande par
+    l'utilisateur : Alice ouvre en ecriture, pose, enregistre, puis
+    referme le plan qu'elle a ouvert (voir _ferme_plan).
     """
     _flag_members(sw, "OpenDoc6", "GetOpenDocumentByName")
 
@@ -1080,6 +1081,24 @@ def _ouvre_plan(sw, chemin_plan: Path):
     if p and _norm_chemin(str(p)) != _norm_chemin(str(chemin_plan)):
         return None, f"chemin relu different : {p}"
     return doc, ""
+
+
+def _ferme_plan(sw, titre) -> bool:
+    """Referme le plan ouvert par Alice (apres enregistrement reussi).
+
+    CloseDoc par le titre, pause document apres fermeture. Retourne
+    True si l'appel n'a pas leve. Jamais appele sur un plan que
+    l'utilisateur avait ouvert lui-meme.
+    """
+    if not titre:
+        return False
+    try:
+        _flag_members(sw, "CloseDoc")
+        sw.CloseDoc(str(titre))
+        _pause(1.0)
+        return True
+    except Exception:
+        return False
 
 
 def main(argv=None) -> int:
@@ -1184,13 +1203,23 @@ def main(argv=None) -> int:
         _pause(0.25)
     except Exception:
         pass
-    enregistrer(doc, chemin_plan, journal)
-    if plan_ouvert_par_alice:
-        journal.append("[ouvert par Alice] plan laissé ouvert dans SolidWorks pour relecture.")
+    enregistre = enregistrer(doc, chemin_plan, journal)
     try:
         sw.SetUserPreferenceToggle(10, True if pref_avant is None else pref_avant)
     except Exception:
         pass
+    if plan_ouvert_par_alice:
+        # Cycle demande : ouvrir en ecriture -> poser -> enregistrer ->
+        # FERMER. Fermeture seulement si l'enregistrement a reussi ;
+        # en echec, le plan reste ouvert pour recuperation manuelle.
+        if enregistre is not None and _ferme_plan(sw, titre):
+            journal.append("[fermé par Alice] plan fermé après enregistrement.")
+        elif enregistre is not None:
+            journal.append("[ouvert par Alice] fermeture du plan impossible : "
+                           "il est peut-être encore ouvert, ferme-le à la main.")
+        else:
+            journal.append("[ouvert par Alice] enregistrement échoué : plan "
+                           "laissé ouvert pour récupération manuelle.")
     print("\n".join(journal))
     return 0
 
