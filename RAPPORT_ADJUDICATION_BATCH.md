@@ -1025,6 +1025,47 @@ retester sur le PC Windows via le bouton « Mettre à jour
 Alice » + « Copier le journal » : le plan doit lister les
 Ø des usinages et les cotes doivent se poser.
 
+## 38. Incidents SolidWorks tuée (§37) : retraits de sécurité
+
+Retour terrain grave : pendant la cotation suivant le §37,
+SolidWorks est mort dès l'extraction — le JSON source joint
+(``pièce test 3_cotation_src-2.json``) montre des warnings
+RPC (« Le serveur RPC n'est pas disponible ») dès les
+premiers appels de lecture géométrie (GetBodies2,
+GetPartBox), une boîte englobante en erreur, et le plan
+construit valait trois cotes à 0.00. Suspects introduits au
+§37 : (a) la préférence pour le modèle pleinement ouvert
+de la session, lu via casts makepy ; (b) côté pose, les
+formes d'activation exotiques (variante byref fabriquée à
+la main passée à ActivateDoc3, ActivateDoc2) — un byref
+mal formé peut tuer le processus hôte. Le fichier plan de
+l'utilisateur est intact : la pose n'enregistre qu'en toute
+fin, rien n'avait été écrit (plan rouvert sans cotes).
+
+Retraits de sécurité :
+
+- **Extraction** : retour au patron probe strict —
+  document référencé par les vues, casté + typed
+  uniquement ; la préférence pour le document ouvert de
+  session est retirée. Garde-fou : boîte englobante non
+  lue → abandon propre (rc 1, aucun JSON dégradé écrit) —
+  fini les plans à 0.00.
+- **Pose** : activation réduite aux deux formes déjà
+  exercées sans incident au terrain (ActivateDoc3 casté
+  3 args, dispatch dynamique), titre complet puis stem,
+  avec raccourci « déjà actif » (zéro appel si le plan est
+  déjà le document actif). Byref et ActivateDoc2 retirés
+  définitivement de ce chemin.
+
+Validé hors SolidWorks sur faux objets COM (référencé seul
+casté + typed, garde-fou dégradé rc=1 sans JSON, raccourci
+déjà-actif sans appel, formes réduites) ; dispatch analyse
+inchangé (pièce test 2-5 : 7 findings hors info). À
+retester sur le PC Windows avec prudence : sauvegarde
+manuelle du plan avant l'essai, via le bouton « Mettre à
+jour Alice » ; si SolidWorks se ferme à nouveau, arrêter
+et coller tout ce qu'Alice affiche.
+
 ---
 
 ## 8. Notes techniques
