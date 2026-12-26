@@ -801,6 +801,46 @@ Validé : py_compile, dispatch analyse inchangé (pièce test
 « Mettre à jour Alice » (mécanisme de MAJ inchangé), en même
 temps que le correctif §30 toujours à retester sur le poste.
 
+## 32. Cotation pose : étude de Millwright (Callout VARIANT, ForceRebuild)
+
+Retour terrain après §30/§31 : le tuyau complet fonctionne
+(document retrouvé, vues nommées « dir. vue OK », copie
+_coté enregistrée) mais l'insertion échoue : « [non posée]
+… insertion refusée (entités introuvables ?) ».
+
+À la demande de l'utilisateur, étude de Millwright
+(raylanlin/Millwright, sidecar Python sw_agent/). Leur
+bridge.py documente deux pièges qui recoupent exactement
+notre échec :
+
+- **P26/P87 — Callout VARIANT** : le paramètre Callout de
+  SelectByID2/Select4 doit être un VARIANT(VT_DISPATCH,
+  None) explicite ; un None nu est refusé
+  (DISP_E_TYPEMISMATCH). Notre _selectionne passait None :
+  sélection toujours refusée, silencieusement.
+- **P122 — tessellation** : les arêtes ne sont
+  sélectionnables par coordonnées qu'après un rebuild ;
+  leur ensure_tessellated() appelle ForceRebuild3(True)
+  avant toute sélection par coordonnées.
+
+Limite de l'étude : Millwright n'insère pas de cotes libres
+en plan — il importe les cotes du modèle
+(InsertModelAnnotations3, outil insert_model_dimensions).
+Non applicable ici (nos cotes sont calculées, pas portées
+par le modèle), mais les deux correctifs ci-dessus se
+transposent tels quels.
+
+Correctif : _callout_vide() en VARIANT explicite (repli
+None si pywin32 absent), ForceRebuild3(True) après
+activation du document, et journal distinguant « sélection
+impossible » (avec les points feuille visés en mm, pour
+vérifier la projection) de « InsertDimension2 refusé ».
+
+Validé hors SolidWorks sur faux objets COM (trois statuts
+de pose) ; dispatch analyse inchangé (pièce test 2-5 :
+7 findings hors info). À retester sur le PC Windows via
+le bouton « Mettre à jour Alice » + « Copier le journal ».
+
 ---
 
 ## 8. Notes techniques

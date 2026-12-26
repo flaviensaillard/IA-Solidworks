@@ -38,7 +38,7 @@ puis résumé). L'analyseur seul se lance en CLI sur un JSON déjà extrait
 |---|---:|---|
 | `alice_app.py` | 870 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
 | `cotation_plan.py` | 406 | Cotation automatique (fonctionnalité séparée de l'analyse) : calcule un plan de cotation (encombrements, diamètres, filetages, chanfreins, congés, positions) depuis le JSON d'extraction du probe — lecture seule, autonome (stdlib) ; bouton « Coter le plan » dans l'UI. Pose des cotes dans SolidWorks : phase suivante, en session COM. |
-| `cotation_pose.py` | 748 | Pose des cotes dans SolidWorks (phase 2 de la cotation) : connexion COM en écriture à l'instance ouverte, pose des cotes du plan dans les vues (SelectByID2 + InsertDimension2), enregistrement d'une copie `_coté.SLDDRW` ; journal par cote, jamais fatal. Lancé en sous-processus (--alice-cotation-pose). |
+| `cotation_pose.py` | 780 | Pose des cotes dans SolidWorks (phase 2 de la cotation) : connexion COM en écriture à l'instance ouverte, pose des cotes du plan dans les vues (SelectByID2 + InsertDimension2), enregistrement d'une copie `_coté.SLDDRW` ; journal par cote, jamais fatal. Lancé en sous-processus (--alice-cotation-pose). |
 | `cotation_extraction.py` | 164 | Extraction géométrie pour la cotation depuis le plan OUVERT dans SolidWorks (lecture seule, rien fermé/reconstruit/enregistré) : réutilise `extract_model_geometry_evidence` de `solidworks_model_geometry` en import ; produit le JSON minimal consommé par `cotation_plan`. Contourne le garde-fou « plan fermé » du probe sans le modifier. |
 | `solidworks_extractor.py` | 24 | CLI publique supportée de l'extracteur natif ; délègue à `solidworks_probe.main`. |
 | `solidworks_probe.py` | 7 940 | Extracteur COM SolidWorks : cotes (valeurs, types, préfixes `<MOD-DIAM>`/`R`/`Ø`, parenthèses), entités attachées (empreintes `reference_fingerprint_sha256`, extrémités `start_mm`/`end_mm` quand disponibles), vues, annotations/notes, GD&T, traits d'axe et marques de centre (`null_return` = aucun), lignes de vue. `main()` L7839. |
@@ -218,7 +218,7 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
 | `alice_app.py` | `194074407fd0f91254384c871aa3f625aee277ae1f0daa0140440153520154fe` |
 | `cotation_plan.py` | `bc71d0c00e1fb438b0d5b2c1ace3de652331e71745d25cea859efd38cc184014` |
-| `cotation_pose.py` | `15270f16eb5f93bc6b581645f0cfe7b57a50c3964d18c9fc1e7ca71b543c1f2b` |
+| `cotation_pose.py` | `4ca526e2df8b80fc9072d458376b4935b21eafe7ae73315b3054be4c19d3b890` |
 | `cotation_extraction.py` | `0b79225b4a2d5190e5f3d0189b9748617579b673adfe278b56e107948cc7144c` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
 | `alice.spec` | `ca9a9cdd8d6d2761a60ae3e7db4a52415e21096aeccf52fbf44069b2dd52f754` |
