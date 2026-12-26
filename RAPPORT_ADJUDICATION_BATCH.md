@@ -502,6 +502,25 @@ Validé hors-GUI : `_check_update_status` sur le dépôt réel
 (current), simulation clone en retard/à jour/inconnu (remote
 local), dispatch gelé inchangé (7 findings sur 2-5).
 
+19. **Correctif relance après MAJ (exe) : .bat temporaire au lieu
+    d'une commande inline ``cmd /c "..."``** : en lançant la MAJ,
+    Windows affichait « Impossible de trouver '\\' » au moment
+    de la relance. Cause : `_restart_script` construisait une
+    longue commande inline à guillemets imbriqués passée à
+    `cmd /c` ; Python l'échappe en `\"`, que cmd.exe ne
+    comprend pas, et le `start` final recevait une cible réduite
+    à des antislashs. Correctif : `_restart_script` écrit
+    maintenant un vrai fichier `alice_update_restart.bat` dans
+    %TEMP% (attente de la fermeture, `copy /Y` avec retries par
+    `goto`, `start "" "<exe>"`, fins de ligne CRLF, cp1252) et
+    retourne son chemin ; l'appelant lance
+    `cmd /c <chemin_du_bat>` — ligne simple, quoting fiable.
+
+Validé hors-GUI : contenu du .bat généré vérifié (CRLF partout,
+labels sans accents, retries, start) et ligne de lancement
+reconstruite saine ; dispatch gelé inchangé (7 findings sur
+2-5), analyseur non touché.
+
 ---
 
 ## 8. Notes techniques

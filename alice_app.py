@@ -164,10 +164,32 @@ def _update_plan(repo: Path, frozen: bool, build_prefix: list[str]) -> dict:
 
 
 def _restart_script(new_exe: Path, target_exe: Path) -> str:
-    return (
-        f'ping -n 4 127.0.0.1 >nul & copy /Y "{new_exe}" "{target_exe}" >nul '
-        f'& start "" "{target_exe}"'
-    )
+    """Écrit le .bat temporaire de fin de MAJ et retourne son chemin.
+
+    Le .bat attend la fermeture d'Alice, copie le nouvel exe à la
+    place de l'ancien, puis le relance. On passe par un fichier
+    plutôt qu'une commande inline ``cmd /c "..."`` : les guillemets
+    imbriqués d'une commande inline sont mal interprétés par
+    cmd.exe (la cible de ``start`` se retrouve réduite à des
+    antislashs et Windows affiche « introuvable »).
+    """
+    bat_path = Path(tempfile.gettempdir()) / "alice_update_restart.bat"
+    lignes = [
+        "@echo off",
+        'set "n=0"',
+        ":boucle",
+        "set /a n+=1",
+        f'copy /Y "{new_exe}" "{target_exe}" >nul 2>&1 && goto lance',
+        "if %n% GEQ 20 goto lance",
+        "ping -n 2 127.0.0.1 >nul",
+        "goto boucle",
+        ":lance",
+        f'start "" "{target_exe}"',
+    ]
+    contenu = "\r\n".join(lignes) + "\r\n"
+    with open(bat_path, "w", encoding="cp1252", newline="") as f:
+        f.write(contenu)
+    return str(bat_path)
 
 
 def _no_window_kwargs() -> dict:
