@@ -150,11 +150,19 @@ cadre local : `_local_axis_labels` L581.
 6. **Profondeurs** : foret − fenêtre Q5 (±3,0), profondeur utile modèle (`BlindDepth`) si la cote est portée par l'entité filetage cosmétique ; les trous traversants de features sont exemptés.
 7. **Non-régression prismatique** : tout correctif doit laisser la plaque prismatique de référence (pièce test 2-2) à **delta zéro** et le corpus à **18 = 18 findings, zéro delta**. Patchs présentés avant commit ; commits via `git commit -F <fichier>` (les messages avec « » cassent le shell).
 8. **Matière/traitement** : règles dans `regles_matiere_traitement.csv`, modifiable par l'utilisateur ; grades distingués (S235+trempe impossible, C45+trempe OK, austénitiques trempe impossible, brunissage incompatible cuivres/inox, compatible acier…).
-9. **Livraison `.exe`** : depuis le passage à `Alice.exe`, chaque correctif
-   livré est accompagné de la commande de rebuild (`git pull` +
-   `build_exe.bat`) — l'analyseur étant embarqué dans l'exe, un simple
-   `git pull` ne met pas à jour le binaire. Rebuild inutile uniquement
-   pour les changements de documentation seule.
+9. **Livraison `.exe`** : l'analyseur étant embarqué dans l'exe, un
+   simple `git pull` ne met pas à jour le binaire — il faut un
+   rebuild. **Voie normale : le bouton « Mettre à jour Alice »**
+   (⚙ Paramètres ; le badge en bas à gauche signale les MAJ
+   disponibles) — il enchaîne git pull + rebuild + copie + relance,
+   sans PowerShell. **PowerShell (`cd …\IA-Solidworks ;
+   git pull … ; .\build_exe.bat`) reste requis uniquement** quand le
+   correctif touche le mécanisme de MAJ lui-même (bouton, script de
+   copie/relance, format du packaging) — l'ancien exe ne peut alors
+   pas toujours se remplacer lui-même — ou en cas d'échec du bouton
+   (journal en erreur). À chaque livraison, préciser la voie
+   (« via le bouton » ou « via PowerShell »). Rebuild inutile
+   uniquement pour les changements de documentation seule.
 
 ## 6. Protocole de validation (portes qualité de chaque lot)
 
