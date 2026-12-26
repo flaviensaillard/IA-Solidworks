@@ -764,6 +764,29 @@ Windows via le bouton « Mettre à jour Alice » : le journal
 doit lister les vues par leur nom, sans « matrice illisible »,
 puis les lignes [posée]/[non posée] par cote.
 
+## 30. Cotation pose : recherche du plan ouvert alignée sur l'extraction
+
+Retour terrain après §29 : « Plan non ouvert dans
+SolidWorks » alors que l'extraction, quelques secondes plus
+tôt dans le même clic, venait de trouver le plan ouvert.
+Côté pose, _document_ouvert exigeait l'égalité stricte des
+chemins (cassée par les chemins courts 8.3) et son repli
+titre comparait le titre du document au nom de fichier
+complet avec extension — « pièce test 3 - Feuille1 » ne
+commence jamais par « pièce test 3.sldrw » : repli mort.
+Correctif : mêmes tolérances que cotation_extraction
+(§26), avec priorité au chemin exact normalisé (la pose
+écrit dans le plan), replis nom de fichier et titre sans
+suffixe « - Feuille… » en égalité stricte, et diagnostic
+des documents ouverts dans le journal en cas d'échec.
+
+Validé hors SolidWorks sur faux objets COM (6 cas :
+exact, 8.3, titre seul, anti-confusion 3/30, priorité au
+chemin exact, diagnostic) ; dispatch analyse inchangé
+(pièce test 2-5 : 7 findings hors info). À retester sur le
+PC Windows via le bouton « Mettre à jour Alice », plan
+laissé ouvert pendant la cotation.
+
 ---
 
 ## 8. Notes techniques
