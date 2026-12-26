@@ -36,7 +36,7 @@ puis résumé). L'analyseur seul se lance en CLI sur un JSON déjà extrait
 
 | Fichier | Lignes | Rôle |
 |---|---:|---|
-| `alice_app.py` | 857 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
+| `alice_app.py` | 870 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
 | `cotation_plan.py` | 406 | Cotation automatique (fonctionnalité séparée de l'analyse) : calcule un plan de cotation (encombrements, diamètres, filetages, chanfreins, congés, positions) depuis le JSON d'extraction du probe — lecture seule, autonome (stdlib) ; bouton « Coter le plan » dans l'UI. Pose des cotes dans SolidWorks : phase suivante, en session COM. |
 | `cotation_pose.py` | 748 | Pose des cotes dans SolidWorks (phase 2 de la cotation) : connexion COM en écriture à l'instance ouverte, pose des cotes du plan dans les vues (SelectByID2 + InsertDimension2), enregistrement d'une copie `_coté.SLDDRW` ; journal par cote, jamais fatal. Lancé en sous-processus (--alice-cotation-pose). |
 | `cotation_extraction.py` | 164 | Extraction géométrie pour la cotation depuis le plan OUVERT dans SolidWorks (lecture seule, rien fermé/reconstruit/enregistré) : réutilise `extract_model_geometry_evidence` de `solidworks_model_geometry` en import ; produit le JSON minimal consommé par `cotation_plan`. Contourne le garde-fou « plan fermé » du probe sans le modifier. |
@@ -216,7 +216,7 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 | `solidworks_probe.py` | `d90086cfb97e9a2d383b26067c713c1a6a4b67b4a8ce6e6f47bf035b0ae512fe` |
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
-| `alice_app.py` | `d070f4f5614a470a965ed7562a5b380f228901bd8c9809d95756d5d96c9b9c44` |
+| `alice_app.py` | `194074407fd0f91254384c871aa3f625aee277ae1f0daa0140440153520154fe` |
 | `cotation_plan.py` | `bc71d0c00e1fb438b0d5b2c1ace3de652331e71745d25cea859efd38cc184014` |
 | `cotation_pose.py` | `15270f16eb5f93bc6b581645f0cfe7b57a50c3964d18c9fc1e7ca71b543c1f2b` |
 | `cotation_extraction.py` | `0b79225b4a2d5190e5f3d0189b9748617579b673adfe278b56e107948cc7144c` |

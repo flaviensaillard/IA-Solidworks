@@ -787,6 +787,20 @@ chemin exact, diagnostic) ; dispatch analyse inchangé
 PC Windows via le bouton « Mettre à jour Alice », plan
 laissé ouvert pendant la cotation.
 
+## 31. Fenêtre cotation : bouton « Copier le journal »
+
+À la demande de l'utilisateur (« comment je te donne le
+journal complet ? ») : la fenêtre « Plan de cotation »
+ajoute un bouton qui copie le journal entier dans le
+presse-papiers en un clic (la zone de texte est en lecture
+seule, la sélection manuelle y était pénible). Coller dans
+la conversation suffit — aucun fichier à joindre.
+
+Validé : py_compile, dispatch analyse inchangé (pièce test
+2-5 : 7 findings hors info). Livraison via le bouton
+« Mettre à jour Alice » (mécanisme de MAJ inchangé), en même
+temps que le correctif §30 toujours à retester sur le poste.
+
 ---
 
 ## 8. Notes techniques
