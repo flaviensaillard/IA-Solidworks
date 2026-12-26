@@ -1066,6 +1066,46 @@ manuelle du plan avant l'essai, via le bouton « Mettre à
 jour Alice » ; si SolidWorks se ferme à nouveau, arrêter
 et coller tout ce qu'Alice affiche.
 
+## 39. Extraction cotation : cycle de vie du probe (copie silencieuse propre)
+
+Troisième mort de SolidWorks pendant l'extraction (retour
+terrain après §38) : cette fois le document modèle a même
+dû être retrouvé en repli parmi les documents ouverts, la
+traversée des vues du plan ouvert ayant déjà échoué —
+puis la lecture castée du document ouvert l'a achevé. Le
+garde-fou §38 a fonctionné (abandon propre, aucun plan
+dégradé), mais le verdict d'ensemble est clair : les
+lectures profondes (casts makepy + énumération BRep) sur
+les documents vivants de la session SolidWorks de
+l'utilisateur tuent le processus de façon imprévisible
+(trois crashs, trois endroits), alors que le probe — qui
+ouvre ses propres copies silencieuses lecture seule —
+n'a jamais planté en des dizaines d'analyses.
+
+Correctif structurel : ``cotation_extraction`` ne lit plus
+la géométrie dans la session. Depuis le plan ouvert, elle
+ne récupère que le CHEMIN du modèle référencé (lectures
+légères titre/chemin via les vues, déjà éprouvées sans
+incident), puis ouvre sa propre copie du modèle via
+OpenDoc6 (Silent | ReadOnly, sur ISldWorks casté — appel
+identique au probe), extrait dessus avec casts + typed
+(patron probe), et ne referme que si c'est elle qui l'a
+ouverte (titre absent des documents ouverts avant
+l'appel). Si le modèle était déjà ouvert, OpenDoc6
+retourne le document existant : on ne le referme pas.
+Échec d'ouverture ou de lecture → abandon propre, aucun
+JSON dégradé.
+
+Validé hors SolidWorks sur faux objets COM (copie propre
+ouverte puis refermée, document déjà ouvert jamais fermé,
+lecture dégradée → rc 1 avec copie quand même refermée) ;
+dispatch analyse inchangé (pièce test 2-5 : 7 findings
+hors info). À retester sur le PC Windows avec prudence
+(sauvegarde manuelle du plan d'abord) via le bouton
+« Mettre à jour Alice ». Reste ouvert, séparément : la
+sélection des entités côté pose (jamais encore réussie ;
+les lectures de la pose n'ont jamais tué SolidWorks).
+
 ---
 
 ## 8. Notes techniques
