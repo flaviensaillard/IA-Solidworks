@@ -349,6 +349,55 @@ def _modele_ouvert_meme_nom(ouverts, chemin_plan: Path):
     return None, ""
 
 
+def _ouvre_plan(sw, chemin_plan: Path):
+    """Ouvre le plan ferme en Silent|ReadOnly (pattern exact du probe).
+
+    Retourne (doc, titre, detail_erreur). Le probe fait de meme depuis
+    toujours sans incident : Alice possede le cycle de vie (ouverture,
+    lecture, fermeture) au lieu d'exiger que l'utilisateur ouvre le plan.
+    """
+    _flag_members(sw, "OpenDoc6", "GetOpenDocumentByName")
+
+    def _ouvre(byref):
+        if byref:
+            return sw.OpenDoc6(str(chemin_plan), 3, 1 | 2, "",
+                               _byref_int(), _byref_int())
+        return sw.OpenDoc6(str(chemin_plan), 3, 1 | 2, "", 0, 0)
+
+    tentatives = []
+    res_open = None
+    for forme, byref in (("byref", True), ("simple", False)):
+        try:
+            res_open = _ouvre(byref)
+        except Exception as exc:
+            tentatives.append(f"{forme} : {type(exc).__name__} : {exc}")
+            res_open = None
+            if "-2147023174" in str(exc) or "-2147023170" in str(exc):
+                break
+            continue
+        if res_open is not None:
+            break
+        tentatives.append(f"{forme} : retour None")
+    doc = res_open[0] if isinstance(res_open, (tuple, list)) else res_open
+    if doc is None:
+        _pause(1.0)
+        try:
+            trouve = sw.GetOpenDocumentByName(str(chemin_plan))
+        except Exception:
+            trouve = None
+        if trouve is None:
+            return None, "", " ; ".join(tentatives) or "document nul retourne"
+        doc = trouve
+    doc = _late(doc)
+    _flag_members(doc, "GetTitle", "GetPathName", "GetType")
+    _pause(1.0)
+    p, _ = _com_get(doc, "GetPathName")
+    if p and _norm_chemin(str(p)) != _norm_chemin(str(chemin_plan)):
+        return None, "", f"chemin relu different : {p}"
+    titre, _ = _com_get(doc, "GetTitle")
+    return doc, str(titre or ""), ""
+
+
 # ----------------------------------------------------------------------
 # Point d'entrée
 # ----------------------------------------------------------------------
@@ -371,148 +420,166 @@ def main(argv=None) -> int:
         if _correspondance(cand_titre, cand_chemin, chemin_plan):
             doc = cand_doc
             break
+    plan_ouvert_par_alice = False
+    titre_plan_alice = ""
     if doc is None:
-        print(f"Plan non ouvert dans SolidWorks : {chemin_plan.name}.")
-        print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
-        print("Ouvre-le dans SolidWorks (déjà fait ? vérifie qu'il s'agit bien de ce plan), "
-              "puis reclique sur « Coter le plan ».")
-        return 1
-    if not _etape(sw, "1/5 plan ouvert trouvé"):
-        return 1
-    # Chemin du modele reference (lectures legeres sur le plan ouvert
-    # uniquement : titre/chemin). La geometrie sera lue sur le document
-    # modele REUTILISE tel quel s'il est deja ouvert (pattern
-    # solidworks-automation-toolkit.opened : GetOpenDocumentByName
-    # d'abord, jamais de second OpenDoc6 sur un document vivant), sinon
-    # sur une copie silencieuse ouverte par Alice puis refermee.
-    ref_doc, ref_nom = _premier_modele_reference(doc)
-    chemin_modele = ""
-    doc_modele_reutilise = None
-    if ref_doc is not None:
-        chemin_modele, _ = _com_get(ref_doc, "GetPathName")
-        chemin_modele = str(chemin_modele or "")
-    if not chemin_modele:
-        doc_fallback, ref_nom_fallback = _modele_ouvert_meme_nom(ouverts, chemin_plan)
-        if doc_fallback is not None:
-            ref_nom = ref_nom_fallback
+        # Alice ouvre elle-meme le plan (cycle de vie du probe) : plus
+        # besoin de l'ouvrir a la main. Referme en fin d'extraction.
+        print(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...", flush=True)
+        doc, titre_plan_alice, err_open = _ouvre_plan(sw, chemin_plan)
+        if doc is None:
+            print(f"Ouverture du plan par Alice impossible ({err_open}).")
+            print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
+            print("Dernier recours : ouvre-le manuellement dans SolidWorks, "
+                  "puis reclique sur « Coter le plan ».")
+            return 1
+        plan_ouvert_par_alice = True
+    try:
+        if not _etape(sw, "1/5 plan ouvert trouvé"):
+            return 1
+        # Chemin du modele reference (lectures legeres sur le plan ouvert
+        # uniquement : titre/chemin). La geometrie sera lue sur le document
+        # modele REUTILISE tel quel s'il est deja ouvert (pattern
+        # solidworks-automation-toolkit.opened : GetOpenDocumentByName
+        # d'abord, jamais de second OpenDoc6 sur un document vivant), sinon
+        # sur une copie silencieuse ouverte par Alice puis refermee.
+        ref_doc, ref_nom = _premier_modele_reference(doc)
+        chemin_modele = ""
+        doc_modele_reutilise = None
+        if ref_doc is not None:
+            chemin_modele, _ = _com_get(ref_doc, "GetPathName")
+            chemin_modele = str(chemin_modele or "")
+        if not chemin_modele:
+            doc_fallback, ref_nom_fallback = _modele_ouvert_meme_nom(ouverts, chemin_plan)
+            if doc_fallback is not None:
+                ref_nom = ref_nom_fallback
+                for cand_doc, _t_cand, cand_chemin in ouverts:
+                    if cand_doc is doc_fallback:
+                        chemin_modele = cand_chemin
+                        doc_modele_reutilise = cand_doc
+                        break
+                print(f"(Modèle référencé retrouvé parmi les documents ouverts : {ref_nom})", flush=True)
+        else:
             for cand_doc, _t_cand, cand_chemin in ouverts:
-                if cand_doc is doc_fallback:
-                    chemin_modele = cand_chemin
+                if cand_chemin and _norm_chemin(cand_chemin) == _norm_chemin(chemin_modele):
                     doc_modele_reutilise = cand_doc
                     break
-            print(f"(Modèle référencé retrouvé parmi les documents ouverts : {ref_nom})", flush=True)
-    else:
-        for cand_doc, _t_cand, cand_chemin in ouverts:
-            if cand_chemin and _norm_chemin(cand_chemin) == _norm_chemin(chemin_modele):
-                doc_modele_reutilise = cand_doc
-                break
-    print(f"Étape 2/5 chemin du modèle : {chemin_modele or '(introuvable)'}", flush=True)
-    if not _etape(sw, "2/5 traversée des vues terminée"):
-        return 1
-    if not chemin_modele:
-        print("Aucun modèle référencé trouvé dans les vues du plan, et aucun document "
-              "modèle ouvert de même nom (.SLDPRT/.SLDASM) : impossible de coter.")
-        print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
-        return 1
+        print(f"Étape 2/5 chemin du modèle : {chemin_modele or '(introuvable)'}", flush=True)
+        if not _etape(sw, "2/5 traversée des vues terminée"):
+            return 1
+        if not chemin_modele:
+            print("Aucun modèle référencé trouvé dans les vues du plan, et aucun document "
+                  "modèle ouvert de même nom (.SLDPRT/.SLDASM) : impossible de coter.")
+            print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
+            return 1
 
-    typed = _fabrique_typed()
-    type_doc = 2 if chemin_modele.lower().endswith(".sldasm") else 1
-    titres_avant = {t for _d, t, _c in ouverts}
-    # Reutilisation d'abord (solidworks-automation-toolkit.opened) : si le
-    # modele est deja ouvert, on prend CET objet — aucun OpenDoc6, aucune
-    # fermeture. C'est l'OpenDoc6 sur document deja ouvert qui a tue
-    # SolidWorks aux essais §39/§40 (les deux formes RPC au journal).
-    copie = doc_modele_reutilise
-    origine = "document déjà ouvert réutilisé"
-    if copie is None:
-        _flag_members(sw, "GetOpenDocumentByName")
-        trouve, _err_trouve = None, None
-        try:
-            trouve = sw.GetOpenDocumentByName(chemin_modele)
-        except Exception as exc:
-            _err_trouve = exc
-        if trouve is not None:
-            copie = trouve
-            origine = "document déjà ouvert retrouvé par GetOpenDocumentByName"
-    ouvre_propre = False
-    if copie is None:
-        # Modele ferme : ouverture copiee de SolidworksMCP.open_model —
-        # liaison tardive, Silent seul (1), sorties byref, repli simple ;
-        # arret immediat si le serveur est mort (pas de second marteau).
-        def _ouvre(byref):
-            if byref:
-                return sw.OpenDoc6(chemin_modele, type_doc, 1, "",
-                                   _byref_int(), _byref_int())
-            return sw.OpenDoc6(chemin_modele, type_doc, 1, "", 0, 0)
-
-        tentatives = []
-        res_open = None
-        for forme, byref in (("byref", True), ("simple", False)):
-            try:
-                res_open = _ouvre(byref)
-            except Exception as exc:
-                tentatives.append(f"{forme} : {type(exc).__name__} : {exc}")
-                res_open = None
-                if "-2147023174" in str(exc) or "-2147023170" in str(exc):
-                    break  # serveur mort : inutile de retenter
-                continue
-            if res_open is not None:
-                break
-            tentatives.append(f"{forme} : retour None")
-        copie = res_open[0] if isinstance(res_open, (tuple, list)) else res_open
+        typed = _fabrique_typed()
+        type_doc = 2 if chemin_modele.lower().endswith(".sldasm") else 1
+        titres_avant = {t for _d, t, _c in ouverts}
+        # Reutilisation d'abord (solidworks-automation-toolkit.opened) : si le
+        # modele est deja ouvert, on prend CET objet — aucun OpenDoc6, aucune
+        # fermeture. C'est l'OpenDoc6 sur document deja ouvert qui a tue
+        # SolidWorks aux essais §39/§40 (les deux formes RPC au journal).
+        copie = doc_modele_reutilise
+        origine = "document déjà ouvert réutilisé"
         if copie is None:
-            _pause(1.0)
-            actif, _err_actif = _com_get(sw, "ActiveDoc")
-            chemin_actif, _ = _com_get(actif, "GetPathName") if actif is not None else (None, None)
-            if chemin_actif and _norm_chemin(str(chemin_actif)) == _norm_chemin(chemin_modele):
-                copie = actif
-                origine = "document actif de même chemin après OpenDoc6"
-            else:
-                detail = " ; ".join(tentatives) or "document nul retourne"
-                print(f"Ouverture silencieuse du modèle impossible ({detail}).", flush=True)
-                return 1
-        origine = "copie silencieuse ouverte par Alice"
-    copie = _late(copie)
-    _flag_members(copie, "GetTitle", "GetPathName", "GetType")
-    _pause(1.0)  # settle document (SolidworksMCP : 1 s apres open/close)
-    titre_copie, _ = _com_get(copie, "GetTitle")
-    ouvre_propre = origine.startswith("copie silencieuse") and str(titre_copie or "") not in titres_avant
-    print(f"Étape 3/5 modèle prêt ({origine}) : {titre_copie or ref_nom or '?'}", flush=True)
-    if not _etape(sw, "3/5 modèle prêt"):
-        return 1
-    mg = None
-    erreur = None
-    try:
-        copie_cast = copie
-        if typed is not None:
+            _flag_members(sw, "GetOpenDocumentByName")
+            trouve, _err_trouve = None, None
             try:
-                copie_cast = typed(copie, "IModelDoc2")
-            except Exception:
-                copie_cast = copie
-        _pause(0.25)
-        mg = extract_model_geometry_evidence(copie_cast, ref_nom, typed=typed)
-    except Exception as exc:
-        erreur = exc
+                trouve = sw.GetOpenDocumentByName(chemin_modele)
+            except Exception as exc:
+                _err_trouve = exc
+            if trouve is not None:
+                copie = trouve
+                origine = "document déjà ouvert retrouvé par GetOpenDocumentByName"
+        ouvre_propre = False
+        if copie is None:
+            # Modele ferme : ouverture copiee de SolidworksMCP.open_model —
+            # liaison tardive, Silent seul (1), sorties byref, repli simple ;
+            # arret immediat si le serveur est mort (pas de second marteau).
+            def _ouvre(byref):
+                if byref:
+                    return sw.OpenDoc6(chemin_modele, type_doc, 1, "",
+                                       _byref_int(), _byref_int())
+                return sw.OpenDoc6(chemin_modele, type_doc, 1, "", 0, 0)
+
+            tentatives = []
+            res_open = None
+            for forme, byref in (("byref", True), ("simple", False)):
+                try:
+                    res_open = _ouvre(byref)
+                except Exception as exc:
+                    tentatives.append(f"{forme} : {type(exc).__name__} : {exc}")
+                    res_open = None
+                    if "-2147023174" in str(exc) or "-2147023170" in str(exc):
+                        break  # serveur mort : inutile de retenter
+                    continue
+                if res_open is not None:
+                    break
+                tentatives.append(f"{forme} : retour None")
+            copie = res_open[0] if isinstance(res_open, (tuple, list)) else res_open
+            if copie is None:
+                _pause(1.0)
+                actif, _err_actif = _com_get(sw, "ActiveDoc")
+                chemin_actif, _ = _com_get(actif, "GetPathName") if actif is not None else (None, None)
+                if chemin_actif and _norm_chemin(str(chemin_actif)) == _norm_chemin(chemin_modele):
+                    copie = actif
+                    origine = "document actif de même chemin après OpenDoc6"
+                else:
+                    detail = " ; ".join(tentatives) or "document nul retourne"
+                    print(f"Ouverture silencieuse du modèle impossible ({detail}).", flush=True)
+                    return 1
+            origine = "copie silencieuse ouverte par Alice"
+        copie = _late(copie)
+        _flag_members(copie, "GetTitle", "GetPathName", "GetType")
+        _pause(1.0)  # settle document (SolidworksMCP : 1 s apres open/close)
+        titre_copie, _ = _com_get(copie, "GetTitle")
+        ouvre_propre = origine.startswith("copie silencieuse") and str(titre_copie or "") not in titres_avant
+        print(f"Étape 3/5 modèle prêt ({origine}) : {titre_copie or ref_nom or '?'}", flush=True)
+        if not _etape(sw, "3/5 modèle prêt"):
+            return 1
+        mg = None
+        erreur = None
+        try:
+            copie_cast = copie
+            if typed is not None:
+                try:
+                    copie_cast = typed(copie, "IModelDoc2")
+                except Exception:
+                    copie_cast = copie
+            _pause(0.25)
+            mg = extract_model_geometry_evidence(copie_cast, ref_nom, typed=typed)
+        except Exception as exc:
+            erreur = exc
+        finally:
+            _pause(0.25)
+            if ouvre_propre and titre_copie:
+                try:
+                    sw.CloseDoc(str(titre_copie))
+                    _pause(1.0)
+                except Exception:
+                    pass
+        if erreur is not None:
+            print(f"Lecture de la géométrie du modèle échouée ({type(erreur).__name__} : {erreur}).", flush=True)
+            return 1
+        print(f"Étape 4/5 lecture géométrie terminée : "
+              f"{mg.get('cylindrical_face_count', 0)} cylindrique(s), "
+              f"{mg.get('planar_face_count', 0)} planaire(s).", flush=True)
+        if not _etape(sw, "4/5 lecture géométrie terminée"):
+            return 1
+        if (mg.get("bounding_box") or {}).get("status") != "returned":
+            print("Lecture du modèle incomplète (boîte englobante non lue) : "
+                  "extraction abandonnée — aucun plan dégradé ne sera construit.")
+            return 1
+
     finally:
-        _pause(0.25)
-        if ouvre_propre and titre_copie:
+        if plan_ouvert_par_alice and titre_plan_alice:
             try:
-                sw.CloseDoc(str(titre_copie))
+                print(f"Étape 5/5 fermeture du plan ouvert par Alice : {titre_plan_alice}", flush=True)
+                sw.CloseDoc(titre_plan_alice)
                 _pause(1.0)
             except Exception:
                 pass
-    if erreur is not None:
-        print(f"Lecture de la géométrie du modèle échouée ({type(erreur).__name__} : {erreur}).", flush=True)
-        return 1
-    print(f"Étape 4/5 lecture géométrie terminée : "
-          f"{mg.get('cylindrical_face_count', 0)} cylindrique(s), "
-          f"{mg.get('planar_face_count', 0)} planaire(s).", flush=True)
-    if not _etape(sw, "4/5 lecture géométrie terminée"):
-        return 1
-    if (mg.get("bounding_box") or {}).get("status") != "returned":
-        print("Lecture du modèle incomplète (boîte englobante non lue) : "
-              "extraction abandonnée — aucun plan dégradé ne sera construit.")
-        return 1
 
     data = {
         "drawing_file_name": chemin_plan.name,
