@@ -4,11 +4,11 @@ Le probe de vérification refuse (par sécurité) d'extraire un plan déjà
 ouvert dans SolidWorks : il l'ouvre lui-même en lecture seule. Pour la
 cotation, l'utilisateur part au contraire du plan ouvert. Ce module lit
 depuis le plan ouvert le CHEMIN du modèle référencé (lectures légères
-titre/chemin uniquement), puis ouvre sa propre copie silencieuse
-lecture seule du modèle — cycle de vie identique au probe, jamais
-planteur au terrain — pour en extraire la géométrie. Les documents
-ouverts de l'utilisateur ne sont ni fouillés en profondeur, ni fermés,
-ni reconstruits, ni enregistrés ; seule notre copie est refermée.
+titre/chemin uniquement), puis ouvre le modèle en liaison tardive
+forcee (pattern SolidworksMCP/Millwright : dynamic.Dispatch, OpenDoc6
+Silent + sorties byref, pauses settle) pour en extraire la géométrie.
+Si le modèle était déjà ouvert, OpenDoc6 rend ce document et on ne le
+referme pas ; sinon notre copie est refermée. Rien n'est enregistré.
 
 Il réutilise tel quel ``extract_model_geometry_evidence`` de
 ``solidworks_model_geometry`` (import, aucune modification de ce
@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 from solidworks_model_geometry import extract_model_geometry_evidence
@@ -43,9 +44,85 @@ from solidworks_model_geometry import extract_model_geometry_evidence
 def _com_get(obj, nom):
     try:
         v = getattr(obj, nom)
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+    # Piege pywin32 en liaison tardive : un accesseur sans argument peut
+    # revenir deja invoque comme objet COM (CDispatch), lui-meme callable
+    # via son membre par defaut. Meme parade que Millwright (sw_get) :
+    # un objet COM deja obtenu n'est jamais rappele.
+    if hasattr(v, "_oleobj_"):
+        return v, None
+    try:
         return (v() if callable(v) else v), None
     except Exception as exc:
         return None, f"{type(exc).__name__}: {exc}"
+
+
+def _flag_members(obj, *noms):
+    """Marque des methodes sur un dispatch tardif (CDispatch._FlagAsMethod).
+
+    Pattern SolidworksMCP/Millwright : la liaison tardive forcee evite les
+    wrappers makepy qui rejettent les VARIANT byref ; le flagging dit a
+    pywin32 quels membres sont des methodes. No-op hors liaison tardive.
+    """
+    flag = getattr(obj, "_FlagAsMethod", None)
+    if not callable(flag):
+        return 0
+    n = 0
+    for nom in noms:
+        try:
+            flag(nom)
+            n += 1
+        except Exception:
+            pass
+    return n
+
+
+def _late(obj):
+    """Enveloppe un objet COM brut en liaison tardive (dynamic.Dispatch).
+
+    Meme role que _as_com chez SolidworksMCP : les objets rendus dans les
+    tableaux COM (GetDocuments...) arrivent en PyIDispatch brut, sans
+    methodes lisibles ; l'enveloppe dynamique les rend utilisables sans
+    passer par les classes generees makepy.
+    """
+    if obj is None:
+        return None
+    try:
+        import win32com.client
+
+        return win32com.client.dynamic.Dispatch(getattr(obj, "_oleobj_", obj))
+    except Exception:
+        return obj
+
+
+def _byref_int(valeur=0):
+    """VARIANT(VT_BYREF|VT_I4) pour les parametres [out] COM (OpenDoc6...).
+
+    Pattern Millwright/SolidworksMCP : sous liaison tardive, un entier
+    simple est refuse (DISP_E_TYPEMISMATCH) pour les sorties byref.
+    """
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+
+        return VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, int(valeur))
+    except Exception:
+        return int(valeur)
+
+
+def _pause(secondes=0.25):
+    """Pause apres une operation COM (pattern settle de SolidworksMCP).
+
+    SolidWorks termine une partie du travail dans sa boucle idle (UI,
+    CommandManager) ; enchaîner les appels COM sans pause re-entre dans
+    ce travail en cours — cause documentee de morts du processus.
+    """
+    try:
+        if float(secondes) > 0:
+            time.sleep(float(secondes))
+    except Exception:
+        pass
 
 
 def _connecter_solidworks():
@@ -54,10 +131,32 @@ def _connecter_solidworks():
     except Exception as exc:
         return None, f"pywin32 indisponible ({type(exc).__name__})."
     try:
-        return win32com.client.GetActiveObject("SldWorks.Application"), None
+        import pythoncom
+
+        try:
+            pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    try:
+        raw = win32com.client.GetActiveObject("SldWorks.Application")
     except Exception as exc:
         return None, (f"SolidWorks injoignable ({type(exc).__name__} : {exc}). "
                       "Ouvre SolidWorks avec ton plan, puis reessaie.")
+    # Liaison tardive forcee (SolidworksMCP/Millwright) : GetActiveObject
+    # peut rendre un wrapper genere makepy (cache gen_py) qui rejette les
+    # VARIANT byref d'OpenDoc6 ; dynamic.Dispatch ramene tout en tardif.
+    sw = _late(raw)
+    _flag_members(sw, "GetDocuments", "ActiveDoc", "RevisionNumber",
+                  "OpenDoc6", "CloseDoc", "GetOpenDocumentByName")
+    # Attendre que le serveur reponde (pattern wait_for_server_ready).
+    for _tentative in range(10):
+        rev, _err = _com_get(sw, "RevisionNumber")
+        if rev:
+            break
+        _pause(0.5)
+    return sw, None
 
 
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
@@ -194,6 +293,8 @@ def _documents_ouverts(sw):
             candidats = [doc]
     out = []
     for d in candidats:
+        d = _late(d)
+        _flag_members(d, "GetTitle", "GetPathName", "GetType")
         titre, _ = _com_get(d, "GetTitle")
         chemin, _ = _com_get(d, "GetPathName")
         out.append((d, str(titre or ""), str(chemin or "")))
@@ -287,18 +388,47 @@ def main(argv=None) -> int:
         return 1
 
     typed = _fabrique_typed()
-    sw_cast = _cast(sw, "ISldWorks")
     type_doc = 2 if chemin_modele.lower().endswith(".sldasm") else 1
     titres_avant = {t for _d, t, _c in ouverts}
-    try:
-        res_open = sw_cast.OpenDoc6(chemin_modele, type_doc, 1 | 2, "", 0, 0)
-    except Exception as exc:
-        print(f"Ouverture silencieuse du modèle impossible ({type(exc).__name__} : {exc}).")
-        return 1
+    # Ouverture copiee de SolidworksMCP.open_model / Millwright.open_document :
+    # application en liaison tardive, option Silent seule (1) — PAS ReadOnly
+    # (le modele est souvent deja ouvert ; un second etat lecture seule sur
+    # le document de l'utilisateur est le conflit tue-session du §39) — et
+    # sorties erreurs/warnings en VARIANT byref, repli forme simple.
+    def _ouvre(byref):
+        if byref:
+            return sw.OpenDoc6(chemin_modele, type_doc, 1, "",
+                               _byref_int(), _byref_int())
+        return sw.OpenDoc6(chemin_modele, type_doc, 1, "", 0, 0)
+
+    tentatives = []
+    res_open = None
+    for forme, byref in (("byref", True), ("simple", False)):
+        try:
+            res_open = _ouvre(byref)
+        except Exception as exc:
+            tentatives.append(f"{forme} : {type(exc).__name__} : {exc}")
+            res_open = None
+            continue
+        if res_open is not None:
+            break
+        tentatives.append(f"{forme} : retour None")
     copie = res_open[0] if isinstance(res_open, (tuple, list)) else res_open
     if copie is None:
-        print("Ouverture silencieuse du modèle impossible (document nul retourné).")
-        return 1
+        # Millwright : certaines versions rendent None alors que le document
+        # vient de s'ouvrir ; on fait foi au document actif de meme chemin.
+        _pause(1.0)
+        actif, _err_actif = _com_get(sw, "ActiveDoc")
+        chemin_actif, _ = _com_get(actif, "GetPathName") if actif is not None else (None, None)
+        if chemin_actif and _norm_chemin(str(chemin_actif)) == _norm_chemin(chemin_modele):
+            copie = actif
+        else:
+            detail = " ; ".join(tentatives) or "document nul retourne"
+            print(f"Ouverture silencieuse du modèle impossible ({detail}).")
+            return 1
+    copie = _late(copie)
+    _flag_members(copie, "GetTitle", "GetPathName", "GetType")
+    _pause(1.0)  # settle document (SolidworksMCP : 1 s apres open/close)
     titre_copie, _ = _com_get(copie, "GetTitle")
     ouvre_propre = str(titre_copie or "") not in titres_avant
     mg = None
@@ -310,13 +440,16 @@ def main(argv=None) -> int:
                 copie_cast = typed(copie, "IModelDoc2")
             except Exception:
                 copie_cast = copie
+        _pause(0.25)
         mg = extract_model_geometry_evidence(copie_cast, ref_nom, typed=typed)
     except Exception as exc:
         erreur = exc
     finally:
+        _pause(0.25)
         if ouvre_propre and titre_copie:
             try:
-                sw_cast.CloseDoc(str(titre_copie))
+                sw.CloseDoc(str(titre_copie))
+                _pause(1.0)
             except Exception:
                 pass
     if erreur is not None:
@@ -331,8 +464,9 @@ def main(argv=None) -> int:
         "drawing_file_name": chemin_plan.name,
         "model_file_name": ref_nom,
         "extraction_cotation": True,
-        "source": ("Document déjà ouvert dans SolidWorks, lu en lecture seule "
-                   "(rien n'a été fermé, reconstruit ni enregistré)."),
+        "source": ("Plan ouvert lu en lecture légère ; modèle lu dans une copie "
+                   "silencieuse ouverte par Alice (référencée si déjà ouverte, "
+                   "sinon rouverte puis refermée ; rien n'a été enregistré)."),
         "model_geometry_evidence": mg,
     }
     try:
@@ -342,7 +476,7 @@ def main(argv=None) -> int:
         return 1
 
     bb = (mg.get("bounding_box") or {}).get("size_xyz_mm")
-    print(f"Modèle lu dans le document ouvert : {ref_nom or '?'}")
+    print(f"Modèle lu (copie silencieuse) : {ref_nom or '?'}")
     print(f"Boîte englobante (mm) : {bb}")
     print(f"{mg.get('cylindrical_face_count', 0)} face(s) cylindrique(s), "
           f"{mg.get('conical_face_count', 0)} conique(s), "
