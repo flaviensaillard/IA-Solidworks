@@ -113,6 +113,7 @@ def choisit_vue(vues, dir_modele, mode):
     if u is None:
         return None
     meilleure, meilleur_score = None, -1.0
+    candidates = []
     for v in vues:
         if v.get("dir") is None:
             continue
@@ -120,8 +121,21 @@ def choisit_vue(vues, dir_modele, mode):
         score = d if mode == "face" else 1.0 - d
         if score > meilleur_score:
             meilleure, meilleur_score = v, score
+        if score >= 0.99:
+            candidates.append(v)
     if meilleure is None or meilleur_score < 0.99:
         return None
+    if mode == "face" and candidates:
+        # Les coupes (A-A...) ont la meme normale qu'une vraie vue de
+        # face mais les trous y sont vus en long : les limiter aux
+        # diametres y a mis des fleches dans le vide (terrain §45).
+        # On prefere une vraie vue de face (cercle en vraie grandeur).
+        def _est_coupe(v):
+            nom = str(v.get("nom") or "").lower()
+            return "coupe" in nom or "section" in nom
+        for v in candidates:
+            if not _est_coupe(v):
+                return v
     return meilleure
 
 
@@ -489,7 +503,7 @@ def _cast(obj, interface):
 
 
 def _vues_plan(doc):
-    """Vues du plan et leurs matrices (modèle→vue, vue→feuille).
+    """Vues du plan et leurs matrices (modele->vue, vue->feuille).
 
     Casts d'interface comme le probe (IDrawingDoc puis IView) — sans
     cast, les vues peuvent rester inaccessibles sur l'objet brut.
@@ -791,19 +805,22 @@ def _supprime_dimension(model, display) -> bool:
         return False
     ext = _late(ext)
     _flag_members(ext, "SelectByID2", "DeleteSelection2")
-    try:
-        _clear(model)
-        _pause(0.25)
-        if not ext.SelectByID2(str(sel_name), "DIMENSION", 0.0, 0.0, 0.0,
-                               False, 0, _callout_vide(), 0):
-            return False
-        _pause(0.25)
-        ok = bool(ext.DeleteSelection2(0))
-        _clear(model)
-        _pause(0.25)
-        return ok
-    except Exception:
-        return False
+    for _essai in range(2):
+        try:
+            _clear(model)
+            _pause(0.25)
+            if not ext.SelectByID2(str(sel_name), "DIMENSION", 0.0, 0.0, 0.0,
+                                   False, 0, _callout_vide(), 0):
+                continue
+            _pause(0.25)
+            ok = bool(ext.DeleteSelection2(0))
+            _clear(model)
+            _pause(0.25)
+            if ok:
+                return True
+        except Exception:
+            pass
+    return False
 
 
 def _place_texte(vue, pts, rang):
@@ -817,6 +834,21 @@ def _place_texte(vue, pts, rang):
     """
     mx = sum(p[0] for p in pts) / len(pts)
     my = sum(p[1] for p in pts) / len(pts)
+    if len(pts) == 1:
+        # Diametre/filetage/rayon : texte juste a l'exterieur du cercle,
+        # dans le prolongement centre->point. L'ancien repli nord-ouest
+        # (8 mm + 4 mm/rang) envoyait les leaders en diagonale geante
+        # a travers la vue (terrain §45).
+        dist = min(0.012 + 0.003 * rang, 0.024)
+        outline = vue.get("outline_mm") if isinstance(vue, dict) else None
+        if outline and len(outline) >= 4:
+            dx = pts[0][0] * 1000.0 - (outline[0] + outline[2]) / 2.0
+            dy = pts[0][1] * 1000.0 - (outline[1] + outline[3]) / 2.0
+            norme = math.hypot(dx, dy)
+            if norme > 1e-9:
+                return (pts[0][0] + dx / norme * dist,
+                        pts[0][1] + dy / norme * dist)
+        return pts[0][0] + dist * 0.7, pts[0][1] + dist * 0.7
     dec = 0.008 + 0.004 * rang
     outline = vue.get("outline_mm") if isinstance(vue, dict) else None
     if len(pts) >= 2 and outline and len(outline) >= 4:
@@ -909,7 +941,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             supprimee = _supprime_dimension(model, cree)
             etat = "supprimée" if supprimee else "NON supprimable (à retirer à la main)"
             dernier_statut = "insertion"
-            dernier_detail = (f"valeur relue {valeur:.2f} mm ≠ attendue "
+            dernier_detail = (f"valeur relue {valeur:.2f} mm != attendue "
                               f"{float(attendu_mm):.2f} mm — cote {etat}")
             dernier_nb = nb
             continue
@@ -927,17 +959,30 @@ def _note_texte(model, vue, point_mm, texte: str) -> bool:
     f = vers_feuille(vue, point_mm)
     if f is None:
         return False
+    # Decalage a l'exterieur du cercle pour ne pas recouvrir le trou.
+    outline = vue.get("outline_mm") if isinstance(vue, dict) else None
+    nx, ny = float(f[0]) + 0.015, float(f[1]) + 0.015
+    if outline and len(outline) >= 4:
+        dx = float(f[0]) * 1000.0 - (outline[0] + outline[2]) / 2.0
+        dy = float(f[1]) * 1000.0 - (outline[1] + outline[3]) / 2.0
+        norme = math.hypot(dx, dy)
+        if norme > 1e-9:
+            nx = float(f[0]) + dx / norme * 0.015
+            ny = float(f[1]) + dy / norme * 0.015
+    note = None
     try:
-        note = _late(model).InsertNote(float(f[0]), float(f[1]), 0.0)
+        note = _late(model).InsertNote(nx, ny, 0.0)
     except Exception:
-        return False
+        note = None
     if note is None:
         return False
-    try:
-        note.Text = texte
-        return True
-    except Exception:
-        return False
+    for cible in (_late(note), note):
+        try:
+            cible.Text = texte
+            return True
+        except Exception:
+            continue
+    return False
 
 
 # ----------------------------------------------------------------------
@@ -1173,21 +1218,35 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     continue
                 centre = tuple(float(x) for x in (face.get("origin_mm") or (0, 0, 0)))
                 axe_local = cote.get("axis")
-                if kind == "position" or axe_local not in centres_precedents:
+                prev = centres_precedents.get(axe_local)
+                if kind == "position" or prev is None:
                     idx = int(axes_modele.get(axe_local, 0))
                     bord = list(centre); bord[idx] = bbox_min[idx]
                     source = tuple(bord)
+                    source_face = None
                 else:
-                    source = centres_precedents[axe_local]
-                centres_precedents[axe_local] = centre
-                # Variantes : points du bord du cercle cible (le centre
-                # tombe dans le vide du trou et peut ne rien selectionner).
-                variantes = [[source, centre]]
+                    source, source_face = prev
+                centres_precedents[axe_local] = (centre, face)
+                # Variantes bord-a-bord : le centre d'un trou est dans
+                # le vide (rien a selectionner) — pour les espacements,
+                # les deux points sont pris sur les circonferences,
+                # dans la meme direction (distance inchangee, et la
+                # valeur relue verifie de toute facon).
+                variantes = []
                 rayon_cible = _rayon_face(face)
+                rayon_source = _rayon_face(source_face) if source_face else None
+                if rayon_source is not None and rayon_cible is not None:
+                    for p_s, p_c in zip(_points_sur_cercle(source_face, rayon_source),
+                                        _points_sur_cercle(face, rayon_cible)):
+                        variantes.append([p_s, p_c])
                 if rayon_cible is not None:
                     for p_rim in _points_sur_cercle(face, rayon_cible):
                         variantes.append([source, p_rim])
-                pose(cote, vue, [source, centre], variantes=variantes)
+                if rayon_source is not None:
+                    for p_rim in _points_sur_cercle(source_face, rayon_source):
+                        variantes.append([p_rim, centre])
+                variantes.append([source, centre])
+                pose(cote, vue, variantes[0], variantes=variantes)
 
             else:
                 echec(cote, "type de cote inconnu")
@@ -1285,8 +1344,21 @@ def _ferme_plan(sw, titre) -> bool:
         return False
 
 
+def _affiche_journal(journal) -> None:
+    """Imprime le journal sans jamais planter sur l'encodage console."""
+    texte = "\n".join(journal)
+    try:
+        print(texte)
+    except UnicodeEncodeError:
+        print(texte.encode("cp1252", "replace").decode("cp1252"))
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    try:  # console Windows cp1252 : ne jamais planter sur l'impression
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
     journal: list[str] = []
     if len(argv) < 3:
         print("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>")
@@ -1368,7 +1440,7 @@ def main(argv=None) -> int:
             sw.SetUserPreferenceToggle(10, True if pref_avant is None else pref_avant)
         except Exception:
             pass
-        print("\n".join(journal))
+        _affiche_journal(journal)
         return 1
 
     faces = _faces_par_id(extraction)
@@ -1404,7 +1476,7 @@ def main(argv=None) -> int:
         else:
             journal.append("[ouvert par Alice] enregistrement échoué : plan "
                            "laissé ouvert pour récupération manuelle.")
-    print("\n".join(journal))
+    _affiche_journal(journal)
     return 0
 
 
