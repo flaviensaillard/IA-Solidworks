@@ -910,6 +910,44 @@ journalisé) ; dispatch analyse inchangé (pièce test 2-5 :
 le bouton « Mettre à jour Alice », SolidWorks relancé et
 plan (et modèle) rouverts.
 
+## 35. Cotation pose : GetViewXform projette directement sur la feuille
+
+Retour terrain décisif. D'abord les bonnes nouvelles : le
+bon document est matché (plan), l'enregistrement sur le
+plan lui-même fonctionne ([enregistré] sur le .SLDDRW
+d'origine). Ensuite le diagnostic : les lignes « Repère »
+montrent IView.Position et l'origine GetXform IDENTIQUES
+au 0.1 mm près — (114.9, 198.9) et (302.5, 198.9) mm,
+échelle 1.0 : le cadre feuille est confirmé. Mais les
+points visés pour les cotes sont décalés d'EXACTEMENT un
+centre de vue (+114.9, +198.8 mm) : (179.8, 397.7) au lieu
+de (64.9, 198.9). Autrement dit, la translation de la
+matrice GetViewXform EST déjà la position de la vue sur la
+feuille : GetViewXform projette le modèle directement sur
+la feuille (translation = centre de la vue, échelle de la
+vue incluse). Mon vers_feuille ajoutait l'origine GetXform
+une seconde fois — les points tombaient hors feuille
+(y = 397.7 mm sur une feuille A3 de 297 mm de haut), d'où
+la sélection impossible malgré VARIANT, rebuild et
+activation corrects. (Le probe nommait cette matrice
+« model_to_view » sans jamais l'utiliser pour poser :
+jamais validée en écriture.)
+
+Correctif : vers_feuille(vue, point) en mode direct quand
+la matrice vient de GetViewXform (drapeau mtv_directe
+posé dans _vues_plan selon la source) ; l'origine GetXform
+ne s'additionne plus qu'au repli ModelToViewTransform
+(modèle→vue sans placement). Le filtre des vues
+exploitables suit la même logique. La vérification du
+document actif passe par le wrapper cast (lisible).
+
+Validé hors SolidWorks sur faux objets COM reproduisant
+les coordonnées terrain (centre 114.9/198.9, pas de double
+ajout ; repli avec origine ; drapeau selon la source) ;
+dispatch analyse inchangé (pièce test 2-5 : 7 findings
+hors info). À retester sur le PC Windows via le bouton
+« Mettre à jour Alice » : les [posée] sont attendues.
+
 ---
 
 ## 8. Notes techniques
