@@ -1517,6 +1517,57 @@ seconde passe de pose **sélective** (seules les cotes
 encore signalées manquantes) — pas générée par les
 findings, mais filtrée par eux sur le plan modèle.
 
+## 49. L'analyseur « oublie » — et Alice cotait des congés comme des trous
+
+Retour utilisateur : analyse d'Alice sur le plan vierge
+— sa liste de manquants omet des cotes. Comparaison
+avr findings bruts (relt §48) : la rédaction IA n'a rien
+perdu (9 findings = la liste affichée) ; c'est
+l'analyseur, par conception validée sur corpus :
+
+- **dédup par valeur** (`unique_diameters`) : six faces
+  Ø10 = un seul finding « Ø10.00 » ;
+- Ø8.8 du taraudage G1/8 signalé comme « cote du
+  taraudage », pas comme Ø ;
+- le Ø4 signalé comme « rayon R2.00 » : `source_feature_type`
+  = Fillet (« Congé1 ») — c'est un congé, pas un trou ;
+- positions : deux findings globaux par fonction
+  (taraudage, Enlèv. mat.) + longueur d'usinage 16,
+  jamais le détail trou à trou.
+
+En creusant, le vrai défaut est côté génération :
+`build_cotation_plan` traitait TOUTES les faces
+cylindriques comme des alésages. Or sur la pièce test 3,
+`cyl_0005..0008` sont des congés **R5** (« Congé2 »,
+poche) et `cyl_0002` un congé **R2** : d'où les Ø10 d'axe
+X illisibles (68/100 relus, quarts de cylindre dont les
+points de sélection tombent dans le vide), le Ø4
+intermittent, les espacements 18/13 vers l'axe d'un
+congé, et le Ø8.80 redondant avec la note G1/8 (le
+parseur de filetage ne connaissait que les M..., nominal
+None pour G1/8 → non couvert). L'analyseur (gelé) avait
+raison sur R2 dès le départ.
+
+Correctif plan + pose :
+
+- faces cylindriques Fillet/Round : exclues des
+  diamètres et des positions ; **rayons groupés par
+  feature** (R2 ×1, R5 ×4) comme les tores §5 ;
+- filetage tuyau : nominal = diamètre cosmétique du
+  modèle (9.728) → Ø8.8 couvert par la cote G1/8 ;
+- pose rayon : vue **de face** pour un congé cylindrique
+  (arc perpendiculaire à l'axe), profil pour un tore ;
+- pièce test 3 : 18 → **12 cotes** (100·100·50, G1/8,
+  Ø10×2, R2, R5×4, positions 30X/30Y/39/16 — que des
+  cotes réelles) ; corpus inchangé (2-2: 6, 2-5/2-6: 9,
+  4116: 8, 2-4: 8) ; suites faux COM §40/§42/§45–§48
+  repassées ; dispatch analyse inchangé (2-5 : 7).
+
+Conséquence pour le relevé après pose (§48) : les
+findings étant par valeur, « Ø10 présent » peut être
+satisfait par une seule cote — le relevé reste un
+contrôle grossier, le journal de pose fait foi.
+
 ---
 
 ## 8. Notes techniques
