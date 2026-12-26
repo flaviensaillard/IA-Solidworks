@@ -426,6 +426,31 @@ delta ; plaque prismatique 2-2 **delta zéro** ; corpus
 **18 = 18, zéro delta** ; fixture **8/8**. Limite connue : le Ø30 de
 la coupe A-A (3e occurrence, arête différente) n'est pas signalé.
 
+15. **Surcotations inter-vues (demande utilisateur, y compris pièces
+    de révolution)** :
+    - **Chaînes** : les nœuds localisés de la passe hybride sont des
+      coordonnées modèle globales — une chaîne dont la cote
+      d'ensemble est sur une autre vue ferme quand même (210 en vue
+      de dessus + 30/180 en vue de face détectés en variante).
+      Dédoublonnage par signature de boucle (ensemble des nœuds)
+      entre passes : la même boucle retrouvée via la copie
+      inter-vues d'une cote (plaque 2-2 : le 100 existe en plan1 et
+      plan2) n'est signalée qu'une fois.
+    - **Diamètres répétés entre vues** : une cote diamétrale n'est
+      attribuée à un cylindre que si le modèle ne contient qu'**une**
+      face cylindrique de ce diamètre (veto d'ambiguïté) — le Ø30 de
+      la coupe A-A (arête différente) est désormais signalé, sans
+      double signalement avec la règle empreintes. Les portées de
+      révolution partagent l'origine du profil (4113 : deux segments
+      Ø70 distincts, origines identiques) : l'égalité d'origine ne
+      fusionne plus rien, chacun peut être coté une fois.
+
+Validé : UPE140 (surcoté + 2 doublons même vue + Ø30 inter-vues),
+variantes 210 déplacée en vue de dessus et Ø15 répété sur la pièce
+de révolution 2-6 (une seule fois), sanity sans coupe RD2 ; plaque
+2-2 **delta zéro** ; corpus **18 = 18, zéro delta** ; fixture
+**8/8** ; régressions 2-4/2-5/2-6 sans delta.
+
 ---
 
 ## 8. Notes techniques
