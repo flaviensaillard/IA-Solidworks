@@ -257,21 +257,22 @@ def build_cotation_plan(data: dict) -> dict:
             "label": designation + (f" (prof. {_fmt_cote(prof)})" if prof else ""),
         }
         if "holewzd" in str(thr.get("parent_feature_type") or "").lower():
-            # Taraudage HoleWizard : appel natif SolidWorks (§58,
-            # demande utilisateur) — a la pose, SetText(All) ecrit les
-            # jetons <hw-...> que SW resout depuis la feature
-            # (<hw-threaddesc> = designation, - 6H = classe,
-            # <HOLE-DEPTH> = symbole de profondeur,
-            # <hw-threaddepth> = profondeur filetee).
+            # Taraudage HoleWizard : appel au format natif (§58,
+            # demande utilisateur), ecrit en LITTERAL resolu (§60,
+            # terrain test3 : les jetons <hw-...> passes a SetText(All)
+            # ne sont pas resolus par SW en API et s'affichaient tels
+            # quels sur le dessin ; AddHoleCallout2 existe mais ouvre
+            # un dialogue modal). Rendu identique : « G1/8 - 6H
+            # ↧ 19,46 », valeur Ø masquée.
             _court = designation
             for _pref in ("Trou taraudé ", "Taraudage ", "Filetage "):
                 if _court.startswith(_pref):
                     _court = _court[len(_pref):].strip()
                     break
             _dim_f["label"] = f"{_court} - 6H" + (f" prof. {_fmt_cote(prof)}" if prof else "")
-            _dim_f["thread_callout_text"] = (
-                "<hw-threaddesc> - 6H <HOLE-DEPTH> <hw-threaddepth>"
-                if prof else "<hw-threaddesc> - 6H")
+            _dim_f["thread_callout_literal"] = (
+                f"{_court} - 6H ↧ {_fmt_cote(prof).replace('.', ',')}"
+                if prof else f"{_court} - 6H")
         dimensions.append(_dim_f)
         if g is None:
             notes.append(f"Filetage {designation or '?'} non rattaché à un cylindre "

@@ -817,9 +817,10 @@ def _texte_cote(cree, prefixe=None, suffixe=None, tout=None) -> bool:
     ok = False
     if tout:
         # swDimensionTextAll (0) : texte entier remplace et valeur
-        # masquee (doc API) — les jetons HoleWizard <hw-...> sont
-        # resolus par SolidWorks depuis la feature (§58). Repli
-        # prefixe/suffixe litteral si l'appel echoue.
+        # masquee (doc API). Le texte est LITTERAL (§60) : les jetons
+        # HoleWizard <hw-...> ne sont pas resolus par SetText en API
+        # (terrain test3 : affichés tels quels sur le dessin). Repli
+        # prefixe/suffixe si l'appel echoue.
         try:
             disp.SetText(0, str(tout))
             return True
@@ -973,6 +974,16 @@ def _place_texte(vue, pts, rang):
     return mx - dec * 0.7, my + dec * 0.7
 
 
+# Cotes linéaires qui ne doivent jamais porter de préfixe Ø : SW en
+# ajoute un (<MOD-DIAM>) à certaines cotes entre arcs (rainure test3,
+# terrain §60) — on le retire après création réussie.
+_KINDS_SANS_PREFIXE = frozenset({
+    "overall", "position", "spacing", "slot_width", "pocket_depth",
+    "pocket_size", "pocket_gap", "chamfer_flat", "shoulder_pos",
+    "turned_segment", "thread_length", "radial_hole_pos",
+    "radial_hole_depth", "flat_width", "flat_height"})
+
+
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
                     texte_prefix=None, texte_suffix=None, texte_all=None,
@@ -1059,6 +1070,19 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         if texte_all or texte_prefix or texte_suffix:
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all):
                 detail_crea += " ; texte de cote posé"
+        elif kind in _KINDS_SANS_PREFIXE:
+            # Préfixe Ø parasite ajouté par SW (§60, rainure test3) :
+            # retiré seulement s'il est réellement présent (GetText(1)).
+            try:
+                _pfx = _late(cree).GetText(1)
+            except Exception:
+                _pfx = None
+            if _pfx:
+                try:
+                    _late(cree).SetText(1, "")
+                    detail_crea += " ; préfixe Ø parasite retiré"
+                except Exception:
+                    pass
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
     pts_r = []
@@ -1369,7 +1393,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     echec(cote, "rayon du cylindre indéterminé")
                     continue
                 desig = cote.get("designation") or ""
-                appel_hw = cote.get("thread_callout_text") or None
+                appel_hw = cote.get("thread_callout_literal") or None
                 suffixe = ""
                 if cote.get("depth_mm"):
                     prof_txt = f"{float(cote['depth_mm']):.2f}".replace(".", ",")
