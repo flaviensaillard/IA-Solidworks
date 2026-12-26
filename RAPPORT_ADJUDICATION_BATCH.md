@@ -1465,6 +1465,58 @@ Le plan humain de référence contient en plus chanfrein,
 congés et poche (44×44) : hors des kinds du plan v1,
 ce n'est pas un défaut de pose.
 
+## 48. Boucle analyse après pose : l'idée de l'utilisateur, bornée à ce qu'elle peut porter
+
+Retour terrain §47 : la chaîne de suppression fonctionne
+(96,00 et 68,00 « cote supprimée » — plus aucune cote
+fausse sur le plan), la note filetage est enfin posée,
+12/18 cotes. Restent 6 échecs de sélection intermittents
+(Ø4 : toutes variantes à 96,00 d'abord posées au §46 ;
+espacements 18/16/13 : False sur toutes variantes alors
+que 13 passait au §46) — picks capricieux d'un run à
+l'autre, vraisemblablement un effet d'état/temporisation
+de la vue.
+
+Proposition de l'utilisateur : puisque Alice sait
+analyser un plan, coter = analyser d'abord, noter les
+manquants dans un fichier temporaire, puis ajouter les
+cotes manquantes depuis ces relevés.
+
+Vérification dans le code : les findings de
+`analyze_drawing` ne contiennent que
+severity/rule/message — **aucune référence de face, de
+vue ou de point**. L'analyseur dit « il manque Ø10.00 »
+mais pas lequel des six Ø10 ni où le poser ; il ne
+détaille pas non plus les espacements trou à trou
+(« position en X et en Y » globale). Générer la pose
+depuis ces relevés obligerait à parser des messages
+français et perdrait les positions/espacements que le
+plan modèle calcule déjà. En revanche, l'analyse est
+l'outil de **contrôle** idéal en amont/aval.
+
+Implémentation §48 :
+
+- **Après pose** (« Coter le plan ») : extraction du
+  plan fraîchement enregistré (chaîne dwg habituelle,
+  lecture seule) + analyse ; relevé complet persistant
+  dans `raw_json/<plan>_apres_pose.json` (le « fichier
+  temporaire » de la proposition) et résumé des
+  manquants restants dans le journal. Non bloquant :
+  la pose est déjà enregistrée.
+- **Fiabilité des picks** : 8 points du cercle (0° à
+  315°) au lieu de 4 ; settle 0,5 s après activation
+  de vue.
+
+Validé hors SolidWorks (8 points à rayon exact ; helper
+de résumé testé sur rapport factice ; suites §40/§42/
+§45/§46/§47 repassées ; dispatch analyse inchangé,
+2-5 : 7 hors info).
+
+Horizon si le relevé après pose le justifie : une
+seconde passe de pose **sélective** (seules les cotes
+encore signalées manquantes) — pas générée par les
+findings, mais filtrée par eux sur le plan modèle.
+
 ---
 
 ## 8. Notes techniques
