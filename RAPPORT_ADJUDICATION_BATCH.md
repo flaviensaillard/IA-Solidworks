@@ -481,6 +481,27 @@ fixture **8/8**.
 Helpers MAJ testés hors-GUI (stubs Tk) ; dispatch gelé inchangé ;
 analyseur non touché (corpus/plaque sans objet sur ce lot).
 
+18. **Badge version sur la fenêtre principale + MAJ sans fenêtre
+    console, avec barre de progression et réouverture** : au
+    lancement, un thread vérifie en silence `HEAD` local vs
+    `origin/<branche>` (`git fetch` + `rev-list --count
+    HEAD..FETCH_HEAD`) et affiche dans le pied de fenêtre un
+    bouton **« À jour »** (vert) ou **« MAJ disponible »**
+    (orange, ouvre les Paramètres) ; « MAJ ? » si le dépôt/git/le
+    réseau ne permettent pas la vérification. Tous les
+    sous-processus de la MAJ et du check tournent avec
+    `CREATE_NO_WINDOW` (+ `GIT_TERMINAL_PROMPT=0`) : plus aucune
+    fenêtre de commande visible. Les Paramètres gagnent une
+    **barre de progression** (indéterminée pendant la MAJ, pleine
+    à 100 % en cas de succès, journal conservé dessous). Après un
+    build réussi, Alice **se rouvre** : en mode exe via le script
+    détaché existant (copie + `start`), en mode script en
+    relançant sa propre fenêtre sur le code fraîchement pull.
+
+Validé hors-GUI : `_check_update_status` sur le dépôt réel
+(current), simulation clone en retard/à jour/inconnu (remote
+local), dispatch gelé inchangé (7 findings sur 2-5).
+
 ---
 
 ## 8. Notes techniques

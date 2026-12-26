@@ -36,7 +36,7 @@ puis résumé). L'analyseur seul se lance en CLI sur un JSON déjà extrait
 
 | Fichier | Lignes | Rôle |
 |---|---:|---|
-| `alice_app.py` | 583 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
+| `alice_app.py` | 696 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
 | `solidworks_extractor.py` | 24 | CLI publique supportée de l'extracteur natif ; délègue à `solidworks_probe.main`. |
 | `solidworks_probe.py` | 7 940 | Extracteur COM SolidWorks : cotes (valeurs, types, préfixes `<MOD-DIAM>`/`R`/`Ø`, parenthèses), entités attachées (empreintes `reference_fingerprint_sha256`, extrémités `start_mm`/`end_mm` quand disponibles), vues, annotations/notes, GD&T, traits d'axe et marques de centre (`null_return` = aucun), lignes de vue. `main()` L7839. |
 | `solidworks_model_geometry.py` | 936 | Géométrie B-Rep du modèle (schéma **1.5.0**, L903) : faces cylindriques, planes, **coniques** (chanfreins, cônes de foret) et **toriques** (congés), filetages cosmétiques du modèle (sous-features `CosmeticThread`, désignation + `BlindDepth` + diamètre), bbox, profilés, soudé/multi-config. |
@@ -205,7 +205,7 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 | `solidworks_probe.py` | `d90086cfb97e9a2d383b26067c713c1a6a4b67b4a8ce6e6f47bf035b0ae512fe` |
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
-| `alice_app.py` | `5b4d0c7752237d6e34a8e5039515e62b637260d2fa11a39e789117e353d66141` |
+| `alice_app.py` | `9e7c8b410b2097050f5535e78fa258c22e6072cd05818a023373342aea8cdf15` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
 | `alice.spec` | `0ff0b0b19a3c000ff6a43048ec243ae1901892de8bc977e0aef97263f1f1360e` |
 | `RAPPORT_ADJUDICATION_BATCH.md` | `7fdfe3eefb80ba3a058d6ee5c4faa6c0e6532f672e747c1bd48695daeb17419d` |

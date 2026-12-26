@@ -12,6 +12,7 @@ Single-drawing workflow:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -169,6 +170,38 @@ def _restart_script(new_exe: Path, target_exe: Path) -> str:
     )
 
 
+def _no_window_kwargs() -> dict:
+    """CRÉATION sans fenêtre console pour les sous-processus (MAJ/check)."""
+    if sys.platform == "win32":
+        return {"creationflags": 0x08000000}  # CREATE_NO_WINDOW
+    return {}
+
+
+def _check_update_status(start: Path) -> str:
+    """'behind' | 'current' | 'unknown' : HEAD local vs origin (fetch silencieux)."""
+    repo = _find_repo_dir(start)
+    git_exe = _git_exe()
+    if repo is None or not git_exe:
+        return "unknown"
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        p_fetch = subprocess.run(
+            [git_exe, "-C", str(repo), "fetch", "--quiet", "origin", UPDATE_BRANCH],
+            capture_output=True, text=True, timeout=60, env=env, **_no_window_kwargs(),
+        )
+        if p_fetch.returncode != 0:
+            return "unknown"
+        p_count = subprocess.run(
+            [git_exe, "-C", str(repo), "rev-list", "--count", "HEAD..FETCH_HEAD"],
+            capture_output=True, text=True, timeout=30, env=env, **_no_window_kwargs(),
+        )
+        if p_count.returncode != 0:
+            return "unknown"
+        return "behind" if int((p_count.stdout or "0").strip() or 0) > 0 else "current"
+    except Exception:
+        return "unknown"
+
+
 class AliceApp(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
@@ -258,10 +291,17 @@ class AliceApp(ctk.CTk):
         # Footer
         footer = ctk.CTkFrame(self, fg_color="transparent")
         footer.pack(fill="x", padx=20, pady=(0, 14))
+        self.version_btn = ctk.CTkButton(
+            footer, text="Vérification MAJ…", width=150,
+            fg_color="#6b7280", command=self._open_settings,
+        )
+        self.version_btn.pack(side="left", padx=(4, 0), pady=10)
+
         self.export_btn = ctk.CTkButton(
             footer, text="Exporter le rapport (.txt)", state="disabled", command=self._export_report
         )
         self.export_btn.pack(side="right")
+        self._start_update_check()
 
     def _pick_file(self) -> None:
         path_str = filedialog.askopenfilename(
@@ -475,11 +515,15 @@ class AliceApp(ctk.CTk):
             text_color="gray",
         ).pack(anchor="w", padx=20, pady=(0, 8))
 
-        log_box = ctk.CTkTextbox(win, height=170, wrap="word", font=ctk.CTkFont(size=11))
+        log_box = ctk.CTkTextbox(win, height=150, wrap="word", font=ctk.CTkFont(size=11))
         update_btn = ctk.CTkButton(
-            win, text="Mettre à jour Alice", command=lambda: self._start_update(win, update_btn, log_box)
+            win, text="Mettre à jour Alice",
+            command=lambda: self._start_update(win, update_btn, log_box, progress),
         )
         update_btn.pack(anchor="w", padx=20, pady=(0, 10))
+        progress = ctk.CTkProgressBar(win, mode="determinate", width=440)
+        progress.set(0)
+        progress.pack(fill="x", padx=20, pady=(0, 10))
         log_box.pack(fill="both", expand=True, padx=20, pady=(0, 16))
         try:
             win.transient(self)
@@ -487,7 +531,7 @@ class AliceApp(ctk.CTk):
         except Exception:
             pass
 
-    def _start_update(self, win, update_btn, log_box) -> None:
+    def _start_update(self, win, update_btn, log_box, progress) -> None:
         def _log(text: str) -> None:
             def _append() -> None:
                 log_box.configure(state="normal")
@@ -500,21 +544,47 @@ class AliceApp(ctk.CTk):
             except Exception:
                 pass
 
-        update_btn.configure(state="disabled")
-        threading.Thread(target=self._run_update, args=(_log,), daemon=True).start()
+        def _on_done(ok: bool) -> None:
+            def _apply() -> None:
+                try:
+                    progress.stop()
+                    progress.set(1.0 if ok else 0.0)
+                    update_btn.configure(state="normal")
+                except Exception:
+                    pass
 
-    def _run_update(self, log) -> None:
+            try:
+                win.after(0, _apply)
+            except Exception:
+                pass
+
+        update_btn.configure(state="disabled")
+        try:
+            progress.configure(mode="indeterminate")
+            progress.start()
+        except Exception:
+            pass
+        threading.Thread(target=self._run_update, args=(_log, _on_done), daemon=True).start()
+
+    def _run_update(self, log, on_done) -> None:
+        ok = False
+        try:
+            ok = bool(self._run_update_inner(log))
+        finally:
+            on_done(ok)
+
+    def _run_update_inner(self, log) -> bool:
         try:
             frozen = bool(getattr(sys, "frozen", False))
             repo = _find_repo_dir(APP_DIR)
             if repo is None:
                 log("Dépôt Git introuvable à côté d'Alice (attendu : le dossier IA-Solidworks ou son sous-dossier dist).")
                 log("Mets à jour manuellement depuis PowerShell dans ce cas.")
-                return
+                return False
             git_exe = _git_exe()
             if not git_exe:
                 log("Git introuvable (PATH) : installe Git for Windows, ou mets à jour via PowerShell.")
-                return
+                return False
             if frozen:
                 py = shutil.which("py")
                 if py:
@@ -523,7 +593,7 @@ class AliceApp(ctk.CTk):
                     build_prefix = ["python"]
                 else:
                     log("Lanceur Python (py) introuvable : impossible de reconstruire l'exe.")
-                    return
+                    return False
                 exe_path = Path(sys.executable).resolve()
             else:
                 build_prefix = [sys.executable]
@@ -535,41 +605,84 @@ class AliceApp(ctk.CTk):
             p1 = subprocess.run(
                 [git_exe, "-C", str(repo), "pull", "origin", plan["branch"]],
                 capture_output=True, text=True,
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+                **_no_window_kwargs(),
             )
             tail = ((p1.stdout or "") + (p1.stderr or "")).strip()
             if tail:
                 log(tail[-1500:])
             if p1.returncode != 0:
                 log("Échec du git pull (conflits ou changements locaux ?) — rien n'a été reconstruit.")
-                return
+                return False
 
             log("Reconstruction de Alice.exe (quelques minutes)…")
             p2 = subprocess.run(
                 plan["build_cmd"], cwd=str(repo), capture_output=True, text=True,
+                **_no_window_kwargs(),
             )
             if p2.returncode != 0:
                 err = ((p2.stderr or "") + (p2.stdout or "")).strip()
                 log("Échec de la reconstruction PyInstaller :")
                 log(err[-2500:] if err else "(aucune sortie)")
-                return
+                return False
             log(f"Build OK : {plan['new_exe']}")
 
             if frozen and exe_path is not None:
                 log("Redémarrage d'Alice avec la nouvelle version…")
                 script = _restart_script(plan["new_exe"], exe_path)
-                flags = 0
-                if sys.platform == "win32":
-                    flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+                flags = (0x08000000 | 0x00000200) if sys.platform == "win32" else 0  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
                 subprocess.Popen(
                     ["cmd.exe", "/c", script],
                     creationflags=flags,
                     close_fds=True,
                 )
                 self.after(400, self.destroy)
+                return True
             else:
                 log("Alice.exe est à jour dans dist\ — relance-le pour utiliser la nouvelle version.")
+                log("Redémarrage de la fenêtre sur le code à jour…")
+                try:
+                    flags = (0x08000000 | 0x00000200) if sys.platform == "win32" else 0
+                    subprocess.Popen(
+                        [sys.executable, str(Path(__file__).resolve())],
+                        creationflags=flags,
+                        close_fds=True,
+                    )
+                    self.after(400, self.destroy)
+                except Exception:
+                    pass
+                return True
         except Exception as exc:
             log(f"Erreur pendant la mise à jour : {exc}")
+            return False
+
+    def _start_update_check(self) -> None:
+        threading.Thread(target=self._check_update_worker, daemon=True).start()
+
+    def _check_update_worker(self) -> None:
+        status = _check_update_status(APP_DIR)
+
+        def _apply() -> None:
+            try:
+                if status == "behind":
+                    self.version_btn.configure(
+                        text="MAJ disponible", state="normal",
+                        fg_color="#d97706", hover_color="#b45309",
+                    )
+                elif status == "current":
+                    self.version_btn.configure(
+                        text="À jour", state="normal",
+                        fg_color="#16a34a", hover_color="#15803d",
+                    )
+                else:
+                    self.version_btn.configure(text="MAJ ?")
+            except Exception:
+                pass
+
+        try:
+            self.after(0, _apply)
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
