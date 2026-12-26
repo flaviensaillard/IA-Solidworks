@@ -1203,6 +1203,46 @@ plan d'abord) ; en cas de nouvelle fermeture, coller le
 journal complet sans réessayer : l'étape affichée dira
 où SolidWorks meurt.
 
+## 42. Alice ouvre elle-même le plan
+
+Demande utilisateur : « je trouve ça chiant d'ouvrir moi-même
+le document, Alice pourrait l'ouvrir elle-même ». C'est
+aussi la voie la plus sûre historiquement : le probe
+d'analyse — qui n'a jamais tué SolidWorks — ouvre lui-même
+le plan en Silent | ReadOnly, lit, referme.
+
+Nouveau cycle de vie de la cotation :
+
+- **Extraction** : si le plan n'est pas ouvert, Alice
+  l'ouvre elle-même (OpenDoc6 Silent | ReadOnly, sorties
+  byref, repli simple, chemin relu vérifié — pattern probe
+  exact), lit le modèle référencé (réutilisé s'il est déjà
+  ouvert, sinon copie silencieuse refermée), puis referme
+  le plan qu'elle a ouvert (étape 5/5, finally : fermeture
+  garantie même en échec). Plan déjà ouvert par
+  l'utilisateur : réutilisé tel quel, jamais fermé.
+- **Pose** : si le plan n'est pas ouvert, Alice l'ouvre
+  en mode éditable (Silent), pose, enregistre sur
+  lui-même, et le laisse ouvert pour relecture. Ouverture
+  manuelle seulement en dernier recours si l'ouverture
+  automatique échoue.
+- Libellés Alice alignés (« Alice l'ouvre si besoin ») ;
+  plus aucune consigne d'ouverture manuelle préalable.
+
+Validé hors SolidWorks sur faux objets COM (rien d'ouvert :
+Alice ouvre plan RO + modèle et referme les deux ; tout
+déjà ouvert : aucun open/close ; plan seul ouvert : modèle
+de Alice refermé, plan intact ; pose : ouverture éditable
+vérifiée) ; suite §40 repassée ; dispatch analyse inchangé
+(pièce test 2-5 : 7 findings hors info). À retester via le
+bouton « Mettre à jour Alice » : sélection du fichier,
+« Coter le plan » — sans ouvrir SolidWorks à la main
+(SolidWorks doit juste être lancé, ou Alice peut aussi le
+démarrer via le probe... non : Alice se connecte à
+l'instance lancée ; si SolidWorks est fermé, le message
+« SolidWorks injoignable » reste la seule manipulation
+demandée : lancer SolidWorks).
+
 ---
 
 ## 8. Notes techniques
