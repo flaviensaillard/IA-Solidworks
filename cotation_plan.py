@@ -183,6 +183,45 @@ def build_cotation_plan(data: dict) -> dict:
             groupes.append(trouve)
         trouve["faces"].append(cyl)
 
+    # --- Détection pièce de révolution (§57) --------------------------------
+    # Axe de révolution : faces Rev*/toroïdales ; le groupe coaxial aux plus
+    # gros diamètres donne la ligne d'axe de référence.
+    _tourne57 = False
+    _A57 = None
+    _axe57 = None      # unitaire signée +e_A (modèle)
+    _pt57 = None       # point sur la ligne d'axe
+    _groupe57 = None
+    _rev_candidates = [f for f in cylindres
+                       if str(f.get("source_feature_type") or "").startswith("Rev")]
+    _rev_candidates += list(toriques)
+    if _rev_candidates:
+        _dom57: dict[int, int] = {}
+        for _f57 in _rev_candidates:
+            _u57 = _norme(_vec3(_f57.get("axis")) or (0.0, 0.0, 0.0))
+            if _u57 is None:
+                continue
+            _k57 = max(range(3), key=lambda i: abs(_u57[i]))
+            if abs(_u57[_k57]) > 0.9:
+                _dom57[_k57] = _dom57.get(_k57, 0) + 1
+        if _dom57:
+            _A57 = max(_dom57, key=lambda k: _dom57[k])
+            _e57 = tuple(1.0 if k == _A57 else 0.0 for k in range(3))
+            _cands_g57 = [g for g in groupes if abs(_dot(g["axis"], _e57)) > 0.999]
+            if _cands_g57:
+                _groupe57 = max(
+                    _cands_g57,
+                    key=lambda g: sum(float(f.get("diameter_mm") or 0.0) for f in g["faces"]))
+                _tourne57 = True
+                _axe57 = _e57
+                _pt57 = _groupe57["point"]
+
+    def _dist_pt_axe57(pt) -> float:
+        if not _tourne57:
+            return 1e18
+        _w = [float(pt[k]) - float(_pt57[k]) for k in range(3)]
+        _t = _dot(_w, _axe57)
+        return math.sqrt(max(sum(x * x for x in _w) - _t * _t, 0.0))
+
     # --- 2) Filetages ------------------------------------------------------
     # Rattachement au groupe via la feature parente du thread cosmétique.
     def groupe_du_thread(thr) -> dict | None:
@@ -208,6 +247,7 @@ def build_cotation_plan(data: dict) -> dict:
         entites = [f.get("face_id") for f in g["faces"]] if g else []
         info = {"designation": designation, "nominal_mm": nominal,
                 "depth_mm": prof, "parent_feature_name": thr.get("parent_feature_name"),
+                "parent_type": str(thr.get("parent_feature_type") or ""),
                 "groupe": g}
         threads_infos.append(info)
         dimensions.append({
@@ -261,6 +301,32 @@ def build_cotation_plan(data: dict) -> dict:
                 slot_face_ids.add(fa.get("face_id"))
                 slot_face_ids.add(fb.get("face_id"))
 
+    # Groupes radiaux sur pièce tournée (§57) : axe perpendiculaire à l'axe
+    # de révolution et sécant de cette ligne (perçage radial traversant le
+    # centre). Leurs positions seront cotées au §8, pas au §6 générique.
+    _radial57: list[dict] = []
+    if _tourne57:
+        for g in groupes:
+            if g is _groupe57 or abs(_dot(g["axis"], _axe57)) > 0.01:
+                continue
+            if all(_est_conge_cylindre(f) for f in g["faces"]):
+                continue
+            if all(f.get("face_id") in slot_face_ids for f in g["faces"]):
+                continue
+            _p1, _d1, _p2, _d2 = g["point"], g["axis"], _pt57, _axe57
+            _rv = [_p1[k] - _p2[k] for k in range(3)]
+            _aa, _bb, _cc = _dot(_d1, _d1), _dot(_d1, _d2), _dot(_d2, _d2)
+            _dd, _ee = _dot(_d1, _rv), _dot(_d2, _rv)
+            _den = _aa * _cc - _bb * _bb
+            if abs(_den) < 1e-9:
+                continue
+            _ss = (_bb * _ee - _cc * _dd) / _den
+            _tt = (_aa * _ee - _bb * _dd) / _den
+            _dist57 = math.dist([_p1[k] + _ss * _d1[k] for k in range(3)],
+                                [_p2[k] + _tt * _d2[k] for k in range(3)])
+            if _dist57 <= 0.5:
+                _radial57.append(g)
+
     # --- 3) Diamètres -------------------------------------------------------
     def couvert_par_filetage(cyl, diametre) -> str | None:
         src = cyl.get("source_feature_name") or ""
@@ -274,6 +340,8 @@ def build_cotation_plan(data: dict) -> dict:
         return None
 
     for g in groupes:
+        if _tourne57 and abs(_dot(g["axis"], _axe57)) > 0.999:
+            continue  # Ø coaxiaux : cotés en profil (§57, tronçons tournés)
         par_diam: dict[float, list] = {}
         for f in g["faces"]:
             if _est_conge_cylindre(f):
@@ -386,8 +454,12 @@ def build_cotation_plan(data: dict) -> dict:
 
     # --- 6) Positions des centres (perçages d'axe local Z, v1) ---------------
     groupes_z = [g for g in groupes if g["axe_local"] == "Z"
-                   and not all(_est_conge_cylindre(f) for f in g["faces"])]
-    autres_groupes = [g for g in groupes if g["axe_local"] != "Z"]
+                   and not all(_est_conge_cylindre(f) for f in g["faces"])
+                   and not any(g is _rg for _rg in _radial57)]
+    autres_groupes = [g for g in groupes if g["axe_local"] != "Z"
+                      and not any(g is _rg for _rg in _radial57)
+                      and not (_tourne57 and abs(_dot(g["axis"], _axe57)) > 0.999
+                               and _dist_pt_axe57(g["point"]) <= 0.05)]
     if groupes_z:
         for axe_local in ("X", "Y"):
             idx_modele = order["XYZ".index(axe_local)]
@@ -659,6 +731,570 @@ def build_cotation_plan(data: dict) -> dict:
                 "measure_dir_mm": _avec(A),
             })
 
+    # --- 8) Pièce de révolution (§57) : tronçons, gorges, Ø en profil, ----
+    # perçages/taraudages radiaux, longueur de filetage extérieur, méplats.
+    # Le profil axial est reconstruit par ENVELOPPE : bornes = offsets des
+    # faces planes normales à l'axe (+ extrémités bbox) ; chaque cylindre
+    # coaxial est apparié au tronçon de même longueur axiale (l'origine des
+    # faces Revolution est le plus souvent l'origine du profil, inutilisable
+    # comme station — tolérance large pour absorber chanfreins/congés).
+    if _tourne57:
+        _A = _A57
+        _B57, _C57 = [k for k in range(3) if k != _A]
+        _eB57 = tuple(1.0 if k == _B57 else 0.0 for k in range(3))
+        _eC57 = tuple(1.0 if k == _C57 else 0.0 for k in range(3))
+        _smin57 = float(min_mm[_A] or 0.0)
+        _smax57 = float(max_mm[_A] or 0.0)
+
+        def _sur_axe57(s):
+            _p = [float(_pt57[0]), float(_pt57[1]), float(_pt57[2])]
+            _p[_A] = float(s)
+            return tuple(_p)
+
+        def _pt_ax57(s, rho, u):
+            _b = _sur_axe57(s)
+            return [round(float(_b[k] + float(rho) * float(u[k])), 4) for k in range(3)]
+
+        def _neg57(u):
+            return tuple(-float(x) for x in u)
+
+        _bset57 = {_smin57, _smax57}
+        for pl in planaires:
+            _n57 = _norme(_vec3(pl.get("normal")) or (0.0, 0.0, 0.0))
+            if _n57 is None or abs(abs(_dot(_n57, _axe57)) - 1.0) > 0.01:
+                continue
+            _oo57 = _vec3(pl.get("origin_mm")) or (0.0, 0.0, 0.0)
+            if _smin57 + 0.01 < _oo57[_A] < _smax57 - 0.01:
+                _bset57.add(round(float(_oo57[_A]), 3))
+        _B57 = sorted(_bset57)
+        _nseg57 = len(_B57) - 1
+
+        _cyls_coax57 = []
+        for g in groupes:
+            if abs(_dot(g["axis"], _axe57)) > 0.999 and _dist_pt_axe57(g["point"]) <= 0.05:
+                for f in g["faces"]:
+                    if _est_conge_cylindre(f) or f.get("face_id") in slot_face_ids:
+                        continue
+                    if isinstance(f.get("diameter_mm"), (int, float)):
+                        _cyls_coax57.append(f)
+        _cyls_coax57.sort(key=lambda f: -float(f["diameter_mm"]))
+
+        _Rout57 = [None] * max(_nseg57, 0)
+        _Rin57 = [None] * max(_nseg57, 0)
+        _face_seg57: dict[int, tuple] = {}
+        # Aires des faces planes normales à l'axe par borne : un épaulement
+        # extérieur vaut pi/4*|Rg^2 - Rd^2|, un épaulement d'alésage
+        # pi*|Rg^2 - Rd^2| — contraintes physiques pour l'enveloppe (§57).
+        _aire_bord57 = [0.0] * len(_B57)
+        for pl in planaires:
+            _nn57 = _norme(_vec3(pl.get("normal")) or (0.0, 0.0, 0.0))
+            if _nn57 is None or abs(abs(_dot(_nn57, _axe57)) - 1.0) > 0.01:
+                continue
+            _oo57 = _vec3(pl.get("origin_mm")) or (0.0, 0.0, 0.0)
+            _aire57 = pl.get("area_m2")
+            if not isinstance(_aire57, (int, float)):
+                continue
+            for _bi57, _bv57 in enumerate(_B57):
+                if abs(float(_oo57[_A]) - _bv57) <= 0.01:
+                    _aire_bord57[_bi57] += float(_aire57) * 1e6
+                    break
+
+        def _candidats57(f):
+            _box57 = f.get("face_box_size_mm") or []
+            if len(_box57) != 3:
+                return 0.0, []
+            _lax57 = float(_box57[_A] or 0.0)
+            if _lax57 <= 0.05:
+                return 0.0, []
+            _tol57 = max(3.5, 0.3 * _lax57)
+            _cands = []
+            for _i57 in range(_nseg57):
+                for _j57 in range(_i57 + 1, _nseg57 + 1):
+                    _err57 = abs((_B57[_j57] - _B57[_i57]) - _lax57)
+                    if _err57 <= _tol57:
+                        _cands.append((_err57, _i57, _j57))
+            return _lax57, _cands
+
+        _cands_par_face57: dict[int, tuple] = {}
+        for f in _cyls_coax57:
+            _lax57, _cands57 = _candidats57(f)
+            _cands_par_face57[id(f)] = (_lax57, _cands57)
+
+        def _enveloppe57(assign):
+            _Ro = [None] * max(_nseg57, 0)
+            for f in _cyls_coax57:
+                if id(f) not in assign:
+                    continue
+                _ii, _jj = assign[id(f)]
+                _rr = float(f["diameter_mm"]) / 2.0
+                for _kk in range(_ii, _jj):
+                    if _Ro[_kk] is None or _rr > _Ro[_kk]:
+                        _Ro[_kk] = _rr
+            _Ri = [None] * max(_nseg57, 0)
+            for f in _cyls_coax57:
+                if id(f) not in assign:
+                    continue
+                _ii, _jj = assign[id(f)]
+                _rr = float(f["diameter_mm"]) / 2.0
+                for _kk in range(_ii, _jj):
+                    if _Ro[_kk] is not None and _rr < _Ro[_kk] - 0.01:
+                        if _Ri[_kk] is None or _rr > _Ri[_kk]:
+                            _Ri[_kk] = _rr
+            return _Ro, _Ri
+
+        def _cout57(assign):
+            _Ro, _Ri = _enveloppe57(assign)
+            _cout = 0.0
+            for f in _cyls_coax57:
+                _lax57, _cands57 = _cands_par_face57[id(f)]
+                if id(f) not in assign:
+                    _cout += 60.0
+                else:
+                    _ii, _jj = assign[id(f)]
+                    _cout += abs((_B57[_jj] - _B57[_ii]) - _lax57)
+            for _b57 in range(1, _nseg57):
+                _RL, _RR = _Ro[_b57 - 1], _Ro[_b57]
+                if _RL is None or _RR is None:
+                    continue
+                _exp = math.pi / 4.0 * abs(_RL * _RL - _RR * _RR)
+                _il = _Ri[_b57 - 1] or 0.0
+                _ir = _Ri[_b57] or 0.0
+                _exp += math.pi * abs(_il * _il - _ir * _ir)
+                _act = _aire_bord57[_b57]
+                _ec57 = abs(_act - _exp)
+                if _ec57 > 0.25 * _exp + 5.0:
+                    _cout += 25.0 + min(_ec57 / (0.25 * _exp + 20.0), 10.0)
+            return _cout
+
+        # Affectation initiale : meilleure longueur seule ; puis recherche
+        # locale (déplacer un cylindre vers un autre intervalle candidat
+        # tant que le coût global — longueurs + aires — diminue).
+        _assign57: dict[int, tuple] = {}
+        for f in _cyls_coax57:
+            _lax57, _cands57 = _cands_par_face57[id(f)]
+            if _cands57:
+                _cands57.sort()
+                _assign57[id(f)] = (_cands57[0][1], _cands57[0][2])
+        _cout_courant57 = _cout57(_assign57)
+        for _passe57 in range(6):
+            _ameliore57 = False
+            for f in _cyls_coax57:
+                _lax57, _cands57 = _cands_par_face57[id(f)]
+                if not _cands57:
+                    continue
+                _ancien57 = _assign57.get(id(f))
+                _meilleur57 = (_cout_courant57, _ancien57)
+                for (_err57, _ii57, _jj57) in _cands57:
+                    if _ancien57 == (_ii57, _jj57):
+                        continue
+                    _assign57[id(f)] = (_ii57, _jj57)
+                    _c57 = _cout57(_assign57)
+                    if _c57 < _meilleur57[0] - 1e-9:
+                        _meilleur57 = (_c57, (_ii57, _jj57))
+                if _meilleur57[1] is None:
+                    _assign57.pop(id(f), None)
+                else:
+                    _assign57[id(f)] = _meilleur57[1]
+                if _meilleur57[0] < _cout_courant57 - 1e-9:
+                    _cout_courant57 = _meilleur57[0]
+                    _ameliore57 = True
+            if not _ameliore57:
+                break
+        _face_seg57 = dict(_assign57)
+        _Rout57, _Rin57 = _enveloppe57(_face_seg57)
+
+        def _runs57(Rtab):
+            _runs = []
+            _k = 0
+            while _k < _nseg57:
+                _r = Rtab[_k]
+                if _r is None:
+                    _k += 1
+                    continue
+                _j = _k
+                while _j + 1 < _nseg57 and Rtab[_j + 1] is not None and abs(Rtab[_j + 1] - _r) <= 0.01:
+                    _j += 1
+                _runs.append((_B57[_k], _B57[_j + 1], _r, _k, _j + 1))
+                _k = _j + 1
+            return _runs
+
+        _runs_out57 = _runs57(_Rout57)
+        _runs_in57 = _runs57(_Rin57)
+
+        def _R_out_en57(s):
+            for (_s0, _s1, _r, _i0, _j0) in _runs_out57:
+                if _s0 - 0.01 <= s <= _s1 + 0.01:
+                    return _r
+            return None
+
+        def _entites_troncon57(_i0, _j0, _r):
+            _ids = []
+            for f in _cyls_coax57:
+                if id(f) not in _face_seg57:
+                    continue
+                _fi, _fj = _face_seg57[id(f)]
+                if _fi < _j0 and _fj > _i0 and abs(float(f["diameter_mm"]) / 2.0 - _r) <= 0.01:
+                    if f.get("face_id") not in _ids:
+                        _ids.append(f.get("face_id"))
+            return _ids
+
+        def _variantes_axe57(_s0, _s1, _r):
+            _vars = [[_pt_ax57(_s0, _r, _u), _pt_ax57(_s1, _r, _u)] for _u in (_eB57, _eC57)]
+            _vars += [[_pt_ax57(_s0, -_r, _u), _pt_ax57(_s1, -_r, _u)] for _u in (_eB57, _eC57)]
+            return _vars
+
+        # Tronçons extérieurs (gorges incluses : tronçon de rayon localement
+        # minimal) puis intérieurs (alésages, en coupe uniquement).
+        for _idx57, (_s0, _s1, _r, _i0, _j0) in enumerate(_runs_out57):
+            _lng57 = _s1 - _s0
+            if _lng57 <= 0.05:
+                continue
+            if abs(_s0 - _smin57) <= 0.01 and abs(_s1 - _smax57) <= 0.01:
+                continue  # cylindre plein : couvert par l'encombrement axial
+            _gorge57 = (0 < _idx57 < len(_runs_out57) - 1
+                        and _r < _runs_out57[_idx57 - 1][2] - 0.01
+                        and _r < _runs_out57[_idx57 + 1][2] - 0.01)
+            _vars57 = _variantes_axe57(_s0, _s1, _r)
+            dimensions.append({
+                "kind": "turned_segment", "axis": local_of_model[_A],
+                "value_mm": round(float(_lng57), 4),
+                "label": (f"Largeur gorge {_fmt_cote(_lng57)}" if _gorge57
+                          else f"Tronçon Ø{_fmt_cote(2.0 * _r)} L{_fmt_cote(_lng57)}"),
+                "entities": _entites_troncon57(_i0, _j0, _r),
+                "points_mm": _vars57[0], "points_variantes_mm": _vars57,
+                "measure_dir_mm": list(_axe57),
+            })
+        for (_s0, _s1, _r, _i0, _j0) in _runs_in57:
+            _lng57 = _s1 - _s0
+            if _lng57 <= 0.05:
+                continue
+            if abs(_s0 - _smin57) <= 0.01 and abs(_s1 - _smax57) <= 0.01:
+                continue  # alésage traversant plein : Ø seul suffit
+            _vars57 = _variantes_axe57(_s0, _s1, _r)
+            dimensions.append({
+                "kind": "turned_segment", "axis": local_of_model[_A],
+                "value_mm": round(float(_lng57), 4),
+                "label": f"Tronçon intérieur Ø{_fmt_cote(2.0 * _r)} L{_fmt_cote(_lng57)}",
+                "entities": _entites_troncon57(_i0, _j0, _r),
+                "points_mm": _vars57[0], "points_variantes_mm": _vars57,
+                "measure_dir_mm": list(_axe57), "section_only": True,
+            })
+
+        # Encombrement axial : si la chaîne de tronçons couvre toute la
+        # longueur, l'encombrement de l'axe est redondant (surcotation
+        # 150 = 50+40+7+53) — on le retire, la chaîne fait foi.
+        if _runs_out57:
+            _couvre57 = (abs(_runs_out57[0][0] - _smin57) <= 0.01
+                         and abs(_runs_out57[-1][1] - _smax57) <= 0.01
+                         and all(abs(_runs_out57[_k][1] - _runs_out57[_k + 1][0]) <= 0.01
+                                 for _k in range(len(_runs_out57) - 1)))
+            if _couvre57:
+                _axe_loc57 = local_of_model[_A]
+                dimensions[:] = [d for d in dimensions if not (
+                    d["kind"] == "overall" and d.get("axis") == _axe_loc57)]
+                notes.append("Encombrement axial couvert par la chaîne de tronçons "
+                             "tournés (§57) : pas de cote d'encombrement redondante "
+                             "sur l'axe de révolution.")
+
+        # Diamètres en profil (Ø entre génératrices opposées), un par valeur.
+        _par_diam57: dict[float, list] = {}
+        for f in _cyls_coax57:
+            _par_diam57.setdefault(round(float(f["diameter_mm"]), 2), []).append(f)
+        _non_cotes57 = 0
+        def _couvert_filetage57(face, dval):
+            # Interne (HoleWzd) : le perçage avant taraudage est couvert.
+            # Externe : seul le cylindre fileté lui-même (Ø ≈ nominal) est
+            # couvert — les autres tronçons du même groupe tourné ne le sont
+            # pas (ils partagent tous le nom de la feature de révolution).
+            for _info57 in threads_infos:
+                _nom57 = _info57["nominal_mm"]
+                _g57 = _info57.get("groupe")
+                if _nom57 is None or _g57 is None:
+                    continue
+                if not any(_ff is face for _ff in _g57["faces"]):
+                    continue
+                if "HoleWzd" in _info57.get("parent_type", ""):
+                    if dval <= _nom57 + _TOL_COVERTURE:
+                        return True
+                elif abs(dval - _nom57) <= _TOL_COVERTURE:
+                    return True
+            return False
+
+        for _dval57, _faces_d57 in sorted(_par_diam57.items()):
+            if any(_couvert_filetage57(f, _dval57) for f in _faces_d57):
+                continue  # couvert par la cote de filetage (cf. §3)
+            _r57 = _dval57 / 2.0
+            _best57 = None
+            for _runs57, _interne57 in ((_runs_out57, False), (_runs_in57, True)):
+                for (_s0, _s1, _rr, _i0, _j0) in _runs57:
+                    if abs(_rr - _r57) <= 0.01 and (
+                            _best57 is None or (_s1 - _s0) > (_best57[1] - _best57[0])):
+                        _best57 = (_s0, _s1, _interne57)
+            if _best57 is None:
+                _non_cotes57 += 1
+                continue
+            _smid57 = (_best57[0] + _best57[1]) / 2.0
+            _vars57 = [[_pt_ax57(_smid57, -_r57, _eB57), _pt_ax57(_smid57, _r57, _eB57)],
+                       [_pt_ax57(_smid57, -_r57, _eC57), _pt_ax57(_smid57, _r57, _eC57)]]
+            _dim57 = {
+                "kind": "diameter_profil", "axis": local_of_model[_A],
+                "value_mm": round(float(_dval57), 4),
+                "designation": f"Ø{_fmt(_dval57)}",
+                "entities": [f.get("face_id") for f in _faces_d57],
+                "label": f"Ø{_fmt_cote(_dval57)}",
+                "points_mm": _vars57[0], "points_variantes_mm": _vars57,
+                "measure_dir_mm": list(_eB57),
+            }
+            if _best57[2]:
+                _dim57["section_only"] = True
+            dimensions.append(_dim57)
+        if _non_cotes57:
+            notes.append(f"{_non_cotes57} diamètre(s) coaxial(aux) sans tronçon "
+                         "apparié dans le profil : non cotés en profil (§57).")
+
+        # Longueur de filetage extérieur : la boîte axiale de la face
+        # filetée, quand aucun tronçon coté ne la donne déjà (l'analyseur
+        # accepte cette valeur — THREAD_LENGTH_MISSING).
+        for _dim in list(dimensions):
+            if _dim["kind"] != "thread":
+                continue
+            _nom57 = _dim.get("nominal_mm")
+            if not _nom57:
+                continue
+            _fc57 = None
+            for f in _cyls_coax57:
+                if abs(float(f["diameter_mm"]) - float(_nom57)) <= 0.05 and id(f) in _face_seg57:
+                    _fc57 = f
+                    break
+            if _fc57 is None:
+                continue
+            _box57 = _fc57.get("face_box_size_mm") or []
+            if len(_box57) != 3:
+                continue
+            _boxl57 = float(_box57[_A] or 0.0)
+            _i57, _j57 = _face_seg57[id(_fc57)]
+            _runl57 = _B57[_j57] - _B57[_i57]
+            if _boxl57 <= 0.05 or _boxl57 > _runl57 + 0.05:
+                continue
+            if any(abs(float(d.get("value_mm") or -1.0) - _boxl57) <= 0.05 for d in dimensions):
+                continue
+            _r57 = float(_fc57["diameter_mm"]) / 2.0
+            _sa57 = _B57[_i57] + (_runl57 - _boxl57) / 2.0
+            _vars57 = _variantes_axe57(_sa57, _sa57 + _boxl57, _r57)
+            dimensions.append({
+                "kind": "thread_length", "axis": local_of_model[_A],
+                "value_mm": round(float(_boxl57), 4),
+                "label": f"Longueur filetage {_dim.get('designation') or ''} {_fmt_cote(_boxl57)}",
+                "entities": _dim.get("entities") or [_fc57.get("face_id")],
+                "points_mm": _vars57[0], "points_variantes_mm": _vars57,
+                "measure_dir_mm": list(_axe57),
+            })
+
+        # Perçages radiaux : position axiale + profondeur borgne éventuelle.
+        for g in _radial57:
+            _faces_g57 = [f for f in g["faces"]
+                          if isinstance(f.get("diameter_mm"), (int, float))
+                          and not _est_conge_cylindre(f)]
+            if not _faces_g57:
+                continue
+            _u57 = g["axis"]
+            _sh57 = float(g["point"][_A])
+            _Rout_sh57 = _R_out_en57(_sh57)
+            if _Rout_sh57 is None:
+                continue
+            _ids_g57 = [f.get("face_id") for f in g["faces"]]
+            _sref57 = _smin57 if (_sh57 - _smin57) <= (_smax57 - _sh57) else _smax57
+            _Rref57 = _R_out_en57(_sref57)
+            if _Rref57 is not None and abs(_sh57 - _sref57) > 0.05:
+                _vars57 = [[_pt_ax57(_sref57, _Rref57, _uu), _pt_ax57(_sh57, _Rout_sh57, _uu)]
+                           for _uu in (_u57, _neg57(_u57))]
+                dimensions.append({
+                    "kind": "radial_hole_pos", "axis": local_of_model[_A],
+                    "value_mm": round(abs(float(_sh57 - _sref57)), 4),
+                    "label": f"Position perçage radial {_fmt_cote(abs(float(_sh57 - _sref57)))}",
+                    "entities": _ids_g57,
+                    "points_mm": _vars57[0], "points_variantes_mm": _vars57,
+                    "measure_dir_mm": list(_axe57), "plane_dir_mm": list(_u57),
+                })
+            _r_min57 = min(float(f["diameter_mm"]) for f in _faces_g57) / 2.0
+            _fmin57 = min(_faces_g57, key=lambda f: float(f["diameter_mm"]))
+            _best57 = None
+            for pl in planaires:
+                _n57 = _norme(_vec3(pl.get("normal")) or (0.0, 0.0, 0.0))
+                if _n57 is None or abs(abs(_dot(_n57, _u57)) - 1.0) > 0.01:
+                    continue
+                _oo57 = _vec3(pl.get("origin_mm")) or (0.0, 0.0, 0.0)
+                _w57 = [_oo57[k] - float(g["point"][k]) for k in range(3)]
+                _t57 = _dot(_w57, _u57)
+                _dist57 = math.sqrt(max(sum(x * x for x in _w57) - _t57 * _t57, 0.0))
+                if _dist57 > _r_min57 + 0.5:
+                    continue
+                _ax0 = _sur_axe57(_sh57)
+                _rho_b57 = _dot([_oo57[k] - float(_ax0[k]) for k in range(3)], _u57)
+                if abs(_rho_b57) >= _Rout_sh57 - 0.05:
+                    continue  # débouchant : pas de fond
+                if _best57 is None or _dist57 < _best57[0]:
+                    _best57 = (_dist57, _rho_b57)
+            if _best57 is not None:
+                _rho_b57 = _best57[1]
+                _sgn57 = 1.0 if _rho_b57 >= 0 else -1.0
+                _prof57 = abs(_sgn57 * _Rout_sh57 - _rho_b57)
+                _boxu57 = _fmin57.get("face_box_size_mm") or []
+                _ud57 = max(range(3), key=lambda k: abs(_u57[k]))
+                _boxl57 = float(_boxu57[_ud57] or 0.0) if len(_boxu57) == 3 else 0.0
+                if _boxl57 > 0 and abs(abs(-_sgn57 * _Rout_sh57 - _rho_b57) - _boxl57) < abs(_prof57 - _boxl57):
+                    _sgn57 = -_sgn57
+                    _prof57 = abs(_sgn57 * _Rout_sh57 - _rho_b57)
+                if _prof57 > 0.05:
+                    _vars57 = [
+                        [_pt_ax57(_sh57, _sgn57 * _Rout_sh57, _u57), _pt_ax57(_sh57, _rho_b57, _u57)],
+                        [_pt_ax57(_sh57, -_sgn57 * _Rout_sh57, _u57), _pt_ax57(_sh57, -_rho_b57, _u57)],
+                    ]
+                    dimensions.append({
+                        "kind": "radial_hole_depth", "axis": local_of_model[_ud57],
+                        "value_mm": round(float(_prof57), 4),
+                        "label": f"Profondeur perçage radial {_fmt_cote(_prof57)}",
+                        "entities": _ids_g57,
+                        "points_mm": _vars57[0], "points_variantes_mm": _vars57,
+                        "measure_dir_mm": list(_u57), "plane_dir_mm": list(_axe57),
+                    })
+        if _radial57:
+            notes.append("Perçages radiaux (§57) : position axiale, Ø/taraudage et "
+                         "profondeur borgne cotés ; positions angulaires non cotées "
+                         "(à placer en coupe ou au rapporteur).")
+
+        # Points de profil (Ø en coupe) pour les Ø/filetages des groupes
+        # radiaux : Ø entre les deux génératrices du trou en vue de coupe.
+        for _dim in dimensions:
+            if _dim["kind"] not in ("diameter", "thread") or "points_mm" in _dim:
+                continue
+            _ents57 = set(_dim.get("entities") or [])
+            _g57 = None
+            for g in _radial57:
+                if _ents57 & {f.get("face_id") for f in g["faces"]}:
+                    _g57 = g
+                    break
+            if _g57 is None:
+                continue
+            _sh57 = float(_g57["point"][_A])
+            _Rout_sh57 = _R_out_en57(_sh57)
+            _rr57 = float(_dim.get("value_mm") or _dim.get("nominal_mm") or 0.0) / 2.0
+            if _Rout_sh57 is None or _rr57 <= 0:
+                continue
+            _u57 = _g57["axis"]
+            _ch57 = _sur_axe57(_sh57)
+
+            def _rim57(_sgn_r, _sgn_u, _ch=_ch57, _rr=_rr57, _Rout=_Rout_sh57, _u=_u57):
+                return [round(float(_ch[k] + _sgn_r * _rr * float(_axe57[k])
+                                    + _sgn_u * _Rout * float(_u[k])), 4) for k in range(3)]
+
+            _vars57 = [[_rim57(-1, 1), _rim57(1, 1)], [_rim57(-1, -1), _rim57(1, -1)]]
+            _dim["points_mm"] = _vars57[0]
+            _dim["points_variantes_mm"] = _vars57
+            _dim["measure_dir_mm"] = list(_axe57)
+            _dim["plane_dir_mm"] = list(_u57)
+
+        # Points de profil pour un filetage extérieur coaxial : Ø nominal
+        # entre génératrices au milieu du tronçon fileté (secours sans vue
+        # de face, §57 pose).
+        for _dim in dimensions:
+            if _dim["kind"] != "thread" or "points_mm" in _dim:
+                continue
+            _nom57 = _dim.get("nominal_mm")
+            if not _nom57:
+                continue
+            _fc57 = None
+            for f in _cyls_coax57:
+                if abs(float(f["diameter_mm"]) - float(_nom57)) <= 0.05 and id(f) in _face_seg57:
+                    _fc57 = f
+                    break
+            if _fc57 is None:
+                continue
+            _i57, _j57 = _face_seg57[id(_fc57)]
+            _smid57 = (_B57[_i57] + _B57[_j57]) / 2.0
+            _rr57 = float(_nom57) / 2.0
+            _vars57 = [[_pt_ax57(_smid57, -_rr57, _eB57), _pt_ax57(_smid57, _rr57, _eB57)],
+                       [_pt_ax57(_smid57, -_rr57, _eC57), _pt_ax57(_smid57, _rr57, _eC57)]]
+            _dim["points_mm"] = _vars57[0]
+            _dim["points_variantes_mm"] = _vars57
+            _dim["measure_dir_mm"] = list(_eB57)
+
+        # Méplats : faces planes radiales coupant l'enveloppe cylindrique.
+        _vus_meplat57: set = set()
+        for pl in planaires:
+            _n57 = _norme(_vec3(pl.get("normal")) or (0.0, 0.0, 0.0))
+            if _n57 is None or abs(_dot(_n57, _axe57)) > 0.01:
+                continue
+            _oo57 = _vec3(pl.get("origin_mm")) or (0.0, 0.0, 0.0)
+            _s057 = float(_oo57[_A])
+            if not (_smin57 - 0.01 <= _s057 <= _smax57 + 0.01):
+                continue
+            _R57 = _R_out_en57(_s057)
+            if _R57 is None:
+                continue
+            _ax057 = _sur_axe57(_s057)
+            _off57 = [_oo57[k] - float(_ax057[k]) for k in range(3)]
+            _d57 = _dot(_off57, _n57)
+            if abs(_d57) >= _R57 - 0.02:
+                continue
+            _w57 = _norme((_axe57[1] * _n57[2] - _axe57[2] * _n57[1],
+                            _axe57[2] * _n57[0] - _axe57[0] * _n57[2],
+                            _axe57[0] * _n57[1] - _axe57[1] * _n57[0]))
+            if _w57 is None or abs(_dot(_off57, _w57)) > 0.25 * _R57:
+                continue  # paroi de rainure de clavette plutôt qu'un méplat
+            _hw2_57 = _R57 * _R57 - _d57 * _d57
+            if _hw2_57 <= 0:
+                continue
+            _hw57 = math.sqrt(_hw2_57)
+            _aire57 = pl.get("area_m2")
+            if not isinstance(_aire57, (int, float)) or float(_aire57) * 1e6 < 0.06 * (2.0 * _hw57) ** 2:
+                continue  # face trop petite pour la corde : pas un méplat
+            _fond_radial57 = False
+            for _g57 in _radial57:
+                if abs(abs(_dot(_g57["axis"], _n57)) - 1.0) > 0.01:
+                    continue
+                _wg57 = [_oo57[k] - float(_g57["point"][k]) for k in range(3)]
+                _t57 = _dot(_wg57, _g57["axis"])
+                _dist57 = math.sqrt(max(sum(x * x for x in _wg57) - _t57 * _t57, 0.0))
+                _rmax57 = max(float(f.get("diameter_mm") or 0.0) for f in _g57["faces"]) / 2.0
+                if _dist57 <= _rmax57 + 0.5:
+                    _fond_radial57 = True
+                    break
+            if _fond_radial57:
+                continue  # fond de perçage radial, pas un méplat
+            _cle57 = (round(2.0 * _hw57, 2), round(_R57 + abs(_d57), 2))
+            if _cle57 in _vus_meplat57:
+                continue  # méplat opposé jumeau : mêmes cotes
+            _vus_meplat57.add(_cle57)
+            _base57 = [_ax057[k] + _d57 * float(_n57[k]) for k in range(3)]
+            _pw57 = [[round(float(_base57[k] - _hw57 * float(_w57[k])), 4) for k in range(3)],
+                     [round(float(_base57[k] + _hw57 * float(_w57[k])), 4) for k in range(3)]]
+            dimensions.append({
+                "kind": "flat_width", "axis": local_of_model[max(range(3), key=lambda k: abs(_w57[k]))],
+                "value_mm": round(2.0 * _hw57, 4),
+                "label": f"Méplat largeur {_fmt_cote(2.0 * _hw57)}",
+                "entities": [pl.get("face_id")],
+                "points_mm": _pw57,
+                "points_variantes_mm": [_pw57, [_pw57[1], _pw57[0]]],
+                "measure_dir_mm": list(_w57), "face_normal_mm": list(_n57),
+            })
+            _sgn57 = 1.0 if _d57 >= 0 else -1.0
+            _ph57 = [[round(float(_base57[k]), 4) for k in range(3)],
+                     [round(float(_ax057[k] - _sgn57 * _R57 * float(_n57[k])), 4) for k in range(3)]]
+            dimensions.append({
+                "kind": "flat_height", "axis": local_of_model[max(range(3), key=lambda k: abs(_n57[k]))],
+                "value_mm": round(float(_R57 + abs(_d57)), 4),
+                "label": f"Méplat hauteur {_fmt_cote(_R57 + abs(_d57))}",
+                "entities": [pl.get("face_id")],
+                "points_mm": _ph57,
+                "points_variantes_mm": [_ph57],
+                "measure_dir_mm": list(_n57), "plane_dir_mm": list(_axe57),
+            })
+        if _vus_meplat57:
+            notes.append("Méplats (§57) : largeur (entre génératrices) et hauteur "
+                         "(surface opposée au méplat) cotées ; longueur axiale du "
+                         "méplat non cotée (extrémités fraisées non extraites).")
+
     notes.append("Vue de pose de chaque cote : à déterminer en session "
                  "SolidWorks (matrices modèle→vue absentes des JSON d'extraction).")
 
@@ -688,7 +1324,7 @@ def render_plan_text(plan: dict) -> str:
             lignes.append(titre + " : " + " · ".join(d["label"] for d in sel))
 
     section("Encombrements", "overall")
-    _diams = [d for d in dims if d["kind"] == "diameter"]
+    _diams = [d for d in dims if d["kind"] in ("diameter", "diameter_profil")]
     if _diams:
         _vals: dict[str, tuple[float, int]] = {}
         for _d in _diams:
@@ -702,7 +1338,8 @@ def render_plan_text(plan: dict) -> str:
     section("Congés", "radius")
     _formes = [d for d in dims if d["kind"] in (
         "slot_width", "pocket_depth", "pocket_size", "pocket_gap",
-        "chamfer_flat", "shoulder_pos")]
+        "chamfer_flat", "shoulder_pos", "turned_segment", "thread_length",
+        "radial_hole_pos", "radial_hole_depth", "flat_width", "flat_height")]
     if _formes:
         lignes.append("Rainure / poche / chanfrein plat / épaulements : "
                       + " · ".join(d["label"] for d in _formes))

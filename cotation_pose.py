@@ -1284,21 +1284,57 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     variantes.append([tuple(q1), tuple(q2)])
                 pose(cote, vue, variantes[0], variantes=variantes)
 
-            elif kind == "diameter":
+            elif kind in ("diameter", "diameter_profil"):
+                # Ø classique sur cercle (vue de face) ; à défaut, Ø en
+                # profil entre génératrices opposées (points du plan §57,
+                # préfixe Ø — les plans tournés n'ont souvent que la vue
+                # de côté). Alésages internes : profil en coupe seulement.
                 face = face_de(cote)
                 if face is None:
                     echec(cote, "face modèle introuvable")
                     continue
+                _pts_profil = cote.get("points_variantes_mm") or (
+                    [cote.get("points_mm")] if cote.get("points_mm") else [])
+                _pts_profil = [[tuple(float(x) for x in p) for p in var]
+                               for var in _pts_profil if var]
+                _a_profil = bool(_pts_profil)
+                _vues_prof = _vues_contenant(face.get("axis"))
+                if cote.get("plane_dir_mm"):
+                    _up57 = _unitaire(cote.get("plane_dir_mm"))
+                    if _up57 is not None:
+                        _vues_prof = [v for v in _vues_prof
+                                      if abs(_dot(_up57, v["dir"])) <= 0.01]
+                if cote.get("section_only"):
+                    _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
                 vue = choisit_vue(vues, face.get("axis"), "face")
-                if vue is None:
-                    echec(cote, "aucune vue de face pour cet axe")
-                    continue
-                pts_cercle = _points_sur_cercle(face, float(cote["value_mm"]) / 2.0)
-                if not pts_cercle:
-                    echec(cote, "point de sélection indéterminé")
-                    continue
-                pose(cote, vue, [pts_cercle[0]],
-                     variantes=[[p] for p in pts_cercle])
+                _pose_ok = False
+                pts_cercle = []
+                if vue is not None:
+                    pts_cercle = _points_sur_cercle(face, float(cote["value_mm"]) / 2.0)
+                    if pts_cercle:
+                        _pose_ok, _det = pose(
+                            cote, vue, [pts_cercle[0]],
+                            variantes=[[p] for p in pts_cercle],
+                            journaliser=not _a_profil or not _vues_prof)
+                if not _pose_ok and _a_profil and _vues_prof:
+                    for _i_v, _vue_p in enumerate(_vues_prof):
+                        _ok_p, _det_p = pose(
+                            cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
+                            vertex_dabord=True,
+                            methode_forcee=_methode_depuis_mesure(
+                                _vue_p, cote.get("measure_dir_mm")),
+                            texte_prefix="Ø",
+                            journaliser=(_i_v == len(_vues_prof) - 1))
+                        if _ok_p:
+                            _pose_ok = True
+                            break
+                if not _pose_ok:
+                    if _a_profil and not _vues_prof:
+                        echec(cote, "aucune vue de profil adaptée pour le Ø en profil (§57)")
+                    elif vue is None and not _a_profil:
+                        echec(cote, "aucune vue de face pour cet axe")
+                    elif not pts_cercle and not _a_profil:
+                        echec(cote, "point de sélection indéterminé")
 
             elif kind == "thread":
                 face = face_de(cote)
@@ -1310,28 +1346,59 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if face is None:
                     echec(cote, "aucun cylindre associé")
                     continue
-                vue = choisit_vue(vues, face.get("axis"), "face")
-                if vue is None:
-                    echec(cote, "aucune vue de face pour cet axe")
-                    continue
                 rayon = _rayon_face(face)
                 if rayon is None:
                     echec(cote, "rayon du cylindre indéterminé")
                     continue
-                pts_cercle = _points_sur_cercle(face, rayon)
-                if not pts_cercle:
-                    echec(cote, "point de sélection indéterminé")
-                    continue
-                pt = pts_cercle[0]
                 desig = cote.get("designation") or ""
                 suffixe = ""
                 if cote.get("depth_mm"):
                     prof_txt = f"{float(cote['depth_mm']):.2f}".replace(".", ",")
                     suffixe = f" prof. {prof_txt}"
-                ok_pose, det_pose = pose(
-                    cote, vue, [pt], variantes=[[p] for p in pts_cercle],
-                    attendu=rayon * 2.0,
-                    texte_prefix=desig or None, texte_suffix=suffixe or None)
+                # Secours profil (§57 : plans tournés sans vue de face) :
+                # points du plan (génératrices du trou/filetage) si fournis.
+                _pts_profil = cote.get("points_variantes_mm") or (
+                    [cote.get("points_mm")] if cote.get("points_mm") else [])
+                _pts_profil = [[tuple(float(x) for x in p) for p in var]
+                               for var in _pts_profil if var]
+                _a_profil = bool(_pts_profil)
+                _vues_prof = _vues_contenant(face.get("axis"))
+                if cote.get("plane_dir_mm"):
+                    _up57 = _unitaire(cote.get("plane_dir_mm"))
+                    if _up57 is not None:
+                        _vues_prof = [v for v in _vues_prof
+                                      if abs(_dot(_up57, v["dir"])) <= 0.01]
+                vue = choisit_vue(vues, face.get("axis"), "face")
+                ok_pose, det_pose = False, ""
+                pt = None
+                if vue is not None:
+                    pts_cercle = _points_sur_cercle(face, rayon)
+                    if pts_cercle:
+                        pt = pts_cercle[0]
+                        ok_pose, det_pose = pose(
+                            cote, vue, [pt], variantes=[[p] for p in pts_cercle],
+                            attendu=rayon * 2.0,
+                            texte_prefix=desig or None, texte_suffix=suffixe or None,
+                            journaliser=not _a_profil or not _vues_prof)
+                if not ok_pose and _a_profil and _vues_prof:
+                    for _i_v, _vue_p in enumerate(_vues_prof):
+                        ok_pose, det_pose = pose(
+                            cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
+                            attendu=rayon * 2.0,
+                            texte_prefix=desig or None, texte_suffix=suffixe or None,
+                            vertex_dabord=True,
+                            methode_forcee=_methode_depuis_mesure(
+                                _vue_p, cote.get("measure_dir_mm")),
+                            journaliser=(_i_v == len(_vues_prof) - 1))
+                        if ok_pose:
+                            break
+                    pt = _pts_profil[0][0]
+                if not ok_pose:
+                    if _a_profil and not _vues_prof:
+                        echec(cote, "aucune vue de profil adaptée pour le filetage (§57)")
+                    elif vue is None and not _a_profil:
+                        echec(cote, "aucune vue de face pour cet axe")
+                    continue
                 if ok_pose and "texte de cote posé" not in det_pose:
                     # Repli : note separee (l'analyseur n'y lit pas la
                     # profondeur, mais l'humain y gagne l'info §50).
@@ -1429,7 +1496,10 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 pose(cote, vue, variantes[0], variantes=variantes)
 
             elif kind in ("slot_width", "pocket_depth", "pocket_size",
-                          "pocket_gap", "chamfer_flat", "shoulder_pos"):
+                          "pocket_gap", "chamfer_flat", "shoulder_pos",
+                          "turned_segment", "thread_length",
+                          "radial_hole_pos", "radial_hole_depth",
+                          "flat_width", "flat_height"):
                 # Formes §53/§56 : points calculés par le plan, vues
                 # candidates CLASSÉES avec la règle « pas de cote sur des
                 # lignes cachées » — on essaie les vues où la forme est
@@ -1446,7 +1516,23 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     echec(cote, "points de pose absents du plan")
                     continue
                 mdir = cote.get("measure_dir_mm")
-                if kind == "pocket_depth":
+                if cote.get("face_normal_mm"):
+                    # Méplat largeur : vue de face de la normale du méplat.
+                    cands = _vues_face(cote.get("face_normal_mm"))
+                elif cote.get("plane_dir_mm"):
+                    # Mesure dans un plan précis (radiaux §57 : axe + plan du
+                    # trou ; méplat hauteur : normale + axe).
+                    _up57 = _unitaire(cote.get("plane_dir_mm"))
+                    cands = [v for v in _vues_contenant(mdir)
+                             if _up57 is not None and abs(_dot(_up57, v["dir"])) <= 0.01]
+                elif cote.get("section_only"):
+                    # Alésage intérieur tourné (§57) : coupe uniquement.
+                    cands = [v for v in _vues_contenant(mdir) if _est_coupe(v)]
+                    if not cands:
+                        echec(cote, "aucune vue de coupe contenant la mesure "
+                                    "intérieure — pas de cote sur lignes cachées")
+                        continue
+                elif kind == "pocket_depth":
                     cands = [v for v in _vues_contenant(mdir) if _est_coupe(v)]
                     if not cands:
                         echec(cote, "aucune vue de coupe contenant la profondeur "
