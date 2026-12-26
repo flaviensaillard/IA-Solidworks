@@ -32,6 +32,7 @@ _hidden = [
     "analyze_drawing",
     "cotation_plan",
     "cotation_pose",
+    "cotation_extraction",
     "customtkinter",
     "PIL.Image",
     "darkdetect",

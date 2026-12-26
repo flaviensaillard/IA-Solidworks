@@ -25,11 +25,15 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-extract"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
         raise SystemExit(_extract_main(sys.argv[2:], tool_name="solidworks_extractor"))
+    if sys.argv[1] == "--alice-cotation-extract":
+        from cotation_extraction import main as _cot_extract_main
+
+        raise SystemExit(_cot_extract_main(sys.argv[2:]))
     if sys.argv[1] == "--alice-cotation-pose":
         from cotation_pose import main as _pose_main
 
@@ -545,31 +549,38 @@ class AliceApp(ctk.CTk):
             raw_dir.mkdir(exist_ok=True)
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
-                raw_json = raw_dir / f"{drawing.stem}.json"
+                # Extraction cotation : lecture du document OUVERT dans
+                # SolidWorks (le probe de vérification, lui, exige le plan
+                # fermé — on n'y touche pas). JSON séparé (<plan>_cotation_src)
+                # pour ne jamais écraser le JSON d'analyse.
+                raw_json = raw_dir / f"{drawing.stem}_cotation_src.json"
                 if raw_json.exists():
                     raw_json.unlink()
                 self._set_status(
-                    f"{prefix}Extraction SolidWorks : {drawing.name}…",
-                    f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Extraction…",
+                    f"{prefix}Lecture du plan ouvert dans SolidWorks : {drawing.name}…",
+                    f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Lecture…",
                     "#7c3aed",
                 )
                 _extract_cmd = (
-                    [py_exe, "--alice-extract"]
+                    [py_exe, "--alice-cotation-extract"]
                     if getattr(sys, "frozen", False)
-                    else [py_exe, str(APP_DIR / "solidworks_extractor.py")]
+                    else [py_exe, str(APP_DIR / "cotation_extraction.py")]
                 )
-                p1 = subprocess.run(
-                    _extract_cmd + [
-                        str(drawing),
-                        "--include-model-geometry",
-                        "--out",
-                        str(raw_json),
-                    ],
-                    capture_output=True,
-                    text=True,
-                )
+                try:
+                    p1 = subprocess.run(
+                        _extract_cmd + [str(drawing), str(raw_json)],
+                        capture_output=True,
+                        text=True,
+                        timeout=600,
+                    )
+                except subprocess.TimeoutExpired:
+                    sections.append(f"=== {drawing.name} ===\nLecture du plan ouvert interrompue (délai dépassé).")
+                    continue
                 if p1.returncode != 0:
-                    sections.append(f"=== {drawing.name} ===\nÉchec extraction : {p1.stderr or p1.stdout}")
+                    sortie_ext = ((p1.stdout or "") + (p1.stderr or "")).strip()
+                    sections.append(
+                        f"=== {drawing.name} ===\nLecture du plan ouvert impossible :\n{sortie_ext}"
+                    )
                     continue
                 self._set_status(f"{prefix}Calcul du plan de cotation : {drawing.name}…")
                 data = json.loads(raw_json.read_text(encoding="utf-8"))

@@ -641,6 +641,31 @@ sans traceback. La pose COM réelle (sélection d'entités,
 InsertDimension2, renommage des filetages) est à itérer sur le
 PC Windows avec l'utilisateur, pièce par pièce.
 
+25. **Cotation : extraction depuis le plan OUVERT (le probe exige
+    le plan fermé)** : premier essai terrain — l'extraction de la
+    cotation échouait avec « Le dessin est déjà ouvert dans
+    SOLIDWORKS. Fermez-le avant l'extraction », le garde-fou
+    lecture seule du probe (inchangé, voulu) refusant de réutiliser
+    un document ouvert. Correctif sans toucher aux fichiers de
+    vérification : nouveau module `cotation_extraction.py` qui lit
+    la géométrie du modèle référencé DEPUIS la session ouverte
+    (lecture pure : rien fermé/reconstruit/enregistré), en réutilisant
+    tel quel `extract_model_geometry_evidence` de
+    `solidworks_model_geometry` (import seulement). Il produit un
+    JSON minimal (`drawing_file_name` + `model_geometry_evidence`)
+    suffisant pour `cotation_plan` — prouvé identique au plan
+    calculé depuis le JSON complet du probe sur 2-2, 2-5 et 4116.
+    Le bouton « Coter le plan » utilise désormais ce chemin
+    (sous-processus `--alice-cotation-extract`, JSON source
+    `<plan>_cotation_src.json` séparé du JSON d'analyse) puis pose
+    et enregistre comme avant.
+
+Validé hors SolidWorks : identité des plans (JSON minimal vs
+complet) sur 2-2/2-5/4116 ; dispatch analyse inchangé (7 findings
+sur 2-5) ; dispatch cotation-extract sans SolidWorks = échec
+propre code 1. Reste à confirmer sur le PC Windows : la lecture
+du document ouvert et la pose (retour terrain de l'utilisateur).
+
 ---
 
 ## 8. Notes techniques
