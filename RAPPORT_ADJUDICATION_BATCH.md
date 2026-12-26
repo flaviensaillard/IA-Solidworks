@@ -872,6 +872,44 @@ dispatch analyse inchangé (pièce test 2-5 : 7 findings
 hors info). À retester sur le PC Windows via le bouton
 « Mettre à jour Alice » + « Copier le journal ».
 
+## 34. Cotation pose : incident — le modèle pris pour le plan ; enregistrement sur le plan
+
+Retour terrain grave : SolidWorks fermé pendant la pose.
+Le journal montre « Document : pièce test 3 » SANS suffixe
+« - Feuille1 » : _document_ouvert avait matché le MODÈLE
+(.SLDPRT ouvert en même temps), dont le titre est le stem
+commun au plan. La passe 1 (chemin exact) avait échoué
+(chemin 8.3), puis le repli titre a pris le premier
+document ouvrant sur le stem — la pièce. S'en est suivie
+une cascade d'appels hors sujet sur un document non-plan
+(activation, rebuild, GetViews « membre introuvable » sur
+IModelDoc2, GetFirstView) jusqu'à la mort du processus
+SolidWorks (erreur RPC). Désolé pour l'incident : c'est ce
+type de cascade que le garde-fou ci-dessous élimine.
+
+Correctifs :
+
+- **Garde-fou anti-modèle** : le repli titre/nom de
+  _document_ouvert ne matche que les documents de type plan
+  (GetType = swDocDRAWING = 3 ; type illisible = toléré).
+  La passe chemin exact reste prioritaire et inchangée.
+- **Enregistrement sur le plan lui-même** : demande
+  explicite de l'utilisateur (« alice cote le plan et peux
+  l'enregistrer sur lui-même ») — fin de la copie
+  ``<plan>_coté.SLDDRW``. SaveAs3 silencieux sur le chemin
+  courant du plan, repli SaveAs ; étiquette de la fenêtre
+  Alice mise à jour. L'original est donc écrasé (Ctrl+Z
+  reste possible dans la session).
+- **ForceRebuild3 réservé aux plans** (même garde-fou).
+
+Validé hors SolidWorks sur faux objets COM (modèle listé en
+premier ignoré, modèle seul rejeté, type illisible toléré,
+enregistrement sur place sans suffixe _coté, échec
+journalisé) ; dispatch analyse inchangé (pièce test 2-5 :
+7 findings hors info). À retester sur le PC Windows via
+le bouton « Mettre à jour Alice », SolidWorks relancé et
+plan (et modèle) rouverts.
+
 ---
 
 ## 8. Notes techniques
