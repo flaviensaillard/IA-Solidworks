@@ -1568,6 +1568,54 @@ findings étant par valeur, « Ø10 présent » peut être
 satisfait par une seule cote — le relevé reste un
 contrôle grossier, le journal de pose fait foi.
 
+## 50. Plan vierge analysé : les 9 mêmes lignes — et le callout filetage sur la cote
+
+L'utilisateur a ré-analysé le plan VIERGE après §49 et
+retrouve les 9 mêmes manquants : « toujours pas bon ».
+C'est attendu et ce n'est pas un test de la cotation :
+l'analyseur est gelé (fichier de vérification intact) et
+regroupe par conception (§49) — son verdict sur un plan
+sans cotes ne changera jamais, quel que soit le plan de
+cotation (§49 n'y a pas touché).
+
+La preuve utile est ailleurs. Simulation offline :
+extraction du plan vierge + injection des 12 cotes du
+plan §49 telles que le probe les lirait (entités
+attachées, valeurs, textes) :
+
+- texte « G1/8, prof. 19,46 » sur la cote Ø8.8 :
+  **0 finding** restant ;
+- cote Ø8.8 simple + note séparée (pose réelle §47) :
+  1 résidu, MACHINING_DEPTH_MISSING — la règle profondeur
+  ne lit que display_text_parts des COTES (le fallback
+  « callout de ce diamètre » exige un marqueur
+  prof/↧/depth dans le texte de la cote) ; les notes sont
+  scannées pour la désignation, pas pour la profondeur ;
+- sans cote Ø8.8 du tout : taraudage + profondeur
+  manquants (le Ø8.8 de la cote filetage satisfait la
+  présence de valeur, §49 conservé).
+
+Correctif pose §50 : le filetage écrit sa désignation
+et sa profondeur **sur sa cote** — IDisplayDimension.
+SetText(1=prefixe, 2=suffixe), index de l'énumération
+swDimensionText tels que lus par le probe (_TEXT_PARTS)
+— comme le callout du plan de référence humain ; la
+note séparée ne sert plus que de repli si l'écriture du
+texte échoue.
+
+Validé hors SolidWorks (SetText 1/2 sur la seule variante
+acceptée, variante rejetée intacte ; analyseur sur la
+simulation : 0 manquant ; suites §40/§42/§45–§48
+repassées ; dispatch analyse inchangé, 2-5 : 7 hors info).
+
+Protocole de retest : Mettre à jour Alice → Coter le
+plan → lire la ligne « Analyse après pose » du journal
+(§48) : c'est elle qui doit afficher ~0 manquant.
+Analyser le plan vierge redonnera toujours les 9 lignes
+groupées — rendre l'analyseur exhaustif exigerait de le
+dégeler et de revalider le corpus : décision explicite
+de l'utilisateur, non prise ici.
+
 ---
 
 ## 8. Notes techniques
