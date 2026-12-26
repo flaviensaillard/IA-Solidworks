@@ -549,15 +549,16 @@ class AliceApp(ctk.CTk):
             raw_dir.mkdir(exist_ok=True)
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
-                # Extraction cotation : lecture du document OUVERT dans
-                # SolidWorks (le probe de vérification, lui, exige le plan
-                # fermé — on n'y touche pas). JSON séparé (<plan>_cotation_src)
-                # pour ne jamais écraser le JSON d'analyse.
+                # Extraction cotation : Alice ouvre le plan elle-même si
+                # besoin (lecture seule silencieuse, cycle de vie du probe,
+                # refermé ensuite) ; s'il est déjà ouvert, il est réutilisé
+                # tel quel. JSON séparé (<plan>_cotation_src) pour ne jamais
+                # écraser le JSON d'analyse.
                 raw_json = raw_dir / f"{drawing.stem}_cotation_src.json"
                 if raw_json.exists():
                     raw_json.unlink()
                 self._set_status(
-                    f"{prefix}Lecture du plan ouvert dans SolidWorks : {drawing.name}…",
+                    f"{prefix}Lecture du plan (Alice l'ouvre si besoin) : {drawing.name}…",
                     f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Lecture…",
                     "#7c3aed",
                 )
@@ -574,12 +575,12 @@ class AliceApp(ctk.CTk):
                         timeout=600,
                     )
                 except subprocess.TimeoutExpired:
-                    sections.append(f"=== {drawing.name} ===\nLecture du plan ouvert interrompue (délai dépassé).")
+                    sections.append(f"=== {drawing.name} ===\nLecture du plan interrompue (délai dépassé).")
                     continue
                 if p1.returncode != 0:
                     sortie_ext = ((p1.stdout or "") + (p1.stderr or "")).strip()
                     sections.append(
-                        f"=== {drawing.name} ===\nLecture du plan ouvert impossible :\n{sortie_ext}"
+                        f"=== {drawing.name} ===\nLecture du plan impossible :\n{sortie_ext}"
                     )
                     continue
                 self._set_status(f"{prefix}Calcul du plan de cotation : {drawing.name}…")
