@@ -1404,6 +1404,67 @@ ou repartir de la sauvegarde du plan — AVANT de relancer
 superpose les anciennes cotes aux nouvelles et reste
 illisible, quel que soit le correctif.
 
+## 47. « NON supprimable » : les fausses cotes restaient sur le plan
+
+Retour terrain §46 (journal complet + PNGs, plan de
+référence humain joint) : 13 cotes posées justes
+(100/100/50, Ø8.8, Ø4, Ø10×3, positions 30/30, espacements
+39 et 13), mais — correction du diagnostic §46 par
+l'utilisateur, qui **nettoie systématiquement ses cotes
+avant chaque run** — les Ø68/Ø100 ne sont PAS d'anciens
+restes : ils sont créés dans la session et la suppression
+échoue :
+
+- Ø10 axe X (vue de gauche) : 2 créées à **100,00 relue**,
+  « cote NON supprimable » ×2 → restées sur le plan
+  (les grands arcs du PNG) ;
+- espacement 18 : créé à **70,34** (= distance alignée
+  des centres ΔX18/ΔY68, SolidWorks a choisi une cote
+  alignée), NON supprimable → resté (diagonales) ;
+- espacement 16 : sélection impossible sur toutes les
+  variantes (centres et bords) ;
+- note filetage toujours absente (3e run) ; au passage,
+  le texte affichait « prof, 19,46 » (virgule de
+  « prof. » transformée par le remplacement global).
+
+Cause de l'échec de suppression : la méthode par nom
+(GetNameForSelection + DIMENSION, pitfall SolidworksMCP
+#30) ne suffit pas sur ce poste — et notre flux faisait
+un ClearSelection2 entre la création et la tentative,
+détruisant la sélection de la cote fraîche.
+
+Correctif pose :
+
+- **Suppression en chaîne** : (1) directe — la cote
+  vient d'être créée, elle est encore l'unique
+  sélection : DeleteSelection2 immédiat, **avant tout
+  ClearSelection** ; (2) IAnnotation.Select2(False, 0)
+  (Select3 est documenté mort en liaison tardive,
+  pitfall #30) ; (3) méthode par nom en dernier recours.
+- **Note filetage** : pattern SolidworksMCP.add_note —
+  InsertNote(texte) prend le **texte** en argument (pas
+  des coordonnées : nos floats donnaient None),
+  puis IAnnotation.SetPosition place la note.
+- « prof. » : seule la valeur numérique passe en
+  virgule décimale.
+
+Validé hors SolidWorks sur faux COM (suppression directe
+malgré un nom indisponible ; repli Select2 quand la
+sélection est perdue ; échec total proprement journalisé ;
+note créée avec le texte et positionnée en mètres ;
+suites §40/§42/§45/§46 repassées ; dispatch analyse
+inchangé, 2-5 : 7 hors info).
+
+Restes assumés après §47 : les Ø10 d'axe X en vue de
+gauche (cercles cachés/pointillés : picks incertains —
+au pire des [non posée] propres, plus de Ø100 laissés) ;
+l'espacement 18 (aucune variante ne donne 18,00 par les
+points — la cote alignée 70,34 sera rejetée et
+supprimée) ; l'espacement 16 (sélection capricieuse).
+Le plan humain de référence contient en plus chanfrein,
+congés et poche (44×44) : hors des kinds du plan v1,
+ce n'est pas un défaut de pose.
+
 ---
 
 ## 8. Notes techniques
