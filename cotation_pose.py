@@ -1285,7 +1285,10 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # selectionnable, ou sur mauvaise arete (98 au lieu de
                 # 100, terrain §44) — la valeur relue tranche.
                 variantes = []
-                for frac in (0.5, 0.25, 0.75, 0.1, 0.9):
+                _fracs = [0.5, 0.25, 0.75, 0.1, 0.9]
+                _fracs += [round(_i / 20.0, 2) for _i in range(1, 20)
+                           if all(abs(_i / 20.0 - _f0) > 0.02 for _f0 in _fracs)]
+                for frac in _fracs:
                     q1, q2 = list(centre_bbox), list(centre_bbox)
                     for j in range(3):
                         if j != idx:
@@ -1353,7 +1356,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 nominal = cote.get("nominal_mm")
                 cands = [faces[fid] for fid in (cote.get("entities") or []) if fid in faces]
                 if cands and nominal:
-                    face = min(cands, key=lambda f: abs(float(f.get("diameter_mm") or 0) - float(nominal)))
+                    # Perçage avant taraudage (diamètre <= nominal) plutôt
+                    # que le contre-alésage le plus proche (§59 test2 M4).
+                    _sous = [f for f in cands if float(f.get("diameter_mm") or 0) <= float(nominal) + 0.05]
+                    face = (max(_sous, key=lambda f: float(f.get("diameter_mm") or 0)) if _sous
+                            else min(cands, key=lambda f: abs(float(f.get("diameter_mm") or 0) - float(nominal))))
                 if face is None:
                     echec(cote, "aucun cylindre associé")
                     continue
@@ -1380,6 +1387,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     if _up57 is not None:
                         _vues_prof = [v for v in _vues_prof
                                       if abs(_dot(_up57, v["dir"])) <= 0.01]
+                if cote.get("section_only"):
+                    _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
                 vue = choisit_vue(vues, face.get("axis"), "face")
                 ok_pose, det_pose = False, ""
                 pt = None
@@ -1429,15 +1438,39 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if vue is None:
                     echec(cote, "aucune vue de profil pour cet axe")
                     continue
+                _a_c = _unitaire(face.get("axis"))
                 u = vecteur_perpendiculaire(face.get("axis"))
                 origine = face.get("origin_mm")
                 r_ref = face.get("reference_radius_mm")
-                if u is None or origine is None or not isinstance(r_ref, (int, float)):
+                if _a_c is None or u is None or origine is None or not isinstance(r_ref, (int, float)):
                     echec(cote, "géométrie du cône incomplète")
                     continue
-                p1 = tuple(float(origine[i]) + float(r_ref) * u[i] for i in range(3))
-                p2 = tuple(float(origine[i]) - float(r_ref) * u[i] for i in range(3))
-                pose(cote, vue, [p1, p2], note_extra="vérifier le diamètre d'embouchure")
+                _v_c = _unitaire((_a_c[1] * u[2] - _a_c[2] * u[1],
+                                  _a_c[2] * u[0] - _a_c[0] * u[2],
+                                  _a_c[0] * u[1] - _a_c[1] * u[0]))
+                _half_c = face.get("half_angle_rad")
+                _box_c = face.get("face_box_size_mm") or []
+                _ax_c = max(range(3), key=lambda kk: abs(_a_c[kk]))
+                _boxax_c = float(_box_c[_ax_c]) if len(_box_c) == 3 and isinstance(_box_c[_ax_c], (int, float)) else 0.0
+                # Grande extrémité (diamètre d'embouchure) : station
+                # décalée de la boîte axiale vers l'extrême de la pièce ;
+                # rayon = r_ref + boîte axiale * tan(demi-angle) (§59).
+                _s_org = _dot([float(x) for x in origine], _a_c)
+                _sens_c = 1.0 if (_dot(bbox_max, _a_c) - _s_org) <= (_s_org - _dot(bbox_min, _a_c)) else -1.0
+                _station_c = tuple(float(origine[k]) + _sens_c * _boxax_c * _a_c[k] for k in range(3))
+                _r_grand = float(r_ref) + (_boxax_c * math.tan(float(_half_c))
+                                           if isinstance(_half_c, (int, float)) and _half_c else 0.0)
+                _dirs_c = [u] + ([_v_c] if _v_c is not None else [])
+                _variantes_c = [[tuple(_station_c[k] + _r_grand * _w[k] for k in range(3)),
+                                  tuple(_station_c[k] - _r_grand * _w[k] for k in range(3))]
+                                 for _w in _dirs_c]
+                _ang_c = cote.get("angle_deg")
+                if not isinstance(_ang_c, (int, float)) and isinstance(_half_c, (int, float)):
+                    _ang_c = math.degrees(float(_half_c))
+                _sfx_c = (f" × {_ang_c:g}°" if isinstance(_ang_c, (int, float)) else None)
+                pose(cote, vue, _variantes_c[0], variantes=_variantes_c,
+                     texte_prefix="Ø", texte_suffix=_sfx_c,
+                     note_extra="diamètre d'embouchure × angle")
 
             elif kind == "radius":
                 face = face_de(cote)
@@ -1453,13 +1486,41 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if vue is None:
                     echec(cote, f"aucune vue ({mode_vue_r}) pour cet axe")
                     continue
-                rayon_ext = float(face.get("major_radius_mm") or 0) + float(cote["value_mm"])
-                pts_cercle = _points_sur_cercle(face, rayon_ext)
-                if not pts_cercle:
-                    echec(cote, "point de sélection indéterminé")
-                    continue
-                pose(cote, vue, [pts_cercle[0]],
-                     variantes=[[p] for p in pts_cercle])
+                if isinstance(face.get("major_radius_mm"), (int, float)):
+                    # Tore : points sur l'arc du congé (plan radial).
+                    # Le milieu d'arc est sur l'arête de l'arc ; les
+                    # points tangents tomberaient sur les cercles des
+                    # cylindres voisins — la relecture tranche (§59).
+                    _a_r = _unitaire(face.get("axis"))
+                    _u_r = vecteur_perpendiculaire(_a_r) if _a_r else None
+                    _v_r = (_unitaire((_a_r[1] * _u_r[2] - _a_r[2] * _u_r[1],
+                                       _a_r[2] * _u_r[0] - _a_r[0] * _u_r[2],
+                                       _a_r[0] * _u_r[1] - _a_r[1] * _u_r[0]))
+                            if _a_r is not None and _u_r is not None else None)
+                    _o_r = face.get("origin_mm")
+                    _maj_r = float(face["major_radius_mm"])
+                    _min_r = float(cote["value_mm"])
+                    _pts_r = []
+                    if _a_r is not None and _u_r is not None and _v_r is not None and _o_r is not None:
+                        _d45 = 0.7071067811865476
+                        for _w_r in (_u_r, tuple(-x for x in _u_r), _v_r, tuple(-x for x in _v_r)):
+                            _c_r = tuple(float(_o_r[k]) + _maj_r * _w_r[k] for k in range(3))
+                            for _s_r in (_a_r, tuple(-x for x in _a_r)):
+                                _pts_r.append(tuple(_c_r[k] + _min_r * _d45 * (_w_r[k] + _s_r[k]) for k in range(3)))
+                                _pts_r.append(tuple(_c_r[k] + _min_r * _w_r[k] for k in range(3)))
+                                _pts_r.append(tuple(_c_r[k] + _min_r * _s_r[k] for k in range(3)))
+                    if not _pts_r:
+                        echec(cote, "point de sélection indéterminé")
+                        continue
+                    pose(cote, vue, [_pts_r[0]], variantes=[[p] for p in _pts_r])
+                else:
+                    rayon_ext = float(cote["value_mm"])
+                    pts_cercle = _points_sur_cercle(face, rayon_ext)
+                    if not pts_cercle:
+                        echec(cote, "point de sélection indéterminé")
+                        continue
+                    pose(cote, vue, [pts_cercle[0]],
+                         variantes=[[p] for p in pts_cercle])
 
             elif kind in ("position", "spacing"):
                 face = face_de(cote)

@@ -2508,6 +2508,27 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         _angle_coted = True
                         break
             if not _angle_coted:
+                # Appel « Ø × angle » (§59) : valeur = diamètre
+                # d'embouchure et angle en texte de la cote.
+                _rref_c = _cone.get("reference_radius_mm")
+                _ha2_c = _cone.get("half_angle_rad")
+                if isinstance(_rref_c, (int, float)) and isinstance(_ha2_c, (int, float)) and _ha2_c > 0:
+                    _mouth_c = 2.0 * (float(_rref_c) + _leg * math.tan(float(_ha2_c)))
+                    _ang_c = math.degrees(float(_ha2_c))
+                    for _d in dims:
+                        _v_c = _dim_value_mm(_d)
+                        if _v_c is None or abs(float(_v_c) - _mouth_c) > TOL_MM:
+                            continue
+                        _tp_c = _d.get("display_text_parts") or {}
+                        _joined_c = " ".join(str(_tp_c.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
+                        for _m_c in re.finditer(r"(\d+(?:[.,]\d+)?)\s*°", _joined_c):
+                            _av_c = float(_m_c.group(1).replace(",", "."))
+                            if abs(_av_c - _ang_c) <= 0.6 or abs(_av_c - (180.0 - _ang_c)) <= 0.6:
+                                _angle_coted = True
+                                break
+                        if _angle_coted:
+                            break
+            if not _angle_coted:
                 report["findings"].append({
                     "severity": "warning" if downgrade_machined_errors else "error",
                     "rule": "CHAMFER_DIMENSION_MISSING",

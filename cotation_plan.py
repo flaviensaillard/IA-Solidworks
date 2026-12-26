@@ -958,6 +958,15 @@ def build_cotation_plan(data: dict) -> dict:
         def _variantes_axe57(_s0, _s1, _r):
             _vars = [[_pt_ax57(_s0, _r, _u), _pt_ax57(_s1, _r, _u)] for _u in (_eB57, _eC57)]
             _vars += [[_pt_ax57(_s0, -_r, _u), _pt_ax57(_s1, -_r, _u)] for _u in (_eB57, _eC57)]
+            # Stations rentrées : les points exactement aux coins de
+            # section peuvent être mal sélectionnés (§59 terrain test2,
+            # tronçon intérieur Ø3.3 en coupe).
+            _ins57 = min(0.6, 0.15 * (_s1 - _s0))
+            if _s1 - _s0 > 2.0 * _ins57 + 0.05:
+                _vars += [[_pt_ax57(_s0 + _ins57, _r, _u), _pt_ax57(_s1 - _ins57, _r, _u)]
+                          for _u in (_eB57, _eC57)]
+                _vars += [[_pt_ax57(_s0 + _ins57, -_r, _u), _pt_ax57(_s1 - _ins57, -_r, _u)]
+                          for _u in (_eB57, _eC57)]
             return _vars
 
         # Tronçons extérieurs (gorges incluses : tronçon de rayon localement
@@ -1050,9 +1059,13 @@ def build_cotation_plan(data: dict) -> dict:
             if _best57 is None:
                 _non_cotes57 += 1
                 continue
-            _smid57 = (_best57[0] + _best57[1]) / 2.0
-            _vars57 = [[_pt_ax57(_smid57, -_r57, _eB57), _pt_ax57(_smid57, _r57, _eB57)],
-                       [_pt_ax57(_smid57, -_r57, _eC57), _pt_ax57(_smid57, _r57, _eC57)]]
+            # Stations aux extrémités d'abord (coins sélectionnables
+            # en vue de profil ; à mi-silhouette, aucun sommet — §59).
+            _sts57 = [_best57[0], _best57[1], (_best57[0] + _best57[1]) / 2.0]
+            _vars57 = []
+            for _s57 in _sts57:
+                _vars57.append([_pt_ax57(_s57, -_r57, _eB57), _pt_ax57(_s57, _r57, _eB57)])
+                _vars57.append([_pt_ax57(_s57, -_r57, _eC57), _pt_ax57(_s57, _r57, _eC57)])
             _dim57 = {
                 "kind": "diameter_profil", "axis": local_of_model[_A],
                 "value_mm": round(float(_dval57), 4),
@@ -1220,21 +1233,42 @@ def build_cotation_plan(data: dict) -> dict:
             _nom57 = _dim.get("nominal_mm")
             if not _nom57:
                 continue
-            _fc57 = None
-            for f in _cyls_coax57:
-                if abs(float(f["diameter_mm"]) - float(_nom57)) <= 0.05 and id(f) in _face_seg57:
-                    _fc57 = f
-                    break
-            if _fc57 is None:
+            _ent57 = [f for f in _cyls_coax57
+                      if f.get("face_id") in (_dim.get("entities") or [])]
+            if not _ent57:
+                _ent57 = list(_cyls_coax57)
+            if not _ent57:
                 continue
-            _i57, _j57 = _face_seg57[id(_fc57)]
-            _smid57 = (_B57[_i57] + _B57[_j57]) / 2.0
-            _rr57 = float(_nom57) / 2.0
-            _vars57 = [[_pt_ax57(_smid57, -_rr57, _eB57), _pt_ax57(_smid57, _rr57, _eB57)],
-                       [_pt_ax57(_smid57, -_rr57, _eC57), _pt_ax57(_smid57, _rr57, _eC57)]]
+            # Même règle que la pose : perçage avant taraudage (plus
+            # grand diamètre <= nominal) sinon face la plus proche.
+            _sous57 = [f for f in _ent57 if float(f["diameter_mm"]) <= float(_nom57) + 0.05]
+            _fc57 = (max(_sous57, key=lambda f: float(f["diameter_mm"])) if _sous57
+                     else min(_ent57, key=lambda f: abs(float(f["diameter_mm"]) - float(_nom57))))
+            _rr57 = float(_fc57["diameter_mm"]) / 2.0
+            _run57 = None
+            _interne57 = False
+            for (_s0, _s1, _rr, _i0, _j0) in _runs_out57:
+                if abs(_rr - _rr57) <= 0.01:
+                    _run57 = (_s0, _s1)
+                    break
+            if _run57 is None:
+                for (_s0, _s1, _rr, _i0, _j0) in _runs_in57:
+                    if abs(_rr - _rr57) <= 0.01:
+                        _run57 = (_s0, _s1)
+                        _interne57 = True
+                        break
+            if _run57 is None:
+                continue
+            _sts57 = [_run57[0], _run57[1], (_run57[0] + _run57[1]) / 2.0]
+            _vars57 = []
+            for _s57 in _sts57:
+                _vars57.append([_pt_ax57(_s57, -_rr57, _eB57), _pt_ax57(_s57, _rr57, _eB57)])
+                _vars57.append([_pt_ax57(_s57, -_rr57, _eC57), _pt_ax57(_s57, _rr57, _eC57)])
             _dim["points_mm"] = _vars57[0]
             _dim["points_variantes_mm"] = _vars57
             _dim["measure_dir_mm"] = list(_eB57)
+            if _interne57:
+                _dim["section_only"] = True
 
         # Méplats : faces planes radiales coupant l'enveloppe cylindrique.
         _vus_meplat57: set = set()
