@@ -740,6 +740,30 @@ Alice » (mécanisme de MAJ intouché) : le journal doit
 désormais lister les vues nommées puis les lignes
 [posée]/[non posée] par cote.
 
+## 29. Cotation pose : casts COM via les classes makepy du probe
+
+Retour terrain après §28 : les groupes sont dépliés (2 vues
+réelles détectées) mais chaque vue reste un PyIDispatch brut
+— « no attribute GetViewXform/GetXform », noms de vues
+absents (repli « Vue 0/Vue 1 »). Cause : win32com.client.CastTo
+échouait en silence et _cast retombait sur l'objet brut, sans
+les méthodes d'interface. Le probe ne passe jamais par
+CastTo : il charge le module d'interfaces généré par makepy
+(gencache.EnsureModule sur la typelib SolidWorks 31.0) et
+instancie les classes générées autour de l'IDispatch
+(_typed_factory + _as_idispatch). Même mécanisme reproduit
+dans cotation_pose (module mis en cache, repli objet brut
+journalisé si la typelib est indisponible).
+
+Validé hors SolidWorks sur faux objets COM : sans module,
+reproduction exacte du comportement terrain (matrices
+absentes) ; avec un faux module makepy injecté, vues nommées
+et matrices retrouvées. Dispatch analyse inchangé (pièce
+test 2-5 : 7 findings hors info). À retester sur le PC
+Windows via le bouton « Mettre à jour Alice » : le journal
+doit lister les vues par leur nom, sans « matrice illisible »,
+puis les lignes [posée]/[non posée] par cote.
+
 ---
 
 ## 8. Notes techniques
