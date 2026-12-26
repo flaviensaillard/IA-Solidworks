@@ -621,9 +621,16 @@ def _selectionne(model, x_m, y_m, append: bool):
     un coin (sommet), pas sur le milieu d'une arete ; ne tenter que EDGE
     faisait echouer toute la pose au terrain (§36).
     """
+    # Liaison tardive obligatoire pour la selection : le wrapper makepy
+    # (early-bound) refuse le VARIANT callout ("The Python instance can
+    # not be converted to a COM object", terrain §44) ; le dispatch
+    # dynamique l'accepte (pattern SolidworksMCP/Millwright).
+    model = _late(model)
     ext, err_ext = _com_get(model, "Extension")
     if ext is None:
         return False, f"Extension illisible ({err_ext})"
+    ext = _late(ext)
+    _flag_members(ext, "SelectByID2")
     details = []
     for kind in ("EDGE", "VERTEX"):
         try:
@@ -648,7 +655,8 @@ def _active_vue(model, nom_vue) -> None:
     if not nom_vue:
         return
     try:
-        drawing = _cast(model, "IDrawingDoc")
+        drawing = _late(model)
+        _flag_members(drawing, "ActivateView")
         fn = getattr(drawing, "ActivateView", None)
         if callable(fn):
             fn(str(nom_vue))
@@ -683,6 +691,7 @@ def _cree_dimension(model, kind, pts, cx, cy):
             methodes = ["AddVerticalDimension2", "AddDimension2"]
         else:
             methodes = ["AddDimension2"]
+    model = _late(model)  # creation en liaison tardive (meme raison que _selectionne)
     dernier = ""
     for nom_methode in methodes:
         fn = getattr(model, nom_methode, None)
@@ -711,7 +720,7 @@ def _cree_dimension(model, kind, pts, cx, cy):
 
 def _clear(model) -> None:
     try:
-        model.ClearSelection2(True)
+        _late(model).ClearSelection2(True)
     except Exception:
         pass
 
@@ -722,9 +731,11 @@ def _nb_selectionnes(model):
     Essaie l'objet brut puis son cast makepy ISelectionMgr (le terrain
     §35 rendait None sur l'objet cast IModelDoc2 seul).
     """
-    sm, _err = _com_get(model, "SelectionManager")
+    sm, _err = _com_get(_late(model), "SelectionManager")
     if sm is None:
         return None
+    sm = _late(sm)
+    _flag_members(sm, "GetSelectedObjectCount2", "GetSelectedObjectCount")
     for cible in (sm, _cast(sm, "ISelectionMgr")):
         if cible is None:
             continue
@@ -752,6 +763,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall"):
     l'orientation feuille du segment, valeur relue, pauses settle entre
     operations. Retourne (statut, pts_feuille_m, nb_selectionnes, detail).
     """
+    model = _late(model)  # toute la sequence en liaison tardive (§44)
     pts = []
     for p in points_mm:
         f = vers_feuille(vue, p)
@@ -794,7 +806,7 @@ def _note_texte(model, vue, point_mm, texte: str) -> bool:
     if f is None:
         return False
     try:
-        note = model.InsertNote(float(f[0]), float(f[1]), 0.0)
+        note = _late(model).InsertNote(float(f[0]), float(f[1]), 0.0)
     except Exception:
         return False
     if note is None:
