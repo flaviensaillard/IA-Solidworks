@@ -46,6 +46,9 @@ _BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
 LOGO_PATH = _BUNDLE_DIR / "logo_application_round.png"
 if not LOGO_PATH.is_file():
     LOGO_PATH = APP_DIR / "logo_application_round.png"
+ICO_PATH = _BUNDLE_DIR / "alice.ico"
+if not ICO_PATH.is_file():
+    ICO_PATH = APP_DIR / "alice.ico"
 OLLAMA_URL = "http://localhost:11434/api/generate"
 
 SYSTEM_PROMPT = (
@@ -118,6 +121,12 @@ class AliceApp(ctk.CTk):
         self.title("Alice SolidWorks Assistante")
         self.geometry("820x660")
         self.minsize(700, 560)
+        # Icône native de la fenêtre (barre des tâches / Alt+Tab) : logo Alice.
+        try:
+            if ICO_PATH.is_file():
+                self.iconbitmap(str(ICO_PATH))
+        except Exception:
+            pass
 
         self.selected_file: Path | None = None
         self.last_report_text: str = ""
