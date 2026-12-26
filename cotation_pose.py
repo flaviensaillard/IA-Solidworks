@@ -279,6 +279,58 @@ def _document_ouvert(sw, chemin: Path):
     return None
 
 
+def _doc_actif_est_le_plan(sw_cast, chemin_plan: Path) -> bool:
+    """Le document actif est-il le plan cible ? (comparaison par chemin)"""
+    actif, _err = _com_get(sw_cast, "ActiveDoc")
+    if actif is None:
+        return False
+    p, _err2 = _com_get(actif, "GetPathName")
+    if p and _norm_chemin(str(p)) == _norm_chemin(str(chemin_plan)):
+        return True
+    t, _err3 = _com_get(actif, "GetTitle")
+    return bool(t) and " - " in str(t)  # titre de plan : « nom - Feuille… »
+
+
+def _active_le_plan(sw_cast, titre, chemin_plan: Path):
+    """Active le document plan ; retourne (ok, detail des essais).
+
+    ActivateDoc3 peut refuser silencieusement (retval False) selon le
+    format du nom : titre complet (« nom - Feuille1 »), stem seul,
+    chemin complet, nom de fichier. On essaie dans l'ordre en
+    verifiant le document reellement actif apres chaque essai —
+    sans document actif, la selection par coordonnees echoue.
+    """
+    candidats = []
+    for cand in (str(titre or ""),
+                 str(titre or "").rsplit(" - ", 1)[0],
+                 str(chemin_plan),
+                 chemin_plan.name):
+        if cand and cand not in candidats:
+            candidats.append(cand)
+    essais = []
+    for nom in candidats:
+        res = None
+        for args in ((nom, False, 0), (nom, False, 0, None)):
+            try:
+                res = sw_cast.ActivateDoc3(*args)
+                break
+            except TypeError:
+                continue
+            except Exception as exc:
+                res = type(exc).__name__
+                break
+        if isinstance(res, (tuple, list)):
+            ret = res[0] if res else None
+            detail_ret = repr(ret) + (f"(err={res[1]!r})" if len(res) > 1 else "")
+        else:
+            detail_ret = repr(res)
+        ok = _doc_actif_est_le_plan(sw_cast, chemin_plan)
+        essais.append(f"{nom!r} -> {detail_ret[:48]} ; actif={'plan' if ok else 'non'}")
+        if ok:
+            return True, " ; ".join(essais)
+    return False, " ; ".join(essais)
+
+
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
 _MODULE_SW = None
 _MODULE_SW_TENTE = False
@@ -485,22 +537,29 @@ def _clear(model) -> None:
 
 
 def _nb_selectionnes(model):
-    """Nombre d'entites selectionnees (diagnostic ; None si illisible)."""
+    """Nombre d'entites selectionnees (diagnostic ; None si illisible).
+
+    Essaie l'objet brut puis son cast makepy ISelectionMgr (le terrain
+    §35 rendait None sur l'objet cast IModelDoc2 seul).
+    """
     sm, _err = _com_get(model, "SelectionManager")
     if sm is None:
         return None
-    fn2 = getattr(sm, "GetSelectedObjectCount2", None)
-    if callable(fn2):
-        try:
-            return int(fn2(-1))
-        except Exception:
-            pass
-    fn1 = getattr(sm, "GetSelectedObjectCount", None)
-    if callable(fn1):
-        try:
-            return int(fn1())
-        except Exception:
-            pass
+    for cible in (sm, _cast(sm, "ISelectionMgr")):
+        if cible is None:
+            continue
+        fn2 = getattr(cible, "GetSelectedObjectCount2", None)
+        if callable(fn2):
+            try:
+                return int(fn2(-1))
+            except Exception:
+                pass
+        fn1 = getattr(cible, "GetSelectedObjectCount", None)
+        if callable(fn1):
+            try:
+                return int(fn1())
+            except Exception:
+                pass
     return None
 
 
@@ -822,23 +881,9 @@ def main(argv=None) -> int:
     # Le wrapper makepy omet le parametre [out] Errors ; repli 4 arguments.
     # Le resultat est journalise (l'ancien except: pass masquait l'echec).
     sw_cast = _cast(sw, "ISldWorks")
-    act_res = None
-    for args in ((str(titre), False, 0), (str(titre), False, 0, None)):
-        try:
-            act_res = sw_cast.ActivateDoc3(*args)
-            break
-        except Exception as exc:
-            act_res = f"{type(exc).__name__}: {exc}"
-    journal.append("Activation du plan : "
-                   + (act_res[:80] if isinstance(act_res, str)
-                      else type(act_res).__name__))
-    doc_actif, _ = _com_get(sw_cast, "ActiveDoc")
-    titre_actif = None
-    if doc_actif is not None:
-        titre_actif, _ = _com_get(doc_actif, "GetTitle")
-    journal.append("Document actif après activation : "
-                   + ("oui" if str(titre_actif or "") == str(titre or "")
-                      else f"NON (actif = {titre_actif})"))
+    act_ok, act_detail = _active_le_plan(sw_cast, titre, chemin_plan)
+    journal.append("Activation du plan : " + act_detail[:240])
+    journal.append("Document actif après activation : " + ("oui" if act_ok else "NON"))
     if _est_un_plan(doc):
         try:  # reconstruire/tesseller : les aretes ne sont selectionnables par
             doc.ForceRebuild3(True)  # coordonnees qu'apres un rebuild (Millwright)
@@ -866,6 +911,14 @@ def main(argv=None) -> int:
 
     faces = _faces_par_id(extraction)
     bbox_min, bbox_max = _bbox(extraction)
+    mg = extraction.get("model_geometry_evidence") or {}
+    kinds = sorted({str(c.get("kind") or "?") for c in (plan.get("dimensions") or [])})
+    journal.append(
+        "Extraction modèle : "
+        + ", ".join(f"{k}={len(mg.get(k) or [])}" for k in
+                    ("cylindrical_faces", "conical_faces", "toroidal_faces", "planar_faces"))
+        + " ; types de cotes du plan : "
+        + (", ".join(kinds) if kinds else "aucune"))
     poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal)
     enregistrer(doc, chemin_plan, journal)
     print("\n".join(journal))
