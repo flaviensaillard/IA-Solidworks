@@ -146,6 +146,8 @@ def _update_plan(repo: Path, frozen: bool, build_prefix: list[str]) -> dict:
     En mode gele, le build vise un dossier d'attente (dist_new) car
     l'exe en cours d'execution ne peut pas etre ecrase directement ;
     un script detache copie le nouveau dossier apres la fermeture.
+    Pas de --clean ici : rebuild incremental rapide ; le build
+    manuel (build_exe.bat) garde --clean comme reference propre.
     """
     plan: dict = {
         "branch": UPDATE_BRANCH,
@@ -154,13 +156,13 @@ def _update_plan(repo: Path, frozen: bool, build_prefix: list[str]) -> dict:
     }
     if frozen:
         plan["build_cmd"] = build_prefix + [
-            "-m", "PyInstaller", "--clean", "--noconfirm",
+            "-m", "PyInstaller", "--noconfirm",
             "--distpath", str(plan["staging"]), "alice.spec",
         ]
         plan["exe_dir"] = plan["staging"] / "Alice"
     else:
         plan["build_cmd"] = build_prefix + [
-            "-m", "PyInstaller", "--clean", "--noconfirm", "alice.spec",
+            "-m", "PyInstaller", "--noconfirm", "alice.spec",
         ]
         plan["exe_dir"] = repo / "dist" / "Alice"
     return plan
@@ -183,7 +185,7 @@ def _restart_script(staging_dir: Path, target_dir: Path) -> str:
         'set "n=0"',
         ":boucle",
         "set /a n+=1",
-        f'robocopy "{staging_dir}" "{target_dir}" /E /NFL /NDL /NJH /NJS >nul',
+        f'robocopy "{staging_dir}" "{target_dir}" /E /R:0 /W:0 /NFL /NDL /NJH /NJS >nul',
         "if %ERRORLEVEL% LSS 8 goto lance",
         "if %n% GEQ 20 goto lance",
         "ping -n 2 127.0.0.1 >nul",

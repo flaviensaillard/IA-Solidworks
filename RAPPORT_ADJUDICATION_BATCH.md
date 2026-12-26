@@ -560,6 +560,26 @@ désormais dans `dist\Alice\raw_json\`.
     après un build réussi, avant d'annoncer le lancement de
     `dist\Alice\Alice.exe`.
 
+22. **MAJ plus rapide : robocopy ne bloque plus sur les fichiers
+    verrouillés, rebuild incrémental** : retour terrain après le
+    passage onedir — la relance après MAJ paraissait « super
+    longue ». Deux causes : (1) le .bat de fin de MAJ utilise
+    robocopy, qui par défaut attend 30 s et réessaie sur chaque
+    fichier verrouillé par l'ancien processus en cours de
+    fermeture (tout `_internal`) avant de rendre la main à la
+    boucle de réessais ; ajout de `/R:0 /W:0` — robocopy échoue
+    immédiatement, la boucle ping/réessaie, et la copie passe
+    dès que l'ancien Alice a fermé le fichier. (2) la commande
+    de MAJ intégrée utilisait `--clean` (rebuild complet de
+    plusieurs minutes à chaque fois) ; retiré — rebuild
+    incrémental rapide via le cache PyInstaller. Le build
+    manuel (`build_exe.bat`) garde `--clean` comme référence
+    propre en cas de doute.
+
+Validé hors-GUI : ligne robocopy du .bat généré vérifiée
+(`/R:0 /W:0` présent), `_update_plan` sans `--clean` dans les
+deux modes, dispatch gelé inchangé (7 findings sur 2-5).
+
 ---
 
 ## 8. Notes techniques
