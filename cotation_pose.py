@@ -411,13 +411,29 @@ def _vues_plan(doc):
     return vues, erreurs
 
 
+def _callout_vide():
+    """VARIANT(VT_DISPATCH, None) pour les parametres Callout COM.
+
+    Un None nu est refuse par SelectByID2 (DISP_E_TYPEMISMATCH) —
+    piege documente et contourne par Millwright (leur P26/P87) :
+    le Callout doit etre un VARIANT dispatch nul explicite.
+    """
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+
+        return VARIANT(pythoncom.VT_DISPATCH, None)
+    except Exception:
+        return None
+
+
 def _selectionne(model, x_m, y_m, append: bool) -> bool:
     ext, _err = _com_get(model, "Extension")
     if ext is None:
         return False
     try:
         return bool(ext.SelectByID2("", "EDGE", float(x_m), float(y_m), 0.0,
-                                    bool(append), 0, None, 0))
+                                    bool(append), 0, _callout_vide(), 0))
     except Exception:
         return False
 
@@ -429,19 +445,24 @@ def _clear(model) -> None:
         pass
 
 
-def _pose_dimension(model, vue, points_mm, rang: int) -> bool:
-    """Projette les points modele en feuille, les selectionne, insere la cote."""
+def _pose_dimension(model, vue, points_mm, rang: int):
+    """Projette les points modele en feuille, les selectionne, insere la cote.
+
+    Retourne (statut, pts_feuille_m) : statut dans
+    "ok" | "selection" | "insertion" | "projection" — le journal
+    distingue ainsi une selection impossible d'un refus d'insertion.
+    """
     pts = []
     for p in points_mm:
         f = vers_feuille(vue["mtv"], vue["vue_xform"], p)
         if f is None:
-            return False
+            return "projection", pts
         pts.append(f)
     _clear(model)
     for j, (x, y) in enumerate(pts):
         if not _selectionne(model, x, y, append=(j > 0)):
             _clear(model)
-            return False
+            return "selection", pts
     mx = sum(p[0] for p in pts) / len(pts)
     my = sum(p[1] for p in pts) / len(pts)
     dec = 0.008 + 0.004 * rang  # decalage du texte, en metres sur la feuille
@@ -459,7 +480,7 @@ def _pose_dimension(model, vue, points_mm, rang: int) -> bool:
     except Exception:
         res = False
     _clear(model)
-    return bool(res)
+    return ("ok" if res else "insertion"), pts
 
 
 def _note_texte(model, vue, point_mm, texte: str) -> bool:
@@ -545,11 +566,18 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
     def pose(cote, vue, points, note_extra=None):
         rang = rang_suivant(vue["nom"], cote["kind"])
-        if _pose_dimension(model, vue, points, rang):
+        statut, pts = _pose_dimension(model, vue, points, rang)
+        if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
             return True
-        echec(cote, f"insertion refusée dans « {vue['nom']} » (entités introuvables ?)")
+        if statut == "selection":
+            coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
+            echec(cote, f"sélection impossible dans « {vue['nom']} » (points feuille mm : {coords})")
+        elif statut == "projection":
+            echec(cote, f"projection impossible dans « {vue['nom']} »")
+        else:
+            echec(cote, f"InsertDimension2 refusé dans « {vue['nom']} »")
         return False
 
     centres_precedents: dict[str, tuple] = {}  # axe local -> dernier centre (positions)
@@ -721,6 +749,10 @@ def main(argv=None) -> int:
     journal.append(f"Document : {titre or chemin_plan.name}")
     try:  # activer le document pour travailler dessus
         sw.ActivateDoc3(str(titre), False, 0, None)
+    except Exception:
+        pass
+    try:  # reconstruire/tesseller : les aretes ne sont selectionnables par
+        doc.ForceRebuild3(True)  # coordonnees qu'apres un rebuild (Millwright)
     except Exception:
         pass
 
