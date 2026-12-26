@@ -630,7 +630,7 @@ class AliceApp(ctk.CTk):
             pass
         ctk.CTkLabel(
             win,
-            text="Cotes posées dans SolidWorks (voir le journal) ; copie « _coté » enregistrée à côté de ton plan. Relis et déplace ce qui doit l'être.",
+            text="Cotes posées dans SolidWorks (voir le journal) ; plan enregistré sur lui-même. Relis et déplace ce qui doit l'être.",
             text_color="gray",
         ).pack(anchor="w", padx=16, pady=(14, 4))
         box = ctk.CTkTextbox(win, wrap="word", font=ctk.CTkFont(size=12))

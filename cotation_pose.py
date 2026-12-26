@@ -4,9 +4,9 @@ Se connecte a l'instance SolidWorks DEJA OUVERTE (GetActiveObject),
 retrouve le plan demande parmi les documents ouverts, pose chaque cote
 du plan produit par ``cotation_plan.py`` dans la vue adaptee (directions
 de vue lues en session via IView.ModelToViewTransform — meme convention
-que le probe), puis enregistre une copie ``<plan>_coté.SLDDRW`` a cote
-de l'original (l'original n'est jamais ecrase tant que la pose n'est
-pas eprouvee).
+que le probe), puis enregistre le plan cote sur lui-meme
+(demande explicite de l'utilisateur : pas de copie ``_coté``,
+l'original est ecrase ; Ctrl+Z dans SolidWorks reste possible).
 
 Chaque cote est posee independamment : un echec est journalise, jamais
 fatal. L'utilisateur relit ensuite dans SolidWorks (pose directe).
@@ -237,12 +237,28 @@ def _documents_ouverts(sw):
     return out
 
 
+def _est_un_plan(doc) -> bool:
+    """True si le document est un plan (swDocDRAWING = 3), ou type illisible.
+
+    Garde-fou : un modele de meme nom de base (« piece.SLDPRT » a cote de
+    « piece.SLDDRW ») ne doit JAMAIS matcher le repli titre — travailler
+    sur la piece au lieu du plan a fait mourir SolidWorks (terrain §34).
+    """
+    t, _err = _com_get(doc, "GetType")
+    if t is None:
+        return True  # illisible : ne pas penaliser (repli)
+    try:
+        return int(t) == 3
+    except Exception:
+        return True
+
+
 def _document_ouvert(sw, chemin: Path):
     """Document ouvert correspondant au plan, chemin exact d'abord.
 
     La pose ecrit dans le plan : l'egalite de chemin normalise prime ;
     les tolerances (nom de fichier, titre sans feuille) ne viennent
-    qu'en repli, comme dans cotation_extraction.
+    qu'en repli — et seulement pour un document de type plan.
     """
     ouverts = _documents_ouverts(sw)
     cible = _norm_chemin(str(chemin))
@@ -250,7 +266,7 @@ def _document_ouvert(sw, chemin: Path):
         if chemin_doc and _norm_chemin(chemin_doc) == cible:
             return doc
     for doc, titre, chemin_doc in ouverts:
-        if _correspondance_plan(titre, chemin_doc, chemin):
+        if _est_un_plan(doc) and _correspondance_plan(titre, chemin_doc, chemin):
             return doc
     return None
 
@@ -737,7 +753,13 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
 
 def enregistrer(doc, chemin_plan: Path, journal: list[str]):
-    dest = chemin_plan.with_name(chemin_plan.stem + "_coté" + (chemin_plan.suffix or ".SLDDRW"))
+    """Enregistre le plan cote sur lui-meme (demande utilisateur).
+
+    SaveAs3 sur le chemin courant du document, en silencieux (le plan
+    est ouvert depuis ce chemin : l'ecraser revient a un Ctrl+S) ;
+    repli SaveAs. Retourne le chemin enregistre ou None.
+    """
+    dest = chemin_plan
     try:
         res = doc.SaveAs3(str(dest), 0, 1)
         if res is not None and not res:
@@ -804,10 +826,11 @@ def main(argv=None) -> int:
     journal.append("Document actif après activation : "
                    + ("oui" if str(titre_actif or "") == str(titre or "")
                       else f"NON (actif = {titre_actif})"))
-    try:  # reconstruire/tesseller : les aretes ne sont selectionnables par
-        doc.ForceRebuild3(True)  # coordonnees qu'apres un rebuild (Millwright)
-    except Exception:
-        pass
+    if _est_un_plan(doc):
+        try:  # reconstruire/tesseller : les aretes ne sont selectionnables par
+            doc.ForceRebuild3(True)  # coordonnees qu'apres un rebuild (Millwright)
+        except Exception:
+            pass
 
     vues, erreurs_vues = _vues_plan(doc)
     vues_ok = [v for v in vues if v["mtv"] is not None and v["vue_xform"] is not None]
