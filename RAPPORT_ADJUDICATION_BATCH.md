@@ -401,6 +401,31 @@ régression 2-5 inchangée (chanfrein + trait d'axe toujours signalés
 à juste titre), plaque 2-2 delta zéro, corpus **18 = 18, zéro
 delta**, fixture **8/8**.
 
+14. **Pièce test UPE140 (profilé, déjà traité pour la désignation) —
+    Alice ne détectait rien, trois erreurs de cotation présentes** :
+    - **Surcoté X** : 30 + 180 = 210. La cote d'ensemble (une seule
+      entité attachée) échappait à la passe empreintes ; les cotes
+      30/180, dont la référence commune est le segment d'axe du trou
+      (sans extrémités rapportées), à la passe géométrique. Nouvelle
+      passe hybride : nœud localisé = coordonnée constante de
+      l'entité localisée ; nœud non localisé = empreinte de la même
+      entité dans la même vue. Aucune jonction par la valeur.
+    - **Doublons même vue** : Ø30 ×2 et position 50 ×2 sur la vue de
+      face (références et valeurs identiques). La règle existante ne
+      couvrait que l'inter-vues ; nouvelle branche même-vue à
+      identité physique forte exigée (extrémités localisées
+      identiques, ou face cylindrique adjacente partagée sur cote
+      diamétrale, veto si un autre cylindre du même diamètre existe).
+      L'égalité d'empreinte seule est insuffisante : les anciennes
+      extractions réutilisent les empreintes entre trous distincts
+      (corpus 4111/4131/4132 — deux trous Ø5,5 légitimes en 4132).
+
+Validé sur JSON réel : surcoté + 2 doublons ; sanity sans
+RD5/RD7/RD6/RD2 (findings de retour) ; régressions 2-4/2-5/2-6 sans
+delta ; plaque prismatique 2-2 **delta zéro** ; corpus
+**18 = 18, zéro delta** ; fixture **8/8**. Limite connue : le Ø30 de
+la coupe A-A (3e occurrence, arête différente) n'est pas signalé.
+
 ---
 
 ## 8. Notes techniques

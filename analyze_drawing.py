@@ -697,6 +697,7 @@ def _check_overdimensioning_chains(
     findings: list[dict[str, Any]] = []
     all_edges: list[tuple[str, str, float, str, dict[str, Any]]] = []
     geom_segs: list[tuple[str, int, float, float, float, str]] = []
+    hybrid_edges: list[tuple[tuple, tuple, float, str]] = []
     for d in dims:
         parts = d.get("display_text_parts") or {}
         prefix = str(parts.get("prefix") or "")
@@ -727,6 +728,43 @@ def _check_overdimensioning_chains(
             # edge (perpendicular to the cote) never equals it → rejected.
             if abs((g_e - g_s) - v) <= tol_mm:
                 geom_segs.append((view_key, g_axis, g_s, g_e, v, aid))
+        # Hybrid partial edge: exactly one located entity + one unlocated
+        # entity carrying a fingerprint (e.g. a centerline sketch segment
+        # whose endpoints the extractor does not report).
+        if len(ae) == 2:
+            _loc_pts = []
+            _unloc_fp = None
+            _partial_ok = True
+            for _e in ae:
+                _ss = _e.get("start_mm")
+                _tt = _e.get("end_mm")
+                if (
+                    isinstance(_ss, (list, tuple)) and isinstance(_tt, (list, tuple))
+                    and len(_ss) == 3 and len(_tt) == 3
+                ):
+                    try:
+                        _loc_pts.append((
+                            float(_ss[0]), float(_ss[1]), float(_ss[2]),
+                            float(_tt[0]), float(_tt[1]), float(_tt[2]),
+                        ))
+                    except (TypeError, ValueError):
+                        _partial_ok = False
+                        break
+                else:
+                    _fp_u = _e.get("reference_fingerprint_sha256")
+                    if not _fp_u or _unloc_fp is not None:
+                        _partial_ok = False
+                        break
+                    _unloc_fp = str(_fp_u)
+            if _partial_ok and len(_loc_pts) == 1 and _unloc_fp:
+                _p = _loc_pts[0]
+                for _k in range(3):
+                    if abs(_p[_k] - _p[_k + 3]) <= 0.001:
+                        hybrid_edges.append((
+                            ("c", view_key, _k, round(_p[_k], 3)),
+                            ("e", view_key, _unloc_fp),
+                            v, aid,
+                        ))
 
     seen_loops: set[frozenset[str]] = set()
     edges = all_edges
@@ -821,6 +859,61 @@ def _check_overdimensioning_chains(
                         "severity": "error",
                         "rule": "OVERDIMENSIONED_CHAIN",
                         "message": _surcote_message(_ax, loop_vals),
+                    })
+
+    # Hybrid path — one located end + one unlocated end sharing an entity
+    # fingerprint in the same view (« pièce test » UPE140 : la cote 30 part
+    # du bord d'extrémité localisé, l'autre référence est le segment d'axe
+    # du trou sans extrémités ; la cote 180 repart du même segment vers
+    # l'autre bord ; la cote d'ensemble 210, elle, est localisée). The
+    # unlocated node is shared ONLY via the same entity fingerprint in the
+    # same view; the located node is the located entity's constant
+    # coordinate. Never joined by value alone.
+    hybrid_all: list[tuple[tuple, tuple, float, str]] = list(hybrid_edges)
+    for _vk, _gax, _gs, _ge, _gv, _aid in geom_segs:
+        hybrid_all.append((
+            ("c", _vk, _gax, round(_gs, 3)),
+            ("c", _vk, _gax, round(_ge, 3)),
+            _gv, _aid,
+        ))
+    if len(hybrid_all) >= 3:
+        hadj: dict[tuple, list[tuple[tuple, float, str]]] = {}
+        for _na, _nb, _v, _aid in hybrid_all:
+            hadj.setdefault(_na, []).append((_nb, _v, _aid))
+            hadj.setdefault(_nb, []).append((_na, _v, _aid))
+        for _na, _nb, _tv, _taid in hybrid_all:
+            _stack: list[tuple[tuple, float, set, list]] = [(_na, 0.0, {_na}, [])]
+            _matched: list[tuple[str, float]] | None = None
+            while _stack:
+                _node, _tot, _vis, _path = _stack.pop()
+                if _node == _nb and len(_path) >= 2 and abs(_tot - _tv) <= tol_mm:
+                    _matched = _path
+                    break
+                if len(_path) >= max_hops or _tot >= _tv + tol_mm:
+                    continue
+                for _nxt, _val, _aid2 in hadj.get(_node, []):
+                    if _aid2 == _taid or _nxt in _vis:
+                        continue
+                    _nt = _tot + _val
+                    if _nt <= _tv + tol_mm:
+                        _stack.append((_nxt, _nt, _vis | {_nxt}, _path + [(_aid2, _val)]))
+            if _matched is not None:
+                _lids = frozenset([_taid] + [p[0] for p in _matched])
+                if _lids not in seen_loops:
+                    seen_loops.add(_lids)
+                    _lvals = [_tv] + [p[1] for p in _matched]
+                    _ax2 = None
+                    if (
+                        _na[0] == "c" and _nb[0] == "c"
+                        and _na[1] == _nb[1] and _na[2] == _nb[2]
+                    ):
+                        _ax2 = local_labels.get(_na[2])
+                    if _ax2 is None:
+                        _ax2 = _chain_axis_label(_lvals, size_xyz or [])
+                    findings.append({
+                        "severity": "error",
+                        "rule": "OVERDIMENSIONED_CHAIN",
+                        "message": _surcote_message(_ax2, _lvals),
                     })
     return findings
 
@@ -3391,6 +3484,96 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 })
     # Cross-view exact duplicate non-reference dimensions (same attached edge pair on 2 different views)
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
+    _dup_same_view_done: set[tuple[str, str]] = set()
+    seen_dim_objs: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def _same_view_duplicate_confirmed(d1: dict, d2: dict) -> bool:
+        """Strong physical identity between two same-key dimensions.
+
+        True only if at least one matched entity pair is confirmed
+        identical — located endpoints equal, or (diametral cote) a shared
+        adjacent cylindrical face fingerprint — and no pair contradicts
+        (both located but different geometry). Fingerprint equality alone
+        is NOT enough: older extractions reuse one fingerprint for
+        distinct entities (pattern holes), which must never be flagged
+        as duplicates (corpus Rapport-Alice guard).
+        """
+        def _by_fp(dim: dict) -> dict[str, dict]:
+            out: dict[str, dict] = {}
+            for e in dim.get("attached_entities") or []:
+                fp = e.get("reference_fingerprint_sha256")
+                if fp:
+                    out[str(fp)] = e
+            return out
+
+        def _located(e: dict):
+            s_, t_ = e.get("start_mm"), e.get("end_mm")
+            if (
+                isinstance(s_, (list, tuple)) and isinstance(t_, (list, tuple))
+                and len(s_) == 3 and len(t_) == 3
+            ):
+                try:
+                    return (
+                        (float(s_[0]), float(s_[1]), float(s_[2])),
+                        (float(t_[0]), float(t_[1]), float(t_[2])),
+                    )
+                except (TypeError, ValueError):
+                    return None
+            return None
+
+        def _cyl_face_fps(e: dict) -> set[str]:
+            return {
+                str(f.get("reference_fingerprint_sha256"))
+                for f in (e.get("adjacent_faces") or [])
+                if isinstance(f, dict)
+                and f.get("is_cylindrical")
+                and f.get("reference_fingerprint_sha256")
+            }
+
+        _parts2 = d2.get("display_text_parts") or {}
+        _pfx2 = str(_parts2.get("prefix") or "") if isinstance(_parts2, dict) else ""
+        _diametral = (
+            bool(d2.get("diametric"))
+            or d2.get("dimension_type_code") == 5
+            or "<MOD-DIAM>" in _pfx2
+            or "Ø" in _pfx2
+            or "⌀" in _pfx2
+        )
+        m1, m2 = _by_fp(d1), _by_fp(d2)
+        strong = False
+        for fp_key in set(m1) & set(m2):
+            e1, e2 = m1[fp_key], m2[fp_key]
+            l1, l2 = _located(e1), _located(e2)
+            if l1 is not None and l2 is not None:
+                same_fwd = all(
+                    abs(l1[0][k] - l2[0][k]) <= 0.001
+                    and abs(l1[1][k] - l2[1][k]) <= 0.001
+                    for k in range(3)
+                )
+                same_rev = all(
+                    abs(l1[0][k] - l2[1][k]) <= 0.001
+                    and abs(l1[1][k] - l2[0][k]) <= 0.001
+                    for k in range(3)
+                )
+                if same_fwd or same_rev:
+                    strong = True
+                else:
+                    return False
+            elif _diametral and (_cyl_face_fps(e1) & _cyl_face_fps(e2)):
+                # Ambiguity veto: another cylinder of the same diameter
+                # exists — the second cote may legitimately target that
+                # one (4132 corpus: two distinct Ø5.5 holes sharing an
+                # old-schema face fingerprint, each coted once).
+                _dv = _dim_value_mm(d2)
+                if _dv is not None:
+                    _same_diam = sum(
+                        1 for _c in cylinders
+                        if isinstance(_c.get("diameter_mm"), (int, float))
+                        and abs(float(_c["diameter_mm"]) - float(_dv)) <= TOL_MM
+                    )
+                    if _same_diam <= 1:
+                        strong = True
+        return strong
     for d in dims:
         parts = d.get("display_text_parts") or {}
         prefix = str(parts.get("prefix") or "")
@@ -3429,8 +3612,33 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         "(sans parenthèses de référence)."
                     ),
                 })
+        elif key in seen_dim_pairs and seen_dim_pairs[key][0] == vkey:
+            # Same-view exact duplicate: same attached entities, same value,
+            # drawn twice on the SAME view (« pièce test » UPE140 : Ø30 coté
+            # deux fois et position 50 deux fois sur la vue de face). The
+            # cross-view rule above deliberately excludes same-view pairs —
+            # this branch is exactly that case.
+            other_view, other_val = seen_dim_pairs[key]
+            _first_dim = seen_dim_objs.get(key)
+            if (
+                v > TOL_MM
+                and abs(other_val - v) <= TOL_MM
+                and key not in _dup_same_view_done
+                and _first_dim is not None
+                and _same_view_duplicate_confirmed(_first_dim, d)
+            ):
+                _dup_same_view_done.add(key)
+                report["findings"].append({
+                    "severity": "warning",
+                    "rule": "DUPLICATE_DIM",
+                    "message": (
+                        f"La cote {v:.2f} mm est cotée en double sur la vue '{vkey}' "
+                        "(mêmes références, sans parenthèses de référence)."
+                    ),
+                })
         else:
             seen_dim_pairs[key] = (vkey, v)
+            seen_dim_objs[key] = d
 
     # Fusion position + profondeur par feature (demande utilisateur) :
     # « Pour le taraudage M8x1.00 il manque la profondeur Z et une cote en X. »
