@@ -1033,6 +1033,55 @@ def enregistrer(doc, chemin_plan: Path, journal: list[str]):
     return dest
 
 
+def _ouvre_plan(sw, chemin_plan: Path):
+    """Ouvre le plan ferme en mode editable (Silent) si Alice doit le poser.
+
+    Pattern SolidworksMCP.open_model adapte : liaison tardive, sorties
+    byref (repli simple), pause document, verification du chemin relu.
+    Retourne (doc, detail_erreur). Le document ouvert par Alice est
+    laisse ouvert apres enregistrement (l'utilisateur le relit).
+    """
+    _flag_members(sw, "OpenDoc6", "GetOpenDocumentByName")
+
+    def _ouvre(byref):
+        if byref:
+            return sw.OpenDoc6(str(chemin_plan), 3, 1, "",
+                               _byref_int(), _byref_int())
+        return sw.OpenDoc6(str(chemin_plan), 3, 1, "", 0, 0)
+
+    tentatives = []
+    res_open = None
+    for forme, byref in (("byref", True), ("simple", False)):
+        try:
+            res_open = _ouvre(byref)
+        except Exception as exc:
+            tentatives.append(f"{forme} : {type(exc).__name__} : {exc}")
+            res_open = None
+            if "-2147023174" in str(exc) or "-2147023170" in str(exc):
+                break
+            continue
+        if res_open is not None:
+            break
+        tentatives.append(f"{forme} : retour None")
+    doc = res_open[0] if isinstance(res_open, (tuple, list)) else res_open
+    if doc is None:
+        _pause(1.0)
+        try:
+            trouve = sw.GetOpenDocumentByName(str(chemin_plan))
+        except Exception:
+            trouve = None
+        if trouve is None:
+            return None, " ; ".join(tentatives) or "document nul retourne"
+        doc = trouve
+    doc = _late(doc)
+    _flag_members(doc, "GetTitle", "GetPathName", "GetType")
+    _pause(1.0)
+    p, _ = _com_get(doc, "GetPathName")
+    if p and _norm_chemin(str(p)) != _norm_chemin(str(chemin_plan)):
+        return None, f"chemin relu different : {p}"
+    return doc, ""
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     journal: list[str] = []
@@ -1052,14 +1101,21 @@ def main(argv=None) -> int:
         print(err)
         return 1
     doc = _document_ouvert(sw, chemin_plan)
+    plan_ouvert_par_alice = False
     if doc is None:
-        print(f"Plan non ouvert dans SolidWorks : {chemin_plan.name}. "
-              "Ouvre-le dans SolidWorks puis relance la cotation.")
-        visibles = [f"{t or '?'} ({c or 'sans chemin'})"
-                    for _d, t, c in _documents_ouverts(sw)]
-        if visibles:
-            print("Documents ouverts vus par la pose : " + " ; ".join(visibles))
-        return 1
+        # Alice ouvre elle-meme le plan en mode editable : plus besoin
+        # de l'ouvrir a la main avant de cliquer « Coter le plan ».
+        print(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...")
+        doc, err_open = _ouvre_plan(sw, chemin_plan)
+        if doc is None:
+            print(f"Ouverture du plan par Alice impossible ({err_open}). "
+                  "Dernier recours : ouvre-le manuellement dans SolidWorks.")
+            visibles = [f"{t or '?'} ({c or 'sans chemin'})"
+                        for _d, t, c in _documents_ouverts(sw)]
+            if visibles:
+                print("Documents ouverts vus par la pose : " + " ; ".join(visibles))
+            return 1
+        plan_ouvert_par_alice = True
 
     titre, _ = _com_get(doc, "GetTitle")
     journal.append(f"Document : {titre or chemin_plan.name}")
@@ -1129,6 +1185,8 @@ def main(argv=None) -> int:
     except Exception:
         pass
     enregistrer(doc, chemin_plan, journal)
+    if plan_ouvert_par_alice:
+        journal.append("[ouvert par Alice] plan laissé ouvert dans SolidWorks pour relecture.")
     try:
         sw.SetUserPreferenceToggle(10, True if pref_avant is None else pref_avant)
     except Exception:
