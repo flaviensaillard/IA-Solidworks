@@ -365,6 +365,24 @@ cosmétique Ø6 / trait présent ; plaque 2-2 delta zéro ; corpus
 **18 = 18, zéro delta exact**. Reste la capture torique des congés à
 confirmer à la ré-extraction.
 
+12. **Pièce test 2-5 (retour Windows) — les deux points signalés corrigés** :
+    - **Profondeur M4** : RD2 (8±0,9, portée par l'entité filetage)
+      **est** la cote de profondeur du taraudage. La valeur du modèle
+      (`BlindDepth` 8,0 du filetage cosmétique M4) est acceptée en plus
+      du foret (11,5, hors fenêtre Q5 de 3,0), restreinte aux cotes
+      portées par le filetage cosmétique (la longueur d'arbre 8,0 ne
+      suffit pas seule).
+    - **Ø de concentricité** : cadre accroché à la cote Ø10 (RD4, même
+      vue) → zone diamétrale montrée avec sa cote, avertissement
+      supprimé. Sans cote Ø sur la vue, l'avertissement revient.
+    - **Rayon** : tore capté (`Congé1`, R1,0) ; le test « 2R présent »
+      le masquait par coïncidence (rainure 2,0) — seul un rayon coté
+      couvre désormais le congé.
+
+Validé sur JSON 2-5 réel : profondeur M4 et Ø supprimés, rayon R1
+présent ; sanity RD2/RD4 retirées (les findings reviennent) ; plaque
+2-2 delta zéro ; corpus **18 = 18, zéro delta** ; fixture **8/8**.
+
 ---
 
 ## 8. Notes techniques

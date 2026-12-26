@@ -1286,7 +1286,9 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
             _pos_sur = f"sur {gname}"
             _is_thread_target = False
             _stype_eff = stype
+            _from_cote_dim = False
             _num_m = re.search(r"([0-9]+(?:[.,][0-9]+)?)\s*mm", gname)
+            _num = None
             if _num_m:
                 try:
                     _num = float(_num_m.group(1).replace(",", "."))
@@ -1383,8 +1385,35 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                             if len(_cyl_hits) == 1:
                                 _pos_sur = f"sur le cylindre Ø{_num:.2f} mm"
                                 _stype_eff = "cylindrical"
+                                _from_cote_dim = True
                         elif gname.lstrip().startswith("Ø"):
                             _pos_sur = f"sur le trou {gname}"
+            # Frame hung on a plain dimension (« cote 10.00 ») with the
+            # Ø dimension shown on the same view (« pièce test 2-4 »:
+            # Ø10 RD4 au-dessus du cadre): the diametral zone is shown
+            # with its cote — concentricity Ø warning suppressed below.
+            _cote_diam_shown = False
+            if _from_cote_dim and _num is not None:
+                for _dd in (data.get("dimensions") or []):
+                    if str(_dd.get("view") or "") != gview:
+                        continue
+                    _parts_dd = _dd.get("display_text_parts") or {}
+                    _pfx_dd = (
+                        str(_parts_dd.get("prefix") or "")
+                        if isinstance(_parts_dd, dict)
+                        else ""
+                    )
+                    if not (
+                        _dd.get("diametric")
+                        or "<MOD-DIAM>" in _pfx_dd
+                        or "Ø" in _pfx_dd
+                        or "⌀" in _pfx_dd
+                    ):
+                        continue
+                    _vv_dd = _dim_value_mm(_dd)
+                    if _vv_dd is not None and abs(float(_vv_dd) - _num) <= max(TOL_MM, 0.05):
+                        _cote_diam_shown = True
+                        break
             # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
             if _stype_eff and sym:
                 if "FLAT" in sym and _stype_eff != "planar":
@@ -1423,6 +1452,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                     raw_diam = str(parts.get("raw_text") or "")
                     if (
                         not _is_thread_target
+                        and not _cote_diam_shown
                         and "DIAM" not in raw_diam.upper()
                         and "Ø" not in raw_diam
                         and "⌀" not in raw_diam
@@ -1467,6 +1497,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                 raw_diam = str(parts.get("raw_text") or "")
                 if (
                     not _is_thread_target
+                    and not _cote_diam_shown
                     and "DIAM" not in raw_diam.upper()
                     and "Ø" not in raw_diam
                     and "⌀" not in raw_diam
@@ -2295,7 +2326,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if _key in _fillet_r_done:
             continue
         _fillet_r_done.add(_key)
-        if not _value_present(float(_r), dim_values_mm) and not _value_present(2.0 * float(_r), dim_values_mm):
+        # Radius cote only: a coincidental linear dim at 2R (« pièce
+        # test 2-4 »: la rainure 2.0 masquait le conge R1) must not cover it.
+        if not _value_present(float(_r), dim_values_mm):
             report["findings"].append({
                 "severity": "warning" if downgrade_machined_errors else "error",
                 "rule": "FILLET_DIMENSION_MISSING",
@@ -3150,6 +3183,31 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         for _tdv in thread_depth_values_mm
                     ):
                         found_depth_txt = True
+                    if not found_depth_txt:
+                        # Modèle : blind depth du filetage cosmétique de CE
+                        # taraudage (« pièce test 2-4 »: blind 8.0 = RD2
+                        # 8±0.9 coté sur le plan, foret 11.5 hors de la
+                        # fenêtre Q5 de 3.0). La cote du plan à la valeur
+                        # du modèle suffit.
+                        _face_nom_q5 = None
+                        _mm_q5 = re.search(r"M\d+(?:[.,]\d+)?", _fname_c)
+                        if _mm_q5:
+                            _nq5 = _norm_thread_nominal(_mm_q5.group(0))
+                            if _nq5:
+                                _face_nom_q5 = float(_nq5[1:])
+                        if _face_nom_q5 is None:
+                            _gq5 = _g_thread_designation(_fname_c)
+                            if _gq5 and _gq5 in _G_MAJOR_DIAMETER_MM:
+                                _face_nom_q5 = _G_MAJOR_DIAMETER_MM[_gq5]
+                        if _face_nom_q5 is not None and any(
+                            isinstance(_ct.get("blind_depth_mm"), (int, float))
+                            and _ct["blind_depth_mm"] > 0
+                            and (_ctn := _thread_nominal_mm(_ct)) is not None
+                            and abs(_ctn - _face_nom_q5) <= 0.05
+                            and _value_present(float(_ct["blind_depth_mm"]), thread_depth_values_mm)
+                            for _ct in model_threads
+                        ):
+                            found_depth_txt = True
                 if not found_depth_txt:
                     checked_depth_diams.add(d_key)
                     # Duplicate suppression: a non-hole feature length
