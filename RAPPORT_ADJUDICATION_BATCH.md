@@ -841,6 +841,37 @@ de pose) ; dispatch analyse inchangé (pièce test 2-5 :
 7 findings hors info). À retester sur le PC Windows via
 le bouton « Mettre à jour Alice » + « Copier le journal ».
 
+## 33. Cotation pose : activation vérifiée, compteur de sélection, repères de vue
+
+Retour terrain après §32 : sélection toujours impossible,
+mais les points feuille journalisés sont plausibles — vue
+de face centrée en (229.8, 397.7) mm, points à ±50 mm pile
+sur les milieux des arêtes du contour. La projection semble
+juste ; le refus vient d'ailleurs. Suspect principal : mon
+ActivateDoc3 en dispatch dynamique avec le paramètre [out]
+Errors à None, avalé par un except: pass — le plan n'était
+peut-être jamais le document actif, et la sélection par
+coordonnées exige un document actif (Millwright travaille
+sur ActiveDoc, jamais sur un document inactif).
+
+Correctif : activation via le wrapper makepy ISldWorks
+(forme 3 arguments, repli 4), résultat journalisé, puis
+vérification « Document actif après activation : oui/NON »
+dans le journal. Le document est casté IModelDoc2 (makepy)
+pour toutes les écritures. Le diagnostic des [non posée]
+inclut le compteur de sélection réel
+(GetSelectedObjectCount2(-1), comme Millwright). Enfin,
+chaque vue journalise IView.Position et ScaleDecimal face
+à l'origine GetXform : si les deux repères divergent, la
+sémantique d'origine des coordonnées feuille sera à
+corriger — le prochain journal tranchera.
+
+Validé hors SolidWorks sur faux objets COM (statuts,
+compteur contredisant SelectByID2, lecture Position) ;
+dispatch analyse inchangé (pièce test 2-5 : 7 findings
+hors info). À retester sur le PC Windows via le bouton
+« Mettre à jour Alice » + « Copier le journal ».
+
 ---
 
 ## 8. Notes techniques
