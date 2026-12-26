@@ -217,12 +217,12 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
 | `alice_app.py` | `138d44c283f92615d14595e9b75bbaa793cd577d7b88672da483af7fe3b7fb16` |
-| `cotation_plan.py` | `12573bdd53167671c5dd49b57df4effc45daf7c7658eebf11ebdf3a4d708c136` |
-| `cotation_pose.py` | `e3cad16ed1e978be5913fbf2afd83c570722410f087d57aae34a101415ddfe79` |
+| `cotation_plan.py` | `cd84672d1335769b41f9020192c8276cf54c47c35c62be8ef099a03fa7c65952` |
+| `cotation_pose.py` | `86d9246e3314eb7f9fa210bd6504d847839869ec5ec268700c8f677575770e13` |
 | `cotation_extraction.py` | `eb410cfebda731ea93339feb1b99ad5ef3112d04178ccde45a96370773cbc131` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
 | `alice.spec` | `ca9a9cdd8d6d2761a60ae3e7db4a52415e21096aeccf52fbf44069b2dd52f754` |
-| `RAPPORT_ADJUDICATION_BATCH.md` | `86bc53626d84bf82e3e6bde98c4b04b63a71ff746be173ec5d3a54327e9c7a9e` |
+| `RAPPORT_ADJUDICATION_BATCH.md` | `bbeeb192fd79d9c6a6960eb862637b5b793e81788272ddb39ed77353c96d6025` |
 
 Vérification : `git show 48db0ac:<fichier> | sha256sum` — ou `git checkout 48db0ac`
 pour restaurer l'intégralité du code consigné.

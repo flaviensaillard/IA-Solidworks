@@ -2203,6 +2203,64 @@ attendu 16/16 posées et analyse à **0 manquant**. Lignes
 visibles uniquement (inchangé) : aucune cote sur lignes
 pointillées de formes cachées.
 
+## 60. Test 3 prismatique au terrain : 19/19 posées, 0 manquant — deux défauts d'affichage corrigés (appel littéral, préfixe Ø parasite)
+
+Run terrain joint (« pièce test 3 », prismatique, plan
+19 cotes) : **19/19 posées, analyse après pose 0 manquant,
+0 alerte** (vérifié : `findings: []` sur le JSON joint,
+19 cotes au probe). Confirmation en production des
+correctifs §58 : poche côtés/positions Y/Z en plan3
+(observateur côté ouvert, `dot < 0`), profondeur de poche
+en coupe A-A, entraxes 39/16 en plan1, épaulements 50/50.
+Aucune régression §59 sur le prismatique.
+
+Le PDF joint révèle toutefois **deux défauts visuels**
+(invisibles pour l'analyseur, qui lit les valeurs) :
+
+**1. Appel de taraudage : jetons affichés bruts.**
+Le dessin montre littéralement
+« <hw-threaddesc> - 6H ↧ <hw-threaddepth> » : `SetText(0)`
+n'écrit que le texte brut — les variables d'appel
+HoleWizard ne se résolvent que dans un vrai Hole Callout
+(la doc de `SetText` le dit : pas de support des hole
+callouts). `IDrawingDoc.AddHoleCallout2` existe (arête
+sélectionnée → appel natif paramétrique) mais **ouvre un
+dialogue modal** (clic OK utilisateur requis à chaque
+taraudage) : rejeté pour une pose automatisée. Correctif :
+le plan émet `thread_callout_literal` (« G1/8 - 6H
+↧ 19,46 », virgule FR) et la pose l'écrit via
+`SetText(0)` — rendu identique au natif, valeur Ø masquée,
+prof. figée (cohérent avec le reste de la pose). Vérifié
+sur le probe terrain muté : analyseur toujours à
+`findings: []` avec le littéral.
+
+**2. Rainure cotée « Ø10 ».**
+Le PDF montre « Ø 10 » sur la largeur de rainure : SW
+ajoute un préfixe `<MOD-DIAM>` à certaines cotes linéaires
+entre arcs (aucun `SetText(1, "Ø")` de notre côté sur
+cette branche ; lu au probe via `GetText(1)`). Correctif
+pose : pour les kinds linéaires sans préfixe
+(`_KINDS_SANS_PREFIXE` : overall, position, spacing,
+slot_width, pocket_*, chamfer_flat, shoulder_pos,
+turned_segment, thread_length, radiaux, méplats), lecture
+du préfixe après création réussie et `SetText(1, "")` si
+présent (journal « préfixe Ø parasite retiré »). Rayon,
+Ø, filetage et chanfrein Ø×angle exclus du nettoyage.
+
+Tests : `test_pose60.py` (retrait effectif sur rainure,
+cas sans préfixe inchangé, préfixe « R » jamais touché) ;
+`test_pose58.py` mis à jour (attente du littéral) ;
+suites pose45–48/53/55/56/57/58/59, extract41,
+openmethod40, aliceouvre42 OK ; corpus analyseur delta
+**0/36** ; analyseur inchangé sur le littéral (mutation du
+probe terrain : `findings: []`).
+
+Reste à confirmer au terrain : plan vierge, bouton
+« Mettre à jour Alice » — attendu appel lisible
+« G1/8 - 6H ↧ 19,46 », rainure « 10 », toujours
+**0 manquant** (et sur le test 2 tourné : « M4x0.7 - 6H
+↧ 8,00 » en coupe).
+
 ---
 
 ## 8. Notes techniques
