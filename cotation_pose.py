@@ -939,6 +939,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         _clear(model)
         _pause(0.25)
         _active_vue(model, vue.get("nom"))
+        _pause(0.5)
         echec_sel = None
         for j, (x, y) in enumerate(pts):
             ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
@@ -1067,7 +1068,9 @@ def _points_sur_cercle(face, rayon: float):
     if v is None:
         return []
     pts = []
-    for a, b in ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)):
+    d = 0.7071067811865476
+    for a, b in ((1.0, 0.0), (d, d), (0.0, 1.0), (-d, d),
+                 (-1.0, 0.0), (-d, -d), (0.0, -1.0), (d, -d)):
         pts.append(tuple(float(origine[i]) + float(rayon) * (a * u[i] + b * v[i])
                          for i in range(3)))
     return pts

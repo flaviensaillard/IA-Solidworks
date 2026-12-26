@@ -241,6 +241,27 @@ def _check_update_status(start: Path) -> str:
         return "unknown"
 
 
+def _resume_apres_pose(report: dict) -> list[str]:
+    """Resume le releve d'analyse apres pose (manquants restants).
+
+    Les findings de l'analyseur ne portent que severity/rule/message :
+    pas de geometrie exploitable pour poser — ce releve sert de
+    controle independant a posteriori, pas de generateur (§48).
+    """
+    findings = report.get("findings") or []
+    erreurs = [f for f in findings if f.get("severity") == "error"]
+    warns = [f for f in findings if f.get("severity") == "warning"]
+    lignes = [
+        f"Analyse après pose : {len(erreurs)} manquant(s), "
+        f"{len(warns)} alerte(s) restant(s)."
+    ]
+    for f in (erreurs + warns)[:15]:
+        lignes.append(f"  - [{f.get('severity')}] {f.get('message', '')}")
+    if len(erreurs) + len(warns) > 15:
+        lignes.append("  - ... (détail dans le rapport complet)")
+    return lignes
+
+
 class AliceApp(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
@@ -605,10 +626,54 @@ class AliceApp(ctk.CTk):
                     sortie_pose = ((p3.stdout or "") + (p3.stderr or "")).strip()
                 except subprocess.TimeoutExpired:
                     sortie_pose = "Pose interrompue (délai dépassé) : vérifie SolidWorks."
+                # Boucle de verification (§48) : extraction + analyse du
+                # plan fraichement enregistre (meme chaine que le bouton
+                # Analyser) ; releve complet dans raw_json, resume dans
+                # le journal. Non bloquant : la pose est deja sauvee.
+                releve_txt = ""
+                try:
+                    self._set_status(f"{prefix}Analyse après pose : {drawing.name}…")
+                    raw_analyse = raw_dir / f"{drawing.stem}.json"
+                    if raw_analyse.exists():
+                        raw_analyse.unlink()
+                    _extract_cmd2 = (
+                        [py_exe, "--alice-extract"]
+                        if getattr(sys, "frozen", False)
+                        else [py_exe, str(APP_DIR / "solidworks_extractor.py")]
+                    )
+                    p4 = subprocess.run(
+                        _extract_cmd2 + [str(drawing), "--include-model-geometry",
+                                         "--out", str(raw_analyse)],
+                        capture_output=True, text=True, timeout=600,
+                    )
+                    if p4.returncode != 0:
+                        releve_txt = "Analyse après pose impossible (extraction du plan coté)."
+                    else:
+                        _analyze_cmd2 = (
+                            [py_exe, "--alice-analyze"]
+                            if getattr(sys, "frozen", False)
+                            else [py_exe, str(APP_DIR / "analyze_drawing.py")]
+                        )
+                        rapport_path = raw_dir / f"{drawing.stem}_apres_pose.json"
+                        if rapport_path.exists():
+                            rapport_path.unlink()
+                        p5 = subprocess.run(
+                            _analyze_cmd2 + [str(raw_analyse), "--out", str(rapport_path)],
+                            capture_output=True, text=True, timeout=300,
+                        )
+                        if p5.returncode != 0:
+                            releve_txt = "Analyse après pose impossible (analyse)."
+                        else:
+                            rapport = json.loads(rapport_path.read_text(encoding="utf-8"))
+                            releve_txt = "\n".join(_resume_apres_pose(rapport))
+                            releve_txt += f"\nRapport complet : {rapport_path.name}"
+                except Exception as exc:
+                    releve_txt = f"Analyse après pose impossible ({exc})."
                 sections.append(
                     f"=== {drawing.name} ===\n{render_plan_text(plan)}\n"
                     f"Plan de cotation enregistré : {plan_path.name}\n"
                     f"Pose des cotes :\n{sortie_pose or '(aucune sortie)'}"
+                    + (f"\n{releve_txt}" if releve_txt else "")
                 )
             self._set_status("Plan de cotation prêt.", "Cotation", "#7c3aed")
         except Exception as exc:
