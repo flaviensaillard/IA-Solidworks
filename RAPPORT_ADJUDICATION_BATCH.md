@@ -580,6 +580,38 @@ Validé hors-GUI : ligne robocopy du .bat généré vérifiée
 (`/R:0 /W:0` présent), `_update_plan` sans `--clean` dans les
 deux modes, dispatch gelé inchangé (7 findings sur 2-5).
 
+23. **Nouvelle fonctionnalité : plan de cotation automatique
+    (phase 1 — cerveau + bouton, pose à venir)** : demandé
+    séparément de l'analyse, sans toucher aux fichiers de
+    vérification. Nouveau module autonome `cotation_plan.py`
+    (stdlib uniquement, lit le JSON du probe sans le modifier) :
+    cadre local du projet (X = plus grande dimension bbox),
+    encombrements, diamètres (ceux couverts par un filetage
+    coaxial — perçage avant taraudage ou nominal — sont écartés
+    avec note), filetages (désignation nette + profondeur si
+    borgne), chanfreins (cônes ~45°/feature Chamfer ; cônes de
+    dépouille ou pointes de foret à 59° écartés avec note ;
+    repli sur `surface_params_raw` pour les JSON anciens aux
+    champs décalés), congés (rayons toriques regroupés),
+    positions des centres des perçages d'axe local Z (chaînes
+    depuis les bords). Bouton « Coter le plan » dans l'UI
+    (même pipeline d'extraction que l'analyse, handler séparé —
+    `_run_pipeline` intact) : calcule le plan, l'affiche en
+    fenêtre et l'enregistre en `<plan>_cotation.json` dans
+    `raw_json\`.
+
+Validé sur le corpus (sandbox, hors SolidWorks) : plaque 2-2
+(100/100/50 + Ø8.8 + positions 30/30), 2-5/2-6 (20/15/15,
+Ø10/Ø15, M6x1.0 prof. 3, M4x0.7 prof. 8, chanfrein Ø7.6×45°,
+R1), 4116 (25/16/8, 3× Ø4, M3/M4 avec perçages couverts),
+2-4 (chanfrein retrouvé via le repli `surface_params_raw`).
+Dispatch gelé inchangé (7 findings sur 2-5) ; analyseur et
+probe intacts (diff alice_app.py : insertions uniquement).
+Limite assumée v1 : les matrices modèle→vue sont absentes des
+JSON d'extraction — la vue de chaque cote sera déterminée en
+session SolidWorks à la phase « pose » (écriture COM, à itérer
+sur le PC Windows avec l'utilisateur).
+
 ---
 
 ## 8. Notes techniques

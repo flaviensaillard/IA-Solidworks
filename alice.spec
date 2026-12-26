@@ -30,6 +30,7 @@ _hidden = [
     "solidworks_probe",
     "solidworks_model_geometry",
     "analyze_drawing",
+    "cotation_plan",
     "customtkinter",
     "PIL.Image",
     "darkdetect",

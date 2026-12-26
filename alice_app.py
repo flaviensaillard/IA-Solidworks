@@ -39,6 +39,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from PIL import Image
 
+from cotation_plan import build_cotation_plan, render_plan_text
+
 APP_DIR = (
     Path(sys.executable).resolve().parent
     if getattr(sys, "frozen", False)
@@ -263,6 +265,12 @@ class AliceApp(ctk.CTk):
             header, text="⚙ Paramètres", width=120, command=self._open_settings
         ).pack(side="right", padx=(0, 4))
 
+        self.cotation_btn = ctk.CTkButton(
+            header, text="Coter le plan", width=120, state="disabled",
+            command=self._start_cotation, fg_color="#7c3aed", hover_color="#6d28d9",
+        )
+        self.cotation_btn.pack(side="right", padx=(0, 4))
+
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
@@ -343,6 +351,7 @@ class AliceApp(ctk.CTk):
         self.selected_files = [self.selected_file]
         self.file_label.configure(text=self.selected_file.name)
         self.analyze_btn.configure(state="normal")
+        self.cotation_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -360,6 +369,7 @@ class AliceApp(ctk.CTk):
         self.selected_files = files
         self.file_label.configure(text=f"{folder.name} ({len(files)} plans)")
         self.analyze_btn.configure(state="normal")
+        self.cotation_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name}")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -510,6 +520,97 @@ class AliceApp(ctk.CTk):
             return
         Path(save_path).write_text(self.last_report_text, encoding="utf-8")
         messagebox.showinfo("Export réussi", f"Rapport enregistré dans :\n{save_path}")
+
+    # ------------------------------------------------------------------
+    # Cotation automatique (fonctionnalité séparée de l'analyse)
+    # ------------------------------------------------------------------
+
+    def _start_cotation(self) -> None:
+        if not getattr(self, "selected_files", None):
+            return
+        self.cotation_btn.configure(state="disabled")
+        self._set_status("Cotation : extraction du plan…", "Cotation…", "#7c3aed")
+        threading.Thread(target=self._run_cotation, daemon=True).start()
+
+    def _run_cotation(self) -> None:
+        sections: list[str] = []
+        try:
+            drawings: list[Path] = list(getattr(self, "selected_files", []))
+            py_exe = sys.executable
+            raw_dir = APP_DIR / "raw_json"
+            raw_dir.mkdir(exist_ok=True)
+            for idx, drawing in enumerate(drawings, start=1):
+                prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
+                raw_json = raw_dir / f"{drawing.stem}.json"
+                if raw_json.exists():
+                    raw_json.unlink()
+                self._set_status(
+                    f"{prefix}Extraction SolidWorks : {drawing.name}…",
+                    f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Extraction…",
+                    "#7c3aed",
+                )
+                _extract_cmd = (
+                    [py_exe, "--alice-extract"]
+                    if getattr(sys, "frozen", False)
+                    else [py_exe, str(APP_DIR / "solidworks_extractor.py")]
+                )
+                p1 = subprocess.run(
+                    _extract_cmd + [
+                        str(drawing),
+                        "--include-model-geometry",
+                        "--out",
+                        str(raw_json),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                if p1.returncode != 0:
+                    sections.append(f"=== {drawing.name} ===\nÉchec extraction : {p1.stderr or p1.stdout}")
+                    continue
+                self._set_status(f"{prefix}Calcul du plan de cotation : {drawing.name}…")
+                data = json.loads(raw_json.read_text(encoding="utf-8"))
+                plan = build_cotation_plan(data)
+                plan_path = raw_dir / f"{drawing.stem}_cotation.json"
+                plan_path.write_text(
+                    json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+                sections.append(
+                    f"=== {drawing.name} ===\n{render_plan_text(plan)}\n"
+                    f"Plan enregistré : {plan_path.name}"
+                )
+            self._set_status("Plan de cotation prêt.", "Cotation", "#7c3aed")
+        except Exception as exc:
+            sections.append(f"Erreur pendant la cotation : {exc}")
+            self._set_status("Erreur pendant la cotation.", "Erreur", "#dc2626")
+        finally:
+            texte = "\n\n".join(sections) if sections else "Aucun plan traité."
+            self.after(0, lambda: self._show_cotation_plan(texte))
+            self.after(0, lambda: self.cotation_btn.configure(state="normal"))
+
+    def _show_cotation_plan(self, texte: str) -> None:
+        win = ctk.CTkToplevel(self)
+        win.title("Plan de cotation — Alice")
+        win.geometry("720x560")
+        win.minsize(520, 380)
+        try:
+            if ICO_PATH.is_file():
+                win.iconbitmap(str(ICO_PATH))
+        except Exception:
+            pass
+        ctk.CTkLabel(
+            win,
+            text="Pose des cotes dans SolidWorks : prochaine étape (validation du plan d'abord).",
+            text_color="gray",
+        ).pack(anchor="w", padx=16, pady=(14, 4))
+        box = ctk.CTkTextbox(win, wrap="word", font=ctk.CTkFont(size=12))
+        box.pack(fill="both", expand=True, padx=16, pady=(4, 8))
+        box.insert("end", texte)
+        box.configure(state="disabled")
+        ctk.CTkButton(win, text="Fermer", command=win.destroy).pack(pady=(0, 14))
+        try:
+            win.transient(self)
+        except Exception:
+            pass
 
     def _open_settings(self) -> None:
         win = ctk.CTkToplevel(self)
