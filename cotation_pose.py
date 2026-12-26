@@ -291,14 +291,27 @@ def _doc_actif_est_le_plan(sw_cast, chemin_plan: Path) -> bool:
     return bool(t) and " - " in str(t)  # titre de plan : « nom - Feuille… »
 
 
-def _active_le_plan(sw_cast, titre, chemin_plan: Path):
+def _variante_byref_int():
+    """VARIANT byref pour parametre [out] entier (ex. erreurs ActivateDoc3)."""
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+
+        return VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+    except Exception:
+        return None
+
+
+def _active_le_plan(sw_cast, sw, titre, chemin_plan: Path):
     """Active le document plan ; retourne (ok, detail des essais).
 
     ActivateDoc3 peut refuser silencieusement (retval False) selon le
-    format du nom : titre complet (« nom - Feuille1 »), stem seul,
-    chemin complet, nom de fichier. On essaie dans l'ordre en
-    verifiant le document reellement actif apres chaque essai —
-    sans document actif, la selection par coordonnees echoue.
+    format du nom, ou lever com_error selon la forme d'appel. On essaie
+    titre complet (« nom - Feuille1 »), stem seul, chemin complet et nom
+    de fichier, chacun via ActivateDoc3 (3 args, variante byref),
+    ActivateDoc2 puis dispatch dynamique — en verifiant le document
+    reellement actif apres chaque essai, exceptions journalisees.
+    Sans document actif, la selection par coordonnees echoue.
     """
     candidats = []
     for cand in (str(titre or ""),
@@ -307,27 +320,35 @@ def _active_le_plan(sw_cast, titre, chemin_plan: Path):
                  chemin_plan.name):
         if cand and cand not in candidats:
             candidats.append(cand)
+    def formes(nom):
+        def act3():
+            return sw_cast.ActivateDoc3(nom, False, 0)
+
+        def act3_byref():
+            return sw_cast.ActivateDoc3(nom, False, 0, _variante_byref_int())
+
+        def act2():
+            return sw_cast.ActivateDoc2(nom)
+
+        def act3_dyn():
+            return sw.ActivateDoc3(nom, False, 0, None)
+
+        return (("Act3", act3), ("Act3-byref", act3_byref),
+                ("Act2", act2), ("Act3-dyn", act3_dyn))
+
     essais = []
     for nom in candidats:
-        res = None
-        for args in ((nom, False, 0), (nom, False, 0, None)):
+        for label, fn in formes(nom):
             try:
-                res = sw_cast.ActivateDoc3(*args)
-                break
-            except TypeError:
-                continue
+                res = fn()
             except Exception as exc:
-                res = type(exc).__name__
-                break
-        if isinstance(res, (tuple, list)):
-            ret = res[0] if res else None
-            detail_ret = repr(ret) + (f"(err={res[1]!r})" if len(res) > 1 else "")
-        else:
-            detail_ret = repr(res)
-        ok = _doc_actif_est_le_plan(sw_cast, chemin_plan)
-        essais.append(f"{nom!r} -> {detail_ret[:48]} ; actif={'plan' if ok else 'non'}")
-        if ok:
-            return True, " ; ".join(essais)
+                essais.append(f"{nom!r} {label}: {type(exc).__name__} {str(exc)[:70]}")
+                continue
+            ret = res[0] if isinstance(res, (tuple, list)) and res else res
+            ok = _doc_actif_est_le_plan(sw_cast, chemin_plan)
+            essais.append(f"{nom!r} {label} -> {ret!r:.40} actif={'plan' if ok else 'non'}")
+            if ok:
+                return True, " ; ".join(essais)
     return False, " ; ".join(essais)
 
 
@@ -518,15 +539,17 @@ def _callout_vide():
         return None
 
 
-def _selectionne(model, x_m, y_m, append: bool) -> bool:
-    ext, _err = _com_get(model, "Extension")
+def _selectionne(model, x_m, y_m, append: bool):
+    """SelectByID2 d'une arete ; retourne (ok, detail d'echec)."""
+    ext, err_ext = _com_get(model, "Extension")
     if ext is None:
-        return False
+        return False, f"Extension illisible ({err_ext})"
     try:
-        return bool(ext.SelectByID2("", "EDGE", float(x_m), float(y_m), 0.0,
-                                    bool(append), 0, _callout_vide(), 0))
-    except Exception:
-        return False
+        res = ext.SelectByID2("", "EDGE", float(x_m), float(y_m), 0.0,
+                              bool(append), 0, _callout_vide(), 0)
+        return bool(res), ("" if res else "SelectByID2 a retourne False")
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
 
 
 def _clear(model) -> None:
@@ -566,7 +589,7 @@ def _nb_selectionnes(model):
 def _pose_dimension(model, vue, points_mm, rang: int):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
-    Retourne (statut, pts_feuille_m, nb_selectionnes) : statut dans
+    Retourne (statut, pts_feuille_m, nb_selectionnes, detail) : statut dans
     "ok" | "selection" | "insertion" | "projection" — le journal
     distingue ainsi une selection impossible d'un refus d'insertion.
     """
@@ -574,17 +597,18 @@ def _pose_dimension(model, vue, points_mm, rang: int):
     for p in points_mm:
         f = vers_feuille(vue, p)
         if f is None:
-            return "projection", pts, None
+            return "projection", pts, None, ""
         pts.append(f)
     _clear(model)
     for j, (x, y) in enumerate(pts):
-        if not _selectionne(model, x, y, append=(j > 0)):
+        ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
+        if not ok_sel:
             _clear(model)
-            return "selection", pts, _nb_selectionnes(model)
+            return "selection", pts, _nb_selectionnes(model), detail_sel
     nb = _nb_selectionnes(model)
     if nb is not None and nb < len(pts):
         _clear(model)
-        return "selection", pts, nb
+        return "selection", pts, nb, ""
     mx = sum(p[0] for p in pts) / len(pts)
     my = sum(p[1] for p in pts) / len(pts)
     dec = 0.008 + 0.004 * rang  # decalage du texte, en metres sur la feuille
@@ -602,7 +626,7 @@ def _pose_dimension(model, vue, points_mm, rang: int):
     except Exception:
         res = False
     _clear(model)
-    return ("ok" if res else "insertion"), pts, nb
+    return ("ok" if res else "insertion"), pts, nb, ""
 
 
 def _note_texte(model, vue, point_mm, texte: str) -> bool:
@@ -688,7 +712,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
     def pose(cote, vue, points, note_extra=None):
         rang = rang_suivant(vue["nom"], cote["kind"])
-        statut, pts, nb = _pose_dimension(model, vue, points, rang)
+        statut, pts, nb, detail = _pose_dimension(model, vue, points, rang)
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
@@ -696,7 +720,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         if statut == "selection":
             coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
             nb_txt = f"{nb} entité(s) sélectionnée(s) sur {len(pts)} ; " if nb is not None else ""
-            echec(cote, f"sélection impossible dans « {vue['nom']} » ({nb_txt}points feuille mm : {coords})")
+            det_txt = f" ; {detail}" if detail else ""
+            echec(cote, f"sélection impossible dans « {vue['nom']} » ({nb_txt}points feuille mm : {coords}{det_txt})")
         elif statut == "projection":
             echec(cote, f"projection impossible dans « {vue['nom']} »")
         else:
@@ -881,8 +906,8 @@ def main(argv=None) -> int:
     # Le wrapper makepy omet le parametre [out] Errors ; repli 4 arguments.
     # Le resultat est journalise (l'ancien except: pass masquait l'echec).
     sw_cast = _cast(sw, "ISldWorks")
-    act_ok, act_detail = _active_le_plan(sw_cast, titre, chemin_plan)
-    journal.append("Activation du plan : " + act_detail[:240])
+    act_ok, act_detail = _active_le_plan(sw_cast, sw, titre, chemin_plan)
+    journal.append("Activation du plan : " + act_detail[:600])
     journal.append("Document actif après activation : " + ("oui" if act_ok else "NON"))
     if _est_un_plan(doc):
         try:  # reconstruire/tesseller : les aretes ne sont selectionnables par
