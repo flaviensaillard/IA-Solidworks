@@ -180,27 +180,74 @@ def _document_ouvert(sw, chemin: Path):
     return None
 
 
+def _cast(obj, interface):
+    """Cast COM vers une interface SolidWorks (comme le probe) ; repli = objet tel quel."""
+    if obj is None:
+        return None
+    try:
+        import win32com.client
+
+        return win32com.client.CastTo(obj, interface)
+    except Exception:
+        return obj
+
+
 def _vues_plan(doc):
+    """Vues du plan et leurs matrices (modèle→vue, vue→feuille).
+
+    Casts d'interface comme le probe (IDrawingDoc puis IView) — sans
+    cast, GetViews/ModelToViewTransform peuvent rester inaccessibles
+    sur l'objet brut. Double voie : tableau GetViews, puis chaînage
+    GetFirstView/GetNextView. La feuille est exclue par son nom.
+    Retourne (vues, erreurs) pour diagnostic.
+    """
     vues = []
-    raw, _err = _com_get(doc, "GetViews")
-    if not raw:
-        return vues
-    for i, v in enumerate(raw):
-        if i == 0:
-            continue  # la premiere entree est la feuille
+    erreurs = []
+    drawing = _cast(doc, "IDrawingDoc")
+    nom_feuille = ""
+    sheet, _ = _com_get(drawing, "GetCurrentSheet")
+    if sheet is not None:
+        nom_feuille, _ = _com_get(_cast(sheet, "ISheet"), "GetName")
+        nom_feuille = str(nom_feuille or "")
+
+    def ajoute(v_iter, etiquette):
+        v = _cast(v_iter, "IView")
         nom, _ = _com_get(v, "GetName2")
-        mtv_t, _ = _com_get(v, "ModelToViewTransform")
+        nom = str(nom or etiquette)
+        if nom_feuille and nom == nom_feuille:
+            return
+        mtv_t, err1 = _com_get(v, "ModelToViewTransform")
         mtv = _array_data(mtv_t)
-        vx_t, _ = _com_get(v, "GetViewXform")
+        vx_t, err2 = _com_get(v, "GetViewXform")
         vx = _array_data(vx_t)
+        if mtv is None and err1:
+            erreurs.append(f"{nom} : ModelToViewTransform injoignable ({err1})")
+        if vx is None and err2:
+            erreurs.append(f"{nom} : GetViewXform injoignable ({err2})")
         vues.append({
-            "nom": nom or f"Vue {i}",
+            "nom": nom,
             "objet": v,
             "mtv": mtv,
             "vue_xform": vx,
             "dir": direction_vue(mtv) if mtv else None,
         })
-    return vues
+
+    raw, err = _com_get(drawing, "GetViews")
+    if raw:
+        for i, v in enumerate(raw):
+            ajoute(v, f"Vue {i}")
+    if not vues:
+        if err:
+            erreurs.append(f"GetViews : {err}")
+        v_iter, err2 = _com_get(drawing, "GetFirstView")
+        if err2:
+            erreurs.append(f"GetFirstView : {err2}")
+        garde = 0
+        while v_iter is not None and garde < 100:
+            garde += 1
+            ajoute(v_iter, f"Vue {garde}")
+            v_iter, _ = _com_get(_cast(v_iter, "IView"), "GetNextView")
+    return vues, erreurs
 
 
 def _selectionne(model, x_m, y_m, append: bool) -> bool:
@@ -512,8 +559,10 @@ def main(argv=None) -> int:
     except Exception:
         pass
 
-    vues = _vues_plan(doc)
+    vues, erreurs_vues = _vues_plan(doc)
     vues_ok = [v for v in vues if v["mtv"] is not None and v["vue_xform"] is not None]
+    if erreurs_vues:
+        journal.append("Accès vues délicat : " + " ; ".join(erreurs_vues[:4]))
     journal.append("Vues détectées : " + (", ".join(
         f"{v['nom']} (dir. vue OK)" if v["dir"] else f"{v['nom']} (matrice absente)"
         for v in vues) or "aucune"))
