@@ -1234,9 +1234,14 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if face is None:
                     echec(cote, "face modèle introuvable")
                     continue
-                vue = choisit_vue(vues, face.get("axis"), "profil")
+                # L'arc d'un congé cylindrique est dans le plan
+                # perpendiculaire a l'axe (vue de face) ; celui d'un
+                # tore (congé circulaire) dans un plan radial (profil).
+                mode_vue_r = ("profil" if isinstance(face.get("major_radius_mm"), (int, float))
+                              else "face")
+                vue = choisit_vue(vues, face.get("axis"), mode_vue_r)
                 if vue is None:
-                    echec(cote, "aucune vue de profil pour cet axe")
+                    echec(cote, f"aucune vue ({mode_vue_r}) pour cet axe")
                     continue
                 rayon_ext = float(face.get("major_radius_mm") or 0) + float(cote["value_mm"])
                 pts_cercle = _points_sur_cercle(face, rayon_ext)

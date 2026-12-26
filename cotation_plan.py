@@ -108,6 +108,18 @@ def _designation_filetage(brut: str) -> tuple[str, float | None]:
 # Plan de cotation
 # ----------------------------------------------------------------------
 
+def _est_conge_cylindre(face: dict) -> bool:
+    """Face cylindrique de congé (Fillet/Round), pas un trou/alésage.
+
+    Même critère que l'analyseur (source_feature_type) : ces faces sont
+    des quarts de cylindre — un Ø dessus est un contresens (terrain
+    §48/§49 : Ø68/Ø100 relus sur les congés R5/R2 de la pièce test 3,
+    pris pour des trous Ø10/Ø4 d'axe X/Z).
+    """
+    t = str(face.get("source_feature_type") or "").lower()
+    return "fillet" in t or "round" in t
+
+
 def build_cotation_plan(data: dict) -> dict:
     mg = data.get("model_geometry_evidence") or {}
     bbox = mg.get("bounding_box") or {}
@@ -181,6 +193,12 @@ def build_cotation_plan(data: dict) -> dict:
     for thr in threads:
         brut = thr.get("designation_raw") or thr.get("size_raw") or ""
         designation, nominal = _designation_filetage(str(brut))
+        if nominal is None and isinstance(thr.get("diameter_mm"), (int, float)):
+            # Filetages non métriques (G1/8...) : le nominal est le
+            # diamètre cosmétique du modèle — il sert à reconnaître le
+            # perçage avant taraudage comme couvert par la cote de
+            # filetage (pas de Ø8.80 redondant, terrain §49).
+            nominal = float(thr["diameter_mm"])
         prof = thr.get("blind_depth_mm")
         prof = float(prof) if isinstance(prof, (int, float)) and prof > 0 else None
         g = groupe_du_thread(thr)
@@ -214,6 +232,8 @@ def build_cotation_plan(data: dict) -> dict:
     for g in groupes:
         par_diam: dict[float, list] = {}
         for f in g["faces"]:
+            if _est_conge_cylindre(f):
+                continue
             d = f.get("diameter_mm")
             if not isinstance(d, (int, float)):
                 continue
@@ -240,6 +260,27 @@ def build_cotation_plan(data: dict) -> dict:
                     "view": None, "entities": ids,
                     "label": f"Ø{_fmt_cote(dval)}",
                 })
+
+    # --- 3b) Congés cylindriques (faces Fillet -> rayons) ------------------
+    par_conge: dict[tuple, list] = {}
+    for f in cylindres:
+        if not _est_conge_cylindre(f):
+            continue
+        r = f.get("radius_mm")
+        if not isinstance(r, (int, float)) and isinstance(f.get("diameter_mm"), (int, float)):
+            r = float(f["diameter_mm"]) / 2.0
+        if not isinstance(r, (int, float)):
+            continue
+        cle = (str(f.get("source_feature_name") or ""), round(float(r), 3))
+        par_conge.setdefault(cle, []).append(f)
+    for (_feat, rval), faces_c in sorted(par_conge.items(), key=lambda kv: kv[0][1]):
+        dimensions.append({
+            "kind": "radius", "axis": axe_local_dom(_vec3(faces_c[0].get("axis")) or (0, 0, 1)),
+            "value_mm": round(float(rval), 4), "count": len(faces_c),
+            "designation": f"R{_fmt(rval)}",
+            "view": None, "entities": [f.get("face_id") for f in faces_c],
+            "label": f"R{_fmt_cote(rval)}" + (f" (×{len(faces_c)})" if len(faces_c) > 1 else ""),
+        })
 
     # --- 4) Chanfreins (cônes) ----------------------------------------------
     for cone in coniques:
@@ -298,7 +339,8 @@ def build_cotation_plan(data: dict) -> dict:
         })
 
     # --- 6) Positions des centres (perçages d'axe local Z, v1) ---------------
-    groupes_z = [g for g in groupes if g["axe_local"] == "Z"]
+    groupes_z = [g for g in groupes if g["axe_local"] == "Z"
+                   and not all(_est_conge_cylindre(f) for f in g["faces"])]
     autres_groupes = [g for g in groupes if g["axe_local"] != "Z"]
     if groupes_z:
         for axe_local in ("X", "Y"):
