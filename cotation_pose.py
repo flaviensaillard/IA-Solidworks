@@ -775,6 +775,36 @@ def _nb_selectionnes(model):
     return None
 
 
+def _texte_cote(cree, prefixe=None, suffixe=None) -> bool:
+    """Ecrit prefixe/suffixe sur une cote fraichement creee (callout).
+
+    IDisplayDimension.SetText(index, texte) — l'index suit l'enumeration
+    swDimensionText (probe, _TEXT_PARTS) : 1 = prefixe, 2 = suffixe.
+    Sert aux filetages : « G1/8 » + « prof. 19,46 » SUR la cote Ø8.8,
+    comme le callout du plan de reference — l'analyseur ne lit la
+    profondeur que dans le texte des COTES (une note separee ne
+    compte pas, simulation §50 : MACHINING_DEPTH_MISSING residuel).
+    """
+    if cree is None:
+        return False
+    disp = _late(cree)
+    _flag_members(disp, "SetText")
+    ok = False
+    try:
+        if prefixe:
+            disp.SetText(1, str(prefixe))
+            ok = True
+    except Exception:
+        pass
+    try:
+        if suffixe:
+            disp.SetText(2, str(suffixe))
+            ok = True
+    except Exception:
+        pass
+    return ok
+
+
 def _supprime_dimension(model, display) -> bool:
     """Supprime une cote creee mais fausse : chaine d'essais (§47).
 
@@ -909,7 +939,8 @@ def _place_texte(vue, pts, rang):
 
 
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
-                    attendu_mm=None, variantes=None):
+                    attendu_mm=None, variantes=None,
+                    texte_prefix=None, texte_suffix=None):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
     Sequence SolidworksMCP.add_dimension en liaison tardive, avec deux
@@ -978,6 +1009,9 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         if not ok_crea:
             dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
             continue
+        if texte_prefix or texte_suffix:
+            if _texte_cote(cree, texte_prefix, texte_suffix):
+                detail_crea += " ; texte de cote posé"
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
     pts_r = []
@@ -1113,19 +1147,21 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     def echec(cote, raison):
         journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
 
-    def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None):
+    def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
+             texte_prefix=None, texte_suffix=None):
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
         statut, pts, nb, detail = _pose_dimension(
             model, vue, points, rang, kind=str(cote.get("kind") or ""),
-            attendu_mm=attendu, variantes=variantes)
+            attendu_mm=attendu, variantes=variantes,
+            texte_prefix=texte_prefix, texte_suffix=texte_suffix)
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             if detail:
                 extra += f" [{detail}]"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
-            return True
+            return True, detail
         if statut == "selection":
             coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
             nb_txt = f"{nb} entité(s) sélectionnée(s) sur {len(pts)} ; " if nb is not None else ""
@@ -1135,7 +1171,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             echec(cote, f"projection impossible dans « {vue['nom']} »")
         else:
             echec(cote, f"creation de la cote refusée dans « {vue['nom']} » ({detail})")
-        return False
+        return False, detail
 
     centres_precedents: dict[str, tuple] = {}  # axe local -> dernier centre (positions)
     for cote in plan.get("dimensions") or []:
@@ -1201,14 +1237,21 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     echec(cote, "point de sélection indéterminé")
                     continue
                 pt = pts_cercle[0]
-                texte = cote.get("designation") or ""
+                desig = cote.get("designation") or ""
+                suffixe = ""
                 if cote.get("depth_mm"):
                     prof_txt = f"{float(cote['depth_mm']):.2f}".replace(".", ",")
-                    texte += f", prof. {prof_txt}"
-                if pose(cote, vue, [pt], variantes=[[p] for p in pts_cercle],
-                        attendu=rayon * 2.0):
-                    if not _note_texte(model, vue, pt, texte):
-                        journal.append(f"  (note filetage « {texte} » non ajoutée : à écrire à la main)")
+                    suffixe = f" prof. {prof_txt}"
+                ok_pose, det_pose = pose(
+                    cote, vue, [pt], variantes=[[p] for p in pts_cercle],
+                    attendu=rayon * 2.0,
+                    texte_prefix=desig or None, texte_suffix=suffixe or None)
+                if ok_pose and "texte de cote posé" not in det_pose:
+                    # Repli : note separee (l'analyseur n'y lit pas la
+                    # profondeur, mais l'humain y gagne l'info §50).
+                    texte_note = desig + suffixe.replace(" prof.", ", prof.")
+                    if not _note_texte(model, vue, pt, texte_note):
+                        journal.append(f"  (note filetage « {texte_note} » non ajoutée : à écrire à la main)")
 
             elif kind == "chamfer":
                 face = face_de(cote)
