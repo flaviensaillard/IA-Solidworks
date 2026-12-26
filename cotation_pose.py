@@ -361,12 +361,22 @@ def _vues_plan(doc):
             erreurs.append(f"{nom} : matrice modele-vue illisible ({e_mtv or 'valeurs absentes'})")
         if vx is None:
             erreurs.append(f"{nom} : matrice vue-feuille illisible ({e_vx or 'valeurs absentes'})")
+        pos_vals = _valeurs(_com_get(v, "Position")[0])
+        pos_mm = ([pos_vals[0] * 1000.0, pos_vals[1] * 1000.0]
+                  if pos_vals is not None and len(pos_vals) >= 2 else None)
+        ech_brut, _e_ech = _com_get(v, "ScaleDecimal")
+        try:
+            echelle = float(ech_brut) if ech_brut is not None else None
+        except Exception:
+            echelle = None
         vues.append({
             "nom": nom,
             "objet": v,
             "mtv": mtv,
             "vue_xform": vx,
             "dir": direction_vue(mtv) if mtv else None,
+            "pos_mm": pos_mm,
+            "echelle": echelle,
         })
 
     raw, err = _com_get(drawing, "GetViews")
@@ -445,10 +455,30 @@ def _clear(model) -> None:
         pass
 
 
+def _nb_selectionnes(model):
+    """Nombre d'entites selectionnees (diagnostic ; None si illisible)."""
+    sm, _err = _com_get(model, "SelectionManager")
+    if sm is None:
+        return None
+    fn2 = getattr(sm, "GetSelectedObjectCount2", None)
+    if callable(fn2):
+        try:
+            return int(fn2(-1))
+        except Exception:
+            pass
+    fn1 = getattr(sm, "GetSelectedObjectCount", None)
+    if callable(fn1):
+        try:
+            return int(fn1())
+        except Exception:
+            pass
+    return None
+
+
 def _pose_dimension(model, vue, points_mm, rang: int):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
-    Retourne (statut, pts_feuille_m) : statut dans
+    Retourne (statut, pts_feuille_m, nb_selectionnes) : statut dans
     "ok" | "selection" | "insertion" | "projection" — le journal
     distingue ainsi une selection impossible d'un refus d'insertion.
     """
@@ -456,13 +486,17 @@ def _pose_dimension(model, vue, points_mm, rang: int):
     for p in points_mm:
         f = vers_feuille(vue["mtv"], vue["vue_xform"], p)
         if f is None:
-            return "projection", pts
+            return "projection", pts, None
         pts.append(f)
     _clear(model)
     for j, (x, y) in enumerate(pts):
         if not _selectionne(model, x, y, append=(j > 0)):
             _clear(model)
-            return "selection", pts
+            return "selection", pts, _nb_selectionnes(model)
+    nb = _nb_selectionnes(model)
+    if nb is not None and nb < len(pts):
+        _clear(model)
+        return "selection", pts, nb
     mx = sum(p[0] for p in pts) / len(pts)
     my = sum(p[1] for p in pts) / len(pts)
     dec = 0.008 + 0.004 * rang  # decalage du texte, en metres sur la feuille
@@ -480,7 +514,7 @@ def _pose_dimension(model, vue, points_mm, rang: int):
     except Exception:
         res = False
     _clear(model)
-    return ("ok" if res else "insertion"), pts
+    return ("ok" if res else "insertion"), pts, nb
 
 
 def _note_texte(model, vue, point_mm, texte: str) -> bool:
@@ -566,14 +600,15 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
     def pose(cote, vue, points, note_extra=None):
         rang = rang_suivant(vue["nom"], cote["kind"])
-        statut, pts = _pose_dimension(model, vue, points, rang)
+        statut, pts, nb = _pose_dimension(model, vue, points, rang)
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
             return True
         if statut == "selection":
             coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
-            echec(cote, f"sélection impossible dans « {vue['nom']} » (points feuille mm : {coords})")
+            nb_txt = f"{nb} entité(s) sélectionnée(s) sur {len(pts)} ; " if nb is not None else ""
+            echec(cote, f"sélection impossible dans « {vue['nom']} » ({nb_txt}points feuille mm : {coords})")
         elif statut == "projection":
             echec(cote, f"projection impossible dans « {vue['nom']} »")
         else:
@@ -747,10 +782,28 @@ def main(argv=None) -> int:
 
     titre, _ = _com_get(doc, "GetTitle")
     journal.append(f"Document : {titre or chemin_plan.name}")
-    try:  # activer le document pour travailler dessus
-        sw.ActivateDoc3(str(titre), False, 0, None)
-    except Exception:
-        pass
+    doc = _cast(doc, "IModelDoc2")  # ecritures en lie directe (classes makepy)
+    # Activer le document : indispensable pour la selection par coordonnees.
+    # Le wrapper makepy omet le parametre [out] Errors ; repli 4 arguments.
+    # Le resultat est journalise (l'ancien except: pass masquait l'echec).
+    sw_cast = _cast(sw, "ISldWorks")
+    act_res = None
+    for args in ((str(titre), False, 0), (str(titre), False, 0, None)):
+        try:
+            act_res = sw_cast.ActivateDoc3(*args)
+            break
+        except Exception as exc:
+            act_res = f"{type(exc).__name__}: {exc}"
+    journal.append("Activation du plan : "
+                   + (act_res[:80] if isinstance(act_res, str)
+                      else type(act_res).__name__))
+    doc_actif, _ = _com_get(sw, "ActiveDoc")
+    titre_actif = None
+    if doc_actif is not None:
+        titre_actif, _ = _com_get(doc_actif, "GetTitle")
+    journal.append("Document actif après activation : "
+                   + ("oui" if str(titre_actif or "") == str(titre or "")
+                      else f"NON (actif = {titre_actif})"))
     try:  # reconstruire/tesseller : les aretes ne sont selectionnables par
         doc.ForceRebuild3(True)  # coordonnees qu'apres un rebuild (Millwright)
     except Exception:
@@ -763,6 +816,12 @@ def main(argv=None) -> int:
     journal.append("Vues détectées : " + (", ".join(
         f"{v['nom']} (dir. vue OK)" if v["dir"] else f"{v['nom']} (matrice absente)"
         for v in vues) or "aucune"))
+    for v in vues:
+        if v.get("pos_mm") and v.get("vue_xform"):
+            journal.append(
+                f"Repère « {v['nom']} » : Position=({v['pos_mm'][0]:.1f}, {v['pos_mm'][1]:.1f}) mm ; "
+                f"origine GetXform=({v['vue_xform'][0] * 1000:.1f}, {v['vue_xform'][1] * 1000:.1f}) mm ; "
+                f"échelle={v.get('echelle')}")
     if not vues_ok:
         journal.append("[arrêt] aucune vue avec matrice exploitable : pose impossible.")
         print("\n".join(journal))
