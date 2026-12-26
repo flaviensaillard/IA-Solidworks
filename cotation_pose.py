@@ -210,14 +210,64 @@ def _document_ouvert(sw, chemin: Path):
     return None
 
 
+_SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
+_MODULE_SW = None
+_MODULE_SW_TENTE = False
+
+
+def _module_sw():
+    """Module d'interfaces SolidWorks genere par makepy (comme le probe).
+
+    Mis en cache : EnsureModule ne tourne qu'une fois. None si pywin32
+    ou la typelib sont indisponibles (repli = objets bruts).
+    """
+    global _MODULE_SW, _MODULE_SW_TENTE
+    if _MODULE_SW_TENTE:
+        return _MODULE_SW
+    _MODULE_SW_TENTE = True
+    try:
+        from win32com.client import gencache
+
+        _MODULE_SW = gencache.EnsureModule(*_SLDWORKS_TLB)
+    except Exception:
+        _MODULE_SW = None
+    return _MODULE_SW
+
+
+def _as_idispatch(obj):
+    """IDispatch d'un objet COM (meme logique que le probe)."""
+    ole = getattr(obj, "_oleobj_", obj)
+    if hasattr(ole, "InvokeTypes"):
+        return ole
+    query = getattr(ole, "QueryInterface", None)
+    if not callable(query):
+        return obj
+    try:
+        import pythoncom
+
+        return query(pythoncom.IID_IDispatch)
+    except Exception:
+        return obj
+
+
 def _cast(obj, interface):
-    """Cast COM vers une interface SolidWorks (comme le probe) ; repli = objet tel quel."""
+    """Cast COM via les classes generees makepy, comme le probe.
+
+    win32com.client.CastTo echouait ici en silence (objet brut
+    PyIDispatch sans methodes) ; le probe instancie la classe
+    d'interface du module genere autour de l'IDispatch.
+    Repli = objet tel quel (les erreurs sont journalisees).
+    """
     if obj is None:
         return None
+    module = _module_sw()
+    if module is None:
+        return obj
+    cls = getattr(module, interface, None)
+    if cls is None:
+        return obj
     try:
-        import win32com.client
-
-        return win32com.client.CastTo(obj, interface)
+        return cls(_as_idispatch(obj))
     except Exception:
         return obj
 
