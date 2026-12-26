@@ -74,15 +74,16 @@ def direction_vue(array_data):
 def vers_feuille(array_mtv, array_vue, p_mm):
     """Point modele (mm) -> coordonnees feuille (metres) pour SelectByID2.
 
-    Meme mapping que le probe : feuille = origine(GetViewXform) +
-    point_vue * echelle(GetViewXform).
+    Meme mapping que le probe : feuille = origine(GetXform) +
+    point_vue * echelle(GetXform), en metres. array_vue =
+    [origine_x, origine_y, echelle] (GetXform, cf. _vues_plan).
     """
     pv = projette_xy(array_mtv, p_mm)
-    if pv is None or array_vue is None or len(array_vue) < 13:
+    if pv is None or array_vue is None or len(array_vue) < 3:
         return None
     try:
-        ox, oy = float(array_vue[9]), float(array_vue[10])
-        ech = float(array_vue[12])
+        ox, oy = float(array_vue[0]), float(array_vue[1])
+        ech = float(array_vue[2])
     except Exception:
         return None
     return (ox + pv[0] * ech, oy + pv[1] * ech)
@@ -137,15 +138,44 @@ def _com_get(obj, nom):
         return None, f"{type(exc).__name__}: {exc}"
 
 
-def _array_data(transform):
-    v, _err = _com_get(transform, "ArrayData")
-    if v is None:
+def _items(x):
+    """Normalise un SAFEARRAY/tuple COM sans eclater les scalaires.
+
+    Meme forme que _items du probe.
+    """
+    if x is None:
+        return []
+    if isinstance(x, (tuple, list)):
+        return list(x)
+    if isinstance(x, (str, bytes, bytearray)):
+        return [x]
+    try:
+        return list(x)
+    except Exception:
+        return [x]
+
+
+def _valeurs(x):
+    """Liste de float depuis un tableau COM ou un objet transform.
+
+    Accepte un tuple/list de nombres (retour pywin32 d'un SAFEARRAY)
+    ou un objet expose via ArrayData (IMathTransform).
+    """
+    if isinstance(x, (tuple, list)):
+        vals = x
+    else:
+        vals, _err = _com_get(x, "ArrayData")
+    if vals is None:
         return None
     try:
-        vals = [float(x) for x in v]
+        return [float(i) for i in vals]
     except Exception:
         return None
-    return vals if len(vals) >= 13 else None
+
+
+def _array_data(transform):
+    vals = _valeurs(transform)
+    return vals if vals is not None and len(vals) >= 13 else None
 
 
 def _connecter():
@@ -196,9 +226,11 @@ def _vues_plan(doc):
     """Vues du plan et leurs matrices (modèle→vue, vue→feuille).
 
     Casts d'interface comme le probe (IDrawingDoc puis IView) — sans
-    cast, GetViews/ModelToViewTransform peuvent rester inaccessibles
-    sur l'objet brut. Double voie : tableau GetViews, puis chaînage
-    GetFirstView/GetNextView. La feuille est exclue par son nom.
+    cast, les vues peuvent rester inaccessibles sur l'objet brut.
+    GetViews rend un groupe par feuille (1er element = vue feuille,
+    pattern du probe) ; repli GetFirstView/GetNextView. Matrices
+    lues comme le probe : GetViewXform (modele->vue), GetXform
+    (vue->feuille).
     Retourne (vues, erreurs) pour diagnostic.
     """
     vues = []
@@ -216,14 +248,24 @@ def _vues_plan(doc):
         nom = str(nom or etiquette)
         if nom_feuille and nom == nom_feuille:
             return
-        mtv_t, err1 = _com_get(v, "ModelToViewTransform")
-        mtv = _array_data(mtv_t)
-        vx_t, err2 = _com_get(v, "GetViewXform")
-        vx = _array_data(vx_t)
-        if mtv is None and err1:
-            erreurs.append(f"{nom} : ModelToViewTransform injoignable ({err1})")
-        if vx is None and err2:
-            erreurs.append(f"{nom} : GetViewXform injoignable ({err2})")
+        # Matrices lues comme le probe (valide sur poste reel) :
+        # modele->vue via GetViewXform (13 valeurs) ; vue->feuille via
+        # GetXform ([origine_x, origine_y, echelle], en metres).
+        # Repli modele->vue : propriete ModelToViewTransform (ArrayData).
+        tx_mtv, e_mtv = _com_get(v, "GetViewXform")
+        mtv = _array_data(tx_mtv)
+        if mtv is None:
+            tp_mtv, e_prop = _com_get(v, "ModelToViewTransform")
+            mtv = _array_data(tp_mtv)
+            if not e_mtv:
+                e_mtv = e_prop
+        tx_vx, e_vx = _com_get(v, "GetXform")
+        vx_vals = _valeurs(tx_vx)
+        vx = vx_vals[:3] if vx_vals is not None and len(vx_vals) >= 3 else None
+        if mtv is None:
+            erreurs.append(f"{nom} : matrice modele-vue illisible ({e_mtv or 'valeurs absentes'})")
+        if vx is None:
+            erreurs.append(f"{nom} : matrice vue-feuille illisible ({e_vx or 'valeurs absentes'})")
         vues.append({
             "nom": nom,
             "objet": v,
@@ -234,8 +276,32 @@ def _vues_plan(doc):
 
     raw, err = _com_get(drawing, "GetViews")
     if raw:
-        for i, v in enumerate(raw):
-            ajoute(v, f"Vue {i}")
+        # GetViews rend un groupe par feuille, dont le premier element
+        # est la vue feuille elle-meme (pattern du probe, valide sur
+        # poste reel). Si plusieurs feuilles, ne garder que la courante
+        # quand elle est identifiable par son nom.
+        groupes = []
+        for g in _items(raw):
+            if isinstance(g, (tuple, list)):
+                elements = _items(g)
+                feuille = elements[0] if elements else None
+                groupes.append((feuille, elements[1:]))
+            else:
+                groupes.append((None, [g]))
+        retenus = groupes
+        if nom_feuille and len(groupes) > 1:
+            courants = []
+            for feuille, elements in groupes:
+                nom_f = ""
+                if feuille is not None:
+                    nom_f, _ = _com_get(_cast(feuille, "IView"), "GetName2")
+                if str(nom_f or "") == nom_feuille:
+                    courants.append((feuille, elements))
+            if courants:
+                retenus = courants
+        for _feuille, elements in retenus:
+            for i, v in enumerate(elements):
+                ajoute(v, f"Vue {i}")
     if not vues:
         if err:
             erreurs.append(f"GetViews : {err}")
