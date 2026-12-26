@@ -2031,6 +2031,80 @@ enregistrée).
 
 ---
 
+## 58. Appel de taraudage natif, poche côté Y et entraxe de rainure (run terrain test 3 post-§57)
+
+Run terrain joint (plan 19 cotes, 16 posées ; PDF du
+plan après retouche manuelle du texte de filetage).
+Trois demandes/corrections :
+
+**1. Texte de taraudage au format HoleWizard natif**
+(demande utilisateur) : au lieu de
+« Trou taraudé G1/8<valeur Ø8,80> prof. 19,46 », les
+taraudages issus d'une feature HoleWizard reçoivent le
+texte d'appel SolidWorks
+`<hw-threaddesc> - 6H <HOLE-DEPTH> <hw-threaddepth>`
+(rendu : « G1/8 - 6H ↧ 19,46 », valeur Ø masquée —
+comme sur le PDF joint). Implémentation : le plan
+(`cotation_plan.py` §2) ajoute `thread_callout_text`
+quand `parent_feature_type` est HoleWizard (libellé
+court « G1/8 - 6H prof. 19.46 ») ; la pose écrit le
+texte entier via `IDisplayDimension.SetText(0, …)`
+(`swDimensionTextAll` : remplace tout le texte et
+masque la valeur — doc API), avec repli automatique
+sur l'ancien préfixe/suffixe littéral si l'écriture
+échoue. Filetages extérieurs et taraudages non
+HoleWizard inchangés (les jetons ne se résolvent que
+sur une vraie feature HoleWizard). Analyseur :
+`_plan_has_thread_cote` accepte le jeton
+`<hw-threaddesc>` dans le texte extrait (la
+désignation est portée par la feature) ; vérifié
+identique sur les 3 formes (ancien littéral, jetons,
+résolu « G1/8 - 6H ↧ 19,46 ») sur le JSON après pose
+terrain — la profondeur reste couverte par le repli
+existant (valeur du perçage + `<HOLE-DEPTH>`).
+
+**2. Côtés/positions poche en Y jamais posés** :
+cause = convention de signe de `v["dir"]`. C'est la
+3e ligne de R = direction **de vue** (observateur →
+modèle, vérifié sur le PDF : plan3, vue de côté
+depuis le côté ouvert +X, poche en traits pleins ;
+le filtre §56 `dot>0` excluait cette vue). Corrigé en
+`dot<0` (« observateur du côté ouvert »). Les
+profondeurs/positions Z gagnent aussi la vue de face
+au lieu de la coupe.
+
+**3. Entraxe de rainure 16 jamais sélectionné** :
+les variantes même-angle tombent dans le vide de la
+rainure ou sur les jonctions arc/ligne ambiguës.
+Ajout, en tête des variantes d'espacement, de paires
+**croisées aux extrêmes** le long de la mesure
+(milieux des arcs d'extrémité) — SolidWorks cote les
+centres des arcs/cercles sélectionnés ; la relecture
+de valeur protège le plan.
+
+**Validation** : nouveau `/tmp/test_pose58.py` (fausse
+COM : poche Y/Z en plan3 côté ouvert + profondeur en
+coupe ; entraxe 16 par milieux d'arcs avec registre
+d'arêtes réaliste excluant les jonctions ; SetText(0)
+exact pour le taraudage) OK ; suites pose45–48,
+openmethod40, aliceouvre42, pose53/55/57 OK,
+test_pose56 corrigé à la convention SW réelle
+(dir = direction entrante) OK ; test_pose50 échec
+analyseur inchangé (§54, attendu). Corpus : delta
+analyseur **0/36**, plans kinds/valeurs inchangés
+36/36 (seuls les libellés des taraudages HoleWizard
+changent). Manifeste §10 rehashé (`cotation_plan.py`
+1394 l., `cotation_pose.py` 1873 l.,
+`analyze_drawing.py` 4233 l.).
+
+Reste à confirmer au terrain : la résolution des
+jetons par `SetText(0)` sur une cote diamètre simple
+rattachée au trou HoleWizard (le PDF joint prouve la
+résolution en édition UI ; si SW refuse en API, le
+repli littéral s'applique et le journal le montre).
+
+---
+
 ## 8. Notes techniques
 
 - **Alice (LLM) peut reformuler/dropper des lignes** : toujours se fier aux findings du moteur.
