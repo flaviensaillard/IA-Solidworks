@@ -19,13 +19,33 @@ import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+# Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
+# copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
+# aucun tkinter/customtkinter n'est charge dans ces modes.
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze"):
+    if sys.argv[1] == "--alice-extract":
+        from solidworks_probe import main as _extract_main
+
+        raise SystemExit(_extract_main(sys.argv[2:], tool_name="solidworks_extractor"))
+    from analyze_drawing import main as _analyze_main
+
+    raise SystemExit(_analyze_main(sys.argv[2:]))
+
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 from PIL import Image
 
-APP_DIR = Path(__file__).resolve().parent
-LOGO_PATH = APP_DIR / "logo_application_round.png"
+APP_DIR = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent
+)
+_BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+LOGO_PATH = _BUNDLE_DIR / "logo_application_round.png"
+if not LOGO_PATH.is_file():
+    LOGO_PATH = APP_DIR / "logo_application_round.png"
 OLLAMA_URL = "http://localhost:11434/api/generate"
 
 SYSTEM_PROMPT = (
@@ -259,10 +279,14 @@ class AliceApp(ctk.CTk):
                         f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Extraction…",
                         "#2563eb",
                     )
+                    _extract_cmd = (
+                        [py_exe, "--alice-extract"]
+                        if getattr(sys, "frozen", False)
+                        else [py_exe, str(APP_DIR / "solidworks_extractor.py")]
+                    )
                     p1 = subprocess.run(
-                        [
-                            py_exe,
-                            str(APP_DIR / "solidworks_extractor.py"),
+                        _extract_cmd + [
+
                             str(drawing),
                             "--include-model-geometry",
                             "--out",
@@ -279,10 +303,14 @@ class AliceApp(ctk.CTk):
 
                     # Step 2: Offline deterministic analysis
                     self._set_status(f"{prefix}Analyse des règles : {drawing.name}…")
+                    _analyze_cmd = (
+                        [py_exe, "--alice-analyze"]
+                        if getattr(sys, "frozen", False)
+                        else [py_exe, str(APP_DIR / "analyze_drawing.py")]
+                    )
                     p2 = subprocess.run(
-                        [
-                            py_exe,
-                            str(APP_DIR / "analyze_drawing.py"),
+                        _analyze_cmd + [
+
                             str(raw_json),
                             "--out",
                             str(report_json),
@@ -349,5 +377,11 @@ class AliceApp(ctk.CTk):
 
 
 if __name__ == "__main__":
+    try:
+        from multiprocessing import freeze_support
+
+        freeze_support()
+    except Exception:
+        pass
     app = AliceApp()
     app.mainloop()

@@ -92,7 +92,17 @@ def _check_iso2768m_redundant_tolerances(dims: list[dict[str, Any]]) -> list[dic
 
 def _check_material_treatment_compatibility(model_geom: dict[str, Any]) -> list[dict[str, Any]]:
     """Check material vs hand-entered treatment using regles_matiere_traitement.csv."""
-    rules_path = Path(__file__).resolve().parent / "regles_matiere_traitement.csv"
+    _candidates = []
+    if getattr(sys, "frozen", False):
+        _candidates.append(
+            Path(sys.executable).resolve().parent / "regles_matiere_traitement.csv"
+        )
+    _candidates.append(
+        Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        / "regles_matiere_traitement.csv"
+    )
+    _candidates.append(Path(__file__).resolve().parent / "regles_matiere_traitement.csv")
+    rules_path = next((p for p in _candidates if p.is_file()), _candidates[-1])
     if not rules_path.is_file():
         return []
     mat_texts: list[str] = []
