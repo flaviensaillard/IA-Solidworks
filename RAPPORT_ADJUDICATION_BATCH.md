@@ -985,6 +985,46 @@ compteur) ; dispatch analyse inchangé (pièce test 2-5 :
 7 findings hors info). À retester sur le PC Windows via
 le bouton « Mettre à jour Alice » + « Copier le journal ».
 
+## 37. Extraction cotation : 0 face lue (document référencé brut) ; activation pose détaillée
+
+Diagnostic sur le JSON source joint par l'utilisateur
+(``pièce test 3_cotation_src.json``) : boîte englobante
+correcte (1 solide, 100×100×50 via IBody2.GetBodyBox) MAIS
+24 avertissements « Face inspection failed: Membre
+introuvable » et des listes de faces toutes vides — d'où
+le plan à 3 cotes (encombrements seuls) malgré plusieurs
+usinages. Cause : cotation_extraction lisait le modèle
+référencé par les vues en dispatch dynamique brut
+(``typed=None``), et ces objets refusent la plupart des
+membres d'inspection des faces. Le probe, lui, caste tout
+via les classes générées makepy et passe sa fabrique
+``typed`` à l'extracteur — d'où des JSON complets en
+analyse. Correctif (même patron, fichiers du probe
+intacts) : fabrique typed + casts makepy dans
+cotation_extraction, document casté IModelDoc2 avant
+l'appel, et préférence pour le modèle pleinement ouvert
+de même chemin quand il existe.
+
+Côté pose, le même terrain §36 montrait des points feuille
+désormais justes mais une sélection toujours impossible,
+avec des activations en ``com_error`` sans détail. La
+pose essaie maintenant quatre formes d'appel
+(ActivateDoc3 3 args, ActivateDoc3 avec variante byref
+pour le paramètre erreurs, ActivateDoc2, dispatch
+dynamique), exceptions journalisées en détail (type +
+message COM), vérification du document actif après chaque
+essai ; _selectionne rapporte son détail d'échec
+(exception vs False) dans les [non posée].
+
+Validé hors SolidWorks sur faux objets COM reproduisant
+les formes terrain (extraction : référence muette, casts
+injectés, modèle ouvert préféré ; pose : Act3 en erreur,
+Act2 actif, détails de sélection) ; dispatch analyse
+inchangé (pièce test 2-5 : 7 findings hors info). À
+retester sur le PC Windows via le bouton « Mettre à jour
+Alice » + « Copier le journal » : le plan doit lister les
+Ø des usinages et les cotes doivent se poser.
+
 ---
 
 ## 8. Notes techniques
