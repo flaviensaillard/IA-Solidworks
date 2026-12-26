@@ -710,6 +710,36 @@ SolidWorks ; dispatch analyse inchangé (7 findings sur 2-5).
 À retester sur le PC Windows : si la pose échoue encore, le
 journal indiquera désormais l'erreur COM exacte par vue.
 
+## 28. Cotation pose : GetViews relu comme le probe (groupes par feuille, matrices GetViewXform/GetXform)
+
+Retour terrain (journal de pose, pièce test 3) : « Vue 0 :
+'tuple' object has no attribute 'ModelToViewTransform' » puis
+arrêt « aucune vue avec matrice exploitable ». Le probe
+révèle la vraie forme de GetViews : un groupe par feuille,
+dont le premier élément est la vue feuille elle-même. Le
+poseur itérait le tuple externe et prenait le groupe entier
+pour une vue. Deuxième écart, derrière celui-ci : les
+matrices étaient lues à l'envers — le poseur utilisait la
+propriété ModelToViewTransform et interprétait GetViewXform
+comme la transformation vue→feuille, alors que le probe
+(validé sur le poste) lit GetViewXform comme la matrice
+modèle→vue (13 valeurs) et GetXform comme la transformation
+vue→feuille (origine x/y + échelle). Correctif : dépliage
+des groupes (premier élément écarté = vue feuille ; fenêtre
+limitée à la feuille courante si elle est identifiable),
+matrices lues comme le probe avec repli sur la propriété
+ModelToViewTransform (ArrayData), erreurs journalisées par
+vue.
+
+Validé hors SolidWorks sur faux objets COM reproduisant la
+forme réelle (groupes imbriqués du terrain, mode plat,
+chaînage GetFirstView/GetNextView, multi-feuille) ; dispatch
+analyse inchangé (pièce test 2-5 : 7 findings hors info).
+À retester sur le PC Windows via le bouton « Mettre à jour
+Alice » (mécanisme de MAJ intouché) : le journal doit
+désormais lister les vues nommées puis les lignes
+[posée]/[non posée] par cote.
+
 ---
 
 ## 8. Notes techniques
