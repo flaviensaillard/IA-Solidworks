@@ -258,15 +258,6 @@ def main(argv=None) -> int:
               "puis reclique sur « Coter le plan ».")
         return 1
     ref_doc, ref_nom = _premier_modele_reference(doc)
-    if ref_doc is not None:
-        # Preferer le modele pleinement ouvert (meme chemin) au document
-        # reference par les vues : meme objet, pleinement accessible.
-        ref_chemin, _ = _com_get(ref_doc, "GetPathName")
-        if ref_chemin:
-            for cand_doc, _t_cand, cand_chemin in ouverts:
-                if cand_chemin and _norm_chemin(cand_chemin) == _norm_chemin(str(ref_chemin)):
-                    ref_doc = cand_doc
-                    break
     if ref_doc is None:
         ref_doc, ref_nom = _modele_ouvert_meme_nom(ouverts, chemin_plan)
         if ref_doc is not None:
@@ -287,6 +278,10 @@ def main(argv=None) -> int:
         mg = extract_model_geometry_evidence(ref_cast, ref_nom, typed=typed)
     except Exception as exc:
         print(f"Lecture de la géométrie du modèle échouée ({type(exc).__name__} : {exc}).")
+        return 1
+    if (mg.get("bounding_box") or {}).get("status") != "returned":
+        print("Lecture du modèle incomplète (boîte englobante non lue) : "
+              "extraction abandonnée — aucun plan dégradé ne sera construit.")
         return 1
 
     data = {
