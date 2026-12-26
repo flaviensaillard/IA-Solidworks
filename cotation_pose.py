@@ -776,21 +776,54 @@ def _nb_selectionnes(model):
 
 
 def _supprime_dimension(model, display) -> bool:
-    """Supprime une cote creee mais fausse (valeur relue non conforme).
+    """Supprime une cote creee mais fausse : chaine d'essais (§47).
 
-    Pattern SolidworksMCP (pitfall #30) : IAnnotation.Select3 ne
-    selectionne rien en liaison tardive ; on selectionne par
-    GetNameForSelection + type "DIMENSION", puis DeleteSelection2.
+    1) directe : appelee juste apres la creation, la cote est encore
+       l'unique selection -> DeleteSelection2 immediat ;
+    2) IAnnotation.Select2(False, 0) (Select3 ne selectionne rien en
+       liaison tardive — pitfall SolidworksMCP #30) ;
+    3) SelectByID2(nom de GetNameForSelection, "DIMENSION") puis
+       DeleteSelection2 — pattern pitfall #30.
+    Le terrain §46 a vu la methode 3 seule echouer 3 fois
+    (« NON supprimable ») : les Ø100 et le 70,34 etaient RESTES
+    sur le plan. Sans suppression fiable, aucun rejet ne sert.
     """
     if display is None:
         return False
     model = _late(model)
+    ext, _err = _com_get(model, "Extension")
+    if ext is None:
+        return False
+    ext = _late(ext)
+    _flag_members(ext, "DeleteSelection2")
+    # 1) directe : la cote creee est encore selectionnee
+    try:
+        if (_nb_selectionnes(model) or 0) == 1 and bool(ext.DeleteSelection2(0)):
+            _clear(model)
+            _pause(0.25)
+            return True
+    except Exception:
+        pass
+    # 2) Select2 sur l'annotation de la cote
+    try:
+        an = _late(display).GetAnnotation()
+        if an is not None:
+            an = _late(an)
+            _flag_members(an, "Select2")
+            if an.Select2(False, 0) and (_nb_selectionnes(model) or 0) >= 1:
+                _pause(0.25)
+                if bool(ext.DeleteSelection2(0)):
+                    _clear(model)
+                    _pause(0.25)
+                    return True
+    except Exception:
+        pass
+    # 3) nom de selection (pattern pitfall #30)
     sel_name = None
-    for expr in (lambda: display.GetNameForSelection(),):
-        try:
-            sel_name = expr()
-        except Exception:
-            sel_name = None
+    try:
+        sel_name = display.GetNameForSelection()
+    except Exception:
+        sel_name = None
     if not sel_name:
         try:
             an = display.GetAnnotation()
@@ -800,11 +833,7 @@ def _supprime_dimension(model, display) -> bool:
             sel_name = None
     if not sel_name:
         return False
-    ext, _err = _com_get(model, "Extension")
-    if ext is None:
-        return False
-    ext = _late(ext)
-    _flag_members(ext, "SelectByID2", "DeleteSelection2")
+    _flag_members(ext, "SelectByID2")
     for _essai in range(2):
         try:
             _clear(model)
@@ -821,7 +850,6 @@ def _supprime_dimension(model, display) -> bool:
         except Exception:
             pass
     return False
-
 
 def _place_texte(vue, pts, rang):
     """Position du texte de cote (metres feuille), hors de la vue si possible.
@@ -931,19 +959,23 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             continue
         cx, cy = _place_texte(vue, pts, rang)
         ok_crea, detail_crea, valeur, cree = _cree_dimension(model, kind, pts, cx, cy)
-        _clear(model)
-        _pause(0.25)
-        if not ok_crea:
-            dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
-            continue
-        if (attendu_mm is not None and valeur is not None
+        if (ok_crea and attendu_mm is not None and valeur is not None
                 and abs(valeur - float(attendu_mm)) > 0.05):
+            # AVANT tout _clear (§47) : la cote fraichement creee est
+            # encore l'unique selection — suppression directe possible.
             supprimee = _supprime_dimension(model, cree)
+            _clear(model)
+            _pause(0.25)
             etat = "supprimée" if supprimee else "NON supprimable (à retirer à la main)"
             dernier_statut = "insertion"
             dernier_detail = (f"valeur relue {valeur:.2f} mm != attendue "
                               f"{float(attendu_mm):.2f} mm — cote {etat}")
             dernier_nb = nb
+            continue
+        _clear(model)
+        _pause(0.25)
+        if not ok_crea:
+            dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
             continue
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
@@ -955,9 +987,12 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
     return dernier_statut, pts_r, dernier_nb, dernier_detail
 
 def _note_texte(model, vue, point_mm, texte: str) -> bool:
-    """Note de plan ancree pres d'un point (repli pour les filetages)."""
+    """Note de plan (filetage). Pattern SolidworksMCP.add_note :
+    IModelDoc2.InsertNote(texte) cree la note (l'argument est le TEXTE,
+    pas des coordonnees — notre §44 donnait des floats et recevait
+    None), puis IAnnotation.SetPosition la deplace au point voulu."""
     f = vers_feuille(vue, point_mm)
-    if f is None:
+    if f is None or not texte:
         return False
     # Decalage a l'exterieur du cercle pour ne pas recouvrir le trou.
     outline = vue.get("outline_mm") if isinstance(vue, dict) else None
@@ -969,25 +1004,25 @@ def _note_texte(model, vue, point_mm, texte: str) -> bool:
         if norme > 1e-9:
             nx = float(f[0]) + dx / norme * 0.015
             ny = float(f[1]) + dy / norme * 0.015
-    note = None
+    model = _late(model)
     try:
-        note = _late(model).InsertNote(nx, ny, 0.0)
+        _clear(model)
+        _pause(0.25)
+        note = model.InsertNote(str(texte))
     except Exception:
-        note = None
+        return False
     if note is None:
         return False
-    for cible in (_late(note), note):
-        try:
-            cible.Text = texte
-            return True
-        except Exception:
-            continue
-    return False
-
-
-# ----------------------------------------------------------------------
-# Pose des cotes du plan
-# ----------------------------------------------------------------------
+    try:  # la note existe : la placer pres du trou si possible
+        an = _late(note).GetAnnotation()
+        if an is not None:
+            an = _late(an)
+            _flag_members(an, "SetPosition")
+            an.SetPosition(float(nx), float(ny), 0.0)
+    except Exception:
+        pass
+    _pause(0.25)
+    return True
 
 def _faces_par_id(extraction: dict) -> dict:
     mg = extraction.get("model_geometry_evidence") or {}
@@ -1165,7 +1200,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 pt = pts_cercle[0]
                 texte = cote.get("designation") or ""
                 if cote.get("depth_mm"):
-                    texte += f", prof. {cote['depth_mm']:.2f}".replace(".", ",")
+                    prof_txt = f"{float(cote['depth_mm']):.2f}".replace(".", ",")
+                    texte += f", prof. {prof_txt}"
                 if pose(cote, vue, [pt], variantes=[[p] for p in pts_cercle],
                         attendu=rayon * 2.0):
                     if not _note_texte(model, vue, pt, texte):
