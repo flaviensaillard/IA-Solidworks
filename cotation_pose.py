@@ -190,22 +190,67 @@ def _connecter():
                       "Ouvre SolidWorks et le plan, puis reessaie.")
 
 
-def _document_ouvert(sw, chemin: Path):
+def _norm_chemin(p: str) -> str:
+    return str(p).replace("\\", "/").lower()
+
+
+def _basename_windows(p: str) -> str:
+    """Nom de fichier d'un chemin Windows, independamment de l'OS courant."""
+    s = str(p).replace("/", "\\")
+    return s.rsplit("\\", 1)[-1] if "\\" in s else s
+
+
+def _titre_sans_feuille(titre: str) -> str:
+    """'piece test 3 - Feuille1' -> 'piece test 3' (compare au stem du fichier)."""
+    t = str(titre).strip()
+    if " - " in t:
+        t = t.rsplit(" - ", 1)[0]
+    return t.lower()
+
+
+def _correspondance_plan(titre_doc, chemin_doc, chemin_cible: Path) -> bool:
+    """Le document ouvert est-il le plan cible ? Memes tolerances que
+    cotation_extraction : nom de fichier seul (pardon aux chemins courts
+    8.3), titre compare sans suffixe feuille ni extension, en egalite
+    stricte (pas de confusion 'piece test 3' / 'piece test 30')."""
+    if chemin_doc:
+        if _basename_windows(chemin_doc).lower() == chemin_cible.name.lower():
+            return True
+    if titre_doc and _titre_sans_feuille(titre_doc) == chemin_cible.stem.lower():
+        return True
+    return False
+
+
+def _documents_ouverts(sw):
+    """[(doc, titre, chemin), ...] des documents ouverts (diagnostic inclus)."""
     docs, _err = _com_get(sw, "GetDocuments")
     candidats = list(docs) if docs else []
     if not candidats:
         doc, _ = _com_get(sw, "ActiveDoc")
         if doc is not None:
             candidats = [doc]
-    cible = str(chemin).replace("\\", "/").lower()
-    stem = chemin.name.lower()
-    for doc in candidats:
-        p, _ = _com_get(doc, "GetPathName")
-        if p and str(p).replace("\\", "/").lower() == cible:
+    out = []
+    for d in candidats:
+        titre, _ = _com_get(d, "GetTitle")
+        chemin, _ = _com_get(d, "GetPathName")
+        out.append((d, str(titre or ""), str(chemin or "")))
+    return out
+
+
+def _document_ouvert(sw, chemin: Path):
+    """Document ouvert correspondant au plan, chemin exact d'abord.
+
+    La pose ecrit dans le plan : l'egalite de chemin normalise prime ;
+    les tolerances (nom de fichier, titre sans feuille) ne viennent
+    qu'en repli, comme dans cotation_extraction.
+    """
+    ouverts = _documents_ouverts(sw)
+    cible = _norm_chemin(str(chemin))
+    for doc, _titre, chemin_doc in ouverts:
+        if chemin_doc and _norm_chemin(chemin_doc) == cible:
             return doc
-    for doc in candidats:
-        t, _ = _com_get(doc, "GetTitle")
-        if t and str(t).lower().startswith(stem):
+    for doc, titre, chemin_doc in ouverts:
+        if _correspondance_plan(titre, chemin_doc, chemin):
             return doc
     return None
 
@@ -666,6 +711,10 @@ def main(argv=None) -> int:
     if doc is None:
         print(f"Plan non ouvert dans SolidWorks : {chemin_plan.name}. "
               "Ouvre-le dans SolidWorks puis relance la cotation.")
+        visibles = [f"{t or '?'} ({c or 'sans chemin'})"
+                    for _d, t, c in _documents_ouverts(sw)]
+        if visibles:
+            print("Documents ouverts vus par la pose : " + " ; ".join(visibles))
         return 1
 
     titre, _ = _com_get(doc, "GetTitle")
