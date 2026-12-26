@@ -210,7 +210,7 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
 | `alice_app.py` | `d070f4f5614a470a965ed7562a5b380f228901bd8c9809d95756d5d96c9b9c44` |
 | `cotation_plan.py` | `bc71d0c00e1fb438b0d5b2c1ace3de652331e71745d25cea859efd38cc184014` |
-| `cotation_pose.py` | `d5ed0266ddca96914faf4ea6463be38ac12dc322880ab8b5857b8af2e10e8d25` |
+| `cotation_pose.py` | `722d96c4a9841586d58aef2b8188d1ade2d3320c179f2ea001f7e37a7950ece8` |
 | `cotation_extraction.py` | `0b79225b4a2d5190e5f3d0189b9748617579b673adfe278b56e107948cc7144c` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
 | `alice.spec` | `ca9a9cdd8d6d2761a60ae3e7db4a52415e21096aeccf52fbf44069b2dd52f754` |

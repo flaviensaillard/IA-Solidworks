@@ -689,6 +689,27 @@ Validé hors SolidWorks : batterie de correspondances
 100 % verte ; dispatch sans SolidWorks toujours en échec propre.
 À retester sur le PC Windows (retour terrain).
 
+27. **Cotation pose : lecture des vues durcie (casts
+    d'interface)** : retour terrain — l'extraction depuis le
+    document ouvert fonctionne (plan calculé), mais la pose
+    s'arrêtait sur « Vues détectées : aucune ». Cause dans
+    `cotation_pose._vues_plan` : GetViews et les matrices
+    ModelToViewTransform/GetViewXform étaient lus sur l'objet
+    document brut (IModelDoc2), sans cast en IDrawingDoc/IView —
+    membres inaccessibles, liste de vues vide. Correctif fidèle
+    au probe : CastTo IDrawingDoc puis IView sur chaque vue,
+    double voie d'accès (tableau GetViews, puis chaînage
+    GetFirstView/GetNextView), exclusion de la feuille par son
+    nom (GetCurrentSheet), et erreurs COM journalisées par vue
+    au lieu d'un silence muet.
+
+Validé hors SolidWorks : faux objets COM simulés — les deux
+voies (GetViews et chaînage) retrouvent les vues avec leurs
+directions et excluent la feuille ; échec propre sans
+SolidWorks ; dispatch analyse inchangé (7 findings sur 2-5).
+À retester sur le PC Windows : si la pose échoue encore, le
+journal indiquera désormais l'erreur COM exacte par vue.
+
 ---
 
 ## 8. Notes techniques
