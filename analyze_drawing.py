@@ -2303,11 +2303,31 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             continue
         _chamfer_legs_done.add(_key)
         if not _value_present(_leg, dim_values_mm):
-            report["findings"].append({
-                "severity": "warning" if downgrade_machined_errors else "error",
-                "rule": "CHAMFER_DIMENSION_MISSING",
-                "message": f"Il manque la cote du chanfrein C{_fmt_g(_leg)} sur le plan.",
-            })
+            # Angle cote (« pièce test 2-6 »: appel Øx45° dont la valeur
+            # stockée est l'angle en radians, supplémentaire 135° =
+            # π − demi-angle du cône). « Øx45° » cote le chanfrein.
+            _angle_coted = False
+            _ha = _cone.get("half_angle_rad")
+            if isinstance(_ha, (int, float)):
+                for _d in dims:
+                    if _d.get("dimension_type_code") not in (3, -1) and _d.get("model_dimension_type_code") != 1:
+                        continue
+                    _raw = _d.get("system_value")
+                    if not isinstance(_raw, (int, float)):
+                        continue
+                    _rawf = float(_raw)
+                    _rad = _rawf if _rawf <= 3.15 else (math.radians(_rawf) if _rawf <= 360.0 else None)
+                    if _rad is None:
+                        continue
+                    if abs(_rad - float(_ha)) <= 0.01 or abs(_rad - (math.pi - float(_ha))) <= 0.01:
+                        _angle_coted = True
+                        break
+            if not _angle_coted:
+                report["findings"].append({
+                    "severity": "warning" if downgrade_machined_errors else "error",
+                    "rule": "CHAMFER_DIMENSION_MISSING",
+                    "message": f"Il manque la cote du chanfrein C{_fmt_g(_leg)} sur le plan.",
+                })
 
     # Fillets on revolved edges (toroidal faces; straight-edge fillets
     # are cylindrical and already handled in the diameter loop).
@@ -2381,6 +2401,42 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         and _sg[0] == _rev_axis
                         for _d in dims
                     )
+                    if not _longitudinal:
+                        # Vue longitudinale aussi lue par la cote de
+                        # longueur/profondeur d'un filetage cosmetique
+                        # (« pièce test 2-6 »: les cotes de la vue du
+                        # dessus n'ont aucune géométrie d'extrémités,
+                        # mais la longueur 3,0 du M6 n'a de sens qu'en
+                        # vue longitudinale — une vue en bout ne cote
+                        # que le diamètre nominal).
+                        _thread_blinds = [
+                            float(_ct["blind_depth_mm"])
+                            for _ct in model_threads
+                            if isinstance(_ct.get("blind_depth_mm"), (int, float))
+                            and _ct["blind_depth_mm"] > 0
+                        ]
+                        for _d in dims:
+                            if str(_d.get("view") or "") != _vname:
+                                continue
+                            if not _is_cosmetic_thread_dim(_d):
+                                continue
+                            _parts_tl = _d.get("display_text_parts") or {}
+                            _pfx_tl = str(_parts_tl.get("prefix") or "") if isinstance(_parts_tl, dict) else ""
+                            if (
+                                _d.get("diametric")
+                                or _d.get("dimension_type_code") in (3, 4, 5)
+                                or "<MOD-DIAM>" in _pfx_tl
+                                or "Ø" in _pfx_tl
+                                or "⌀" in _pfx_tl
+                            ):
+                                continue
+                            _v_tl = _dim_value_mm(_d)
+                            if _v_tl is not None and any(
+                                abs(float(_v_tl) - _b) <= max(TOL_MM, 0.05)
+                                for _b in _thread_blinds
+                            ):
+                                _longitudinal = True
+                                break
                     if _longitudinal:
                         report["findings"].append({
                             "severity": "warning" if downgrade_machined_errors else "error",

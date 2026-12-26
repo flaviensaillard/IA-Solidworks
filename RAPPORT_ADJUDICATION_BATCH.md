@@ -383,6 +383,24 @@ Validé sur JSON 2-5 réel : profondeur M4 et Ø supprimés, rayon R1
 présent ; sanity RD2/RD4 retirées (les findings reviennent) ; plaque
 2-2 delta zéro ; corpus **18 = 18, zéro delta** ; fixture **8/8**.
 
+13. **Pièce test 2-6 (vue de dessus ajoutée) — chanfrein coté reconnu,
+    trait d'axe de la vue 2 détecté** :
+    - **Chanfrein présent** : l'appel « Ø×45° » de la vue du dessus
+      stocke l'angle en radians (2,356 rad = π − π/4, supplémentaire
+      du demi-angle du cône) — la cote angulaire couvre désormais le
+      chanfrein, en plus de la patte axiale.
+    - **Trait d'axe vue 2** : les cotes de la vue du dessus n'ont
+      aucune géométrie d'extrémités (entités cosmétiques/silhouette) ;
+      la **longueur de filetage cotée** (3,0 = `BlindDepth` du modèle)
+      prouve la vue longitudinale — une vue en bout ne cote que le
+      nominal, qui seul ne déclenche pas.
+
+Validé : JSON 2-6 réel (reste le seul vrai trait d'axe de la vue du
+dessus), sanity sans appel chanfrein / sans cote de longueur,
+régression 2-5 inchangée (chanfrein + trait d'axe toujours signalés
+à juste titre), plaque 2-2 delta zéro, corpus **18 = 18, zéro
+delta**, fixture **8/8**.
+
 ---
 
 ## 8. Notes techniques
