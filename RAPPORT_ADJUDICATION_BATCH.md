@@ -1343,6 +1343,67 @@ de relancer : Alice ne supprime pas les cotes existantes
 (qu'elle n'a pas créées dans cette session), elle pose les
 siennes à côté — doublons sinon.
 
+## 46. Crash à l'impression du journal + leaders géants + Ø68 fantômes
+
+Retour terrain §45 (PNG joint) : Traceback
+UnicodeEncodeError sur '≠' (U+2260, hors cp1252) dans
+l'impression finale du journal. **Le plan était déjà
+enregistré et fermé** : le crash ne touchait que
+l'affichage du journal dans la console Alice — mais il
+cachait le détail des rejouées (supprimée ou non).
+
+Sur le PNG, trois problèmes distincts :
+
+- **Ø68 toujours présents dans la coupe, aux mêmes
+  positions qu'au §44** : ce sont les cotes fausses du
+  §44 **restées sur le plan** — Alice ne supprime que
+  les cotes qu'elle vient de créer dans la session.
+  Retest sans nettoyage = doublons et impression de
+  cotes « inutiles ».
+- **Leaders diagonaux géants** (vue principale et coupe) :
+  le repli historique des cotes à un point (diamètres)
+  déplaçait le texte au nord-ouest de 8 mm + 4 mm/rang ;
+  le rang cumulé par type de cote envoyait certains
+  textes à ~36 mm, la flèche traversant toute la vue.
+- **Ø10 d'axe X dimensionnés dans la coupe A-A** (trous
+  vus en long, flèches dans le vide) alors qu'une vraie
+  vue de face existe : la coupe a la même normale et
+  gagnait le choix par ordre de rencontre.
+
+Correctif pose :
+
+- **Crash Unicode** : '≠' remplacé par '!=' ASCII, plus
+  aucun caractère hors cp1252 dans le fichier, impression
+  du journal protégée (repli cp1252/replace) et stdout
+  en errors="replace" dès l'entrée de main.
+- **Diametres** : texte à 12 mm du point du cercle, vers
+  l'extérieur de la vue (prolongement centre→point),
+  leaders courts.
+- **Vues de face** : préférence aux vues hors coupe
+  (nom sans « coupe »/« section ») quand la normale
+  correspond ; repli sur la coupe seulement sinon.
+- **Espacements** : variantes bord-à-bord alignées
+  (même direction sur les deux circonférences — distance
+  inchangée, valeur relue toujours vérifiée), puis
+  mixtes, puis centres en dernier recours.
+- **Suppression** des cotes fausses : deuxième essai
+  sélection+suppression si le premier échoue.
+
+Validé hors SolidWorks sur faux COM (texte à 12,0 mm vers
+l'extérieur ; choix de vue face hors coupe ; espacement
+bord-à-bord = 16,00 conservé ; journal imprimable malgré
+≠/→ ; suites §40/§42/§45 repassées ; dispatch analyse
+inchangé, 2-5 : 7 hors info).
+
+**Retest obligatoire après nettoyage** : supprimer à la
+main TOUTES les cotes bleues posées par Alice (§44 et
+§45 : les deux Ø68 de la coupe, le 98,00, les doublons
+100/50/Ø10...) — clic sur chaque cote bleue puis Suppr,
+ou repartir de la sauvegarde du plan — AVANT de relancer
+« Coter le plan ». Sans ce nettoyage, le résultat
+superpose les anciennes cotes aux nouvelles et reste
+illisible, quel que soit le correctif.
+
 ---
 
 ## 8. Notes techniques
