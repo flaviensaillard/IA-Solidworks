@@ -1106,6 +1106,69 @@ hors info). À retester sur le PC Windows avec prudence
 sélection des entités côté pose (jamais encore réussie ;
 les lectures de la pose n'ont jamais tué SolidWorks).
 
+## 40. Changement de piste : la méthode des programmes libres
+
+Quatrième mort de SolidWorks pendant l'extraction (retour
+terrain après §39) : « Ouverture silencieuse du modèle
+impossible (RPC n'est pas disponible) », alors que le
+modèle venait d'être retrouvé parmi les documents ouverts.
+Diagnostic : notre §39 imposait Silent | ReadOnly
+(OpenDoc6) sur un modèle déjà ouvert — un second état
+lecture seule sur le document vivant de l'utilisateur est
+un conflit ; le probe, lui, ne s'autorise ReadOnly que
+parce qu'il refuse tout document déjà ouvert. À la demande
+expresse de l'utilisateur, la piste maison est abandonnée
+pour celle des programmes libres qui pilotent SolidWorks
+en Python sans mourir : SolidworksMCP-python
+(andrewbartels1) et Millwright (raylanlin), lues sur
+GitHub et adaptées à nos deux modules.
+
+Méthode copiée :
+
+- **Liaison tardive forcée** (les deux projets) :
+  GetActiveObject enveloppé par dynamic.Dispatch ; plus
+  aucun cast makepy pour l'application. Un cache gen_py
+  parasite rend sinon GetActiveObject imprévisible et
+  rejette les VARIANT byref (SolidworksMCP, issue réelle
+  documentée).
+- **OpenDoc6** : option Silent seule (1), sorties
+  erreurs/warnings en VARIANT(VT_BYREF|VT_I4), repli forme
+  simple si la première est refusée, retour None traité
+  par le document actif de même chemin (Millwright).
+- **ActivateDoc3** : même forme byref, titre puis stem
+  puis chemin, vérification du document actif par chemin
+  après chaque essai, raccourci si déjà actif.
+- **Pauses « settle »** (SolidworksMCP, pitfall #26 :
+  SolidWorks termine son travail UI dans sa boucle idle,
+  les appels en rafale le tuent) : 0,25 s entre opérations
+  COM, 1 s après les opérations de document.
+- **Pose d'une cote** (SolidworksMCP.add_dimension,
+  vérifié en réel sur SW 2025/2026) : ClearSelection,
+  activation de la vue (ActivateView — l'exemple officiel
+  Dassault fait de même), pick EDGE puis VERTEX au point
+  feuille (notre pose ne tentait que EDGE : les coins de
+  cote tombent sur des sommets), création par méthode
+  spécialisée selon le type et l'orientation feuille
+  (AddDiameterDimension2, AddRadialDimension2,
+  AddHorizontalDimension2, AddVerticalDimension2,
+  AddDimension2), valeur relue sur l'objet créé,
+  toggle swInputDimValOnCreate coupé pendant la pose
+  (sinon boîte « entrer la valeur »), rebuild unique
+  EditRebuild3 en fin au lieu du ForceRebuild
+  pré-sélection.
+
+Validé hors SolidWorks sur faux objets COM (ouverture
+Silent seul + copie refermée, document déjà ouvert jamais
+fermé, activation byref vérifiée, raccourci déjà-actif,
+pick EDGE→VERTEX, création horizontale avec « 100.00 mm
+relue ») ; dispatch analyse inchangé (pièce test 2-5 : 7
+findings hors info). Aucun fichier de vérification touché.
+À retester sur le PC Windows avec prudence (sauvegarde
+manuelle du plan d'abord) via le bouton « Mettre à jour
+Alice » : le journal doit maintenant montrer la valeur
+relue de chaque cote posée — c'est la preuve que
+SolidWorks a réellement créé la cote.
+
 ---
 
 ## 8. Notes techniques
