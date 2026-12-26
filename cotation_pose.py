@@ -1,10 +1,13 @@
 """Alice — pose des cotes du plan de cotation dans SolidWorks (phase 2).
 
-Se connecte a l'instance SolidWorks DEJA OUVERTE (GetActiveObject),
-retrouve le plan demande parmi les documents ouverts, pose chaque cote
-du plan produit par ``cotation_plan.py`` dans la vue adaptee (directions
-de vue lues en session via IView.ModelToViewTransform — meme convention
-que le probe), puis enregistre le plan cote sur lui-meme
+Se connecte a l'instance SolidWorks DEJA OUVERTE (GetActiveObject en
+liaison tardive forcee, pattern SolidworksMCP/Millwright), retrouve et
+active le plan (ActivateDoc3 byref verifie par chemin), puis pose chaque
+cote du plan produit par ``cotation_plan.py`` dans la vue adaptee :
+activation de la vue, pick EDGE puis VERTEX aux points feuille projetes,
+creation par methode specialisee (AddDiameterDimension2,
+AddHorizontalDimension2...) avec valeur relue, rebuild unique en fin,
+puis enregistrement du plan cote sur lui-meme
 (demande explicite de l'utilisateur : pas de copie ``_coté``,
 l'original est ecrase ; Ctrl+Z dans SolidWorks reste possible).
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+import time
 from pathlib import Path
 
 
@@ -141,9 +145,70 @@ def vecteur_perpendiculaire(axe):
 def _com_get(obj, nom):
     try:
         v = getattr(obj, nom)
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+    # Meme piege que cote extraction (Millwright sw_get) : en liaison
+    # tardive, un accesseur sans argument peut revenir deja invoque
+    # comme objet COM — jamais le rappeler.
+    if hasattr(v, "_oleobj_"):
+        return v, None
+    try:
         return (v() if callable(v) else v), None
     except Exception as exc:
         return None, f"{type(exc).__name__}: {exc}"
+
+
+def _flag_members(obj, *noms):
+    """Marque des methodes sur un dispatch tardif (SolidworksMCP/Millwright)."""
+    flag = getattr(obj, "_FlagAsMethod", None)
+    if not callable(flag):
+        return 0
+    n = 0
+    for nom in noms:
+        try:
+            flag(nom)
+            n += 1
+        except Exception:
+            pass
+    return n
+
+
+def _late(obj):
+    """Enveloppe un objet COM brut en liaison tardive (dynamic.Dispatch).
+
+    Pattern _as_com de SolidworksMCP : les objets des tableaux COM
+    (GetDocuments, GetViews...) arrivent en PyIDispatch brut illisible ;
+    l'enveloppe dynamique force la liaison tardive, seule acceptee par
+    les VARIANT byref (OpenDoc6, ActivateDoc3).
+    """
+    if obj is None:
+        return None
+    try:
+        import win32com.client
+
+        return win32com.client.dynamic.Dispatch(getattr(obj, "_oleobj_", obj))
+    except Exception:
+        return obj
+
+
+def _byref_int(valeur=0):
+    """VARIANT(VT_BYREF|VT_I4) pour les parametres [out] COM."""
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+
+        return VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, int(valeur))
+    except Exception:
+        return int(valeur)
+
+
+def _pause(secondes=0.25):
+    """Settle apres une operation COM (SolidworksMCP : 0,25 s, 1 s si document)."""
+    try:
+        if float(secondes) > 0:
+            time.sleep(float(secondes))
+    except Exception:
+        pass
 
 
 def _items(x):
@@ -192,10 +257,31 @@ def _connecter():
     except Exception as exc:
         return None, f"pywin32 indisponible ({type(exc).__name__})."
     try:
-        return win32com.client.GetActiveObject("SldWorks.Application"), None
+        import pythoncom
+
+        try:
+            pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    try:
+        raw = win32com.client.GetActiveObject("SldWorks.Application")
     except Exception as exc:
         return None, (f"SolidWorks injoignable ({type(exc).__name__} : {exc}). "
                       "Ouvre SolidWorks et le plan, puis reessaie.")
+    # Liaison tardive forcee : indispensable pour ActivateDoc3 byref
+    # (SolidworksMCP/Millwright) ; un wrapper makepy parasite rejette
+    # les VARIANT et rend GetActiveObject imprévisible selon le cache.
+    sw = _late(raw)
+    _flag_members(sw, "GetDocuments", "ActiveDoc", "RevisionNumber",
+                  "ActivateDoc3", "SetUserPreferenceToggle")
+    for _tentative in range(10):
+        rev, _err = _com_get(sw, "RevisionNumber")
+        if rev:
+            break
+        _pause(0.5)
+    return sw, None
 
 
 def _norm_chemin(p: str) -> str:
@@ -239,6 +325,8 @@ def _documents_ouverts(sw):
             candidats = [doc]
     out = []
     for d in candidats:
+        d = _late(d)
+        _flag_members(d, "GetTitle", "GetPathName", "GetType")
         titre, _ = _com_get(d, "GetTitle")
         chemin, _ = _com_get(d, "GetPathName")
         out.append((d, str(titre or ""), str(chemin or "")))
@@ -294,46 +382,48 @@ def _doc_actif_est_le_plan(sw_cast, chemin_plan: Path) -> bool:
 def _active_le_plan(sw_cast, sw, titre, chemin_plan: Path):
     """Active le document plan ; retourne (ok, detail des essais).
 
-    ActivateDoc3 peut refuser silencieusement (retval False) selon le
-    format du nom, ou lever com_error selon la forme d'appel. On essaie
-    titre complet (« nom - Feuille1 ») puis stem seul, via ActivateDoc3
-    caste (3 args) puis dispatch dynamique — les seules formes deja
-    exercees sans incident au terrain. Les formes exotiques (variante
-    byref fabriquee, ActivateDoc2) sont retirees : suspectees d'avoir
-    tue SolidWorks en session live (§38), elles ne reviendront pas.
-    Verification du document reellement actif apres chaque essai.
-    Sans document actif, la selection par coordonnees echoue.
+    Methode copiee de SolidworksMCP (activate_document) : raccourci si le
+    plan est deja actif, sinon ActivateDoc3 en liaison tardive avec le
+    parametre Errors en VARIANT byref, nom = titre complet puis stem puis
+    chemin, verification du document reellement actif apres chaque essai
+    et pause document (1 s) apres succes. La liaison tardive + byref est
+    la forme live-verifiee chez SolidworksMCP/Millwright ; les formes
+    §36/§38 (cast 3 args sans byref, None nu, ActivateDoc2) ont toutes
+    echoue ou tue SolidWorks au terrain et ne reviennent pas.
     """
-    if _doc_actif_est_le_plan(sw_cast, chemin_plan):
-        return True, "déjà actif (aucun appel d'activation)"
+    app = sw if sw is not None else sw_cast
+    if _doc_actif_est_le_plan(app, chemin_plan):
+        return True, "deja actif (aucun appel d'activation)"
     candidats = []
     for cand in (str(titre or ""),
-                 str(titre or "").rsplit(" - ", 1)[0]):
+                 str(titre or "").rsplit(" - ", 1)[0],
+                 str(chemin_plan)):
         if cand and cand not in candidats:
             candidats.append(cand)
-    def formes(nom):
-        def act3():
-            return sw_cast.ActivateDoc3(nom, False, 0)
 
-        def act3_dyn():
-            return sw.ActivateDoc3(nom, False, 0, None)
-
-        return (("Act3", act3), ("Act3-dyn", act3_dyn))
+    def _essaie(nom):
+        try:
+            return app.ActivateDoc3(nom, False, 0, _byref_int())
+        except TypeError:
+            return app.ActivateDoc3(nom, False, 0, 0)
 
     essais = []
     for nom in candidats:
-        for label, fn in formes(nom):
-            try:
-                res = fn()
-            except Exception as exc:
-                essais.append(f"{nom!r} {label}: {type(exc).__name__} {str(exc)[:70]}")
-                continue
-            ret = res[0] if isinstance(res, (tuple, list)) and res else res
-            ok = _doc_actif_est_le_plan(sw_cast, chemin_plan)
-            essais.append(f"{nom!r} {label} -> {ret!r:.40} actif={'plan' if ok else 'non'}")
-            if ok:
-                return True, " ; ".join(essais)
+        try:
+            res = _essaie(nom)
+        except Exception as exc:
+            essais.append(f"{nom!r} ActivateDoc3-byref: {type(exc).__name__} {str(exc)[:70]}")
+            _pause(0.25)
+            continue
+        ret = res[0] if isinstance(res, (tuple, list)) and res else res
+        _pause(0.25)
+        ok = _doc_actif_est_le_plan(app, chemin_plan)
+        essais.append(f"{nom!r} ActivateDoc3-byref -> {'doc' if ret else ret!r:.40} actif={'plan' if ok else 'non'}")
+        if ok:
+            _pause(1.0)
+            return True, " ; ".join(essais)
     return False, " ; ".join(essais)
+
 
 
 _SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
@@ -524,16 +614,99 @@ def _callout_vide():
 
 
 def _selectionne(model, x_m, y_m, append: bool):
-    """SelectByID2 d'une arete ; retourne (ok, detail d'echec)."""
+    """SelectByID2 d'une arete, sinon d'un sommet ; (ok, detail d'echec).
+
+    Methode SolidworksMCP._pack_pick : a un point feuille donne, on essaie
+    d'abord "EDGE" puis "VERTEX" — une extremite de cote tombe souvent sur
+    un coin (sommet), pas sur le milieu d'une arete ; ne tenter que EDGE
+    faisait echouer toute la pose au terrain (§36).
+    """
     ext, err_ext = _com_get(model, "Extension")
     if ext is None:
         return False, f"Extension illisible ({err_ext})"
+    details = []
+    for kind in ("EDGE", "VERTEX"):
+        try:
+            res = ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
+                                  bool(append), 0, _callout_vide(), 0)
+        except Exception as exc:
+            details.append(f"{kind}: {type(exc).__name__} {str(exc)[:60]}")
+            continue
+        if res:
+            return True, ""
+        details.append(f"{kind}: False")
+    return False, " ; ".join(details)
+
+
+def _active_vue(model, nom_vue) -> None:
+    """Active la vue du plan (IDrawingDoc.ActivateView) avant de pointer.
+
+    Pattern de l'exemple officiel Dassault « Add Reference Dimension » et
+    de SolidworksMCP.insert_model_dimensions : la selection par
+    coordonnees feuille se fait dans le contexte de la vue active.
+    """
+    if not nom_vue:
+        return
     try:
-        res = ext.SelectByID2("", "EDGE", float(x_m), float(y_m), 0.0,
-                              bool(append), 0, _callout_vide(), 0)
-        return bool(res), ("" if res else "SelectByID2 a retourne False")
-    except Exception as exc:
-        return False, f"{type(exc).__name__}: {exc}"
+        drawing = _cast(model, "IDrawingDoc")
+        fn = getattr(drawing, "ActivateView", None)
+        if callable(fn):
+            fn(str(nom_vue))
+            _pause(0.25)
+    except Exception:
+        pass
+
+
+def _cree_dimension(model, kind, pts, cx, cy):
+    """Cree la cote par la methode specialisee (pattern SolidworksMCP).
+
+    diametre -> AddDiameterDimension2, rayon -> AddRadialDimension2,
+    segment horizontal/vertical -> AddHorizontal/VerticalDimension2,
+    sinon AddDimension2 aligne ; repli AddDimension2. La valeur est
+    relue sur l'objet cree (GetDimension2(0).SystemValue), comme
+    SolidworksMCP.add_dimension. Retourne (ok, detail valeur relue).
+    """
+    methodes = []
+    if len(pts) == 1:
+        if kind in ("diameter", "thread"):
+            methodes = ["AddDiameterDimension2", "AddDimension2"]
+        elif kind == "radius":
+            methodes = ["AddRadialDimension2", "AddDimension2"]
+        else:
+            methodes = ["AddDimension2"]
+    else:
+        dx = pts[-1][0] - pts[0][0]
+        dy = pts[-1][1] - pts[0][1]
+        if abs(dy) <= 1e-7 + 0.01 * abs(dx):
+            methodes = ["AddHorizontalDimension2", "AddDimension2"]
+        elif abs(dx) <= 1e-7 + 0.01 * abs(dy):
+            methodes = ["AddVerticalDimension2", "AddDimension2"]
+        else:
+            methodes = ["AddDimension2"]
+    dernier = ""
+    for nom_methode in methodes:
+        fn = getattr(model, nom_methode, None)
+        if not callable(fn):
+            dernier = f"{nom_methode}: absente"
+            continue
+        try:
+            res = fn(float(cx), float(cy), 0.0)
+        except Exception as exc:
+            dernier = f"{nom_methode}: {type(exc).__name__} {str(exc)[:60]}"
+            continue
+        if res is None or res is False:
+            dernier = f"{nom_methode}: retour vide"
+            continue
+        detail = ""
+        try:
+            dim = res.GetDimension2(0)
+            val, _err = _com_get(dim, "SystemValue")
+            if isinstance(val, (int, float)):
+                detail = f"{nom_methode}, {float(val) * 1000.0:.2f} mm relue"
+        except Exception:
+            detail = nom_methode
+        return True, detail
+    return False, dernier
 
 
 def _clear(model) -> None:
@@ -570,12 +743,14 @@ def _nb_selectionnes(model):
     return None
 
 
-def _pose_dimension(model, vue, points_mm, rang: int):
+def _pose_dimension(model, vue, points_mm, rang: int, kind="overall"):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
-    Retourne (statut, pts_feuille_m, nb_selectionnes, detail) : statut dans
-    "ok" | "selection" | "insertion" | "projection" — le journal
-    distingue ainsi une selection impossible d'un refus d'insertion.
+    Sequence copiee de SolidworksMCP.add_dimension : clear, activation de
+    la vue, pick EDGE puis VERTEX a chaque point feuille, compteur de
+    selection verifie, creation par methode specialisee selon le type et
+    l'orientation feuille du segment, valeur relue, pauses settle entre
+    operations. Retourne (statut, pts_feuille_m, nb_selectionnes, detail).
     """
     pts = []
     for p in points_mm:
@@ -584,11 +759,14 @@ def _pose_dimension(model, vue, points_mm, rang: int):
             return "projection", pts, None, ""
         pts.append(f)
     _clear(model)
+    _pause(0.25)
+    _active_vue(model, vue.get("nom"))
     for j, (x, y) in enumerate(pts):
         ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
         if not ok_sel:
             _clear(model)
             return "selection", pts, _nb_selectionnes(model), detail_sel
+        _pause(0.25)
     nb = _nb_selectionnes(model)
     if nb is not None and nb < len(pts):
         _clear(model)
@@ -605,13 +783,10 @@ def _pose_dimension(model, vue, points_mm, rang: int):
             cx, cy = mx, my + dec
     else:
         cx, cy = mx - dec * 0.7, my + dec * 0.7
-    try:
-        res = model.InsertDimension2(float(cx), float(cy), 0.0)
-    except Exception:
-        res = False
+    ok_crea, detail_crea = _cree_dimension(model, kind, pts, cx, cy)
     _clear(model)
-    return ("ok" if res else "insertion"), pts, nb, ""
-
+    _pause(0.25)
+    return ("ok" if ok_crea else "insertion"), pts, nb, detail_crea
 
 def _note_texte(model, vue, point_mm, texte: str) -> bool:
     """Note de plan ancree pres d'un point (repli pour les filetages)."""
@@ -696,9 +871,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
     def pose(cote, vue, points, note_extra=None):
         rang = rang_suivant(vue["nom"], cote["kind"])
-        statut, pts, nb, detail = _pose_dimension(model, vue, points, rang)
+        statut, pts, nb, detail = _pose_dimension(
+            model, vue, points, rang, kind=str(cote.get("kind") or ""))
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
+            if detail:
+                extra += f" [{detail}]"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
             return True
         if statut == "selection":
@@ -709,7 +887,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         elif statut == "projection":
             echec(cote, f"projection impossible dans « {vue['nom']} »")
         else:
-            echec(cote, f"InsertDimension2 refusé dans « {vue['nom']} »")
+            echec(cote, f"creation de la cote refusée dans « {vue['nom']} » ({detail})")
         return False
 
     centres_precedents: dict[str, tuple] = {}  # axe local -> dernier centre (positions)
@@ -885,19 +1063,31 @@ def main(argv=None) -> int:
 
     titre, _ = _com_get(doc, "GetTitle")
     journal.append(f"Document : {titre or chemin_plan.name}")
-    doc = _cast(doc, "IModelDoc2")  # ecritures en lie directe (classes makepy)
+    doc = _cast(doc, "IModelDoc2")  # lectures de vues + enregistrement (classes makepy)
     # Activer le document : indispensable pour la selection par coordonnees.
-    # Le wrapper makepy omet le parametre [out] Errors ; repli 4 arguments.
-    # Le resultat est journalise (l'ancien except: pass masquait l'echec).
-    sw_cast = _cast(sw, "ISldWorks")
-    act_ok, act_detail = _active_le_plan(sw_cast, sw, titre, chemin_plan)
+    # Methode SolidworksMCP : application en liaison tardive (sw vient de
+    # _connecter, deja enveloppe), ActivateDoc3 byref, verifie par chemin.
+    act_ok, act_detail = _active_le_plan(sw, sw, titre, chemin_plan)
     journal.append("Activation du plan : " + act_detail[:600])
     journal.append("Document actif après activation : " + ("oui" if act_ok else "NON"))
-    if _est_un_plan(doc):
-        try:  # reconstruire/tesseller : les aretes ne sont selectionnables par
-            doc.ForceRebuild3(True)  # coordonnees qu'apres un rebuild (Millwright)
-        except Exception:
-            pass
+    # swInputDimValOnCreate (10) : sans cela, la creation d'une cote peut
+    # ouvrir la boite "entrer la valeur" et bloquer le script (SolidworksMCP
+    # coupe ce toggle pendant l'automatisation, le restaure en fin).
+    pref_avant = None
+    try:
+        _flag_members(sw, "SetUserPreferenceToggle", "GetUserPreferenceToggle")
+        _getter_pref = getattr(sw, "GetUserPreferenceToggle", None)
+        if callable(_getter_pref):
+            _val_pref = _getter_pref(10)
+            if isinstance(_val_pref, bool):
+                pref_avant = _val_pref
+        sw.SetUserPreferenceToggle(10, False)
+        _pause(0.25)
+    except Exception:
+        pass
+    # Aucun ForceRebuild avant la selection (pattern SolidworksMCP : les
+    # vues d'un plan deja ouvert sont tessellees ; le rebuild se fait
+    # apres la pose, une seule fois, par EditRebuild3).
 
     vues, erreurs_vues = _vues_plan(doc)
     vues_ok = [v for v in vues
@@ -915,6 +1105,10 @@ def main(argv=None) -> int:
                 f"échelle={v.get('echelle')}")
     if not vues_ok:
         journal.append("[arrêt] aucune vue avec matrice exploitable : pose impossible.")
+        try:
+            sw.SetUserPreferenceToggle(10, True if pref_avant is None else pref_avant)
+        except Exception:
+            pass
         print("\n".join(journal))
         return 1
 
@@ -929,7 +1123,16 @@ def main(argv=None) -> int:
         + " ; types de cotes du plan : "
         + (", ".join(kinds) if kinds else "aucune"))
     poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal)
+    try:  # rebuild unique apres la pose (SolidworksMCP.insert_model_dimensions)
+        doc.EditRebuild3()
+        _pause(0.25)
+    except Exception:
+        pass
     enregistrer(doc, chemin_plan, journal)
+    try:
+        sw.SetUserPreferenceToggle(10, True if pref_avant is None else pref_avant)
+    except Exception:
+        pass
     print("\n".join(journal))
     return 0
 
