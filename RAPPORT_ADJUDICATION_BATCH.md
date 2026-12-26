@@ -2103,6 +2103,106 @@ rattachée au trou HoleWizard (le PDF joint prouve la
 résolution en édition UI ; si SW refuse en API, le
 repli littéral s'applique et le journal le montre).
 
+## 59. Pièce tournée test 2 : stations aux extrémités, filetage interne en coupe, chanfrein Ø×angle, rayon sur l'arc (run terrain post-§58)
+
+Run terrain joint (« pièce test 2 », tournée, axe X, bbox
+20×15×15 ; plan 16 cotes ; vues « Vue de mise en plan2 »
+profil X-Z et « Vue en coupe A-A » X-Y, échelle 5). Posées :
+7/16. Analyse après pose : **6 manquants**
+(`CYLINDER_DIAMETER_MISSING` M4 et M6, `THREAD_LENGTH_MISSING`
+M6, `CHAMFER_DIMENSION_MISSING` C0.8, `FILLET_DIMENSION_MISSING`
+R1, `MACHINING_DEPTH_MISSING` M4 prof. Z). Causes prouvées
+sur le journal de pose et les plans générés, correctifs :
+
+**1. Paires radiales : stations aux extrémités des tronçons.**
+Les points à mi-longueur sur une génératrice (Ø profil,
+filetage extérieur M6, tronçons intérieurs Ø3,3/Ø6) ne
+sélectionnent ni sommet (« VERTEX: False ») ni arête
+(« EDGE: False »), dans quelque direction radiale que ce
+soit — y compris dans le plan de la vue. Les générateurs
+(`cotation_plan.py`) émettent désormais les stations aux
+extrémités des tronçons (coins sélectionnables) en tête de
+variantes, puis une station rentrée (`inset = min(0.6,
+0.15·L)`) et le milieu ; le Ø profil utilise de même
+`[s0, s1, milieu]` × les deux directions du plan. Seuls les
+tronçons dont une extrémité tombait sur un coin étaient
+posés au run (§59 : Ø4,40 L2 en coupe).
+
+**2. Filetage interne M4 sans points.**
+Le générateur cherchait une face cylindrique coaxiale à
+|diamètre − nominal| ≤ 0,05 ; pour un taraudage interne
+HoleWizard, le perçage Ø3,3 ne passe pas ce filtre (faces
+3,3/4,4/6/10/15 pour un nominal de 4,0) → `points_mm = None`
+et pose refusée (« aucune vue de face » : l'alésage n'a pas
+de vue de face, seulement la coupe A-A). Règle commune
+génération/pose : le **perçage avant taraudage** (plus
+grand diamètre ≤ nominal + 0,05, sinon face la plus proche
+du nominal — le contre-alésage Ø4,4 n'est donc plus choisi
+pour M4) ; le tronçon apparié est cherché dans les tronçons
+extérieurs sinon intérieurs (`section_only = True`, pose
+limitée aux vues en coupe, secours profil M4 en coupe A-A) ;
+stations aux extrémités du tronçon. Le M6 recevait sa
+station au milieu du segment de face (x = −11,5), hors du
+tronçon fileté réel (−10…) : même calage sur le tronçon
+apparié. Profondeur M4 = 8,0 (appel HoleWizard §58).
+
+**3. Chanfrein C0,8 : paire à la grande extrémité.**
+La pose plaçait `origine ± reference_radius × u` avec `u`
+perpendiculaire arbitraire à l'axe : si `u` tombe dans la
+profondeur de la vue, la paire se replie sur l'axe (création
+refusée). Nouvelle pose conique : station décalée de la
+boîte axiale de la face vers l'extrême de la pièce (choisi
+par distances à la bbox), rayon
+`r_ref + boîte_axiale × tan(demi-angle)` (diamètre
+d'embouchure), directions essayées `u` puis `a × u` (la vue
+retenue est celle dont le plan contient la direction).
+Texte : préfixe « Ø », suffixe « × 45° ». Analyseur :
+un chanfrein conique est couvert si une cote égale le
+diamètre d'embouchure **et** porte l'angle (ou son
+supplément) dans préfixe/suffixe/appels de note ; « Ø »
+seul ne couvre pas (la jambe reste exigée).
+
+**4. Rayon R1 (congé toroïdal) : points sur l'arc.**
+La pose sélectionnait des points sur le cercle de rayon
+majeur+mineur → l'arête Ø15 était prise, valeur relue
+15,00 → cote supprimée. Nouvelle pose : points sur l'arc
+du tore à 45° (centre `origin + majeur·w`, `w ∈ ±u, ±v`,
+décalages `mineur·(w ± a)/√2`) en tête de variantes, puis
+les points tangents ; `_rayon_face` lit désormais
+`major_radius_mm`/`minor_radius_mm` des faces toroïdales
+(absents des clés cylindriques). Pour un congé cylindrique,
+le rayon extérieur vaut la valeur du rayon.
+
+**5. Overall Z en double (15 deux fois).**
+Les fractions de station (0,5/0,25/0,75/0,1/0,9) ne
+tombaient sur aucune arête sélectionnable de la bride Ø15
+étroite (x −15…−10 ; 0,25 = jonction tangente du congé).
+Grille densifiée : pas de 1/20 sur la boîte, hors ±0,02 des
+fractions initiales — les stations x = −14…−11 deviennent
+disponibles.
+
+Tests : `test_pose59.py` (les 11 cotes concernées du plan
+test 2 réel — 3 overall, M6, M4, chanfrein, R1, tronçon
+intérieur Ø3,30, Ø4,40/Ø10/Ø15 — créées dans les bonnes
+vues : plan2 pour radiales externes et profil, coupe A-A
+pour M4/tronçons intérieurs/Ø4,40 ; textes Ø×45° et jetons
+HoleWizard vérifiés) ; suites pose45–48, pose53, pose55,
+pose56, pose57, pose58, extract41, openmethod40,
+aliceouvre42 OK ; `test_pose50.py` échec **attendu §54**
+(8 findings poche/chanfrein/épaulements, inchangé) ;
+`test_secu38.py` échec **pré-existant** (identique sur la
+base `74b2f55` avant §59 : `rc == 1` sur COM mort simulé,
+hors scope §59) ; corpus analyseur delta **0/36** ;
+analyseur : Ø7,6 × 45° couvre le chanfrein C0,8, Ø seul
+non. Plan régénéré test 2 : mêmes 16 cotes, M4 reçoit ses
+points (Ø3,3 en coupe) et son appel natif.
+
+Reste à confirmer au terrain : plan vierge, cotes du run
+précédent retirées, bouton « Mettre à jour Alice » —
+attendu 16/16 posées et analyse à **0 manquant**. Lignes
+visibles uniquement (inchangé) : aucune cote sur lignes
+pointillées de formes cachées.
+
 ---
 
 ## 8. Notes techniques

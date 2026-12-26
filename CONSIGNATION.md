@@ -212,17 +212,17 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 
 | Fichier | SHA-256 |
 |---|---|
-| `analyze_drawing.py` | `06d4d4d1273aa74ef1c1a2ec715db3704c07492086eba2b888fe836aca8b2ed9` |
+| `analyze_drawing.py` | `573c175efc7605304597f67217251aaa4346dc5712f5fd1fedd2b6aacb343ca9` |
 | `solidworks_probe.py` | `d90086cfb97e9a2d383b26067c713c1a6a4b67b4a8ce6e6f47bf035b0ae512fe` |
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
 | `alice_app.py` | `138d44c283f92615d14595e9b75bbaa793cd577d7b88672da483af7fe3b7fb16` |
-| `cotation_plan.py` | `42141e31ef9de672ae23d99e1924659adae0c9fb8a8006c8608b892b93874a7f` |
-| `cotation_pose.py` | `e545436852d9a11347ed84f91f2eb2553e581dbebd32bf47374709ec85202762` |
+| `cotation_plan.py` | `12573bdd53167671c5dd49b57df4effc45daf7c7658eebf11ebdf3a4d708c136` |
+| `cotation_pose.py` | `e3cad16ed1e978be5913fbf2afd83c570722410f087d57aae34a101415ddfe79` |
 | `cotation_extraction.py` | `eb410cfebda731ea93339feb1b99ad5ef3112d04178ccde45a96370773cbc131` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
 | `alice.spec` | `ca9a9cdd8d6d2761a60ae3e7db4a52415e21096aeccf52fbf44069b2dd52f754` |
-| `RAPPORT_ADJUDICATION_BATCH.md` | `7fdfe3eefb80ba3a058d6ee5c4faa6c0e6532f672e747c1bd48695daeb17419d` |
+| `RAPPORT_ADJUDICATION_BATCH.md` | `86bc53626d84bf82e3e6bde98c4b04b63a71ff746be173ec5d3a54327e9c7a9e` |
 
 Vérification : `git show 48db0ac:<fichier> | sha256sum` — ou `git checkout 48db0ac`
 pour restaurer l'intégralité du code consigné.
