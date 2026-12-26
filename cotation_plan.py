@@ -137,6 +137,9 @@ def build_cotation_plan(data: dict) -> dict:
         return local_of_model[idx]
 
     cylindres = mg.get("cylindrical_faces") or []
+    planaires = mg.get("planar_faces") or []
+    max_mm = bbox.get("max_mm") or [float(min_mm[i] or 0.0) + float(size_xyz[i] or 0.0)
+                                    for i in range(3)]
     coniques = mg.get("conical_faces") or []
     toriques = mg.get("toroidal_faces") or []
     threads = mg.get("model_cosmetic_threads") or []
@@ -217,6 +220,47 @@ def build_cotation_plan(data: dict) -> dict:
             notes.append(f"Filetage {designation or '?'} non rattaché à un cylindre "
                          "(feature parente introuvable dans les faces cylindriques).")
 
+    # --- 3a) Rainures : paires de demi-cylindres d'une même feature --------
+    # Une rainure (oblongue) = 2 faces cylindriques en demi-cylindre
+    # (boîte transverse 2R × R), même feature, même rayon, axes
+    # parallèles. On la cote par sa LARGEUR (2R, entre les faces
+    # latérales planes), jamais par un Ø sur les extrémités (§53 :
+    # « la rainure a une largeur, elle n'a pas à m'indiquer Ø10 »).
+    slots = []
+    slot_face_ids = set()
+    _par_feat: dict[str, list] = {}
+    for f in cylindres:
+        if isinstance(f.get("diameter_mm"), (int, float)) and f.get("source_feature_name"):
+            _par_feat.setdefault(str(f["source_feature_name"]), []).append(f)
+    for _nom, _faces in _par_feat.items():
+        for _i in range(len(_faces)):
+            for _j in range(_i + 1, len(_faces)):
+                fa, fb = _faces[_i], _faces[_j]
+                if fa.get("face_id") in slot_face_ids or fb.get("face_id") in slot_face_ids:
+                    continue
+                if abs(float(fa["diameter_mm"]) - float(fb["diameter_mm"])) > 0.01:
+                    continue
+                aa = _norme(_vec3(fa.get("axis")) or (0.0, 0.0, 0.0))
+                ab = _norme(_vec3(fb.get("axis")) or (0.0, 0.0, 0.0))
+                if aa is None or ab is None:
+                    continue
+                if abs(abs(sum(aa[k] * ab[k] for k in range(3))) - 1.0) > 0.01:
+                    continue
+                boxa = fa.get("face_box_size_mm") or []
+                if len(boxa) != 3:
+                    continue
+                ax_idx = max(range(3), key=lambda k: abs(aa[k]))
+                trans = [k for k in range(3) if k != ax_idx]
+                r = float(fa["radius_mm"]) if isinstance(fa.get("radius_mm"), (int, float)) \
+                    else float(fa["diameter_mm"]) / 2.0
+                if r <= 0 or max(float(boxa[trans[0]]), float(boxa[trans[1]])) < 1.5 * r \
+                        or min(float(boxa[trans[0]]), float(boxa[trans[1]])) > 1.3 * r:
+                    continue
+                w_idx = trans[0] if float(boxa[trans[0]]) >= float(boxa[trans[1]]) else trans[1]
+                slots.append({"faces": [fa, fb], "r": r, "w_idx": w_idx, "ax_idx": ax_idx})
+                slot_face_ids.add(fa.get("face_id"))
+                slot_face_ids.add(fb.get("face_id"))
+
     # --- 3) Diamètres -------------------------------------------------------
     def couvert_par_filetage(cyl, diametre) -> str | None:
         src = cyl.get("source_feature_name") or ""
@@ -234,6 +278,8 @@ def build_cotation_plan(data: dict) -> dict:
         for f in g["faces"]:
             if _est_conge_cylindre(f):
                 continue
+            if f.get("face_id") in slot_face_ids:
+                continue  # extrémité de rainure : cotée en largeur (§53)
             d = f.get("diameter_mm")
             if not isinstance(d, (int, float)):
                 continue
@@ -373,6 +419,225 @@ def build_cotation_plan(data: dict) -> dict:
             f"Positions des centres non générées en v1 pour les groupes d'axe "
             f"{axes_autres} (v1 : perçages d'axe local Z uniquement).")
 
+    # --- 7) Formes planaires : rainure, poche, chanfrein plat, épaulements --
+    # Les faces planes ne portent pas de nom de feature dans l'extraction :
+    # on les reconnaît à leur géométrie (normales, offsets dans la bbox).
+    # Garde-fou : pièces de révolution exclues (leurs épaulements sont des
+    # marches d'arbre déjà couvertes par le profil, corpus §53).
+    def _avec(idx, val=1.0):
+        v = [0.0, 0.0, 0.0]
+        v[idx] = float(val)
+        return v
+
+    _off_exclues: dict[int, set] = {0: set(), 1: set(), 2: set()}
+    for sl in slots:
+        fa = sl["faces"][0]
+        r, w_idx, ax_idx = sl["r"], sl["w_idx"], sl["ax_idx"]
+        o = _vec3(fa.get("origin_mm")) or (0.0, 0.0, 0.0)
+        boxa = fa.get("face_box_size_mm") or [0.0, 0.0, 0.0]
+
+        def _pslot(axial_off, w_off, _o=o, _ax=ax_idx, _w=w_idx):
+            p = list(_o)
+            p[_ax] += float(axial_off)
+            p[_w] += float(w_off)
+            return [round(float(x), 4) for x in p]
+
+        _p1, _p2 = _pslot(0.0, -r), _pslot(0.0, r)
+        _v1 = [_pslot(float(boxa[ax_idx]), -r), _pslot(float(boxa[ax_idx]), r)]
+        dimensions.append({
+            "kind": "slot_width", "axis": local_of_model[w_idx],
+            "value_mm": round(2.0 * r, 4),
+            "label": f"Largeur rainure {_fmt_cote(2.0 * r)}",
+            "entities": [f.get("face_id") for f in sl["faces"]],
+            "points_mm": [_p1, _p2], "points_variantes_mm": [[_p1, _p2], _v1],
+            "measure_dir_mm": _avec(w_idx),
+        })
+        _off_exclues[w_idx].add(round(float(o[w_idx]) - r, 3))
+        _off_exclues[w_idx].add(round(float(o[w_idx]) + r, 3))
+
+    _est_tournee = any(str(f.get("source_feature_type") or "").startswith("Rev")
+                       for f in cylindres)
+    if not _est_tournee:
+        # --- Poche : coins = groupe de congés à axes parallèles ------------
+        _par_conge_feat: dict[str, list] = {}
+        for f in cylindres:
+            if _est_conge_cylindre(f) and f.get("source_feature_name"):
+                _par_conge_feat.setdefault(str(f["source_feature_name"]), []).append(f)
+        for _nom, _faces in _par_conge_feat.items():
+            if len(_faces) < 2:
+                continue
+            _axes = [_norme(_vec3(f.get("axis")) or (0.0, 0.0, 0.0)) for f in _faces]
+            if any(a is None for a in _axes):
+                continue
+            A = max(range(3), key=lambda k: abs(_axes[0][k]))
+            if any(abs(abs(sum(_axes[0][k] * a[k] for k in range(3))) - 1.0) > 0.01
+                   for a in _axes):
+                continue
+            B, C = [k for k in range(3) if k != A]
+            _rayons = [float(f["radius_mm"]) for f in _faces
+                       if isinstance(f.get("radius_mm"), (int, float))]
+            if not _rayons or max(_rayons) - min(_rayons) > 0.01:
+                continue
+            r = _rayons[0]
+            centres = [_vec3(f.get("origin_mm")) or (0.0, 0.0, 0.0) for f in _faces]
+            bmin, bmax = min(c[B] for c in centres) - r, max(c[B] for c in centres) + r
+            cmin, cmax = min(c[C] for c in centres) - r, max(c[C] for c in centres) + r
+            if bmax - bmin < 0.05 or cmax - cmin < 0.05:
+                continue
+            moyA = sum(c[A] for c in centres) / len(centres)
+            fond = None
+            for pl in planaires:
+                n = _norme(_vec3(pl.get("normal")) or (0.0, 0.0, 0.0))
+                oo = _vec3(pl.get("origin_mm")) or (0.0, 0.0, 0.0)
+                if n is None or abs(abs(n[A]) - 1.0) > 0.01:
+                    continue
+                off = float(oo[A])
+                if not (float(min_mm[A]) + 0.01 < off < float(max_mm[A]) - 0.01):
+                    continue
+                dist = abs(off - moyA)
+                if fond is None or dist < fond[0]:
+                    fond = (dist, off, pl)
+            if fond is None:
+                continue
+            fondA = fond[1]
+            extremeA = float(max_mm[A]) if fondA >= (float(min_mm[A]) + float(max_mm[A])) / 2.0 \
+                else float(min_mm[A])
+            prof = abs(extremeA - fondA)
+            bcen, ccen = (bmin + bmax) / 2.0, (cmin + cmax) / 2.0
+
+            def _pp(a_, b_, c_, _A=A, _B=B, _C=C):
+                v = [0.0, 0.0, 0.0]
+                v[_A], v[_B], v[_C] = float(a_), float(b_), float(c_)
+                return [round(x, 4) for x in v]
+
+            _ids = [f.get("face_id") for f in _faces]
+
+            def _ajoute(kind, valeur, pts, label, mdir, ents):
+                dimensions.append({
+                    "kind": kind, "axis": local_of_model[mdir],
+                    "value_mm": round(float(valeur), 4), "label": label,
+                    "entities": ents, "points_mm": pts,
+                    "points_variantes_mm": [pts], "measure_dir_mm": _avec(mdir),
+                })
+
+            _ajoute("pocket_depth", prof,
+                    [_pp(extremeA, bmax, ccen), _pp(fondA, bmax, ccen)],
+                    f"Profondeur poche {_fmt_cote(prof)}", A,
+                    _ids + [fond[2].get("face_id")])
+            _ajoute("pocket_size", bmax - bmin,
+                    [_pp(fondA, bmin, ccen), _pp(fondA, bmax, ccen)],
+                    f"Côté poche ({local_of_model[B]}) {_fmt_cote(bmax - bmin)}", B, _ids)
+            _ajoute("pocket_size", cmax - cmin,
+                    [_pp(fondA, bcen, cmin), _pp(fondA, bcen, cmax)],
+                    f"Côté poche ({local_of_model[C]}) {_fmt_cote(cmax - cmin)}", C, _ids)
+            if bmin - float(min_mm[B]) > 0.05:
+                _ajoute("pocket_gap", bmin - float(min_mm[B]),
+                        [_pp(extremeA, float(min_mm[B]), ccen), _pp(extremeA, bmin, ccen)],
+                        f"Position poche ({local_of_model[B]}) "
+                        f"{_fmt_cote(bmin - float(min_mm[B]))}", B, _ids)
+            if cmin - float(min_mm[C]) > 0.05:
+                _ajoute("pocket_gap", cmin - float(min_mm[C]),
+                        [_pp(extremeA, bcen, float(min_mm[C])), _pp(extremeA, bcen, cmin)],
+                        f"Position poche ({local_of_model[C]}) "
+                        f"{_fmt_cote(cmin - float(min_mm[C]))}", C, _ids)
+            _off_exclues[A].add(round(fondA, 3))
+            _off_exclues[B].update((round(bmin, 3), round(bmax, 3)))
+            _off_exclues[C].update((round(cmin, 3), round(cmax, 3)))
+
+        # --- Chanfrein d'angle plat (normale à deux composantes égales) -----
+        for pl in planaires:
+            n = _norme(_vec3(pl.get("normal")) or (0.0, 0.0, 0.0))
+            oo = _vec3(pl.get("origin_mm")) or (0.0, 0.0, 0.0)
+            if n is None:
+                continue
+            comps = [k for k in range(3) if abs(n[k]) > 0.3]
+            if len(comps) != 2:
+                continue
+            a, b = comps
+            if abs(abs(n[a]) - abs(n[b])) > 0.02:
+                continue
+            k = 3 - a - b
+            off = sum(n[i] * float(oo[i]) for i in range(3))
+            ca = float(min_mm[a]) if n[a] > 0 else float(max_mm[a])
+            cb = float(min_mm[b]) if n[b] > 0 else float(max_mm[b])
+            ya = (off - n[a] * ca) / n[b]
+            xb = (off - n[b] * cb) / n[a]
+            leg_a, leg_b = abs(ca - xb), abs(cb - ya)
+            if leg_a < 0.05 or leg_b < 0.05:
+                continue
+            angle_deg = math.degrees(math.atan2(leg_b, leg_a))
+            kmid = (float(min_mm[k]) + float(max_mm[k])) / 2.0
+
+            def _pc(av, bv, kv, _a=a, _b=b, _k=k):
+                v = [0.0, 0.0, 0.0]
+                v[_a], v[_b], v[_k] = float(av), float(bv), float(kv)
+                return [round(x, 4) for x in v]
+
+            _p1, _p2 = _pc(ca, ya, kmid), _pc(xb, cb, kmid)
+            dimensions.append({
+                "kind": "chamfer_flat", "axis": local_of_model[a],
+                "value_mm": round(leg_a, 4), "angle_deg": round(angle_deg, 3),
+                "label": f"Chanfrein d'angle {_fmt_cote(leg_a)} × {_fmt_cote(angle_deg)}°",
+                "entities": [pl.get("face_id")],
+                "points_mm": [_p1, _p2],
+                "points_variantes_mm": [[_p1, _p2],
+                                       [_pc(ca, ya, float(min_mm[k])), _pc(xb, cb, float(min_mm[k]))],
+                                       [_pc(ca, ya, float(max_mm[k])), _pc(xb, cb, float(max_mm[k]))]],
+                "measure_dir_mm": _avec(a),
+            })
+
+        # --- Épaulements : plans axiaux intérieurs hors poche/rainure -------
+        _epau_vus: set = set()
+        for pl in planaires:
+            n = _norme(_vec3(pl.get("normal")) or (0.0, 0.0, 0.0))
+            oo = _vec3(pl.get("origin_mm")) or (0.0, 0.0, 0.0)
+            if n is None:
+                continue
+            A = max(range(3), key=lambda i: abs(n[i]))
+            if abs(abs(n[A]) - 1.0) > 0.01:
+                continue
+            off = float(oo[A])
+            if not (float(min_mm[A]) + 0.01 < off < float(max_mm[A]) - 0.01):
+                continue
+            if round(off, 3) in _off_exclues.get(A, set()):
+                continue
+            # Épaulement = vraie marche (surface ≥ 10 % de la section de la
+            # bbox perpendiculaire) ; les micro-faces (fonds de perçage,
+            # 4116 : 8-13 mm²) ne sont pas des épaulements. Un même offset
+            # ne produit qu'une cote.
+            _cle_epau = (A, round(off, 3))
+            if _cle_epau in _epau_vus:
+                continue
+            _cross = float(size_xyz[(A + 1) % 3] or 0.0) * float(size_xyz[(A + 2) % 3] or 0.0)
+            _aire = pl.get("area_m2")
+            if not isinstance(_aire, (int, float)) or _cross <= 0 \
+                    or float(_aire) * 1e6 < 0.10 * _cross:
+                continue
+            _epau_vus.add(_cle_epau)
+            val = off - float(min_mm[A])
+            B, C = [kk for kk in range(3) if kk != A]
+            bmid = (float(min_mm[B]) + float(max_mm[B])) / 2.0
+            cmid = (float(min_mm[C]) + float(max_mm[C])) / 2.0
+
+            def _psh(av, bv, cv, _A=A, _B=B, _C=C):
+                v = [0.0, 0.0, 0.0]
+                v[_A], v[_B], v[_C] = float(av), float(bv), float(cv)
+                return [round(x, 4) for x in v]
+
+            _variantes = [[_psh(float(min_mm[A]), bv, cv), _psh(off, bv, cv)]
+                          for bv, cv in ((float(max_mm[B]), float(max_mm[C])),
+                                         (float(max_mm[B]), cmid),
+                                         (bmid, float(max_mm[C])),
+                                         (bmid, cmid))]
+            dimensions.append({
+                "kind": "shoulder_pos", "axis": local_of_model[A],
+                "value_mm": round(val, 4),
+                "label": f"Épaulement {local_of_model[A]} {_fmt_cote(val)}",
+                "entities": [pl.get("face_id")],
+                "points_mm": _variantes[0], "points_variantes_mm": _variantes,
+                "measure_dir_mm": _avec(A),
+            })
+
     notes.append("Vue de pose de chaque cote : à déterminer en session "
                  "SolidWorks (matrices modèle→vue absentes des JSON d'extraction).")
 
@@ -414,6 +679,12 @@ def render_plan_text(plan: dict) -> str:
     section("Filetages", "thread")
     section("Chanfreins", "chamfer")
     section("Congés", "radius")
+    _formes = [d for d in dims if d["kind"] in (
+        "slot_width", "pocket_depth", "pocket_size", "pocket_gap",
+        "chamfer_flat", "shoulder_pos")]
+    if _formes:
+        lignes.append("Rainure / poche / chanfrein plat / épaulements : "
+                      + " · ".join(d["label"] for d in _formes))
     positions = [d for d in dims if d["kind"] in ("position", "spacing")]
     if positions:
         lignes.append("Positions :")

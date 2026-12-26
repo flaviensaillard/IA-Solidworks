@@ -1335,6 +1335,23 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 variantes.append([source, centre])
                 pose(cote, vue, variantes[0], variantes=variantes)
 
+            elif kind in ("slot_width", "pocket_depth", "pocket_size",
+                          "pocket_gap", "chamfer_flat", "shoulder_pos"):
+                # Formes §53 : points calculés par le plan (arêtes réelles),
+                # vue contenant la direction mesurée.
+                variantes = cote.get("points_variantes_mm") or (
+                    [cote.get("points_mm")] if cote.get("points_mm") else [])
+                variantes = [[tuple(float(x) for x in p) for p in var]
+                             for var in variantes if var]
+                if not variantes:
+                    echec(cote, "points de pose absents du plan")
+                    continue
+                vue = choisit_vue(vues, cote.get("measure_dir_mm"), "profil")
+                if vue is None:
+                    echec(cote, "aucune vue de profil pour cet axe")
+                    continue
+                pose(cote, vue, variantes[0], variantes=variantes)
+
             else:
                 echec(cote, "type de cote inconnu")
         except Exception as exc:  # jamais fatal : on journalise et on continue
