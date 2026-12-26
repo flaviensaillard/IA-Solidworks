@@ -36,12 +36,12 @@ puis résumé). L'analyseur seul se lance en CLI sur un JSON déjà extrait
 
 | Fichier | Lignes | Rôle |
 |---|---:|---|
-| `alice_app.py` | 718 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
+| `alice_app.py` | 723 | GUI bureau (v1, un plan à la fois) : lance l'extracteur `--include-model-geometry`, puis l'analyseur, puis Ollama (`qwen2.5:7b`/`3b`) pour un résumé en français, vouvoiement « tu ». Aucune donnée ne quitte le poste. |
 | `solidworks_extractor.py` | 24 | CLI publique supportée de l'extracteur natif ; délègue à `solidworks_probe.main`. |
 | `solidworks_probe.py` | 7 940 | Extracteur COM SolidWorks : cotes (valeurs, types, préfixes `<MOD-DIAM>`/`R`/`Ø`, parenthèses), entités attachées (empreintes `reference_fingerprint_sha256`, extrémités `start_mm`/`end_mm` quand disponibles), vues, annotations/notes, GD&T, traits d'axe et marques de centre (`null_return` = aucun), lignes de vue. `main()` L7839. |
 | `solidworks_model_geometry.py` | 936 | Géométrie B-Rep du modèle (schéma **1.5.0**, L903) : faces cylindriques, planes, **coniques** (chanfreins, cônes de foret) et **toriques** (congés), filetages cosmétiques du modèle (sous-features `CosmeticThread`, désignation + `BlindDepth` + diamètre), bbox, profilés, soudé/multi-config. |
 | `analyze_drawing.py` | 3 875 | **Moteur de règles** : `analyze_drawing(data)` L1663, CLI `main()` L3820. Voir §3.4 et §4. |
-| `alice.spec` + `build_exe.bat` / `build_exe.ps1` | — | Packaging PyInstaller → `Alice.exe` (icône `alice.ico`, générée depuis le logo) ; voir `PACKAGING_EXE.md`. Modes enfants gelés `--alice-extract` / `--alice-analyze`, CSV surchargeable à côté de l'exe. |
+| `alice.spec` + `build_exe.bat` / `build_exe.ps1` | — | Packaging PyInstaller onedir → dossier `dist\Alice\` (`Alice.exe` + `_internal`, icône `alice.ico` générée depuis le logo) ; voir `PACKAGING_EXE.md`. Modes enfants gelés `--alice-extract` / `--alice-analyze`, CSV surchargeable à côté de l'exe. |
 | `regles_matiere_traitement.csv` | 10 règles | Compatibilités matière/traitement **modifiables par l'utilisateur** (familles acier/inox/cuivre… × traitements incompatibles). |
 | `iso2768_2_1989_classe_K.csv`, `modele_controle_iso2768_2_classe_K.csv` | — | Tables ISO 2768-2 classe K (tolérances géométriques générales). |
 | `iso286_*.csv` | — | Tables ISO 286 (écarts fondamentaux, grades IT) pour les cotes tolérancées. |
@@ -205,9 +205,9 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 | `solidworks_probe.py` | `d90086cfb97e9a2d383b26067c713c1a6a4b67b4a8ce6e6f47bf035b0ae512fe` |
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
-| `alice_app.py` | `131dd6781a9f7844a970f4a636b0775424213d3dbdfd1548c564a31737ef1245` |
+| `alice_app.py` | `4b2bd57c27cba90192f73e75f696c80056b4766b8e9d63d13bcb9168d870b394` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
-| `alice.spec` | `0ff0b0b19a3c000ff6a43048ec243ae1901892de8bc977e0aef97263f1f1360e` |
+| `alice.spec` | `ca9a9cdd8d6d2761a60ae3e7db4a52415e21096aeccf52fbf44069b2dd52f754` |
 | `RAPPORT_ADJUDICATION_BATCH.md` | `7fdfe3eefb80ba3a058d6ee5c4faa6c0e6532f672e747c1bd48695daeb17419d` |
 
 Vérification : `git show 48db0ac:<fichier> | sha256sum` — ou `git checkout 48db0ac`

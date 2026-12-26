@@ -13,5 +13,5 @@ py -3.11 -m PyInstaller --clean --noconfirm alice.spec
 if ($LASTEXITCODE -ne 0) { throw "Echec du build PyInstaller." }
 
 Write-Host ""
-Write-Host "OK : lance dist\Alice.exe"
+Write-Host "OK : lance dist\Alice\Alice.exe"
 Write-Host "(Ollama + modele doivent etre installes separement, comme aujourd'hui.)"

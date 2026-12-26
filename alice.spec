@@ -5,13 +5,15 @@ Build (sur le PC Windows) :
     py -3.11 -m PyInstaller --clean --noconfirm alice.spec
 ou double-clic sur build_exe.bat.
 
-ONEFILE = True  -> dist\Alice.exe (fichier unique, icône logo Alice)
-ONEFILE = False -> dist\Alice\Alice.exe + dossier _internal (démarrage plus rapide)
+ONEFILE = False -> dist\Alice\Alice.exe + _internal (defaut : demarrage direct,
+                    sans extraction temporaire — fiable face aux antivirus)
+ONEFILE = True  -> dist\Alice.exe (fichier unique ; extraction dans
+                    %TEMP%\_MEI a chaque lancement — sensible aux antivirus)
 """
 
 import os
 
-ONEFILE = True
+ONEFILE = False
 
 SPECDIR = os.path.dirname(os.path.abspath(SPEC))
 

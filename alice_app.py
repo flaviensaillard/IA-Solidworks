@@ -118,7 +118,10 @@ UPDATE_BRANCH = "arena/905b3414-ia-solidworks"
 
 
 def _find_repo_dir(start: Path) -> Path | None:
-    for cand in (start, start.parent):
+    # En exe onedir, l'exe vit dans dist\Alice\ : le depot est deux
+    # crans au-dessus. On remonte jusqu'a 4 parents pour couvrir les
+    # deux modes (onefile : dist\, onedir : dist\Alice\).
+    for cand in (start, *start.parents[:4]):
         if (cand / ".git").exists():
             return cand
     return None
@@ -142,7 +145,7 @@ def _update_plan(repo: Path, frozen: bool, build_prefix: list[str]) -> dict:
 
     En mode gele, le build vise un dossier d'attente (dist_new) car
     l'exe en cours d'execution ne peut pas etre ecrase directement ;
-    un script detache copie le nouveau binaire apres la fermeture.
+    un script detache copie le nouveau dossier apres la fermeture.
     """
     plan: dict = {
         "branch": UPDATE_BRANCH,
@@ -154,37 +157,39 @@ def _update_plan(repo: Path, frozen: bool, build_prefix: list[str]) -> dict:
             "-m", "PyInstaller", "--clean", "--noconfirm",
             "--distpath", str(plan["staging"]), "alice.spec",
         ]
-        plan["new_exe"] = plan["staging"] / "Alice.exe"
+        plan["exe_dir"] = plan["staging"] / "Alice"
     else:
         plan["build_cmd"] = build_prefix + [
             "-m", "PyInstaller", "--clean", "--noconfirm", "alice.spec",
         ]
-        plan["new_exe"] = repo / "dist" / "Alice.exe"
+        plan["exe_dir"] = repo / "dist" / "Alice"
     return plan
 
 
-def _restart_script(new_exe: Path, target_exe: Path) -> str:
+def _restart_script(staging_dir: Path, target_dir: Path) -> str:
     """Écrit le .bat temporaire de fin de MAJ et retourne son chemin.
 
-    Le .bat attend la fermeture d'Alice, copie le nouvel exe à la
-    place de l'ancien, puis le relance. On passe par un fichier
-    plutôt qu'une commande inline ``cmd /c "..."`` : les guillemets
-    imbriqués d'une commande inline sont mal interprétés par
-    cmd.exe (la cible de ``start`` se retrouve réduite à des
-    antislashs et Windows affiche « introuvable »).
+    Le .bat attend la fermeture d'Alice, copie le dossier du nouvel
+    exe (mode onedir : exe + _internal) à la place de l'ancien via
+    robocopy avec réessais (tant que des fichiers sont verrouillés
+    par l'ancien processus), puis relance. Pas de /MIR : les
+    fichiers présents dans la cible mais absents de la source
+    (raw_json, surcharges CSV éventuelles) sont conservés.
     """
     bat_path = Path(tempfile.gettempdir()) / "alice_update_restart.bat"
+    cible_exe = target_dir / "Alice.exe"
     lignes = [
         "@echo off",
         'set "n=0"',
         ":boucle",
         "set /a n+=1",
-        f'copy /Y "{new_exe}" "{target_exe}" >nul 2>&1 && goto lance',
+        f'robocopy "{staging_dir}" "{target_dir}" /E /NFL /NDL /NJH /NJS >nul',
+        "if %ERRORLEVEL% LSS 8 goto lance",
         "if %n% GEQ 20 goto lance",
         "ping -n 2 127.0.0.1 >nul",
         "goto boucle",
         ":lance",
-        f'start "" "{target_exe}"',
+        f'start "" "{cible_exe}"',
     ]
     contenu = "\r\n".join(lignes) + "\r\n"
     with open(bat_path, "w", encoding="cp1252", newline="") as f:
@@ -600,7 +605,7 @@ class AliceApp(ctk.CTk):
             frozen = bool(getattr(sys, "frozen", False))
             repo = _find_repo_dir(APP_DIR)
             if repo is None:
-                log("Dépôt Git introuvable à côté d'Alice (attendu : le dossier IA-Solidworks ou son sous-dossier dist).")
+                log("Dépôt Git introuvable à côté d'Alice (attendu : le dossier IA-Solidworks ou un de ses sous-dossiers dist ou dist\\Alice).")
                 log("Mets à jour manuellement depuis PowerShell dans ce cas.")
                 return False
             git_exe = _git_exe()
@@ -647,11 +652,11 @@ class AliceApp(ctk.CTk):
                 log("Échec de la reconstruction PyInstaller :")
                 log(err[-2500:] if err else "(aucune sortie)")
                 return False
-            log(f"Build OK : {plan['new_exe']}")
+            log(f"Build OK : {plan['exe_dir']}")
 
             if frozen and exe_path is not None:
                 log("Redémarrage d'Alice avec la nouvelle version…")
-                script = _restart_script(plan["new_exe"], exe_path)
+                script = _restart_script(plan["exe_dir"], exe_path.parent)
                 flags = (0x08000000 | 0x00000200) if sys.platform == "win32" else 0  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
                 subprocess.Popen(
                     ["cmd.exe", "/c", script],
@@ -661,7 +666,7 @@ class AliceApp(ctk.CTk):
                 self.after(400, self.destroy)
                 return True
             else:
-                log("Alice.exe est à jour dans dist\ — relance-le pour utiliser la nouvelle version.")
+                log("Alice.exe est à jour dans dist\\Alice\\Alice.exe — relance-le pour utiliser la nouvelle version.")
                 log("Redémarrage de la fenêtre sur le code à jour…")
                 try:
                     flags = (0x08000000 | 0x00000200) if sys.platform == "win32" else 0

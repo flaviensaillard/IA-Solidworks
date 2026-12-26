@@ -12,7 +12,7 @@ Double-clique **`build_exe.bat`** à la racine du dépôt (ou dans PowerShell :
 
 1. installe/met à jour `pyinstaller`, `customtkinter`, `pillow`, `pywin32` ;
 2. lance `py -3.11 -m PyInstaller --clean --noconfirm alice.spec` ;
-3. produit **`dist\Alice.exe`** (fichier unique, fenêtre graphique, icône logo).
+3. produit le dossier **`dist\Alice\`** (mode onedir : `Alice.exe` + `_internal`, fenêtre graphique, icône logo).
 
 Prérequis : Python 3.11 64 bits (`py -3.11`) fonctionnel — c'est déjà celui
 qui fait tourner l'extracteur aujourd'hui (COM SolidWorks via pywin32).
@@ -34,18 +34,23 @@ qui fait tourner l'extracteur aujourd'hui (COM SolidWorks via pywin32).
   et le modèle téléchargé sur le PC, sinon seul le résumé LLM manque
   (les findings déterministes restent produits et affichés/exportables…
   en fait le résumé retombe sur le texte brut du rapport).
-- **Premier lancement plus lent** (mode fichier unique : extraction temporaire
-  au démarrage) : normal. Windows Defender peut signaler un `.exe` non signé
-  la première fois (« Plus d'infos » → « Exécuter quand même ») : c'est un
-  exécutable PyInstaller maison, pas un produit signé.
-- **`raw_json\`** est créé **à côté de `Alice.exe`** (persistant, comme en
-  mode script) : c'est là que vivent les JSON d'extraction réutilisables.
+- **Mode onedir par défaut** : le build produit le dossier `dist\Alice\`
+  (exe + `_internal`) et non un fichier unique. C'est voulu : en mode
+  fichier unique, PyInstaller extrait les DLL dans `%TEMP%\_MEI` à chaque
+  lancement, et si l'antivirus bloque un fichier pendant l'extraction, le
+  lancement échoue (« Failed to load Python DLL »). En onedir, le démarrage
+  est direct et plus rapide. Windows Defender peut quand même signaler un
+  `.exe` non signé la première fois (« Plus d'infos » → « Exécuter quand
+  même ») : c'est un exécutable PyInstaller maison, pas un produit signé.
+- **`raw_json\`** est créé **à côté de `Alice.exe`** (donc dans
+  `dist\Alice\` en mode onedir), persistant comme en mode script : c'est
+  là que vivent les JSON d'extraction réutilisables.
 - **Règles matière modifiables sans rebuilder** : place un
-  `regles_matiere_traitement.csv` modifié **à côté de `Alice.exe`** — il
-  prendra le pas sur la copie embarquée.
-- Variantes : `ONEFILE = False` dans `alice.spec` produit un dossier
-  `dist\Alice\` (démarrage plus rapide, exe + `_internal`), utile si
-  l'antivirus rechigne sur le fichier unique.
+  `regles_matiere_traitement.csv` modifié **à côté de `Alice.exe`**
+  (dans `dist\Alice\`) — il prendra le pas sur la copie embarquée.
+- Variante : `ONEFILE = True` dans `alice.spec` produit un fichier unique
+  `dist\Alice.exe` — extraction temporaire au lancement, sensible aux
+  antivirus ; déconseillé sauf besoin d'un fichier unique à distribuer.
 
 ## Régénérer l'icône (optionnel)
 
@@ -70,3 +75,5 @@ SolidWorks/COM existent réellement. **Build Windows réussi le
 2026-12-21** (PyInstaller 6.22.3, Python 3.11.9 : `dist\Alice.exe`
 produit, icône copiée, hooks pywin32/customtkinter/PIL validés ;
 seul warning : `AppKit.framework` de darkdetect, macOS uniquement).
+**Depuis le correctif onedir (déc. 2026)**, le build produit
+`dist\Alice\Alice.exe` (voir « À savoir ») au lieu du fichier unique.

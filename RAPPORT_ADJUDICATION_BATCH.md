@@ -521,6 +521,35 @@ labels sans accents, retries, start) et ligne de lancement
 reconstruite saine ; dispatch gelé inchangé (7 findings sur
 2-5), analyseur non touché.
 
+20. **Packaging onedir par défaut (fin du mode onefile)** : après
+    la relance MAJ corrigée (§19), le lancement de l'exe échouait
+    avec « Failed to load Python DLL ... %TEMP%\_MEI...\python311.dll
+    — Le module spécifié est introuvable ». Cause classique du
+    onefile : extraction des DLL dans un dossier temporaire à
+    chaque lancement, interrompue par l'antivirus (Defender
+    verrouille les fichiers fraîchement extraits) ou un nettoyage
+    de %TEMP%. Correctif structurel : `ONEFILE = False` dans
+    alice.spec → le build produit le dossier `dist\Alice\`
+    (exe + `_internal`), lancement direct sans extraction.
+    Adaptation de la chaîne MAJ : `_update_plan` vise désormais
+    un dossier (`exe_dir` : `dist_new\Alice` en mode gelé,
+    `dist\Alice` en mode script) ; le .bat de fin de MAJ copie
+    le dossier entier via `robocopy /E` (sans /MIR : `raw_json\`
+    et surcharges CSV de l'utilisateur dans la cible sont
+    préservés) avec la même boucle de réessais, puis
+    `start "" "dist\Alice\Alice.exe"`. `_find_repo_dir` remonte
+    jusqu'à 4 parents (l'exe onedir vit dans dist\Alice\) pour
+    retrouver le dépôt depuis APP_DIR.
+
+Validé hors-GUI (build Windows impossible dans le sandbox) :
+contenu du .bat généré vérifié (robocopy, %ERRORLEVEL%, start,
+CRLF), `_find_repo_dir` simulé aux profondeurs onefile/onedir/
+script, `_update_plan` vérifié dans les deux modes, dispatch
+gelé inchangé (7 findings sur 2-5) ; l'analyseur n'est pas
+touché. Côté utilisateur : rebuild puis raccourci vers
+`dist\Alice\Alice.exe` ; les JSON d'extraction vivent
+désormais dans `dist\Alice\raw_json\`.
+
 ---
 
 ## 8. Notes techniques

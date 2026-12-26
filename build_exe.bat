@@ -24,6 +24,6 @@ exit /b 1
 :build_ok
 
 echo.
-echo OK : lance dist\Alice.exe
+echo OK : lance dist\Alice\Alice.exe
 echo Ollama et le modele doivent etre installes separement, comme aujourd'hui.
 pause
