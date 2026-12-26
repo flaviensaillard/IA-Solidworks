@@ -1266,6 +1266,38 @@ sélectionne le fichier et clique « Coter le plan » ; le
 journal se termine par « [fermé par Alice] » quand le
 cycle complet réussit.
 
+## 44. Premier cycle complet réussi, sélection en liaison tardive
+
+Retour terrain majeur : extraction réelle (8 faces
+cylindriques, 1 conique, 16 planaires ; 18 cotes au plan),
+Alice a ouvert le plan elle-même, activé, lu les vues,
+enregistré et fermé — aucun crash. Reste l'échec de
+sélection, mais cette fois avec un message précis et
+rassurant : « TypeError: The Python instance can not be
+converted to a COM object » sur EDGE comme VERTEX, pour les
+18 cotes. Cause : le callout VARIANT(VT_DISPATCH, None) de
+SelectByID2 n'est accepté qu'en liaison tardive ; notre
+sélection tournait sur le wrapper makepy early-bound du
+document (conservé pour les vues et l'enregistrement, qui
+fonctionnent), lequel refuse de convertir le VARIANT en
+objet COM. Même famille que le rejet byref des §40/§41.
+
+Correctif : toute la séquence de pose (ActivateView,
+SelectByID2, compteur de sélection, création spécialisée,
+note filetage, ClearSelection) passe par l'enveloppe
+tardive _late du même document — le pattern exact de
+SolidworksMCP._pack_pick/add_dimension. Les lectures de
+vues et l'enregistrement restent sur les casts makepy
+éprouvés au terrain.
+
+Validé hors SolidWorks (faux COM §40/§42 repassés ;
+dispatch analyse inchangé, pièce test 2-5 : 7 findings
+hors info) ; le faux COM ne peut pas reproduire le refus
+early/tardif, qui ne se jouera qu'au terrain. Si les picks
+répondent encore False (points hors arêtes), le journal le
+dira sans exception — et les points feuille déjà validés
+(centrés sur les vues) seront à ajuster.
+
 ---
 
 ## 8. Notes techniques
