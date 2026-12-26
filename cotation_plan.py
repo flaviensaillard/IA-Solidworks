@@ -512,34 +512,49 @@ def build_cotation_plan(data: dict) -> dict:
 
             _ids = [f.get("face_id") for f in _faces]
 
-            def _ajoute(kind, valeur, pts, label, mdir, ents):
+            def _ajoute(kind, valeur, pts, label, mdir, ents, variantes=None):
                 dimensions.append({
                     "kind": kind, "axis": local_of_model[mdir],
                     "value_mm": round(float(valeur), 4), "label": label,
                     "entities": ents, "points_mm": pts,
-                    "points_variantes_mm": [pts], "measure_dir_mm": _avec(mdir),
+                    "points_variantes_mm": variantes if variantes else [pts],
+                    "measure_dir_mm": _avec(mdir),
                 })
 
+            # Variantes aux COINS de la poche (sommets réels) en plus du
+            # milieu d'arête historique : un pick au milieu d'une arête
+            # projetée en point (arête parallèle à la vue) est fragile.
             _ajoute("pocket_depth", prof,
                     [_pp(extremeA, bmax, ccen), _pp(fondA, bmax, ccen)],
                     f"Profondeur poche {_fmt_cote(prof)}", A,
-                    _ids + [fond[2].get("face_id")])
+                    _ids + [fond[2].get("face_id")],
+                    variantes=[[_pp(extremeA, bv, cv), _pp(fondA, bv, cv)]
+                               for bv, cv in ((bmax, ccen), (bmax, cmin), (bmax, cmax),
+                                              (bmin, ccen), (bmin, cmin), (bmin, cmax))])
             _ajoute("pocket_size", bmax - bmin,
                     [_pp(fondA, bmin, ccen), _pp(fondA, bmax, ccen)],
-                    f"Côté poche ({local_of_model[B]}) {_fmt_cote(bmax - bmin)}", B, _ids)
+                    f"Côté poche ({local_of_model[B]}) {_fmt_cote(bmax - bmin)}", B, _ids,
+                    variantes=[[_pp(fondA, bmin, cv), _pp(fondA, bmax, cv)]
+                               for cv in (ccen, cmin, cmax)])
             _ajoute("pocket_size", cmax - cmin,
                     [_pp(fondA, bcen, cmin), _pp(fondA, bcen, cmax)],
-                    f"Côté poche ({local_of_model[C]}) {_fmt_cote(cmax - cmin)}", C, _ids)
+                    f"Côté poche ({local_of_model[C]}) {_fmt_cote(cmax - cmin)}", C, _ids,
+                    variantes=[[_pp(fondA, bv, cmin), _pp(fondA, bv, cmax)]
+                               for bv in (bcen, bmin, bmax)])
             if bmin - float(min_mm[B]) > 0.05:
                 _ajoute("pocket_gap", bmin - float(min_mm[B]),
                         [_pp(extremeA, float(min_mm[B]), ccen), _pp(extremeA, bmin, ccen)],
                         f"Position poche ({local_of_model[B]}) "
-                        f"{_fmt_cote(bmin - float(min_mm[B]))}", B, _ids)
+                        f"{_fmt_cote(bmin - float(min_mm[B]))}", B, _ids,
+                        variantes=[[_pp(extremeA, float(min_mm[B]), cv),
+                                    _pp(extremeA, bmin, cv)] for cv in (ccen, cmin, cmax)])
             if cmin - float(min_mm[C]) > 0.05:
                 _ajoute("pocket_gap", cmin - float(min_mm[C]),
                         [_pp(extremeA, bcen, float(min_mm[C])), _pp(extremeA, bcen, cmin)],
                         f"Position poche ({local_of_model[C]}) "
-                        f"{_fmt_cote(cmin - float(min_mm[C]))}", C, _ids)
+                        f"{_fmt_cote(cmin - float(min_mm[C]))}", C, _ids,
+                        variantes=[[_pp(extremeA, bv, float(min_mm[C])),
+                                    _pp(extremeA, bv, cmin)] for bv in (bcen, bmin, bmax)])
             _off_exclues[A].add(round(fondA, 3))
             _off_exclues[B].update((round(bmin, 3), round(bmax, 3)))
             _off_exclues[C].update((round(cmin, 3), round(cmax, 3)))

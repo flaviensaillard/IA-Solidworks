@@ -172,6 +172,23 @@ def _com_get(obj, nom):
         return None, f"{type(exc).__name__}: {exc}"
 
 
+class _ComMort(Exception):
+    """SolidWorks ne repond plus (Extension illisible / RPC) : arret propre.
+
+    Terrain §55 : apres 8 cotes posees, _com_get(model, "Extension")
+    echoue ("<unknown>.Extension") puis l'enregistrement part en
+    RPC unavailable — le serveur COM du document est mort/fige.
+    On cesse alors toute pose (au lieu de marteler tous les points)
+    et on journalise : les cotes deja posees sont conservees par la
+    sauvegarde intermediaire apres chaque pose reussie.
+    """
+
+
+def _est_com_mort(exc) -> bool:
+    t = str(exc or "")
+    return ("-2147023174" in t or "-2147023170" in t or "RPC" in t)
+
+
 def _flag_members(obj, *noms):
     """Marque des methodes sur un dispatch tardif (SolidworksMCP/Millwright)."""
     flag = getattr(obj, "_FlagAsMethod", None)
@@ -646,7 +663,7 @@ def _selectionne(model, x_m, y_m, append: bool):
     model = _late(model)
     ext, err_ext = _com_get(model, "Extension")
     if ext is None:
-        return False, f"Extension illisible ({err_ext})"
+        raise _ComMort(f"Extension illisible ({err_ext})")
     ext = _late(ext)
     _flag_members(ext, "SelectByID2")
     details = []
@@ -655,6 +672,8 @@ def _selectionne(model, x_m, y_m, append: bool):
             res = ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
                                   bool(append), 0, _callout_vide(), 0)
         except Exception as exc:
+            if _est_com_mort(exc):
+                raise _ComMort(f"{kind}: {exc}")
             details.append(f"{kind}: {type(exc).__name__} {str(exc)[:60]}")
             continue
         if res:
@@ -972,12 +991,15 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         _active_vue(model, vue.get("nom"))
         _pause(0.5)
         echec_sel = None
-        for j, (x, y) in enumerate(pts):
-            ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
-            if not ok_sel:
-                echec_sel = detail_sel
-                break
-            _pause(0.25)
+        try:
+            for j, (x, y) in enumerate(pts):
+                ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
+                if not ok_sel:
+                    echec_sel = detail_sel
+                    break
+                _pause(0.25)
+        except _ComMort as exc:
+            return "com_mort", pts, None, str(exc)
         if echec_sel is not None:
             _clear(model)
             dernier_statut = "selection"
@@ -1118,7 +1140,7 @@ def _rayon_face(face):
     return float(d) / 2.0 if isinstance(d, (int, float)) else None
 
 
-def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str]) -> None:
+def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None) -> None:
     frame = plan.get("frame") or {}
     axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
     centre_bbox = [(bbox_min[i] + bbox_max[i]) / 2.0 for i in range(3)]
@@ -1161,7 +1183,18 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             if detail:
                 extra += f" [{detail}]"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
+            if sauvegarde is not None:
+                try:  # sauvegarde intermediaire : une mort COM ulterieure ne perd rien
+                    sauvegarde()
+                except Exception:
+                    pass
             return True, detail
+        if statut == "com_mort":
+            journal.append(
+                f"[arrêt pose] {cote.get('label')} : SolidWorks ne répond plus "
+                f"({detail}) — pose interrompue pour ne pas aggraver l'état COM ; "
+                "les cotes déjà posées sont sauvées au fil de l'eau.")
+            raise _ComMort(str(detail))
         if statut == "selection":
             coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
             nb_txt = f"{nb} entité(s) sélectionnée(s) sur {len(pts)} ; " if nb is not None else ""
@@ -1354,6 +1387,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
             else:
                 echec(cote, "type de cote inconnu")
+        except _ComMort:
+            raise  # arret propre demande par pose() : ne pas marteler un COM mort
         except Exception as exc:  # jamais fatal : on journalise et on continue
             echec(cote, f"exception {type(exc).__name__} : {exc}")
 
@@ -1557,7 +1592,23 @@ def main(argv=None) -> int:
                     ("cylindrical_faces", "conical_faces", "toroidal_faces", "planar_faces"))
         + " ; types de cotes du plan : "
         + (", ".join(kinds) if kinds else "aucune"))
-    poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal)
+    def _checkpoint():
+        # Sauvegarde intermediaire silencieuse apres chaque cote posee :
+        # si SolidWorks meurt ensuite (terrain §55), le fichier conserve
+        # tout ce qui a ete pose jusque-la.
+        try:
+            return enregistrer(doc, chemin_plan, []) is not None
+        except Exception:
+            return False
+
+    try:
+        poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal,
+                    sauvegarde=_checkpoint)
+    except _ComMort as exc:
+        journal.append(
+            f"[arrêt pose] SolidWorks ne répond plus ({exc}) : les cotes restant "
+            "à poser sont abandonnées ; tente un enregistrement final, sinon "
+            "Ctrl+S manuel si le plan répond encore.")
     try:  # rebuild unique apres la pose (SolidworksMCP.insert_model_dimensions)
         doc.EditRebuild3()
         _pause(0.25)
