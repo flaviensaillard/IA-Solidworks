@@ -1922,6 +1922,115 @@ modèle 10 mm vs plan papier 5 mm (correction CAO).
 
 ---
 
+## 57. Cotation des pièces de révolution : tronçons, Ø en profil, radiaux, méplats
+
+Demande utilisateur : cotation impeccable des pièces
+tournées (taraudages, perçages, filetages, perçages/
+taraudages radiaux, rainures/gorges, méplats...). État
+antérieur (§56) : socle commun OK (encombrements,
+filetages/chanfreins coniques/congés toroïdaux), mais
+Ø uniquement en vue de face (cercle), aucune longueur
+de tronçon d'arbre, perçages radiaux non positionnés,
+positions limitées aux perçages d'axe local Z (v1).
+
+**Génération (`cotation_plan.py`, nouvelle section 8,
+gardée par détection d'axe de révolution : faces Rev*/
+toroïdales + groupe coaxial principal)** :
+
+- **profil axial par enveloppe** : bornes = offsets des
+  faces planes normales à l'axe (+ extrémités bbox) ;
+  chaque cylindre coaxial est apparié à un tronçon de
+  même longueur axiale (l'origine des faces Revolution
+  est l'origine du profil, pas une station). L'appariement
+  est arbitré par une **recherche locale** minimisant
+  longueur + **cohérence des aires d'épaulement**
+  (π/4·|Rg²−Rd²| extérieur, π·|Rg²−Rd²| intérieur) —
+  nécessaire sur les ambiguïtés (tronçons 50/53 mm,
+  tronçons composites 40+7=47) ;
+- **tronçons extérieurs** cotés en longueur (gorge =
+  tronçon de rayon localement minimal, libellé
+  « Largeur gorge »), **tronçons intérieurs** (alésages
+  étagés) marqués `section_only` — pose en coupe
+  uniquement (règle lignes visibles §56) ;
+- **Ø en profil** (`diameter_profil`, un par valeur) :
+  points sur génératrices opposées au milieu du tronçon,
+  préfixe Ø à la pose. Couverture filetage distinguée
+  externe (seul le cylindre fileté, Ø≈nominal) / interne
+  (perçage avant taraudage) — le nom de feature partagé
+  « Révolution1 » ne couvre plus tous les Ø ;
+- **encombrement axial retiré** quand la chaîne de
+  tronçons couvre toute la longueur (sinon surcotation
+  150 = 50+40+7+53 — vérifié par simulation analyseur :
+  `OVERDIMENSIONED_CHAIN` disparaît, aucun
+  `BBOX_DIM_MISSING`) ;
+- **perçages/taraudages radiaux** (axe perpendiculaire
+  sécant de l'axe) : position axiale depuis l'extrémité
+  la plus proche (points sur les cercles d'extrémité et
+  de bouche), profondeur borgne si fond plan détecté
+  (côté d'entrée arbitré par la boîte du cylindre),
+  points Ø/filetage en coupe ajoutés aux cotes §2/§3
+  existantes ; positions génériques §6 exclues pour ces
+  groupes (doublons) ; positions angulaires journalisées
+  non cotées ;
+- **longueur de filetage extérieur** : boîte axiale de la
+  face filetée quand aucun tronçon coté ne la donne
+  (valeur acceptée par `THREAD_LENGTH_MISSING`) ;
+- **méplats** : faces planes radiales coupant
+  l'enveloppe (garde-fous : paroi de clavette et fonds de
+  perçages radiaux exclus, aire ≥ 6 % du carré de la
+  corde) — largeur entre génératrices + hauteur
+  (surface opposée → méplat), dédupliqués par paires
+  opposées ; longueur axiale journalisée non cotée.
+
+**Pose (`cotation_pose.py`)** : branches `diameter`/
+`diameter_profil` et `thread` avec **secours profil**
+quand aucune vue de face n'existe (points du plan,
+méthode forcée par la direction mesurée, préfixe Ø ou
+désignation ; alésages internes en coupe) ; branche
+générique étendue (`turned_segment`, `thread_length`,
+`radial_hole_pos/depth`, `flat_width/height`) avec
+règles de vues : `face_normal_mm` → vue de face de la
+normale (méplat largeur), `plane_dir_mm` → vues
+contenant mesure + plan (radiaux, méplat hauteur),
+`section_only` → coupe uniquement.
+
+**Analyseur inchangé** : les cotes Ø en profil portent
+le préfixe Ø (déjà comptées par `_hoist_diam_mm`), les
+longueurs se rangent dans les pools par axe existants —
+delta corpus **0/36** vérifié.
+
+**Validation** : pièce tournée synthétique complète
+(arbre étagé + gorge + alésage étagé + radial taraudé +
+filetage extérieur + méplat + congé torique, 22 cotes)
+— plan exact et contrôle géométrique points/valeurs
+0 écart ; simulation analyseur d'un plan coté : Ø,
+tronçons, longueur de filetage, position/profondeur
+radiales et profondeurs d'alésage couverts, reste
+uniquement les artefacts de simulation (textes de
+filetage/congé/note ISO non simulés) ; corpus : plans
+modifiés **uniquement sur les 5 pièces tournées**
+(4113/4133/4143/4163/4172), prismatiques inchangés
+(test 3 toujours 19 cotes), temps de génération
+corpus 0,1 s. Tests : suites pose45–48, openmethod40,
+aliceouvre42, pose53/55/56 OK ; nouveau
+`/tmp/test_pose57.py` (fausse COM sans vue d'extrémité :
+Ø en profil avec secours, tronçons extérieurs en profil
+et intérieurs en coupe, radiaux et méplats dans leurs
+vues, refus propres sans coupe) OK. Manifeste §10
+rehashé (`cotation_plan.py` 1377 l., `cotation_pose.py`
+1838 l. ; analyseur inchangé).
+
+Limites connues (journalisées au plan) : positions
+angulaires des radiaux ; longueur axiale des méplats ;
+perçages axiaux décentrés sur pièce tournée (motif de
+bride) non positionnés ; enveloppe best-effort sur les
+anciennes extractions (4113, pièce soudée legacy :
+tronçons approximatifs, la relecture de pose protège
+le plan — échecs journalisés, jamais de cote fausse
+enregistrée).
+
+---
+
 ## 8. Notes techniques
 
 - **Alice (LLM) peut reformuler/dropper des lignes** : toujours se fier aux findings du moteur.
