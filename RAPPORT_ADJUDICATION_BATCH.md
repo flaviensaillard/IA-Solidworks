@@ -467,6 +467,20 @@ les deux sens (faces Revolution forcées → finding de retour ; faces
 delta ; plaque 2-2 **delta zéro** ; corpus **18 = 18, zéro delta** ;
 fixture **8/8**.
 
+17. **Paramètres dans Alice + bouton MAJ intégré** : bouton
+    « ⚙ Paramètres » dans l'en-tête ; le sélecteur de modèle IA
+    (Ollama) y déménage depuis la barre de contrôles. Le bouton
+    « Mettre à jour Alice » exécute en thread (journal dans la
+    fenêtre) : `git pull` de la branche, reconstruction
+    PyInstaller — en mode exe, build vers `dist_new\` (l'exe en
+    cours ne peut pas être écrasé) puis script détaché qui copie
+    le nouveau binaire après fermeture et relance Alice ; en mode
+    script, build direct vers `dist\`. Erreurs (git absent, pull
+    ou build en échec) journalisées sans crash.
+
+Helpers MAJ testés hors-GUI (stubs Tk) ; dispatch gelé inchangé ;
+analyseur non touché (corpus/plaque sans objet sur ce lot).
+
 ---
 
 ## 8. Notes techniques

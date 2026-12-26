@@ -12,6 +12,7 @@ Single-drawing workflow:
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,62 @@ def call_ollama(model: str, report: dict) -> str:
         ) from exc
 
 
+UPDATE_BRANCH = "arena/905b3414-ia-solidworks"
+
+
+def _find_repo_dir(start: Path) -> Path | None:
+    for cand in (start, start.parent):
+        if (cand / ".git").exists():
+            return cand
+    return None
+
+
+def _git_exe() -> str | None:
+    found = shutil.which("git")
+    if found:
+        return found
+    for cand in (
+        r"C:\Program Files\Git\cmd\git.exe",
+        r"C:\Program Files (x86)\Git\cmd\git.exe",
+    ):
+        if Path(cand).is_file():
+            return cand
+    return None
+
+
+def _update_plan(repo: Path, frozen: bool, build_prefix: list[str]) -> dict:
+    """Commandes de la MAJ integree : git pull puis rebuild PyInstaller.
+
+    En mode gele, le build vise un dossier d'attente (dist_new) car
+    l'exe en cours d'execution ne peut pas etre ecrase directement ;
+    un script detache copie le nouveau binaire apres la fermeture.
+    """
+    plan: dict = {
+        "branch": UPDATE_BRANCH,
+        "repo": repo,
+        "staging": repo / "dist_new",
+    }
+    if frozen:
+        plan["build_cmd"] = build_prefix + [
+            "-m", "PyInstaller", "--clean", "--noconfirm",
+            "--distpath", str(plan["staging"]), "alice.spec",
+        ]
+        plan["new_exe"] = plan["staging"] / "Alice.exe"
+    else:
+        plan["build_cmd"] = build_prefix + [
+            "-m", "PyInstaller", "--clean", "--noconfirm", "alice.spec",
+        ]
+        plan["new_exe"] = repo / "dist" / "Alice.exe"
+    return plan
+
+
+def _restart_script(new_exe: Path, target_exe: Path) -> str:
+    return (
+        f'ping -n 4 127.0.0.1 >nul & copy /Y "{new_exe}" "{target_exe}" >nul '
+        f'& start "" "{target_exe}"'
+    )
+
+
 class AliceApp(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
@@ -140,6 +197,10 @@ class AliceApp(ctk.CTk):
             self.logo_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=(64, 64))
             ctk.CTkLabel(header, image=self.logo_img, text="").pack(side="left", padx=(0, 14))
 
+        ctk.CTkButton(
+            header, text="⚙ Paramètres", width=120, command=self._open_settings
+        ).pack(side="right", padx=(0, 4))
+
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
@@ -166,9 +227,6 @@ class AliceApp(ctk.CTk):
         )
 
         self.model_var = ctk.StringVar(value="qwen2.5:7b")
-        ctk.CTkOptionMenu(
-            ctrl, variable=self.model_var, values=["qwen2.5:7b", "qwen2.5:3b"], width=120
-        ).pack(side="left", padx=6, pady=10)
 
         self.analyze_btn = ctk.CTkButton(
             ctrl, text="Analyser", width=110, state="disabled", command=self._start_analysis
@@ -383,6 +441,135 @@ class AliceApp(ctk.CTk):
             return
         Path(save_path).write_text(self.last_report_text, encoding="utf-8")
         messagebox.showinfo("Export réussi", f"Rapport enregistré dans :\n{save_path}")
+
+    def _open_settings(self) -> None:
+        win = ctk.CTkToplevel(self)
+        win.title("Paramètres — Alice")
+        win.geometry("520x560")
+        win.minsize(460, 420)
+        try:
+            if ICO_PATH.is_file():
+                win.iconbitmap(str(ICO_PATH))
+        except Exception:
+            pass
+
+        ctk.CTkLabel(
+            win, text="Modèle IA (Ollama local)", font=ctk.CTkFont(size=15, weight="bold")
+        ).pack(anchor="w", padx=20, pady=(16, 4))
+        ctk.CTkOptionMenu(
+            win, variable=self.model_var, values=["qwen2.5:7b", "qwen2.5:3b"], width=200
+        ).pack(anchor="w", padx=20, pady=(0, 4))
+        ctk.CTkLabel(
+            win,
+            text="Résumé des findings par Ollama (modèle à télécharger via ollama pull).",
+            text_color="gray",
+        ).pack(anchor="w", padx=20, pady=(0, 16))
+
+        ctk.CTkLabel(
+            win, text="Mise à jour d'Alice", font=ctk.CTkFont(size=15, weight="bold")
+        ).pack(anchor="w", padx=20, pady=(4, 4))
+        ctk.CTkLabel(
+            win,
+            text="Récupère la dernière version (git pull) puis reconstruit Alice.exe.\n"
+            "En mode exe, Alice se fermera et redémarrera automatiquement.",
+            text_color="gray",
+        ).pack(anchor="w", padx=20, pady=(0, 8))
+
+        log_box = ctk.CTkTextbox(win, height=170, wrap="word", font=ctk.CTkFont(size=11))
+        update_btn = ctk.CTkButton(
+            win, text="Mettre à jour Alice", command=lambda: self._start_update(win, update_btn, log_box)
+        )
+        update_btn.pack(anchor="w", padx=20, pady=(0, 10))
+        log_box.pack(fill="both", expand=True, padx=20, pady=(0, 16))
+        try:
+            win.transient(self)
+            win.grab_set()
+        except Exception:
+            pass
+
+    def _start_update(self, win, update_btn, log_box) -> None:
+        def _log(text: str) -> None:
+            def _append() -> None:
+                log_box.configure(state="normal")
+                log_box.insert("end", text + "\n")
+                log_box.see("end")
+                log_box.configure(state="disabled")
+
+            try:
+                win.after(0, _append)
+            except Exception:
+                pass
+
+        update_btn.configure(state="disabled")
+        threading.Thread(target=self._run_update, args=(_log,), daemon=True).start()
+
+    def _run_update(self, log) -> None:
+        try:
+            frozen = bool(getattr(sys, "frozen", False))
+            repo = _find_repo_dir(APP_DIR)
+            if repo is None:
+                log("Dépôt Git introuvable à côté d'Alice (attendu : le dossier IA-Solidworks ou son sous-dossier dist).")
+                log("Mets à jour manuellement depuis PowerShell dans ce cas.")
+                return
+            git_exe = _git_exe()
+            if not git_exe:
+                log("Git introuvable (PATH) : installe Git for Windows, ou mets à jour via PowerShell.")
+                return
+            if frozen:
+                py = shutil.which("py")
+                if py:
+                    build_prefix = [py, "-3.11"]
+                elif shutil.which("python"):
+                    build_prefix = ["python"]
+                else:
+                    log("Lanceur Python (py) introuvable : impossible de reconstruire l'exe.")
+                    return
+                exe_path = Path(sys.executable).resolve()
+            else:
+                build_prefix = [sys.executable]
+                exe_path = None
+            plan = _update_plan(repo, frozen, build_prefix)
+
+            log(f"Dépôt : {repo}")
+            log("Récupération de la dernière version (git pull)…")
+            p1 = subprocess.run(
+                [git_exe, "-C", str(repo), "pull", "origin", plan["branch"]],
+                capture_output=True, text=True,
+            )
+            tail = ((p1.stdout or "") + (p1.stderr or "")).strip()
+            if tail:
+                log(tail[-1500:])
+            if p1.returncode != 0:
+                log("Échec du git pull (conflits ou changements locaux ?) — rien n'a été reconstruit.")
+                return
+
+            log("Reconstruction de Alice.exe (quelques minutes)…")
+            p2 = subprocess.run(
+                plan["build_cmd"], cwd=str(repo), capture_output=True, text=True,
+            )
+            if p2.returncode != 0:
+                err = ((p2.stderr or "") + (p2.stdout or "")).strip()
+                log("Échec de la reconstruction PyInstaller :")
+                log(err[-2500:] if err else "(aucune sortie)")
+                return
+            log(f"Build OK : {plan['new_exe']}")
+
+            if frozen and exe_path is not None:
+                log("Redémarrage d'Alice avec la nouvelle version…")
+                script = _restart_script(plan["new_exe"], exe_path)
+                flags = 0
+                if sys.platform == "win32":
+                    flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+                subprocess.Popen(
+                    ["cmd.exe", "/c", script],
+                    creationflags=flags,
+                    close_fds=True,
+                )
+                self.after(400, self.destroy)
+            else:
+                log("Alice.exe est à jour dans dist\ — relance-le pour utiliser la nouvelle version.")
+        except Exception as exc:
+            log(f"Erreur pendant la mise à jour : {exc}")
 
 
 if __name__ == "__main__":
