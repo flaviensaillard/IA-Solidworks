@@ -451,6 +451,22 @@ de révolution 2-6 (une seule fois), sanity sans coupe RD2 ; plaque
 2-2 **delta zéro** ; corpus **18 = 18, zéro delta** ; fixture
 **8/8** ; régressions 2-4/2-5/2-6 sans delta.
 
+16. **24-019-4116 (bloc prismatique) — faux trait d'axe de révolution
+    supprimé** : la détection « pièce de révolution » se contentait de
+    2 cylindres coaxiaux ; sur ce bloc, le Ø4 et le M3 coaxial de la
+    même perforation suffisaient à exiger un trait d'axe sur la vue
+    longitudinale. Critère durci : au moins **2 faces coaxiales issues
+    d'une feature Revolution** (type ou nom, accents ignorés) sont
+    exigées — les vraies pièces validated (2-4/2-5/2-6 : 4 faces
+    Révolution1 coaxiales) restent détectées.
+
+Validé sur JSON 4116 réel : plus aucun finding (les axes des
+perçages/taraudages sont bien présents en coupe B-B) ; sanity dans
+les deux sens (faces Revolution forcées → finding de retour ; faces
+2-6 dé-sourcées → finding supprimé) ; régressions 2-5/2-6 sans
+delta ; plaque 2-2 **delta zéro** ; corpus **18 = 18, zéro delta** ;
+fixture **8/8**.
+
 ---
 
 ## 8. Notes techniques

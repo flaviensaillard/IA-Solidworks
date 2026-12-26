@@ -2482,9 +2482,34 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             _big = max(_coax_ok, key=lambda _c: float(_c["diameter_mm"]))
             try:
                 _coax_rev = [_c for _c in _coax_ok if _axes_coaxial(_big, _c)]
+
+                def _is_revolution_face(_c: dict) -> bool:
+                    import unicodedata
+
+                    def _fold(_t: str) -> str:
+                        return "".join(
+                            ch
+                            for ch in unicodedata.normalize("NFKD", _t)
+                            if not unicodedata.combining(ch)
+                        ).lower()
+
+                    return (
+                        "revol" in _fold(str(_c.get("source_feature_type") or ""))
+                        or "revol" in _fold(str(_c.get("source_feature_name") or ""))
+                    )
+
+                # A coaxial pair alone does NOT make a revolved part: a
+                # counterbored/tapped hole on a prismatic block also has
+                # coaxial faces (« 24-019-4116 »: Ø4 + M3 coaxial, bloc
+                # prismatique -> faux trait d'axe exige). A true revolved
+                # part carries several faces born from a Revolution
+                # feature (« pièce test 2-4/2-5 »: 4 faces Révolution1).
+                _rev_face_count = sum(
+                    1 for _c in _coax_rev if _is_revolution_face(_c)
+                )
                 _rev_axis = (
                     max(range(3), key=lambda _i: abs(float(_big["axis"][_i])))
-                    if len(_coax_rev) >= 2
+                    if len(_coax_rev) >= 2 and _rev_face_count >= 2
                     else None
                 )
             except (TypeError, ValueError, KeyError):
