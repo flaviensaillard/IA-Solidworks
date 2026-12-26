@@ -1616,52 +1616,23 @@ groupées — rendre l'analyseur exhaustif exigerait de le
 dégeler et de revalider le corpus : décision explicite
 de l'utilisateur, non prise ici.
 
-## 51. « Elle en oublie » : relevé exhaustif déterministe dans l'analyse
+## 52. §51 retiré à la demande de l'utilisateur
 
-Précision de l'utilisateur : sur un plan, Alice doit
-donner TOUTES les cotes X/Y manquantes par forme, les
-profondeurs Z, etc. — or l'analyseur, qui regroupe par
-valeur et par fonction (§49/§50), « en oublie »
-visiblement (une ligne Ø10 pour six faces, deux lignes
-de position globales, rien sur les espacements).
+Le relevé exhaustif déterministe ajouté au bouton
+Analyser au §51 (« ça ne me convient pas ») est
+**retiré le jour même** : helper `_releve_manquants`,
+son intégration après la rédaction IA et l'import `re`
+supprimés ; `alice_app.py` est restauré octet pour
+octet à son état pré-§51 (manifeste §10 restauré :
+138d44c2…, 936 lignes). Aucun autre fichier touché :
+l'analyseur gelé, la cotation §49 (congés en rayons,
+positions réelles) et le texte filetage §50 restent en
+place, de même que le relevé « Analyse après pose »
+du §48 dans « Coter le plan ».
 
-Plutôt que de dégelar l'analyseur (validation corpus à
-reprendre), le bouton **Analyser** ajoute désormais, sous
-la rédaction IA, un **relevé déterministe exhaustif**
-(`_releve_manquants` dans `alice_app.py`) : le plan de
-cotation du modèle (`build_cotation_plan`, déjà calculé
-pour « Coter le plan ») sert de liste attendue, et
-chaque cote est vérifiée contre les dimensions de
-l'extraction du plan — valeur (±0,06 mm), caractère
-diamétral/radial, axe du segment attaché pour les
-linéaires, textes (désignation de filetage, marqueur
-prof./depth + valeur, Ø.. / R.. écrits). Aucun
-regroupement, aucune rédaction : une ligne par cote
-manquante, avec sa forme (feature source).
-
-Résultats de validation hors SolidWorks :
-
-- plan vierge pièce test 3 : **12 manquantes sur 12**
-  (X100/Y100/Z50, G1/8, Ø10 Enlèv ×2, R2 Congé1, R5
-  Congé2, position X30 taraudage+Enlèv, position Y30
-  taraudage, espacements Y39/Y16 Enlèv) — exactement
-  l'exhaustivité demandée ;
-- plan simulé coté (12 cotes injectées façon probe) :
-  **0 manquante** ;
-- pièce 2-5 (plan humain volontairement incomplet) :
-  5 manquantes, cohérent avec les findings de
-  l'analyseur sur ce plan (filetages/chanfrein/congé non
-  cotés) ; Ø10/Ø15 de révolution acceptés en linéaire
-  de profil, comme l'analyseur.
-
-L'analyseur et ses findings groupés restent inchangés
-(corpus et dispatch intacts : 2-5 toujours 7 hors info) ;
-le relevé est un contrôle additionnel, pas un
-remplacement. Limite assumée : la présence se décide
-par valeur+axe+type — deux cotes de même valeur sur des
-axes différents peuvent se « couvrir » mutuellement si
-le segment attaché n'a pas de géométrie exploitable
-(§48 relevé après pose reste l'autre contrôle).
+Si un inventaire exhaustif des manquantes doit revenir
+un jour, ce sera sur demande explicite nouvelle — pas
+sous cette forme.
 
 ---
 
