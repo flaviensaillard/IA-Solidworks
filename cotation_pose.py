@@ -291,50 +291,34 @@ def _doc_actif_est_le_plan(sw_cast, chemin_plan: Path) -> bool:
     return bool(t) and " - " in str(t)  # titre de plan : « nom - Feuille… »
 
 
-def _variante_byref_int():
-    """VARIANT byref pour parametre [out] entier (ex. erreurs ActivateDoc3)."""
-    try:
-        import pythoncom
-        from win32com.client import VARIANT
-
-        return VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
-    except Exception:
-        return None
-
-
 def _active_le_plan(sw_cast, sw, titre, chemin_plan: Path):
     """Active le document plan ; retourne (ok, detail des essais).
 
     ActivateDoc3 peut refuser silencieusement (retval False) selon le
     format du nom, ou lever com_error selon la forme d'appel. On essaie
-    titre complet (« nom - Feuille1 »), stem seul, chemin complet et nom
-    de fichier, chacun via ActivateDoc3 (3 args, variante byref),
-    ActivateDoc2 puis dispatch dynamique — en verifiant le document
-    reellement actif apres chaque essai, exceptions journalisees.
+    titre complet (« nom - Feuille1 ») puis stem seul, via ActivateDoc3
+    caste (3 args) puis dispatch dynamique — les seules formes deja
+    exercees sans incident au terrain. Les formes exotiques (variante
+    byref fabriquee, ActivateDoc2) sont retirees : suspectees d'avoir
+    tue SolidWorks en session live (§38), elles ne reviendront pas.
+    Verification du document reellement actif apres chaque essai.
     Sans document actif, la selection par coordonnees echoue.
     """
+    if _doc_actif_est_le_plan(sw_cast, chemin_plan):
+        return True, "déjà actif (aucun appel d'activation)"
     candidats = []
     for cand in (str(titre or ""),
-                 str(titre or "").rsplit(" - ", 1)[0],
-                 str(chemin_plan),
-                 chemin_plan.name):
+                 str(titre or "").rsplit(" - ", 1)[0]):
         if cand and cand not in candidats:
             candidats.append(cand)
     def formes(nom):
         def act3():
             return sw_cast.ActivateDoc3(nom, False, 0)
 
-        def act3_byref():
-            return sw_cast.ActivateDoc3(nom, False, 0, _variante_byref_int())
-
-        def act2():
-            return sw_cast.ActivateDoc2(nom)
-
         def act3_dyn():
             return sw.ActivateDoc3(nom, False, 0, None)
 
-        return (("Act3", act3), ("Act3-byref", act3_byref),
-                ("Act2", act2), ("Act3-dyn", act3_dyn))
+        return (("Act3", act3), ("Act3-dyn", act3_dyn))
 
     essais = []
     for nom in candidats:
