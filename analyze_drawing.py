@@ -411,6 +411,11 @@ def _plan_has_thread_cote(desig: str | None, nominal_mm: Any, dims: list[dict[st
             re.sub(r"\s+", "", _joined).upper(),
         ):
             return True
+        if "HW-THREADDESC" in re.sub(r"\s+", "", _joined).upper():
+            # Appel HoleWizard natif (§58) : la designation est portee
+            # par la feature du modele, le texte extrait garde les
+            # jetons <hw-threaddesc> / <HOLE-DEPTH> / <hw-threaddepth>.
+            return True
         if _is_cosmetic_thread_dim(_d) and isinstance(_target, (int, float)):
             _v = _dim_value_mm(_d)
             if _v is not None and abs(float(_v) - float(_target)) <= TOL_MM:

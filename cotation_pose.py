@@ -800,7 +800,7 @@ def _nb_selectionnes(model):
     return None
 
 
-def _texte_cote(cree, prefixe=None, suffixe=None) -> bool:
+def _texte_cote(cree, prefixe=None, suffixe=None, tout=None) -> bool:
     """Ecrit prefixe/suffixe sur une cote fraichement creee (callout).
 
     IDisplayDimension.SetText(index, texte) — l'index suit l'enumeration
@@ -815,6 +815,16 @@ def _texte_cote(cree, prefixe=None, suffixe=None) -> bool:
     disp = _late(cree)
     _flag_members(disp, "SetText")
     ok = False
+    if tout:
+        # swDimensionTextAll (0) : texte entier remplace et valeur
+        # masquee (doc API) — les jetons HoleWizard <hw-...> sont
+        # resolus par SolidWorks depuis la feature (§58). Repli
+        # prefixe/suffixe litteral si l'appel echoue.
+        try:
+            disp.SetText(0, str(tout))
+            return True
+        except Exception:
+            pass
     try:
         if prefixe:
             disp.SetText(1, str(prefixe))
@@ -965,7 +975,7 @@ def _place_texte(vue, pts, rang):
 
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
-                    texte_prefix=None, texte_suffix=None,
+                    texte_prefix=None, texte_suffix=None, texte_all=None,
                     vertex_dabord=False, methode_forcee=None):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
@@ -1046,8 +1056,8 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         if not ok_crea:
             dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
             continue
-        if texte_prefix or texte_suffix:
-            if _texte_cote(cree, texte_prefix, texte_suffix):
+        if texte_all or texte_prefix or texte_suffix:
+            if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all):
                 detail_crea += " ; texte de cote posé"
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
@@ -1219,7 +1229,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
 
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
-             texte_prefix=None, texte_suffix=None,
+             texte_prefix=None, texte_suffix=None, texte_all=None,
              vertex_dabord=False, methode_forcee=None, journaliser=True):
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
@@ -1228,6 +1238,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             model, vue, points, rang, kind=str(cote.get("kind") or ""),
             attendu_mm=attendu, variantes=variantes,
             texte_prefix=texte_prefix, texte_suffix=texte_suffix,
+            texte_all=texte_all,
             vertex_dabord=vertex_dabord, methode_forcee=methode_forcee)
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
@@ -1351,6 +1362,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     echec(cote, "rayon du cylindre indéterminé")
                     continue
                 desig = cote.get("designation") or ""
+                appel_hw = cote.get("thread_callout_text") or None
                 suffixe = ""
                 if cote.get("depth_mm"):
                     prof_txt = f"{float(cote['depth_mm']):.2f}".replace(".", ",")
@@ -1379,6 +1391,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             cote, vue, [pt], variantes=[[p] for p in pts_cercle],
                             attendu=rayon * 2.0,
                             texte_prefix=desig or None, texte_suffix=suffixe or None,
+                            texte_all=appel_hw,
                             journaliser=not _a_profil or not _vues_prof)
                 if not ok_pose and _a_profil and _vues_prof:
                     for _i_v, _vue_p in enumerate(_vues_prof):
@@ -1386,6 +1399,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
                             attendu=rayon * 2.0,
                             texte_prefix=desig or None, texte_suffix=suffixe or None,
+                            texte_all=appel_hw,
                             vertex_dabord=True,
                             methode_forcee=_methode_depuis_mesure(
                                 _vue_p, cote.get("measure_dir_mm")),
@@ -1492,6 +1506,23 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             tuple(float(source[k]) + _sgn * rayon_source * (1.0 if k == _im else 0.0) for k in range(3)),
                             tuple(float(centre[k]) + _sgn * rayon_cible * (1.0 if k == _im else 0.0) for k in range(3)),
                         ])
+                if kind == "spacing" and rayon_source is not None and rayon_cible is not None:
+                    # Paires CROISEES aux extremes le long de la mesure :
+                    # milieux des arcs d'extremite de rainure. Les
+                    # variantes meme-angle tombent dans le vide de la
+                    # rainure ou sur les jonctions arc/ligne ambigues
+                    # (terrain test3 §58 : entraxe 16 jamais selectionne) ;
+                    # SolidWorks cote les centres des arcs/cercles designe.
+                    _im2 = int(axes_modele.get(axe_local, 0))
+                    _ps2 = _points_sur_cercle(source_face, rayon_source)
+                    _pc2 = _points_sur_cercle(face, rayon_cible)
+                    if _ps2 and _pc2:
+                        _slo = min(_ps2, key=lambda pp: pp[_im2])
+                        _shi = max(_ps2, key=lambda pp: pp[_im2])
+                        _clo = min(_pc2, key=lambda pp: pp[_im2])
+                        _chi = max(_pc2, key=lambda pp: pp[_im2])
+                        variantes[0:0] = [[_slo, _clo], [_slo, _chi],
+                                          [_shi, _clo], [_shi, _chi]]
                 variantes.append([source, centre])
                 pose(cote, vue, variantes[0], variantes=variantes)
 
@@ -1545,8 +1576,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     if u_f is not None:
                         # Vue de face du côté ouvert (l'observateur est du
                         # côté d'ouverture : poche visible en pleins traits).
+                        # Convention SW (§58, terrain test3 plan3) :
+                        # v["dir"] = 3e ligne de R = direction DE VUE
+                        # (observateur -> modele) ; observateur du cote
+                        # ouvert <=> dot(face_dir, dir) < 0.
                         cands += [v for v in _vues_face(fdir)
-                                  if _dot(u_f, v["dir"]) > 0]
+                                  if _dot(u_f, v["dir"]) < 0]
                     cands += [v for v in _vues_contenant(mdir) if _est_coupe(v)]
                     if not cands:
                         echec(cote, "ni vue du côté ouvert de la poche ni coupe "

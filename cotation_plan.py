@@ -250,12 +250,29 @@ def build_cotation_plan(data: dict) -> dict:
                 "parent_type": str(thr.get("parent_feature_type") or ""),
                 "groupe": g}
         threads_infos.append(info)
-        dimensions.append({
+        _dim_f = {
             "kind": "thread", "axis": g["axe_local"] if g else None,
             "designation": designation, "nominal_mm": nominal,
             "depth_mm": prof, "view": None, "entities": entites,
             "label": designation + (f" (prof. {_fmt_cote(prof)})" if prof else ""),
-        })
+        }
+        if "holewzd" in str(thr.get("parent_feature_type") or "").lower():
+            # Taraudage HoleWizard : appel natif SolidWorks (§58,
+            # demande utilisateur) — a la pose, SetText(All) ecrit les
+            # jetons <hw-...> que SW resout depuis la feature
+            # (<hw-threaddesc> = designation, - 6H = classe,
+            # <HOLE-DEPTH> = symbole de profondeur,
+            # <hw-threaddepth> = profondeur filetee).
+            _court = designation
+            for _pref in ("Trou taraudé ", "Taraudage ", "Filetage "):
+                if _court.startswith(_pref):
+                    _court = _court[len(_pref):].strip()
+                    break
+            _dim_f["label"] = f"{_court} - 6H" + (f" prof. {_fmt_cote(prof)}" if prof else "")
+            _dim_f["thread_callout_text"] = (
+                "<hw-threaddesc> - 6H <HOLE-DEPTH> <hw-threaddepth>"
+                if prof else "<hw-threaddesc> - 6H")
+        dimensions.append(_dim_f)
         if g is None:
             notes.append(f"Filetage {designation or '?'} non rattaché à un cylindre "
                          "(feature parente introuvable dans les faces cylindriques).")
