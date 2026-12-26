@@ -66,4 +66,7 @@ développement (libpython absente de cet environnement Linux ; le Python
 3.11 Windows standard inclut sa DLL) : le spec est vérifié
 syntaxiquement et la mécanique gelée testée en processus ; le build
 Windows se lance sur ton PC (2–4 minutes), seul endroit où
-SolidWorks/COM existent réellement.
+SolidWorks/COM existent réellement. **Build Windows réussi le
+2026-12-21** (PyInstaller 6.22.3, Python 3.11.9 : `dist\Alice.exe`
+produit, icône copiée, hooks pywin32/customtkinter/PIL validés ;
+seul warning : `AppKit.framework` de darkdetect, macOS uniquement).
