@@ -1764,6 +1764,58 @@ restent intacts. La rédaction IA affichera désormais
 aussi la poche, la largeur de rainure, le chanfrein
 d'angle et les épaulements quand ils manquent.
 
+## 55. Pose terrain §54 : mort COM en cours de pose — arrêt propre + sauvegarde au fil de l'eau
+
+Retour terrain du premier run « Coter le plan » après
+§53/§54 (pièce test 3) : les 8 premières cotes sont
+posées et relues correctement (encombrements 100/100/50,
+filetage G1/8 + texte sur la cote, R2, R5 ×4, positions
+30 X et 30 Y), puis **toutes les cotes suivantes**
+(espacements 39/16 et les 9 formes planaires §53)
+échouent en « sélection impossible » avec le détail
+`Extension illisible (AttributeError: <unknown>.Extension)`,
+et l'enregistrement final part en RPC unavailable
+(`-2147023174`). Diagnostic : l'échec se produit dès
+`_com_get(model, "Extension")` dans `_selectionne`, avant
+même `SelectByID2` — l'objet COM du document devient
+illisible en cours de pose (serveur SolidWorks mort ou
+figé pendant les tentatives ; les sélections
+d'espacements étaient déjà intermittentes §47/§48, la
+cause exacte du gel reste à isoler au terrain). Les
+8 cotes posées n'ont pas été sauvées (enregistrement
+impossible) ; le plan est resté ouvert pour récupération.
+
+Correctifs de robustesse (§55) :
+
+- **arrêt propre sur COM mort** : `Extension` illisible
+  ou erreur RPC dans `_selectionne` → exception
+  `_ComMort` → statut `com_mort` → la pose s'arrête
+  immédiatement (plus de variantes martelées contre un
+  serveur mort), journal explicite `[arrêt pose]`, puis
+  tentative d'enregistrement final ;
+- **sauvegarde intermédiaire** silencieuse après chaque
+  cote posée : une mort COM ultérieure ne perd plus le
+  travail déjà posé (le fichier conserve tout ce qui a
+  été posé jusque-là) ;
+- **variantes poche aux coins** (sommets réels) en plus
+  du milieu d'arête historique : profondeur 6 variantes,
+  côtés/positions 3 — la première variante est inchangée.
+
+Tests : `/tmp/test_pose55.py` (COM mort → statut
+`com_mort` sans boucle ; sauvegarde appelée après pose ;
+`_ComMort` propagée avec journal d'arrêt) OK ; suites
+pose45–48, pose53, openmethod40, aliceouvre42 OK
+(test_pose50 conserve son échec attendu §54 : ancienne
+simulation 12 cotes → 6 findings poche/chanfrein).
+Manifeste §10 rehashé pour `cotation_plan.py` et
+`cotation_pose.py`.
+
+Reste terrain : fermer le plan actuel sans enregistrer
+les 8 cotes non sauvées (ou Ctrl+S pour les garder),
+mettre à jour Alice, relancer la cotation depuis le
+plan vierge ; si l'arrêt COM se reproduit, le journal
+dira désormais exactement sur quelle cote.
+
 ---
 
 ## 8. Notes techniques
