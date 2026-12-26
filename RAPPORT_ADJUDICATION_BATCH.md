@@ -1237,11 +1237,9 @@ vérifiée) ; suite §40 repassée ; dispatch analyse inchangé
 (pièce test 2-5 : 7 findings hors info). À retester via le
 bouton « Mettre à jour Alice » : sélection du fichier,
 « Coter le plan » — sans ouvrir SolidWorks à la main
-(SolidWorks doit juste être lancé, ou Alice peut aussi le
-démarrer via le probe... non : Alice se connecte à
-l'instance lancée ; si SolidWorks est fermé, le message
-« SolidWorks injoignable » reste la seule manipulation
-demandée : lancer SolidWorks).
+(SolidWorks doit juste être lancé : Alice se connecte à
+l'instance en cours ; si SolidWorks est fermé, le message
+« SolidWorks injoignable » demande de le lancer).
 
 ---
 
