@@ -3,8 +3,12 @@
 Le probe de vérification refuse (par sécurité) d'extraire un plan déjà
 ouvert dans SolidWorks : il l'ouvre lui-même en lecture seule. Pour la
 cotation, l'utilisateur part au contraire du plan ouvert. Ce module lit
-donc la géométrie du modèle référencé DEPUIS la session SolidWorks en
-cours — lecture pure : rien n'est fermé, reconstruit ni enregistré.
+depuis le plan ouvert le CHEMIN du modèle référencé (lectures légères
+titre/chemin uniquement), puis ouvre sa propre copie silencieuse
+lecture seule du modèle — cycle de vie identique au probe, jamais
+planteur au terrain — pour en extraire la géométrie. Les documents
+ouverts de l'utilisateur ne sont ni fouillés en profondeur, ni fermés,
+ni reconstruits, ni enregistrés ; seule notre copie est refermée.
 
 Il réutilise tel quel ``extract_model_geometry_evidence`` de
 ``solidworks_model_geometry`` (import, aucune modification de ce
@@ -257,27 +261,66 @@ def main(argv=None) -> int:
         print("Ouvre-le dans SolidWorks (déjà fait ? vérifie qu'il s'agit bien de ce plan), "
               "puis reclique sur « Coter le plan ».")
         return 1
+    # Chemin du modele reference (lectures legeres sur le plan ouvert
+    # uniquement : titre/chemin). La geometrie sera lue sur NOTRE copie
+    # silencieuse lecture seule du modele (cycle de vie du probe) : les
+    # lectures profondes sur les documents de la session live ont tue
+    # SolidWorks a plusieurs reprises (§37/§38).
     ref_doc, ref_nom = _premier_modele_reference(doc)
-    if ref_doc is None:
-        ref_doc, ref_nom = _modele_ouvert_meme_nom(ouverts, chemin_plan)
-        if ref_doc is not None:
+    chemin_modele = ""
+    if ref_doc is not None:
+        chemin_modele, _ = _com_get(ref_doc, "GetPathName")
+        chemin_modele = str(chemin_modele or "")
+    if not chemin_modele:
+        doc_fallback, ref_nom_fallback = _modele_ouvert_meme_nom(ouverts, chemin_plan)
+        if doc_fallback is not None:
+            ref_nom = ref_nom_fallback
+            for cand_doc, _t_cand, cand_chemin in ouverts:
+                if cand_doc is doc_fallback:
+                    chemin_modele = cand_chemin
+                    break
             print(f"(Modèle référencé retrouvé parmi les documents ouverts : {ref_nom})")
-    if ref_doc is None:
+    if not chemin_modele:
         print("Aucun modèle référencé trouvé dans les vues du plan, et aucun document "
               "modèle ouvert de même nom (.SLDPRT/.SLDASM) : impossible de coter.")
         print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
         return 1
+
     typed = _fabrique_typed()
-    ref_cast = ref_doc
-    if typed is not None:
-        try:
-            ref_cast = typed(ref_doc, "IModelDoc2")
-        except Exception:
-            ref_cast = ref_doc
+    sw_cast = _cast(sw, "ISldWorks")
+    type_doc = 2 if chemin_modele.lower().endswith(".sldasm") else 1
+    titres_avant = {t for _d, t, _c in ouverts}
     try:
-        mg = extract_model_geometry_evidence(ref_cast, ref_nom, typed=typed)
+        res_open = sw_cast.OpenDoc6(chemin_modele, type_doc, 1 | 2, "", 0, 0)
     except Exception as exc:
-        print(f"Lecture de la géométrie du modèle échouée ({type(exc).__name__} : {exc}).")
+        print(f"Ouverture silencieuse du modèle impossible ({type(exc).__name__} : {exc}).")
+        return 1
+    copie = res_open[0] if isinstance(res_open, (tuple, list)) else res_open
+    if copie is None:
+        print("Ouverture silencieuse du modèle impossible (document nul retourné).")
+        return 1
+    titre_copie, _ = _com_get(copie, "GetTitle")
+    ouvre_propre = str(titre_copie or "") not in titres_avant
+    mg = None
+    erreur = None
+    try:
+        copie_cast = copie
+        if typed is not None:
+            try:
+                copie_cast = typed(copie, "IModelDoc2")
+            except Exception:
+                copie_cast = copie
+        mg = extract_model_geometry_evidence(copie_cast, ref_nom, typed=typed)
+    except Exception as exc:
+        erreur = exc
+    finally:
+        if ouvre_propre and titre_copie:
+            try:
+                sw_cast.CloseDoc(str(titre_copie))
+            except Exception:
+                pass
+    if erreur is not None:
+        print(f"Lecture de la géométrie du modèle échouée ({type(erreur).__name__} : {erreur}).")
         return 1
     if (mg.get("bounding_box") or {}).get("status") != "returned":
         print("Lecture du modèle incomplète (boîte englobante non lue) : "
