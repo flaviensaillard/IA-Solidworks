@@ -6121,19 +6121,22 @@ def _view_line_evidence(
     evidence["hidden_edges"] = _hidden_edge_evidence(
         view, model_extension=model_extension, typed=typed
     )
+    # Centerlines/center marks are ALWAYS collected (cheap annotation
+    # reads): the analyzer needs them on every extraction to detect a
+    # missing axis line on revolved parts (« pièce test 2-4 »).
+    evidence["centerlines"] = _annotation_collection_evidence(
+        view,
+        collection_method="GetCenterLines",
+        item_interface="ICenterLine",
+        typed=typed,
+    )
+    evidence["center_marks"] = _annotation_collection_evidence(
+        view,
+        collection_method="GetCenterMarks",
+        item_interface="ICenterMark",
+        typed=typed,
+    )
     if not edge_comparison_only:
-        evidence["centerlines"] = _annotation_collection_evidence(
-            view,
-            collection_method="GetCenterLines",
-            item_interface="ICenterLine",
-            typed=typed,
-        )
-        evidence["center_marks"] = _annotation_collection_evidence(
-            view,
-            collection_method="GetCenterMarks",
-            item_interface="ICenterMark",
-            typed=typed,
-        )
         evidence["view_sketch_lines"] = _flat_view_geometry_evidence(
             view,
             kind="line",
@@ -6504,6 +6507,32 @@ def extract_probe(
                     compare_visible_edges=compare_visible_edges,
                     edge_comparison_only=view_edge_visibility_only,
                 )
+                view_line_records.append(view_line_record)
+            elif view_kind == "model_view":
+                # Minimal record: centerline evidence is cheap and always
+                # required by the analyzer (trait d'axe des pièces de
+                # révolution), even when full view-line diagnostics
+                # (polylines/edges) were not requested.
+                view_line_record = {
+                    "sheet": sheet_name,
+                    "view": view_name,
+                    "model_scope": model_scope,
+                    "configuration": configuration,
+                    "referenced_model_kind": referenced_model_kind,
+                    "minimal_centerline_record": True,
+                    "centerlines": _annotation_collection_evidence(
+                        view,
+                        collection_method="GetCenterLines",
+                        item_interface="ICenterLine",
+                        typed=typed,
+                    ),
+                    "center_marks": _annotation_collection_evidence(
+                        view,
+                        collection_method="GetCenterMarks",
+                        item_interface="ICenterMark",
+                        typed=typed,
+                    ),
+                }
                 view_line_records.append(view_line_record)
 
             if view_line_record is not None:

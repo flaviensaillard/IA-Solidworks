@@ -327,6 +327,67 @@ def _plan_has_cosmetic_thread_cote(
     return False
 
 
+def _thread_designation_from_entry(entry: dict[str, Any], fallback_mm: Any = None) -> str | None:
+    """Designation (« M6 », « G1/8 ») of a model cosmetic thread, from its
+    stored callout/size text, else from its nominal diameter."""
+    raw = str(
+        (entry or {}).get("designation_raw")
+        or (entry or {}).get("size_raw")
+        or ""
+    )
+    g = _g_thread_designation(raw)
+    if g:
+        return g
+    m = re.search(r"M\s*(\d+(?:[.,]\d+)?)", raw, re.IGNORECASE)
+    if m:
+        nom = _norm_thread_nominal("M" + m.group(1).replace(",", "."))
+        if nom:
+            return nom
+    d_mm = (entry or {}).get("diameter_mm")
+    if not isinstance(d_mm, (int, float)):
+        d_mm = fallback_mm
+    if isinstance(d_mm, (int, float)):
+        for _k in ISO_METRIC_TAP_DRILL_MM:
+            if _k.endswith("_D1"):
+                continue
+            _nom_k = _norm_thread_nominal(_k)
+            if _nom_k and abs(float(_nom_k[1:]) - float(d_mm)) <= 0.05:
+                return _nom_k
+        for _gname, _maj in _G_MAJOR_DIAMETER_MM.items():
+            if abs(_maj - float(d_mm)) <= 0.05:
+                return _gname
+        return f"M{_fmt_g(d_mm)}"
+    return None
+
+
+def _plan_has_thread_cote(desig: str | None, nominal_mm: Any, dims: list[dict[str, Any]]) -> bool:
+    """True when the plan already carries a thread dimension: cosmetic-
+    thread cote at major/nominal value, or designation written in a
+    callout text. (« pièce test 2-4 » lot probe: filetage M6 du modèle.)"""
+    if not desig:
+        return False
+    _maj = _G_MAJOR_DIAMETER_MM.get(desig)
+    _target = _maj if _maj is not None else nominal_mm
+    _desig_u = re.sub(r"\s+", "", desig).upper()
+    for _d in dims:
+        _parts = _d.get("display_text_parts") or {}
+        _joined = (
+            " ".join(str(_v) for _v in _parts.values() if _v)
+            if isinstance(_parts, dict)
+            else ""
+        )
+        if _desig_u and re.search(
+            rf"(?<![A-Z0-9]){re.escape(_desig_u)}(?![0-9])",
+            re.sub(r"\s+", "", _joined).upper(),
+        ):
+            return True
+        if _is_cosmetic_thread_dim(_d) and isinstance(_target, (int, float)):
+            _v = _dim_value_mm(_d)
+            if _v is not None and abs(float(_v) - float(_target)) <= TOL_MM:
+                return True
+    return False
+
+
 def _feat_label(
     d_mm: Any,
     fname: str,
@@ -1860,6 +1921,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
 
     # Phase 1 + 2: Cylindrical faces & coaxial clustering
     cylinders = model_geom.get("cylindrical_faces") or []
+    model_threads = model_geom.get("model_cosmetic_threads") or []
     coaxial_groups = _cluster_coaxial_cylinders(cylinders)
     unique_diameters = sorted({round(float(c["diameter_mm"]), 3) for c in cylinders})
     missing_diameters: list[float] = []
@@ -2093,12 +2155,175 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         _suffix = f" {_tap_desig}" if _tap_desig else ""
                         msg = f"Il manque la cote du taraudage{_suffix} sur le plan."
                     else:
-                        msg = f"Il manque la cote du diamètre Ø{diam:.2f} mm sur le plan."
-                report["findings"].append({
-                    "severity": "warning" if downgrade_machined_errors else "error",
-                    "rule": "CYLINDER_DIAMETER_MISSING",
-                    "message": msg,
-                })
+                        # Model cosmetic thread on this very face (« pièce
+                        # test 2-4 »: filetage M6 de l'arbre Ø6): the plan
+                        # must carry the thread designation, not a bare Ø.
+                        _ct_hit = None
+                        for _ct in model_threads:
+                            _ctd = _ct.get("diameter_mm")
+                            if isinstance(_ctd, (int, float)) and abs(float(_ctd) - diam) <= 0.05:
+                                _ct_hit = _ct
+                                break
+                        if _ct_hit is not None:
+                            _desig_ct = _thread_designation_from_entry(_ct_hit, diam)
+                            if _plan_has_thread_cote(_desig_ct, _ct_hit.get("diameter_mm"), dims):
+                                msg = None
+                            else:
+                                msg = f"Il manque la cote du filetage {_desig_ct} sur le plan."
+                        else:
+                            msg = f"Il manque la cote du diamètre Ø{diam:.2f} mm sur le plan."
+                if msg is not None:
+                    report["findings"].append({
+                        "severity": "warning" if downgrade_machined_errors else "error",
+                        "rule": "CYLINDER_DIAMETER_MISSING",
+                        "message": msg,
+                    })
+
+    # --- Lot probe 2-4 : filetages du modèle, chanfreins, rayons, axe ---
+    # Dormant without the new probe evidence (old extractions, corpus):
+    # model_cosmetic_threads / conical_faces / toroidal_faces absent and
+    # view_line_evidence without centerline collections -> no findings.
+
+    # Thread LENGTH of a modelled cosmetic thread (« pièce test 2-4 »:
+    # l'arbre est coté 8 au total, le filetage M6 court sur 7.2).
+    for _ct in model_threads:
+        _desig_ct = _thread_designation_from_entry(_ct, None)
+        _ctd = _ct.get("diameter_mm")
+        if not _desig_ct or not isinstance(_ctd, (int, float)):
+            continue
+        _face = None
+        for _c in cylinders:
+            if (
+                isinstance(_c.get("diameter_mm"), (int, float))
+                and abs(float(_c["diameter_mm"]) - float(_ctd)) <= 0.05
+                and isinstance(_c.get("axis"), (list, tuple))
+                and len(_c["axis"]) == 3
+            ):
+                _face = _c
+                break
+        if _face is None:
+            # Internal thread: nominal Ø != drill Ø — the tap-depth rule
+            # already owns it (MACHINING_DEPTH_MISSING).
+            continue
+        _ax_dom = max(range(3), key=lambda _i: abs(float(_face["axis"][_i])))
+        _len = _ct.get("blind_depth_mm")
+        if not (isinstance(_len, (int, float)) and _len > 0):
+            _box = _face.get("face_box_size_mm") or []
+            _len = float(_box[_ax_dom]) if len(_box) == 3 else None
+        if not (isinstance(_len, (int, float)) and _len > 0):
+            continue
+        if not _value_present(float(_len), _pinned_by_axis[_ax_dom] + _axisless_vals):
+            report["findings"].append({
+                "severity": "warning" if downgrade_machined_errors else "error",
+                "rule": "THREAD_LENGTH_MISSING",
+                "message": f"La longueur du filetage {_desig_ct} n'est pas cotée sur le plan.",
+            })
+
+    # Chamfers (conical faces from Chamfer features; drill-point and
+    # countersink cones from HoleWzd stay out of scope).
+    _chamfer_legs_done: set[float] = set()
+    for _cone in model_geom.get("conical_faces") or []:
+        _fid = f"{_cone.get('source_feature_type') or ''} {_cone.get('source_feature_name') or ''}"
+        if not re.search(r"chamfer|chanfrein", _fid, re.IGNORECASE):
+            continue
+        _box = _cone.get("face_box_size_mm") or []
+        if len(_box) != 3:
+            continue
+        _ax_c = _cone.get("axis")
+        if isinstance(_ax_c, (list, tuple)) and len(_ax_c) == 3:
+            try:
+                _adom = max(range(3), key=lambda _i: abs(float(_ax_c[_i])))
+                _leg = float(_box[_adom])
+            except (TypeError, ValueError):
+                continue
+        else:
+            _leg = float(min(_box))
+        if _leg <= 0:
+            continue
+        _key = round(_leg, 2)
+        if _key in _chamfer_legs_done:
+            continue
+        _chamfer_legs_done.add(_key)
+        if not _value_present(_leg, dim_values_mm):
+            report["findings"].append({
+                "severity": "warning" if downgrade_machined_errors else "error",
+                "rule": "CHAMFER_DIMENSION_MISSING",
+                "message": f"Il manque la cote du chanfrein C{_fmt_g(_leg)} sur le plan.",
+            })
+
+    # Fillets on revolved edges (toroidal faces; straight-edge fillets
+    # are cylindrical and already handled in the diameter loop).
+    _fillet_r_done: set[float] = set()
+    for _tor in model_geom.get("toroidal_faces") or []:
+        _fid = f"{_tor.get('source_feature_type') or ''} {_tor.get('source_feature_name') or ''}"
+        if not re.search(r"fillet|round|congé|arrondi", _fid, re.IGNORECASE):
+            continue
+        _r = _tor.get("minor_radius_mm")
+        if not (isinstance(_r, (int, float)) and _r > 0):
+            _box = _tor.get("face_box_size_mm") or []
+            if len(_box) != 3:
+                continue
+            _r = float(min(_box))
+        _key = round(float(_r), 2)
+        if _key in _fillet_r_done:
+            continue
+        _fillet_r_done.add(_key)
+        if not _value_present(float(_r), dim_values_mm) and not _value_present(2.0 * float(_r), dim_values_mm):
+            report["findings"].append({
+                "severity": "warning" if downgrade_machined_errors else "error",
+                "rule": "FILLET_DIMENSION_MISSING",
+                "message": f"Il manque la cote du rayon R{_fmt_g(float(_r))} sur le plan.",
+            })
+
+    # Revolved part: axis line (trait d'axe) required on longitudinal
+    # views (« pièce test 2-4 »). Dormant unless centerline collections
+    # were actually read (status returned/partial/empty).
+    _vl_recs = data.get("view_line_evidence") or []
+    if _vl_recs and cylinders:
+        _coax_ok = [
+            _c
+            for _c in cylinders
+            if isinstance(_c.get("axis"), (list, tuple))
+            and len(_c["axis"]) == 3
+            and isinstance(_c.get("origin_mm"), (list, tuple))
+            and len(_c["origin_mm"]) == 3
+            and isinstance(_c.get("diameter_mm"), (int, float))
+        ]
+        if _coax_ok:
+            _big = max(_coax_ok, key=lambda _c: float(_c["diameter_mm"]))
+            try:
+                _coax_rev = [_c for _c in _coax_ok if _axes_coaxial(_big, _c)]
+                _rev_axis = (
+                    max(range(3), key=lambda _i: abs(float(_big["axis"][_i])))
+                    if len(_coax_rev) >= 2
+                    else None
+                )
+            except (TypeError, ValueError, KeyError):
+                _rev_axis = None
+            if _rev_axis is not None:
+                for _rec in _vl_recs:
+                    if not isinstance(_rec, dict):
+                        continue
+                    _cl = _rec.get("centerlines")
+                    if not isinstance(_cl, dict):
+                        continue
+                    if _cl.get("status") not in ("returned", "partial", "empty"):
+                        continue
+                    if int(_cl.get("annotation_count") or 0) > 0:
+                        continue
+                    _vname = str(_rec.get("view") or "")
+                    _longitudinal = any(
+                        str(_d.get("view") or "") == _vname
+                        and (_sg := _dim_geom_segment_checked(_d)) is not None
+                        and _sg[0] == _rev_axis
+                        for _d in dims
+                    )
+                    if _longitudinal:
+                        report["findings"].append({
+                            "severity": "warning" if downgrade_machined_errors else "error",
+                            "rule": "REVOLUTION_AXIS_LINE_MISSING",
+                            "message": f"Sur la vue '{_vname}', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution.",
+                        })
 
     # Phase 2: Coplanar planes
     planes = model_geom.get("planar_faces") or []

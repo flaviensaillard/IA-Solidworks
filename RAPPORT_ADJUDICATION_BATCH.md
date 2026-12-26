@@ -319,6 +319,30 @@ synthétique delta zéro, régression trou plain Ø8,8 intacte, fixture
 (probe) : filetages cosmétiques du modèle (M6 + longueur), faces
 coniques (chanfrein), tores (rayon), traits d'axe toujours captés.
 
+10. **Pièce test 2-4 — lot probe (extracteur + règles)** :
+    - **Filetages cosmétiques du modèle** captés (sous-features
+      `CosmeticThread`, définition `ThreadCallout`/`Diameter`/
+      `BlindDepth`) : l'arbre Ø6 est nommé **filetage M6** (plus de
+      « Ø6 manquant ») et sa **longueur non cotée** (7,2 sur l'arbre
+      coté 8) est signalée.
+    - **Faces coniques** captées (`IsCone`/`ConeParams`) : chanfrein
+      d'arbre → « cote du chanfrein C0,8 » manquante. Cônes de
+      perçage/fraisure HoleWzd hors périmètre.
+    - **Faces toriques** captées (`IsToroid`/`TorusParams`) : congés de
+      bride → « cote du rayon R0,5 » manquante.
+    - **Traits d'axe toujours captés** (enregistrement minimal par vue,
+      même sans diagnostics de lignes de vue) : pièce de révolution
+      sans trait d'axe sur une vue longitudinale → signalée.
+
+Validé (simulation sur JSON 2-4 complété aux preuves au format du
+nouvel extracteur) : 5 nouveaux findings, chacun supprimé quand sa
+cote ou son trait d'axe est ajouté ; sans les nouvelles preuves,
+sortie identique (dormance totale), fixture **8/8**, corpus
+**18 = 18, zéro delta exact**. Reste la confirmation Windows par
+ré-extraction : lectures API `IsToroid`/`TorusParams`/`ConeParams`
+protégées, `surface_params_raw` conservé pour diagnostic si une
+lecture diffère.
+
 ---
 
 ## 8. Notes techniques

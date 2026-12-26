@@ -131,20 +131,28 @@ def _cast(typed: Any, obj: Any, interface: str) -> Any:
 
 def _extract_brep_faces(
     model_doc: Any, warnings: list[str], *, typed: Any = None
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Extract cylindrical and planar faces from solid bodies (swSolidBody = 0)."""
+) -> tuple[
+    list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]
+]:
+    """Extract cylindrical, planar, conical and toroidal faces from solid
+    bodies (swSolidBody = 0). Cones/tori carry chamfers (« pièce test 2-4 »:
+    bout d'arbre chanfreiné, congés de bride) that cylinders/planes miss."""
     cylinders: list[dict[str, Any]] = []
     planes: list[dict[str, Any]] = []
+    cones: list[dict[str, Any]] = []
+    tori: list[dict[str, Any]] = []
     try:
         bodies = model_doc.GetBodies2(0, True)  # 0 = swSolidBody, True = visible only
     except Exception as exc:
         warnings.append(f"GetBodies2(0, True) failed: {exc}")
-        return cylinders, planes
+        return cylinders, planes, cones, tori
     if not bodies:
-        return cylinders, planes
+        return cylinders, planes, cones, tori
 
     cyl_idx = 0
     pln_idx = 0
+    con_idx = 0
+    tor_idx = 0
     for body_raw in bodies:
         body = _cast(typed, body_raw, "IBody2")
         try:
@@ -167,6 +175,18 @@ def _extract_brep_faces(
                     pass
                 is_cyl = bool(surf.IsCylinder()) if hasattr(surf, "IsCylinder") else False
                 is_pln = bool(surf.IsPlane()) if hasattr(surf, "IsPlane") else False
+                is_cone = False
+                if hasattr(surf, "IsCone"):
+                    try:
+                        is_cone = bool(surf.IsCone())
+                    except Exception:
+                        is_cone = False
+                is_tor = False
+                if hasattr(surf, "IsToroid"):
+                    try:
+                        is_tor = bool(surf.IsToroid())
+                    except Exception:
+                        is_tor = False
                 if is_cyl:
                     params = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
                     if params is not None:
@@ -220,9 +240,96 @@ def _extract_brep_faces(
                             "signed_offset_mm": round(offset_mm, 6),
                             "area_m2": round(area_m2, 9) if area_m2 is not None else None,
                         })
+                elif is_cone:
+                    con_idx += 1
+                    src_feat_type = None
+                    src_feat_name = None
+                    try:
+                        f_obj = _cast(typed, _com_value(face, "GetFeature"), "IFeature")
+                        if f_obj is not None:
+                            src_feat_type = str(_com_value(f_obj, "GetTypeName2") or "")
+                            src_feat_name = str(_com_value(f_obj, "Name") or "")
+                    except Exception:
+                        pass
+                    face_box_size_mm = None
+                    try:
+                        fb = _safe_float_list(_com_value(face, "GetBox"), 6)
+                        if fb is not None:
+                            face_box_size_mm = [
+                                round(abs(fb[3] - fb[0]) * 1000.0, 3),
+                                round(abs(fb[4] - fb[1]) * 1000.0, 3),
+                                round(abs(fb[5] - fb[2]) * 1000.0, 3),
+                            ]
+                    except Exception:
+                        pass
+                    cone_params = _safe_float_list(_com_value(surf, "ConeParams"))
+                    cone_origin = None
+                    cone_axis = None
+                    cone_half_angle = None
+                    if cone_params is not None and len(cone_params) >= 7:
+                        cone_origin = [round(cone_params[0] * 1000.0, 6), round(cone_params[1] * 1000.0, 6), round(cone_params[2] * 1000.0, 6)]
+                        cone_axis = [round(cone_params[3], 8), round(cone_params[4], 8), round(cone_params[5], 8)]
+                        cone_half_angle = round(cone_params[6], 8)
+                    cones.append({
+                        "face_id": f"con_{con_idx:04d}",
+                        "origin_mm": cone_origin,
+                        "axis": cone_axis,
+                        "half_angle_rad": cone_half_angle,
+                        "surface_params_raw": [round(float(v), 10) for v in cone_params] if cone_params else None,
+                        "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                        "source_feature_type": src_feat_type,
+                        "source_feature_name": src_feat_name,
+                        "is_from_profile_feature": False,
+                        "face_box_size_mm": face_box_size_mm,
+                    })
+                elif is_tor:
+                    tor_idx += 1
+                    src_feat_type = None
+                    src_feat_name = None
+                    try:
+                        f_obj = _cast(typed, _com_value(face, "GetFeature"), "IFeature")
+                        if f_obj is not None:
+                            src_feat_type = str(_com_value(f_obj, "GetTypeName2") or "")
+                            src_feat_name = str(_com_value(f_obj, "Name") or "")
+                    except Exception:
+                        pass
+                    face_box_size_mm = None
+                    try:
+                        fb = _safe_float_list(_com_value(face, "GetBox"), 6)
+                        if fb is not None:
+                            face_box_size_mm = [
+                                round(abs(fb[3] - fb[0]) * 1000.0, 3),
+                                round(abs(fb[4] - fb[1]) * 1000.0, 3),
+                                round(abs(fb[5] - fb[2]) * 1000.0, 3),
+                            ]
+                    except Exception:
+                        pass
+                    tor_params = _safe_float_list(_com_value(surf, "TorusParams"))
+                    tor_origin = None
+                    tor_axis = None
+                    tor_major_mm = None
+                    tor_minor_mm = None
+                    if tor_params is not None and len(tor_params) >= 8:
+                        tor_origin = [round(tor_params[0] * 1000.0, 6), round(tor_params[1] * 1000.0, 6), round(tor_params[2] * 1000.0, 6)]
+                        tor_axis = [round(tor_params[3], 8), round(tor_params[4], 8), round(tor_params[5], 8)]
+                        tor_major_mm = round(tor_params[6] * 1000.0, 6)
+                        tor_minor_mm = round(tor_params[7] * 1000.0, 6)
+                    tori.append({
+                        "face_id": f"tor_{tor_idx:04d}",
+                        "origin_mm": tor_origin,
+                        "axis": tor_axis,
+                        "major_radius_mm": tor_major_mm,
+                        "minor_radius_mm": tor_minor_mm,
+                        "surface_params_raw": [round(float(v), 10) for v in tor_params] if tor_params else None,
+                        "area_m2": round(area_m2, 9) if area_m2 is not None else None,
+                        "source_feature_type": src_feat_type,
+                        "source_feature_name": src_feat_name,
+                        "is_from_profile_feature": False,
+                        "face_box_size_mm": face_box_size_mm,
+                    })
             except Exception as exc:
                 warnings.append(f"Face inspection failed: {exc}")
-    return cylinders, planes
+    return cylinders, planes, cones, tori
 
 
 def _extract_sketch_relations_and_weldment(
@@ -673,6 +780,74 @@ def _extract_machining_depths(
     return depths
 
 
+
+def _extract_model_cosmetic_threads(
+    model_doc: Any, warnings: list[str], *, typed: Any = None
+) -> list[dict[str, Any]]:
+    """Cosmetic threads stored in the MODEL feature tree (subfeatures of
+    type CosmeticThread; definition ICosmeticThreadFeatureData exposes
+    ThreadCallout / Diameter / BlindDepth — official traversal example).
+    A thread dressed in 3D but never called out on the drawing leaves no
+    drawing-annotation trace (« pièce test 2-4 »: filetage M6 de l'arbre);
+    the analyzer needs this evidence to demand the thread designation
+    and its length instead of a bare Ø. Read-only, fully guarded."""
+    threads: list[dict[str, Any]] = []
+    try:
+        feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
+    except Exception:
+        return threads
+    seen = 0
+    while feat is not None and seen < 5000:
+        seen += 1
+        try:
+            parent_name = str(_com_value(feat, "Name") or "")
+            parent_type = str(_com_value(feat, "GetTypeName2") or "")
+            sub = _cast(typed, _com_value(feat, "GetFirstSubFeature"), "IFeature")
+            sub_seen = 0
+            while sub is not None and sub_seen < 500:
+                sub_seen += 1
+                try:
+                    stype = str(_com_value(sub, "GetTypeName2") or "")
+                    if stype == "CosmeticThread":
+                        defn = _com_value(sub, "GetDefinition")
+                        if defn is not None:
+                            defn = _cast(typed, defn, "ICosmeticThreadFeatureData") or defn
+                        diam_mm = None
+                        blind_mm = None
+                        if defn is not None:
+                            dv = _com_value(defn, "Diameter")
+                            if isinstance(dv, (int, float)) and dv > 0:
+                                diam_mm = round(float(dv) * 1000.0, 3)
+                            bv = _com_value(defn, "BlindDepth")
+                            if isinstance(bv, (int, float)) and bv > 0:
+                                blind_mm = round(float(bv) * 1000.0, 3)
+                        threads.append({
+                            "feature_name": str(_com_value(sub, "Name") or ""),
+                            "parent_feature_name": parent_name,
+                            "parent_feature_type": parent_type,
+                            "designation_raw": str(_com_value(defn, "ThreadCallout") or "") if defn is not None else "",
+                            "size_raw": str(_com_value(defn, "Size") or "") if defn is not None else "",
+                            "diameter_mm": diam_mm,
+                            "blind_depth_mm": blind_mm,
+                            "end_condition": _com_value(defn, "EndCondition") if defn is not None else None,
+                            "diameter_type": _com_value(defn, "DiameterType") if defn is not None else None,
+                            "apply_thread": _com_value(defn, "ApplyThread") if defn is not None else None,
+                        })
+                except Exception:
+                    pass
+                try:
+                    sub = _cast(typed, _com_value(sub, "GetNextSubFeature"), "IFeature")
+                except Exception:
+                    break
+        except Exception:
+            pass
+        try:
+            feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
+        except Exception:
+            break
+    return threads
+
+
 def extract_model_geometry_evidence(
     model_doc: Any, model_file_name: str = "", *, typed: Any = None
 ) -> dict[str, Any]:
@@ -680,7 +855,8 @@ def extract_model_geometry_evidence(
     warnings: list[str] = []
     part_doc = _cast(typed, model_doc, "IPartDoc")
     bbox = _extract_part_box(part_doc, warnings, typed=typed)
-    cylinders, planes = _extract_brep_faces(part_doc, warnings, typed=typed)
+    cylinders, planes, cones, tori = _extract_brep_faces(part_doc, warnings, typed=typed)
+    model_threads = _extract_model_cosmetic_threads(model_doc, warnings, typed=typed)
     sketch_relations, is_weldment, weldment_features, profile_names = _extract_sketch_relations_and_weldment(
         model_doc, warnings, typed=typed
     )
@@ -706,7 +882,7 @@ def extract_model_geometry_evidence(
         pass
 
     return {
-        "schema_version": "1.4.0",
+        "schema_version": "1.5.0",
         "model_file_name": model_file_name,
         "active_configuration": active_cfg,
         "configuration_names": cfg_names,
@@ -719,6 +895,12 @@ def extract_model_geometry_evidence(
         "cylindrical_faces": cylinders,
         "planar_face_count": len(planes),
         "planar_faces": planes,
+        "conical_face_count": len(cones),
+        "conical_faces": cones,
+        "toroidal_face_count": len(tori),
+        "toroidal_faces": tori,
+        "model_cosmetic_thread_count": len(model_threads),
+        "model_cosmetic_threads": model_threads,
         "sketch_relation_count": len(sketch_relations),
         "sketch_relation_summary": rel_counts,
         "sketch_relations": sketch_relations,
