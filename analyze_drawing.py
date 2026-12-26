@@ -307,7 +307,7 @@ def _plan_has_cosmetic_thread_cote(
         _nom = _norm_thread_nominal(_mm.group(0))
         if _nom:
             try:
-                m_nom = float(_nom)
+                m_nom = float(_nom[1:])
             except ValueError:
                 m_nom = None
     for d in dims:
@@ -1204,6 +1204,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
             # as the thread, not as an anonymous « cote 9.73 mm ».
             _pos_sur = f"sur {gname}"
             _is_thread_target = False
+            _stype_eff = stype
             _num_m = re.search(r"([0-9]+(?:[.,][0-9]+)?)\s*mm", gname)
             if _num_m:
                 try:
@@ -1233,7 +1234,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                             if _nom_p:
                                 try:
                                     _majors.append(
-                                        (float(_nom_p), f"M{_nom_p}")
+                                        (float(_nom_p[1:]), _nom_p)
                                     )
                                 except ValueError:
                                     pass
@@ -1274,29 +1275,50 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                                         _mm_d.group(0)
                                     )
                                     if _nom_d:
-                                        _drill_lbl = f"M{_nom_d}"
+                                        _drill_lbl = _nom_d
                             if _drill_lbl:
                                 break
                         if _drill_lbl:
                             _pos_sur = f"sur le taraudage {_drill_lbl}"
                             _is_thread_target = True
+                        elif gname.lstrip().startswith("cote"):
+                            # GTol hung on a plain dimension (« cote 10.00 »,
+                            # extractor surface type unreliable): if exactly
+                            # one non-tapped cylindrical face carries that
+                            # diameter, the frame targets that cylinder —
+                            # never a plane (« pièce test 2-4 »: concentricité
+                            # sur l'arbre Ø10 de révolution).
+                            _cyl_hits = [
+                                _c
+                                for _c in (_mg.get("cylindrical_faces") or [])
+                                if isinstance(_c.get("diameter_mm"), (int, float))
+                                and abs(float(_c["diameter_mm"]) - _num) <= _tol_p
+                                and not re.search(
+                                    r"taraud|\btap",
+                                    str(_c.get("source_feature_name") or ""),
+                                    re.IGNORECASE,
+                                )
+                            ]
+                            if len(_cyl_hits) == 1:
+                                _pos_sur = f"sur le cylindre Ø{_num:.2f} mm"
+                                _stype_eff = "cylindrical"
                         elif gname.lstrip().startswith("Ø"):
                             _pos_sur = f"sur le trou {gname}"
             # ISO 1101 / GPS: check geometric tolerance compatibility with target surface type
-            if stype and sym:
-                if "FLAT" in sym and stype != "planar":
+            if _stype_eff and sym:
+                if "FLAT" in sym and _stype_eff != "planar":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {stype} : elle ne s'applique qu'à une face plane.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {_stype_eff} : elle ne s'applique qu'à une face plane.",
                     })
-                elif "CYL" in sym and stype != "cylindrical":
+                elif "CYL" in sym and _stype_eff != "cylindrical":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
-                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {stype} : elle ne s'applique qu'à une face cylindrique.",
+                        "message": f"Sur la vue '{gview}', la {sym_label} {_pos_sur} est appliquée à une surface {_stype_eff} : elle ne s'applique qu'à une face cylindrique.",
                     })
-                elif ("CIRC" in sym or "CONC" in sym or "RUN" in sym) and stype == "planar":
+                elif ("CIRC" in sym or "CONC" in sym or "RUN" in sym) and _stype_eff == "planar":
                     findings.append({
                         "severity": "error",
                         "rule": "GTOL_INCOMPATIBLE_GEOMETRY",
@@ -1344,7 +1366,7 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                             f"il manque au moins une référence ({' / '.join(suggested[:2])})."
                         ),
                     })
-                if stype == "cylindrical":
+                if _stype_eff == "cylindrical":
                     raw_diam = str(parts.get("raw_text") or "")
                     if (
                         not _is_thread_target
@@ -1678,6 +1700,94 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 if _thr in ISO_METRIC_TAP_DRILL_MM:
                     _axisless_vals.append(ISO_METRIC_TAP_DRILL_MM[_thr])
 
+    # Diametric cote on a surface of revolution (« pièce test 2-4 »: Ø15):
+    # a Ø dimension measures the part across BOTH transverse axes, but
+    # its endpoint geometry pins it to one axis only (section view), so
+    # the other transverse extent looked missing (« épaisseur 15 »).
+    # Credit both transverse axes when a cylindrical face of that
+    # diameter has its axis on the third axis and both transverse
+    # extents equal the diameter — UNLESS an extent is defined by a
+    # planar face (prismatic guard: a Ø50 hole in a 50x50 plate must
+    # never « cover » the plate's extents).
+    _cyl_faces_bb = model_geom.get("cylindrical_faces") or []
+    _pln_faces_bb = model_geom.get("planar_faces") or []
+    _bb_min = bbox.get("min_mm") or [0, 0, 0]
+    _bb_max = bbox.get("max_mm") or [0, 0, 0]
+    _bb_size_raw = bbox.get("size_xyz_mm") or []
+    if (
+        len(_bb_size_raw) == 3
+        and _cyl_faces_bb
+        and len(_bb_min) == 3
+        and len(_bb_max) == 3
+    ):
+        for _d in dims:
+            _v = _dim_value_mm(_d)
+            if _v is None:
+                continue
+            _parts_bb = _d.get("display_text_parts") or {}
+            _pfx_bb = (
+                str(_parts_bb.get("prefix") or "")
+                if isinstance(_parts_bb, dict)
+                else ""
+            )
+            _sfx_bb = (
+                str(_parts_bb.get("suffix") or "")
+                if isinstance(_parts_bb, dict)
+                else ""
+            )
+            if not (
+                _d.get("diametric")
+                or "<MOD-DIAM>" in _pfx_bb
+                or "Ø" in _pfx_bb
+                or "⌀" in _pfx_bb
+            ):
+                continue
+            _ref_bb = _d.get("reference_dimension_evidence") or {}
+            if (
+                (isinstance(_ref_bb, dict) and _ref_bb.get("is_reference") is True)
+                or (_pfx_bb.startswith("(") and _sfx_bb.endswith(")"))
+                or bool(_d.get("show_parenthesis") or _d.get("parenthesized"))
+            ):
+                continue
+            for _c in _cyl_faces_bb:
+                _fd = _c.get("diameter_mm")
+                _ax_c = _c.get("axis")
+                if not isinstance(_fd, (int, float)) or abs(float(_fd) - float(_v)) > 0.05:
+                    continue
+                if not (isinstance(_ax_c, (list, tuple)) and len(_ax_c) == 3):
+                    continue
+                try:
+                    _adom = max(range(3), key=lambda _i: abs(float(_ax_c[_i])))
+                except (TypeError, ValueError):
+                    continue
+                if abs(float(_ax_c[_adom])) < 0.9:
+                    continue
+                for _t in (0, 1, 2):
+                    if _t == _adom or abs(float(_bb_size_raw[_t]) - float(_v)) > 0.05:
+                        continue
+                    _planar_def = False
+                    for _p in _pln_faces_bb:
+                        _n = _p.get("normal") or []
+                        _o = _p.get("origin_mm") or []
+                        if len(_n) != 3 or len(_o) != 3:
+                            continue
+                        try:
+                            _pdom = max(range(3), key=lambda _i: abs(float(_n[_i])))
+                            _pos_t = float(_o[_t])
+                        except (TypeError, ValueError):
+                            continue
+                        if _pdom != _t or abs(float(_n[_t])) < 0.9:
+                            continue
+                        if (
+                            abs(_pos_t - float(_bb_min[_t])) <= 0.05
+                            or abs(_pos_t - float(_bb_max[_t])) <= 0.05
+                        ):
+                            _planar_def = True
+                            break
+                    if not _planar_def and round(float(_v), 4) not in _pinned_by_axis[_t]:
+                        _pinned_by_axis[_t].append(round(float(_v), 4))
+                break
+
     _xyz = bbox.get("size_xyz_mm") or []
     _has_xyz = len(_xyz) == 3 and len(bbox_sizes) == 3
     if _has_xyz:
@@ -1972,6 +2082,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         if re.search(r"taraud|\btap", _fn_g, re.IGNORECASE):
                             _is_tap_face = True
                             _d_g = _g_thread_designation(_fn_g)
+                            if not _d_g:
+                                _mm_g = re.search(r"M\d+(?:[.,]\d+)?", _fn_g)
+                                if _mm_g:
+                                    _d_g = _norm_thread_nominal(_mm_g.group(0))
                             if _d_g:
                                 _tap_desig = _d_g
                                 break

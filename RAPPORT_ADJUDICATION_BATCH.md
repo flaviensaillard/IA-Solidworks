@@ -296,6 +296,29 @@ Validé : 10 cas (cuivres + brunissage/zingage signalés, aciers +
 zingage/brunissage acceptés), fixture **8/8**, corpus **18 = 18,
 zéro delta exact**.
 
+9. **Pièce test 2-4 (révolution M6/M4) — lot analyseur** (validé par
+   l'utilisateur sous condition « ne pas abîmer l'existant prismatique ») :
+   - **Ø15 crédite Y et Z** : un diamètre coté sur une face cylindrique
+     d'axe X couvre les deux valeurs transverses égales au Ø — plus de
+     fausse « épaisseur 15 ». Garde prismatique : si un hors-tout est
+     défini par une face plane, aucun crédit (un trou Ø50 ne couvre
+     jamais les côtés d'une plaque).
+   - **Bug nominal métrique corrigé** (`float("M4")` avalé par un
+     `except`, à 3 endroits) : la cote cosmétique M4 (RD1) est reconnue
+     taraudage coté ; si elle manque, le message nomme « taraudage M4 ».
+   - **GTol « cote 10.00 »** rattachée à l'unique cylindre Ø10 :
+     « sur le cylindre Ø10.00 mm », plus de fausse concentricité plane
+     (l'avertissement Ø devant la tolérance subsiste, ISO 1101).
+     Ambiguïté (2 faces Ø10) → ancien comportement inchangé.
+   - Confirmés sur 2-4 : surcoté X (5+5+2+8=20), profondeur Z du M4.
+
+Validé : 2-4 réel (8 findings → 5, restent ceux du lot probe), variantes
+(RD1/RD3 retirées, double Ø10), plaque 2-2 delta zéro, plaque prismatique
+synthétique delta zéro, régression trou plain Ø8,8 intacte, fixture
+**8/8**, corpus **18 = 18, zéro delta exact**. Reste le lot extracteur
+(probe) : filetages cosmétiques du modèle (M6 + longueur), faces
+coniques (chanfrein), tores (rayon), traits d'axe toujours captés.
+
 ---
 
 ## 8. Notes techniques
