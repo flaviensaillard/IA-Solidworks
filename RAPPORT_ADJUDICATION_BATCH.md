@@ -1241,6 +1241,31 @@ bouton « Mettre à jour Alice » : sélection du fichier,
 l'instance en cours ; si SolidWorks est fermé, le message
 « SolidWorks injoignable » demande de le lancer).
 
+## 43. Cycle complet : ouvrir en écriture, poser, enregistrer, fermer
+
+Précision utilisateur : « Alice doit ouvrir le plan en
+écriture, poser les cotes, enregistrer puis fermer le
+plan ». Le §42 laissait le plan ouvert par Alice en
+relecture ; c'est remplacé par le cycle complet :
+
+- extraction : inchangée (lecture seule silencieuse,
+  plan refermé — invisible pour l'utilisateur) ;
+- pose : ouverture en mode éditable si le plan est fermé,
+  pose des cotes, enregistrement sur le plan lui-même,
+  restauration du toggle, puis CloseDoc du plan ouvert par
+  Alice (pause document après fermeture). Fermeture
+  seulement si l'enregistrement a réussi : en échec,
+  journal explicite et plan laissé ouvert pour
+  récupération manuelle. Un plan ouvert par l'utilisateur
+  lui-même n'est jamais fermé.
+
+Validé hors SolidWorks sur faux objets COM (fermeture par
+titre après succès, aucun appel si titre vide ; suite §42
+et §40 repassées). L'utilisateur ne lance que SolidWorks,
+sélectionne le fichier et clique « Coter le plan » ; le
+journal se termine par « [fermé par Alice] » quand le
+cycle complet réussit.
+
 ---
 
 ## 8. Notes techniques
