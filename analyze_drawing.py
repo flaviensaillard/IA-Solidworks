@@ -2103,6 +2103,15 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
 
     _slots54: list[dict] = []
     _slot_face_ids: set[str] = set()
+    _planes_slot54 = model_geom.get("planar_faces") or []
+    _slot_plan_offsets54: dict[int, list[float]] = {0: [], 1: [], 2: []}
+    for _pl54 in _planes_slot54:
+        _n54 = _norm54(_pl54.get("normal") or [0.0, 0.0, 0.0])
+        if _n54 is None:
+            continue
+        _ax54 = max(range(3), key=lambda k: abs(_n54[k]))
+        if abs(abs(_n54[_ax54]) - 1.0) <= 0.01:
+            _slot_plan_offsets54[_ax54].append(_orig54(_pl54)[_ax54])
     _par_feat54: dict[str, list] = {}
     for _f54 in cylinders:
         if isinstance(_f54.get("diameter_mm"), (int, float)) and _f54.get("source_feature_name"):
@@ -2130,6 +2139,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 if _r54 <= 0 or max(float(_box54[_tr54[0]]), float(_box54[_tr54[1]])) < 1.5 * _r54 or min(float(_box54[_tr54[0]]), float(_box54[_tr54[1]])) > 1.3 * _r54:
                     continue
                 _w54 = _tr54[0] if float(_box54[_tr54[0]]) >= float(_box54[_tr54[1]]) else _tr54[1]
+                # Vraie rainure : les deux faces latérales planes existent
+                # aux offsets centre ± r le long de la largeur.
+                _cw54 = _orig54(_fa54)[_w54]
+                _offs54 = _slot_plan_offsets54[_w54]
+                if not (any(abs(o54 - (_cw54 - _r54)) <= 0.05 for o54 in _offs54)
+                        and any(abs(o54 - (_cw54 + _r54)) <= 0.05 for o54 in _offs54)):
+                    continue
                 _slots54.append({"faces": [_fa54, _fb54], "r": _r54, "w_idx": _w54, "feat": _nom54})
                 _slot_face_ids.add(str(_fa54.get("face_id")))
                 _slot_face_ids.add(str(_fb54.get("face_id")))
@@ -3868,12 +3884,34 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     def _lin54_present(target):
         return _value_present(float(target), _lin54)
 
+    # Libellés d'axes LOCAUX (X = plus grande dimension bbox) pour les
+    # messages §54 — jamais les axes modèle bruts.
+    _lab54 = _local_axis_labels(_size54) if len(_size54) == 3 else {}
+
+    def _ax54(idx):
+        return _lab54.get(idx, "XYZ"[idx])
+
+    # Note générale "casser les arêtes vives" : couvre les micro-chanfreins
+    # d'arête (≤ 2 mm), jamais une grande découpe d'angle (test 3 : 10 mm).
+    _edge_note54 = any(
+        re.search(r"no sharp edges|sharp edges|casser|arr[êe]tes?|break.*edges", str(_n.get("text") or ""), re.IGNORECASE)
+        for _n in (notes or []) if isinstance(_n, dict)
+    )
+
     _plan54 = model_geom.get("planar_faces") or []
     _off_excl54: dict[int, set] = {0: set(), 1: set(), 2: set()}
     for _sl54 in _slots54:
         _w54 = 2.0 * _sl54["r"]
-        _lw54 = "XYZ"[_sl54["w_idx"]]
-        if not _lin54_present(_w54):
+        _lw54 = _ax54(_sl54["w_idx"])
+        # Largeur définie par : cote linéaire de largeur, Ø des extrémités
+        # ou R des extrémités (pratique des plans corpus 4122/4132/4171 :
+        # rainure dimensionnée par ses demi-cylindres). Plan vierge : aucun.
+        _couverte54 = (
+            _lin54_present(_w54)
+            or _value_present(_w54, _hoist_diam_mm)
+            or _value_present(float(_sl54["r"]), _hoist_radius_mm)
+        )
+        if not _couverte54:
             report["findings"].append({
                 "severity": "error", "rule": "SLOT_WIDTH_MISSING",
                 "message": f"Il manque la largeur de la rainure \u00ab {_sl54['feat']} \u00bb : {_w54:.2f} mm (en {_lw54})",
@@ -3883,7 +3921,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         _off_excl54[_sl54["w_idx"]].add(round(_o54[_sl54["w_idx"]] + _sl54["r"], 3))
 
     _tournee54 = any(str(_c54.get("source_feature_type") or "").startswith("Rev") for _c54 in cylinders)
-    if not _tournee54:
+    if not _tournee54 and not is_weldment:
         # --- Poche : coins = groupe de congés cylindriques parallèles ------
         _par_conge54: dict[str, list] = {}
         for _f54 in cylinders:
@@ -3905,6 +3943,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 continue
             _r54 = _ray54[0]
             _cent54 = [_orig54(_f54) for _f54 in _faces54]
+            # Coins d'une poche rectangulaire : exactement 2 coordonnées
+            # distinctes sur chaque axe transverse (les congés de bord
+            # de tôle, eux, alignent des centres quelconques).
+            if len({round(_c54[_B54], 2) for _c54 in _cent54}) != 2 \
+                    or len({round(_c54[_C54], 2) for _c54 in _cent54}) != 2:
+                continue
             _bmin54 = min(_c54[_B54] for _c54 in _cent54) - _r54
             _bmax54 = max(_c54[_B54] for _c54 in _cent54) + _r54
             _cmin54 = min(_c54[_C54] for _c54 in _cent54) - _r54
@@ -3922,17 +3966,22 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     continue
                 _dist54 = abs(_off54 - _moyA54)
                 if _fond54 is None or _dist54 < _fond54[0]:
-                    _fond54 = (_dist54, _off54)
+                    _fond54 = (_dist54, _off54, _pl54)
             if _fond54 is None:
                 continue
             _fondA54 = _fond54[1]
+            _aire_fond54 = _fond54[2].get("area_m2")
+            _rect54 = (_bmax54 - _bmin54) * (_cmax54 - _cmin54)
+            if not isinstance(_aire_fond54, (int, float)) or _rect54 <= 0 \
+                    or float(_aire_fond54) * 1e6 < 0.5 * _rect54:
+                continue
             _extA54 = _max54[_A54] if _fondA54 >= (_min54[_A54] + _max54[_A54]) / 2.0 else _min54[_A54]
             _prof54 = abs(_extA54 - _fondA54)
-            _LA54, _LB54, _LC54 = "XYZ"[_A54], "XYZ"[_B54], "XYZ"[_C54]
+            _LA54, _LB54, _LC54 = _ax54(_A54), _ax54(_B54), _ax54(_C54)
             if _prof54 > 0.05 and not _lin54_present(_prof54):
                 report["findings"].append({
                     "severity": "error", "rule": "POCKET_DEPTH_MISSING",
-                    "message": f"Pour la poche \u00ab {_nom54} \u00bb (fond en {_LA54} à {_fondA54:.2f}) il manque la profondeur : {_prof54:.2f} mm",
+                    "message": f"Pour la poche \u00ab {_nom54} \u00bb (fond en {_LA54} à {_fondA54 - _min54[_A54]:.2f}) il manque la profondeur : {_prof54:.2f} mm",
                 })
             _szB54, _szC54 = _bmax54 - _bmin54, _cmax54 - _cmin54
             if not _lin54_present(_szB54):
@@ -3961,6 +4010,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             _off_excl54[_C54].update((round(_cmin54, 3), round(_cmax54, 3)))
 
         # --- Chanfrein d'angle plat ------------------------------------------
+        _cham_vus54: set = set()
         for _pl54 in _plan54:
             _n54 = _norm54(_pl54.get("normal") or [0.0, 0.0, 0.0])
             if _n54 is None:
@@ -3980,11 +4030,32 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             _lega54, _legb54 = abs(_ca54 - _xb54), abs(_cb54 - _ya54)
             if _lega54 < 0.05 or _legb54 < 0.05:
                 continue
+            # Un chanfrein est local : jamb bornée à 30 % de la bbox sur
+            # chaque axe (les coupes d'onglet de profilés dépassent).
+            if _lega54 > 0.30 * _size54[_a54] or _legb54 > 0.30 * _size54[_b54]:
+                continue
+            # Découpe d'angle TRAVERSANTE : la surface réelle doit être au
+            # moins la moitié de celle de la découpe pleine (diagonale ×
+            # 3e axe) — sinon les intercepts bbox ne sont pas les
+            # extrémités réelles de la face (faces locales de profil).
+            _k54 = 3 - _a54 - _b54
+            _aire_ch54 = _pl54.get("area_m2")
+            _exp_ch54 = math.hypot(_lega54, _legb54) * _size54[_k54]
+            if not isinstance(_aire_ch54, (int, float)) or _exp_ch54 <= 0 \
+                    or float(_aire_ch54) * 1e6 < 0.5 * _exp_ch54:
+                continue
+            # Micro-chanfrein d'arête couvert par la note générale.
+            if _edge_note54 and _lega54 <= 2.0 and _legb54 <= 2.0:
+                continue
+            _cle_ch54 = (_a54, _b54, round(_lega54, 2), round(_legb54, 2))
+            if _cle_ch54 in _cham_vus54:
+                continue
+            _cham_vus54.add(_cle_ch54)
             if not _lin54_present(_lega54):
                 _ang54 = math.degrees(math.atan2(_legb54, _lega54))
                 report["findings"].append({
                     "severity": "error", "rule": "FLAT_CHAMFER_MISSING",
-                    "message": f"Il manque la cote du chanfrein d'angle : {_lega54:.2f} mm \u00d7 {_ang54:.2f}\u00b0 (en {'XYZ'[_a54]} et {'XYZ'[_b54]})",
+                    "message": f"Il manque la cote du chanfrein d'angle : {_lega54:.2f} mm \u00d7 {_ang54:.2f}\u00b0 (en {_ax54(_a54)} et {_ax54(_b54)})",
                 })
 
         # --- Épaulements ------------------------------------------------------
@@ -4006,14 +4077,20 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 continue
             _cross54 = _size54[(_A54 + 1) % 3] * _size54[(_A54 + 2) % 3]
             _aire54 = _pl54.get("area_m2")
-            if not isinstance(_aire54, (int, float)) or _cross54 <= 0 or float(_aire54) * 1e6 < 0.10 * _cross54:
+            # Épaulement d'analyse = MARCHE MAJEURE (≥ 45 % de la section
+            # bbox) : les faces plus petites sont des parois de découpe,
+            # fonds de perçage ou flancs de rainure, déjà définis par la
+            # feature qui les porte (corpus : aucun faux positif).
+            if not isinstance(_aire54, (int, float)) or _cross54 <= 0 or float(_aire54) * 1e6 < 0.45 * _cross54:
                 continue
             _epau_vus54.add(_cle54)
             _val54 = _off54 - _min54[_A54]
-            if not _lin54_present(_val54):
+            _comp54 = _max54[_A54] - _off54
+            # Définie si sa distance à l'un OU l'autre bord bbox est cotée.
+            if not _lin54_present(_val54) and not _lin54_present(_comp54):
                 report["findings"].append({
                     "severity": "error", "rule": "SHOULDER_POSITION_MISSING",
-                    "message": f"Il manque la position de l'épaulement en {'XYZ'[_A54]} : {_val54:.2f} mm",
+                    "message": f"Il manque la position de l'épaulement en {_ax54(_A54)} : {_val54:.2f} mm",
                 })
 
     # Fusion position + profondeur par feature (demande utilisateur) :
