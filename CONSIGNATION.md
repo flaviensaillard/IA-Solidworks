@@ -212,13 +212,13 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 
 | Fichier | SHA-256 |
 |---|---|
-| `analyze_drawing.py` | `d50d2954edcbbc1a2c06e5f7c0fef7ef981c334df307271516a2c2b43506f3dc` |
+| `analyze_drawing.py` | `77ffafa5762643b7d36f9d1211259f27f4cbf4c3c569b57ed218cfe5cd1c669a` |
 | `solidworks_probe.py` | `d90086cfb97e9a2d383b26067c713c1a6a4b67b4a8ce6e6f47bf035b0ae512fe` |
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |
 | `alice_app.py` | `138d44c283f92615d14595e9b75bbaa793cd577d7b88672da483af7fe3b7fb16` |
-| `cotation_plan.py` | `9d57a25812edb749ddbd5914e9ce3f0b42bf9d3bbe30ada74df0aca9a5481b98` |
-| `cotation_pose.py` | `cb503cc17d083f8fcb6c1154e550f190c0c7970cbf89802d78308a4e0a9eec34` |
+| `cotation_plan.py` | `8f265a4aeb8e05b88fbf96854248ecbce80a028efde521c5c2be9e01e6f2f009` |
+| `cotation_pose.py` | `a6830da2cd555340f6f08e65fce5ec1f3aedff0552aac70609bb576dde81a39a` |
 | `cotation_extraction.py` | `eb410cfebda731ea93339feb1b99ad5ef3112d04178ccde45a96370773cbc131` |
 | `regles_matiere_traitement.csv` | `fec47cea142d0fab60d250a34255a5b21796f89aa3079cc69782b7027cbec7f4` |
 | `alice.spec` | `ca9a9cdd8d6d2761a60ae3e7db4a52415e21096aeccf52fbf44069b2dd52f754` |

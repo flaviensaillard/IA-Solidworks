@@ -1818,6 +1818,110 @@ dira désormais exactement sur quelle cote.
 
 ---
 
+## 56. Retour terrain §55 : 5 cotes angulaires/hors vues — lignes visibles uniquement, analyse après pose corrigée
+
+Run terrain post-§55 (pièce test 3, plan vierge relancé) :
+**14/19 cotes posées, relues et sauvées** (plus de mort
+COM, enregistrement + fermeture OK), mais 5 manquantes
+malgré un « Analyse après pose : 0 manquant » trompeur :
+
+- profondeur de poche 5, position poche Y 3, épaulement
+  X 50 : cote créée refusée, valeur relue **1570,80 mm**
+  (= 90° en radians ×1000) — `AddDimension2` générique
+  entre deux arêtes avait produit une cote **angulaire** ;
+- chanfrein d'angle plat : même cause, **5497,79 mm** ;
+- espacement de rainure 16,00 : sélection impossible
+  (0/2 entités sur toutes les variantes).
+
+Consigne utilisateur explicite : **« On ne cote pas de
+lignes pointillées représentant des formes cachées »** —
+la poche était cotée dans la vue de face où elle est en
+pointillés ; son plan de référence la cote dans la vue
+de côté (visible) et la profondeur dans la coupe A-A.
+
+**Pose (`cotation_pose.py`)** :
+
+- **sommets d'abord** pour les formes §53/§56
+  (`vertex_dabord`) : deux sommets ne peuvent pas former
+  une cote angulaire ; repli arête ensuite, valeur relue
+  inchangée (garde-fou §45 toujours actif) ;
+- **méthode linéaire forcée** par la projection de la
+  direction mesurée sur la feuille de la vue choisie
+  (`AddHorizontal/VerticalDimension2` imposée, repli
+  `AddDimension2`) — le chanfrein plat (points en
+  diagonale) est ainsi coté en jambe horizontale réelle ;
+- **vues candidates classées et filtrées « lignes
+  visibles »** pour la branche générique : profondeur de
+  poche **en coupe uniquement** (refus journalisé sinon,
+  jamais sur pointillés) ; côtés/positions de poche en
+  **vue de face du côté ouvert** (nouveau champ plan
+  `face_dir_mm` : fond → ouverture, calculé dans
+  `cotation_plan.py`) ou en coupe ; largeur de rainure en
+  vue de face de son axe ; chanfrein plat en vue de face
+  de l'axe du chanfrein ; épaulements en vues de profil.
+  Les vues sont essayées dans l'ordre jusqu'à succès
+  (journal d'échec seulement pour la dernière) ;
+- espacements : retry de sélection après réactivation
+  de la vue (sélections intermittentes §48) + variantes
+  circonférence le long de la direction mesurée.
+
+**Analyseur (`analyze_drawing.py`)** — pourquoi le
+« 0 manquant » était faux :
+
+- la couverture §54 (poche/rainure/chanfrein plat/
+  épaulement) utilisait un **pool global de valeurs**
+  (toutes cotes linéaires mélangées, rayons inclus) :
+  la profondeur 5 était « couverte » par le R5, la
+  position 3 par l'autre position 3, l'épaulement 50 par
+  les 50 voisins, le chanfrein 10 par la largeur de
+  rainure. Couverture désormais **par axe** (pool
+  `_lin54_by_axis` = géométrie de cote par axe + cotes
+  sans géométrie disponibles partout) ; chanfrein plat
+  couvert seulement si jambe a sur son axe **et** (jambe
+  b sur son axe, ou cote angulaire, ou cote rattachée à
+  la face du chanfrein) ;
+- la chaîne Q3 saturait **toutes** les coordonnées d'un
+  groupe dès qu'une seule était atteinte : les deux
+  extrémités de la rainure paraissaient positionnées
+  alors que l'espacement 16 manquait. Seule la
+  coordonnée appariée devient saturée ; la fixation
+  propage ensuite si les cotes existent.
+
+**Validation** : sur `pièce test 3-3.json` (probe
+post-pose terrain, 14 cotes réelles), l'analyseur rend
+exactement les **5 findings manquants** (profondeur
+poche, position poche Y, épaulement X, chanfrein plat,
+longueur de rainure 16) ; plan vierge test 3 inchangé
+(19 findings sur la source, 18 sur test3-2) ; simulation
+§53 (19 cotes) toujours 0 finding (rattachement du
+chanfrein rendu réaliste dans la simulation) ;
+**corpus historique 36 pièces uniques : delta zéro**
+vs analyseur pré-§56 (les anciennes extractions n'ont
+pas de géométrie de cote : tout reste « sans axe »,
+comportement inchangé) ; comptages du plan de cotation
+corpus identiques avant/après. Tests pose45–48,
+openmethod40, aliceouvre42, pose53, pose55 OK ;
+nouveau `/tmp/test_pose56.py` (fausse COM : profondeur
+en coupe imposée, poche jamais en vue arrière, refus
+propre sans coupe, VERTEX d'abord, méthode forcée,
+retry espacement) OK. `test_pose50` conserve son
+échec attendu §54 (ancienne simulation 12 cotes :
+8 findings désormais — poche ×5, chanfrein, épaulements
+×2 — tous réels). Manifeste §10 rehashé
+(`analyze_drawing.py` 4228 l., `cotation_plan.py`
+740 l., `cotation_pose.py` 1752 l.).
+
+Reste terrain : relancer « Coter le plan » depuis le
+plan vierge (retirer d'abord les 14 cotes du run
+précédent) ; les 5 cotes en échec doivent se poser en
+coupe (profondeur) / vue de côté (poche) / vue de face
+(chanfrein, jambe 10 horizontale) et l'analyse après
+pose doit afficher 0 manquant **pour de vrai** cette
+fois. Divergence connue inchangée : largeur de rainure
+modèle 10 mm vs plan papier 5 mm (correction CAO).
+
+---
+
 ## 8. Notes techniques
 
 - **Alice (LLM) peut reformuler/dropper des lignes** : toujours se fier aux findings du moteur.
