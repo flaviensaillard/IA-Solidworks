@@ -56,14 +56,81 @@ def _connecter_solidworks():
                       "Ouvre SolidWorks avec ton plan, puis reessaie.")
 
 
+_SLDWORKS_TLB = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
+_MODULE_SW = None
+_MODULE_SW_TENTE = False
+_TYPED_SW = None
+_TYPED_SW_TENTE = False
+
+
+def _module_sw():
+    """Module d'interfaces SolidWorks genere par makepy (comme le probe)."""
+    global _MODULE_SW, _MODULE_SW_TENTE
+    if _MODULE_SW_TENTE:
+        return _MODULE_SW
+    _MODULE_SW_TENTE = True
+    try:
+        from win32com.client import gencache
+
+        _MODULE_SW = gencache.EnsureModule(*_SLDWORKS_TLB)
+    except Exception:
+        _MODULE_SW = None
+    return _MODULE_SW
+
+
+def _as_idispatch(obj):
+    """IDispatch d'un objet COM (meme logique que le probe)."""
+    ole = getattr(obj, "_oleobj_", obj)
+    if hasattr(ole, "InvokeTypes"):
+        return ole
+    query = getattr(ole, "QueryInterface", None)
+    if not callable(query):
+        return obj
+    try:
+        import pythoncom
+
+        return query(pythoncom.IID_IDispatch)
+    except Exception:
+        return obj
+
+
+def _fabrique_typed():
+    """Fabrique typed(obj, interface) du probe, ou None si indisponible.
+
+    Sans elle, extract_model_geometry_evidence travaille en dispatch
+    dynamique sur le document reference par les vues — qui refuse
+    « Membre introuvable » sur les faces (terrain §37 : 0 face lue).
+    """
+    global _TYPED_SW, _TYPED_SW_TENTE
+    if _TYPED_SW_TENTE:
+        return _TYPED_SW
+    _TYPED_SW_TENTE = True
+    module = _module_sw()
+    if module is None:
+        _TYPED_SW = None
+        return None
+
+    def typed(obj, interface):
+        if obj is None:
+            return None
+        cls = getattr(module, interface, None)
+        if cls is None:
+            raise AttributeError(f"interface {interface} absente du module genere")
+        return cls(_as_idispatch(obj))
+
+    _TYPED_SW = typed
+    return typed
+
+
 def _cast(obj, interface):
-    """Cast COM vers une interface SolidWorks (comme le probe) ; repli = objet tel quel."""
+    """Cast COM via les classes generees makepy (comme le probe) ; repli = objet tel quel."""
     if obj is None:
         return None
+    typed = _fabrique_typed()
+    if typed is None:
+        return obj
     try:
-        import win32com.client
-
-        return win32com.client.CastTo(obj, interface)
+        return typed(obj, interface)
     except Exception:
         return obj
 
@@ -191,6 +258,15 @@ def main(argv=None) -> int:
               "puis reclique sur « Coter le plan ».")
         return 1
     ref_doc, ref_nom = _premier_modele_reference(doc)
+    if ref_doc is not None:
+        # Preferer le modele pleinement ouvert (meme chemin) au document
+        # reference par les vues : meme objet, pleinement accessible.
+        ref_chemin, _ = _com_get(ref_doc, "GetPathName")
+        if ref_chemin:
+            for cand_doc, _t_cand, cand_chemin in ouverts:
+                if cand_chemin and _norm_chemin(cand_chemin) == _norm_chemin(str(ref_chemin)):
+                    ref_doc = cand_doc
+                    break
     if ref_doc is None:
         ref_doc, ref_nom = _modele_ouvert_meme_nom(ouverts, chemin_plan)
         if ref_doc is not None:
@@ -200,8 +276,15 @@ def main(argv=None) -> int:
               "modèle ouvert de même nom (.SLDPRT/.SLDASM) : impossible de coter.")
         print("Documents ouverts : " + (", ".join(t or c for _d, t, c in ouverts) or "(aucun)"))
         return 1
+    typed = _fabrique_typed()
+    ref_cast = ref_doc
+    if typed is not None:
+        try:
+            ref_cast = typed(ref_doc, "IModelDoc2")
+        except Exception:
+            ref_cast = ref_doc
     try:
-        mg = extract_model_geometry_evidence(ref_doc, ref_nom)
+        mg = extract_model_geometry_evidence(ref_cast, ref_nom, typed=typed)
     except Exception as exc:
         print(f"Lecture de la géométrie du modèle échouée ({type(exc).__name__} : {exc}).")
         return 1
