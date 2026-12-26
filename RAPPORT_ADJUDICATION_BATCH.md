@@ -1298,6 +1298,51 @@ répondent encore False (points hors arêtes), le journal le
 dira sans exception — et les points feuille déjà validés
 (centrés sur les vues) seront à ajuster.
 
+## 45. Cotes posées mais fausses : relecture, rejet, variantes, texte hors vue
+
+Retour terrain avec plan joint : pour la première fois des
+cotes sont réellement dans le plan (100 horizontale,
+50 en coupe, Ø8.8, un Ø10, positions 30/30 — valeurs
+relues conformes). Mais trois défauts visibles :
+
+- **98,00 au lieu de 100** (verticale) : le point haut,
+  centre de la face extrême, tombe sur l'encoche — la
+  sélection a pris une mauvaise arête.
+- **Deux Ø68 dans la coupe** (au lieu de Ø10) : le pick
+  sur le cercle des trous d'axe X a sélectionné un autre
+  bord ; les leaders partent en diagonale dans le vide.
+- Textes **au milieu des vues**, lignes qui traversent la
+  pièce : le décalage de 8 mm ne sort pas du contour.
+
+Correctif pose :
+
+- **Valeur relue vérifiée** contre la valeur du plan
+  (tolérance 0,05 mm) : écart → la cote créée est
+  supprimée (GetNameForSelection + SelectByID2 DIMENSION
+  + DeleteSelection2, pattern SolidworksMCP pitfall 30)
+  et la variante suivante est tentée ; jamais de cote
+  fausse laissée sur le plan.
+- **Variantes de points** : 4 points du cercle (diametre,
+  filetage, rayon), 5 positions le long des faces extremes
+  (encombrements), bords du cercle cible en repli des
+  centres (positions/espacements).
+- **Texte hors contour** : GetOutline lu par vue ; le
+  texte est poussé perpendiculairement, côté opposé au
+  centre de la vue, jusqu'à sortir du contour (+8 mm,
+  +4 mm/rang).
+
+Validé hors SolidWorks sur faux COM (68 relue rejetée et
+supprimée, variante 10,00 acceptée ; toutes fausses →
+rien laissé ; texte à -8 mm hors contour ; suites §40/§42
+repassées ; dispatch analyse inchangé, 2-5 : 7 hors info).
+
+Attention retest : le plan actuel contient les cotes
+fausses du §44 (98,00 et les deux Ø68) — les retirer à la
+main dans SolidWorks, ou repartir de la sauvegarde, avant
+de relancer : Alice ne supprime pas les cotes existantes
+(qu'elle n'a pas créées dans cette session), elle pose les
+siennes à côté — doublons sinon.
+
 ---
 
 ## 8. Notes techniques
