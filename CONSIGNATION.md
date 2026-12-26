@@ -43,7 +43,7 @@ puis résumé). L'analyseur seul se lance en CLI sur un JSON déjà extrait
 | `solidworks_extractor.py` | 24 | CLI publique supportée de l'extracteur natif ; délègue à `solidworks_probe.main`. |
 | `solidworks_probe.py` | 7 940 | Extracteur COM SolidWorks : cotes (valeurs, types, préfixes `<MOD-DIAM>`/`R`/`Ø`, parenthèses), entités attachées (empreintes `reference_fingerprint_sha256`, extrémités `start_mm`/`end_mm` quand disponibles), vues, annotations/notes, GD&T, traits d'axe et marques de centre (`null_return` = aucun), lignes de vue. `main()` L7839. |
 | `solidworks_model_geometry.py` | 936 | Géométrie B-Rep du modèle (schéma **1.5.0**, L903) : faces cylindriques, planes, **coniques** (chanfreins, cônes de foret) et **toriques** (congés), filetages cosmétiques du modèle (sous-features `CosmeticThread`, désignation + `BlindDepth` + diamètre), bbox, profilés, soudé/multi-config. |
-| `analyze_drawing.py` | 3 875 | **Moteur de règles** : `analyze_drawing(data)` L1663, CLI `main()` L3820. Voir §3.4 et §4. |
+| `analyze_drawing.py` | 4 172 | **Moteur de règles** : `analyze_drawing(data)` L1673, CLI `main()` L4152. Voir §3.4 et §4. |
 | `alice.spec` + `build_exe.bat` / `build_exe.ps1` | — | Packaging PyInstaller onedir → dossier `dist\Alice\` (`Alice.exe` + `_internal`, icône `alice.ico` générée depuis le logo) ; voir `PACKAGING_EXE.md`. Modes enfants gelés `--alice-extract` / `--alice-analyze`, CSV surchargeable à côté de l'exe. |
 | `regles_matiere_traitement.csv` | 10 règles | Compatibilités matière/traitement **modifiables par l'utilisateur** (familles acier/inox/cuivre… × traitements incompatibles). |
 | `iso2768_2_1989_classe_K.csv`, `modele_controle_iso2768_2_classe_K.csv` | — | Tables ISO 2768-2 classe K (tolérances géométriques générales). |
@@ -212,7 +212,7 @@ Correctifs « analyse uniquement » : `git pull` suffit, **aucune ré-extraction
 
 | Fichier | SHA-256 |
 |---|---|
-| `analyze_drawing.py` | `013e5a3273abb18283ec316c159c7888c5a379f51c5c5d06e17a1680f1a2352d` |
+| `analyze_drawing.py` | `d50d2954edcbbc1a2c06e5f7c0fef7ef981c334df307271516a2c2b43506f3dc` |
 | `solidworks_probe.py` | `d90086cfb97e9a2d383b26067c713c1a6a4b67b4a8ce6e6f47bf035b0ae512fe` |
 | `solidworks_model_geometry.py` | `1c3c1fc8bb5d0a9c8c6950a19d3825e4253f450ed48cac22fb66fad0c5ff9c2c` |
 | `solidworks_extractor.py` | `6d854ef3af80e535c9a914adba8186fe544c79de1bf53cc88a7196cd221ba9c1` |

@@ -1696,6 +1696,74 @@ Limite assumée : l'analyseur gelé reste aveugle à la
 poche (§52 : pas de relevé ajouté) — c'est le plan de
 cotation qui couvre ces formes désormais.
 
+## 54. Dégel de l'analyseur : findings exhaustifs (poche, rainure, chanfrein, épaulements)
+
+Décision explicite de l'utilisateur (question directe
+§53) : **dégeler `analyze_drawing.py`** et rendre ses
+findings exhaustifs sur les formes planes, avec
+revalidation corpus. Le plan test 3 analysé était le
+**plan vierge** — ses findings sont donc attendus ; le
+vrai manque était côté analyseur, désormais comblé :
+
+- **rainures** : paires de demi-cylindres (même feature,
+  boîte 2R×R) **avec leurs deux faces latérales planes**
+  aux offsets centre ± r — détectées AVANT la règle
+  diamètre, extrémités exclues du Ø ; le Ø10 de la
+  pièce test 3 devient « rayon R5 » (les congés Congé2,
+  seuls restants au diamètre 10) + « largeur de la
+  rainure : 10,00 mm (en X) » (SLOT_WIDTH_MISSING).
+  La largeur est couverte par une cote linéaire de
+  largeur OU par le Ø/R des extrémités (pratique des
+  plans corpus : 4122 Ø10, 4132 R6, 4171 R7,5) ;
+- **poche** : rectangle des congés-coins + fond plan
+  intérieur → profondeur, côtés, positions (règles
+  POCKET_DEPTH/SIZE/POSITION_MISSING, messages X/Y/Z
+  locaux). Gardes anti-faux-positifs corpus :
+  exactement 2 coordonnées distinctes par axe
+  transverse pour les centres des congés, et fond de
+  surface ≥ 50 % du rectangle déduit (sinon, congés de
+  bord de tôle confondus avec une poche) ;
+- **chanfrein plat** : normale à deux composantes
+  égales ET découpe traversante (surface réelle
+  ≥ 50 % de diagonale × 3e axe — sinon les intercepts
+  bbox ne sont pas les extrémités réelles de la face);
+  micro-chanfreins ≤ 2 mm couverts par la note
+  générale « No sharp edges / Casser les arrêtes
+  vives » → FLAT_CHAMFER_MISSING (jambes + angle) ;
+- **épaulements** : MARCHE MAJEURE — plan axial
+  intérieur ≥ 45 % de la section bbox, hors offsets
+  poche/rainure, dédoublonné ; défini si sa distance
+  au bord min OU au bord max est cotée →
+  SHOULDER_POSITION_MISSING. Les faces plus petites
+  sont des parois de découpe/fonds déjà définis par
+  leur feature (corpus : aucun faux positif).
+  Pièces de révolution et pièces soudées exclues de
+  poche/chanfrein/épaulements (marches d'arbre et
+  profilés déjà couverts).
+
+Revalidation (avant/après, findings complets) :
+
+- **sélectionnées delta ZÉRO** : 2-2 (8), 2-4 (7),
+  2-5 (8 dont 7 hors info), 2-6 (3), 4116 (3, 0 hors
+  info) — aucun finding ajouté ni retiré ;
+- **corpus historique complet delta ZÉRO** : 36 pièces
+  uniques de `Rapport-Alice-1/` (= `Rapport-Alice-2/`,
+  72 fichiers identiques) comparées à l'analyseur
+  pré-dégel (`f665977`) — aucun écart ;
+- pièce test 3 vierge : 9 → **18 findings** (+10/−1 :
+  le Ø10 disparaît, remplacé par R5 + largeur ; poche
+  ×5, chanfrein plat, épaulements ×2) ;
+- simulation d'un plan coté §53 (19 cotes façon probe) :
+  **0 manquant** ; l'ancienne simulation §50 (12 cotes
+  pré-§53) laisse désormais 6 findings réels
+  (poche ×5 + chanfrein plat) — effet voulu du dégel.
+
+Le manifeste §10 est rehashé pour `analyze_drawing.py`
+(dégel consigné) ; les autres fichiers de vérification
+restent intacts. La rédaction IA affichera désormais
+aussi la poche, la largeur de rainure, le chanfrein
+d'angle et les épaulements quand ils manquent.
+
 ---
 
 ## 8. Notes techniques
