@@ -512,14 +512,20 @@ def build_cotation_plan(data: dict) -> dict:
 
             _ids = [f.get("face_id") for f in _faces]
 
+            _sign_ext = 1.0 if fondA >= (float(min_mm[A]) + float(max_mm[A])) / 2.0 else -1.0
+            _face_dir = _avec(A, _sign_ext)
+
             def _ajoute(kind, valeur, pts, label, mdir, ents, variantes=None):
-                dimensions.append({
+                _dim = {
                     "kind": kind, "axis": local_of_model[mdir],
                     "value_mm": round(float(valeur), 4), "label": label,
                     "entities": ents, "points_mm": pts,
                     "points_variantes_mm": variantes if variantes else [pts],
                     "measure_dir_mm": _avec(mdir),
-                })
+                }
+                if _face_dir is not None:
+                    _dim["face_dir_mm"] = _face_dir
+                dimensions.append(_dim)
 
             # Variantes aux COINS de la poche (sommets réels) en plus du
             # milieu d'arête historique : un pick au milieu d'une arête

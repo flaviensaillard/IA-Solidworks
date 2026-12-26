@@ -3221,9 +3221,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                                 continue
                             satisfied_dist_by_axis[_i].append(("chain", _delta))
                             _res["ok"] = True
-                            _sat_end_coords[_i].extend(
-                                _it["coords"].get(_i) or []
-                            )
+                            # Provenance (§56) : seule la coordonnée
+                            # appariée devient une référence saturée — les
+                            # autres extrémités du groupe ne le sont que si
+                            # la chaîne les atteint à leur tour (sinon
+                            # l'entraxe d'une rainure paraissait dérivable
+                            # alors que la cote d'espacement manquait).
+                            _sat_end_coords[_i].append(float(_cv))
                             _chain_changed = True
                             break
                         if _res["ok"]:
@@ -3881,8 +3885,47 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if _v54 is not None and not _d54.get("diametric") and _d54.get("dimension_type_code") not in (3, 4):
             _lin54.append(_v54)
 
-    def _lin54_present(target):
+    def _lin54_present(target, axis=None):
+        # Couverture par axe (§56) : une cote ne couvre une mesure §54 que
+        # si sa géométrie la rattache au même axe ; les cotes sans
+        # géométrie exploitable restent disponibles sur tous les axes
+        # (anciennes extractions). Le pool global historique (toutes
+        # valeurs linéaires mélangées, rayons inclus) masquait les absences
+        # par coïncidence numérique (terrain §55 : profondeur 5 « couverte »
+        # par le R5, chanfrein 10 par la largeur de rainure...).
+        if axis is not None:
+            return _value_present(float(target), _lin54_by_axis[int(axis)])
         return _value_present(float(target), _lin54)
+
+    _lin54_by_axis = [
+        list(linear_only_by_axis[i]) + list(axisless_linear_values_mm)
+        for i in range(3)
+    ]
+    # Cotes angulaires (code 3) : valeur en radians, lue x1000 par
+    # _dim_value_mm comme les cotes linéaires.
+    _angles54: list[float] = []
+    for _d54 in dims:
+        if _d54.get("dimension_type_code") == 3:
+            _v54a = _dim_value_mm(_d54)
+            if isinstance(_v54a, (int, float)):
+                _angles54.append(float(_v54a) / 1000.0 * 180.0 / math.pi)
+    # Faces planes référencées par des cotes (adjacent_faces non
+    # cylindriques) : index dans planar_faces -> valeurs des cotes.
+    _pln_refs54: dict[int, list[float]] = {}
+    for _d54 in dims:
+        if _d54.get("diametric") or _d54.get("dimension_type_code") in (3, 4, 5):
+            continue
+        _v54r = _dim_value_mm(_d54)
+        if not isinstance(_v54r, (int, float)):
+            continue
+        for _ae54 in (_d54.get("attached_entities") or []):
+            for _adj54 in (_ae54.get("adjacent_faces") or []):
+                if _adj54.get("is_cylindrical") is False and isinstance(
+                    _adj54.get("adjacent_face_index"), int
+                ):
+                    _pln_refs54.setdefault(
+                        int(_adj54["adjacent_face_index"]), []
+                    ).append(float(_v54r))
 
     # Libellés d'axes LOCAUX (X = plus grande dimension bbox) pour les
     # messages §54 — jamais les axes modèle bruts.
@@ -3907,7 +3950,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         # ou R des extrémités (pratique des plans corpus 4122/4132/4171 :
         # rainure dimensionnée par ses demi-cylindres). Plan vierge : aucun.
         _couverte54 = (
-            _lin54_present(_w54)
+            _lin54_present(_w54, _sl54["w_idx"])
             or _value_present(_w54, _hoist_diam_mm)
             or _value_present(float(_sl54["r"]), _hoist_radius_mm)
         )
@@ -3978,29 +4021,29 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             _extA54 = _max54[_A54] if _fondA54 >= (_min54[_A54] + _max54[_A54]) / 2.0 else _min54[_A54]
             _prof54 = abs(_extA54 - _fondA54)
             _LA54, _LB54, _LC54 = _ax54(_A54), _ax54(_B54), _ax54(_C54)
-            if _prof54 > 0.05 and not _lin54_present(_prof54):
+            if _prof54 > 0.05 and not _lin54_present(_prof54, _A54):
                 report["findings"].append({
                     "severity": "error", "rule": "POCKET_DEPTH_MISSING",
                     "message": f"Pour la poche \u00ab {_nom54} \u00bb (fond en {_LA54} à {_fondA54 - _min54[_A54]:.2f}) il manque la profondeur : {_prof54:.2f} mm",
                 })
             _szB54, _szC54 = _bmax54 - _bmin54, _cmax54 - _cmin54
-            if not _lin54_present(_szB54):
+            if not _lin54_present(_szB54, _B54):
                 report["findings"].append({
                     "severity": "error", "rule": "POCKET_SIZE_MISSING",
                     "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque le côté en {_LB54} : {_szB54:.2f} mm",
                 })
-            if not _lin54_present(_szC54):
+            if not _lin54_present(_szC54, _C54):
                 report["findings"].append({
                     "severity": "error", "rule": "POCKET_SIZE_MISSING",
                     "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque le côté en {_LC54} : {_szC54:.2f} mm",
                 })
             _gapB54, _gapC54 = _bmin54 - _min54[_B54], _cmin54 - _min54[_C54]
-            if _gapB54 > 0.05 and not _lin54_present(_gapB54):
+            if _gapB54 > 0.05 and not _lin54_present(_gapB54, _B54):
                 report["findings"].append({
                     "severity": "error", "rule": "POCKET_POSITION_MISSING",
                     "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque la position en {_LB54} : {_gapB54:.2f} mm",
                 })
-            if _gapC54 > 0.05 and not _lin54_present(_gapC54):
+            if _gapC54 > 0.05 and not _lin54_present(_gapC54, _C54):
                 report["findings"].append({
                     "severity": "error", "rule": "POCKET_POSITION_MISSING",
                     "message": f"Pour la poche \u00ab {_nom54} \u00bb il manque la position en {_LC54} : {_gapC54:.2f} mm",
@@ -4011,7 +4054,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
 
         # --- Chanfrein d'angle plat ------------------------------------------
         _cham_vus54: set = set()
-        for _pl54 in _plan54:
+        for _plidx54, _pl54 in enumerate(_plan54):
             _n54 = _norm54(_pl54.get("normal") or [0.0, 0.0, 0.0])
             if _n54 is None:
                 continue
@@ -4051,8 +4094,21 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if _cle_ch54 in _cham_vus54:
                 continue
             _cham_vus54.add(_cle_ch54)
-            if not _lin54_present(_lega54):
-                _ang54 = math.degrees(math.atan2(_legb54, _lega54))
+            _ang54 = math.degrees(math.atan2(_legb54, _lega54))
+            # Couvert si la jambe a est cotée sur son axe ET (jambe b cotée
+            # sur son axe, ou cote angulaire de l'angle, ou cote rattachée
+            # à la face du chanfrein avec la valeur d'une jambe) — une
+            # largeur de rainure du même nombre ne suffit plus (§56).
+            _couv54 = _lin54_present(_lega54, _a54) and (
+                _lin54_present(_legb54, _b54)
+                or any(abs(_av54 - _ang54) <= 0.6 for _av54 in _angles54)
+                or any(
+                    abs(_rv54 - _lega54) <= TOL_MM
+                    or abs(_rv54 - _legb54) <= TOL_MM
+                    for _rv54 in _pln_refs54.get(_plidx54, ())
+                )
+            )
+            if not _couv54:
                 report["findings"].append({
                     "severity": "error", "rule": "FLAT_CHAMFER_MISSING",
                     "message": f"Il manque la cote du chanfrein d'angle : {_lega54:.2f} mm \u00d7 {_ang54:.2f}\u00b0 (en {_ax54(_a54)} et {_ax54(_b54)})",
@@ -4087,7 +4143,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             _val54 = _off54 - _min54[_A54]
             _comp54 = _max54[_A54] - _off54
             # Définie si sa distance à l'un OU l'autre bord bbox est cotée.
-            if not _lin54_present(_val54) and not _lin54_present(_comp54):
+            if not _lin54_present(_val54, _A54) and not _lin54_present(_comp54, _A54):
                 report["findings"].append({
                     "severity": "error", "rule": "SHOULDER_POSITION_MISSING",
                     "message": f"Il manque la position de l'épaulement en {_ax54(_A54)} : {_val54:.2f} mm",

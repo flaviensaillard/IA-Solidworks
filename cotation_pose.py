@@ -648,7 +648,7 @@ def _callout_vide():
         return None
 
 
-def _selectionne(model, x_m, y_m, append: bool):
+def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False):
     """SelectByID2 d'une arete, sinon d'un sommet ; (ok, detail d'echec).
 
     Methode SolidworksMCP._pack_pick : a un point feuille donne, on essaie
@@ -667,7 +667,7 @@ def _selectionne(model, x_m, y_m, append: bool):
     ext = _late(ext)
     _flag_members(ext, "SelectByID2")
     details = []
-    for kind in ("EDGE", "VERTEX"):
+    for kind in (("VERTEX", "EDGE") if vertex_dabord else ("EDGE", "VERTEX")):
         try:
             res = ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
                                   bool(append), 0, _callout_vide(), 0)
@@ -702,7 +702,7 @@ def _active_vue(model, nom_vue) -> None:
         pass
 
 
-def _cree_dimension(model, kind, pts, cx, cy):
+def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
     """Cree la cote par la methode specialisee (pattern SolidworksMCP).
 
     diametre -> AddDiameterDimension2, rayon -> AddRadialDimension2,
@@ -712,7 +712,13 @@ def _cree_dimension(model, kind, pts, cx, cy):
     SolidworksMCP.add_dimension. Retourne (ok, detail valeur relue).
     """
     methodes = []
-    if len(pts) == 1:
+    if methode_forcee and len(pts) >= 2:
+        # Méthode imposée par la direction mesurée projetée sur la feuille
+        # (§56) : une cote linéaire horizontale/verticale explicite, jamais
+        # l'angulaire que AddDimension2 choisit entre deux arêtes
+        # perpendiculaires (terrain §55 : 1570,80 mm = 90 degrés).
+        methodes = [methode_forcee, "AddDimension2"]
+    elif len(pts) == 1:
         if kind in ("diameter", "thread"):
             methodes = ["AddDiameterDimension2", "AddDimension2"]
         elif kind == "radius":
@@ -959,7 +965,8 @@ def _place_texte(vue, pts, rang):
 
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
-                    texte_prefix=None, texte_suffix=None):
+                    texte_prefix=None, texte_suffix=None,
+                    vertex_dabord=False, methode_forcee=None):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
     Sequence SolidworksMCP.add_dimension en liaison tardive, avec deux
@@ -993,7 +1000,15 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         echec_sel = None
         try:
             for j, (x, y) in enumerate(pts):
-                ok_sel, detail_sel = _selectionne(model, x, y, append=(j > 0))
+                ok_sel, detail_sel = _selectionne(
+                    model, x, y, append=(j > 0), vertex_dabord=vertex_dabord)
+                if not ok_sel and kind in ("position", "spacing"):
+                    # Sélections intermittentes terrain (§48/§55) : un
+                    # second essai après réactivation de la vue.
+                    _active_vue(model, vue.get("nom"))
+                    _pause(0.5)
+                    ok_sel, detail_sel = _selectionne(
+                        model, x, y, append=(j > 0), vertex_dabord=vertex_dabord)
                 if not ok_sel:
                     echec_sel = detail_sel
                     break
@@ -1012,7 +1027,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             dernier_statut, dernier_detail, dernier_nb = "selection", "", nb
             continue
         cx, cy = _place_texte(vue, pts, rang)
-        ok_crea, detail_crea, valeur, cree = _cree_dimension(model, kind, pts, cx, cy)
+        ok_crea, detail_crea, valeur, cree = _cree_dimension(model, kind, pts, cx, cy, methode_forcee=methode_forcee)
         if (ok_crea and attendu_mm is not None and valeur is not None
                 and abs(valeur - float(attendu_mm)) > 0.05):
             # AVANT tout _clear (§47) : la cote fraichement creee est
@@ -1160,6 +1175,40 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         v[int(idx)] = 1.0
         return tuple(v)
 
+    def _est_coupe(v):
+        nom = str(v.get("nom") or "").lower()
+        return "coupe" in nom or "section" in nom
+
+    def _vues_contenant(dir_modele):
+        u = _unitaire(dir_modele) if dir_modele is not None else None
+        if u is None:
+            return []
+        return [v for v in vues
+                if v.get("dir") is not None and abs(_dot(u, v["dir"])) <= 0.01]
+
+    def _vues_face(dir_modele):
+        u = _unitaire(dir_modele) if dir_modele is not None else None
+        if u is None:
+            return []
+        return [v for v in vues
+                if v.get("dir") is not None and abs(_dot(u, v["dir"])) >= 0.99]
+
+    def _methode_depuis_mesure(vue, dir_modele):
+        # Direction feuille de la mesure (lignes 1/2 de R) -> méthode
+        # horizontale/verticale forcée (§56, anti-angulaire).
+        mtv = vue.get("mtv")
+        u = _unitaire(dir_modele) if dir_modele is not None else None
+        if mtv is None or len(mtv) < 6 or u is None:
+            return None
+        try:
+            dx = float(mtv[0]) * u[0] + float(mtv[1]) * u[1] + float(mtv[2]) * u[2]
+            dy = float(mtv[3]) * u[0] + float(mtv[4]) * u[1] + float(mtv[5]) * u[2]
+        except Exception:
+            return None
+        if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+            return None
+        return "AddHorizontalDimension2" if abs(dx) >= abs(dy) else "AddVerticalDimension2"
+
     def face_de(cote):
         for fid in cote.get("entities") or []:
             if fid in faces:
@@ -1170,14 +1219,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
 
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
-             texte_prefix=None, texte_suffix=None):
+             texte_prefix=None, texte_suffix=None,
+             vertex_dabord=False, methode_forcee=None, journaliser=True):
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
         statut, pts, nb, detail = _pose_dimension(
             model, vue, points, rang, kind=str(cote.get("kind") or ""),
             attendu_mm=attendu, variantes=variantes,
-            texte_prefix=texte_prefix, texte_suffix=texte_suffix)
+            texte_prefix=texte_prefix, texte_suffix=texte_suffix,
+            vertex_dabord=vertex_dabord, methode_forcee=methode_forcee)
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             if detail:
@@ -1199,11 +1250,13 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
             nb_txt = f"{nb} entité(s) sélectionnée(s) sur {len(pts)} ; " if nb is not None else ""
             det_txt = f" ; {detail}" if detail else ""
-            echec(cote, f"sélection impossible dans « {vue['nom']} » ({nb_txt}points feuille mm : {coords}{det_txt})")
+            raison = f"sélection impossible dans « {vue['nom']} » ({nb_txt}points feuille mm : {coords}{det_txt})"
         elif statut == "projection":
-            echec(cote, f"projection impossible dans « {vue['nom']} »")
+            raison = f"projection impossible dans « {vue['nom']} »"
         else:
-            echec(cote, f"creation de la cote refusée dans « {vue['nom']} » ({detail})")
+            raison = f"creation de la cote refusée dans « {vue['nom']} » ({detail})"
+        if journaliser:
+            echec(cote, raison)
         return False, detail
 
     centres_precedents: dict[str, tuple] = {}  # axe local -> dernier centre (positions)
@@ -1365,13 +1418,26 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if rayon_source is not None:
                     for p_rim in _points_sur_cercle(source_face, rayon_source):
                         variantes.append([p_rim, centre])
+                if rayon_source is not None and rayon_cible is not None:
+                    _im = int(axes_modele.get(axe_local, 0))
+                    for _sgn in (1.0, -1.0):
+                        variantes.append([
+                            tuple(float(source[k]) + _sgn * rayon_source * (1.0 if k == _im else 0.0) for k in range(3)),
+                            tuple(float(centre[k]) + _sgn * rayon_cible * (1.0 if k == _im else 0.0) for k in range(3)),
+                        ])
                 variantes.append([source, centre])
                 pose(cote, vue, variantes[0], variantes=variantes)
 
             elif kind in ("slot_width", "pocket_depth", "pocket_size",
                           "pocket_gap", "chamfer_flat", "shoulder_pos"):
-                # Formes §53 : points calculés par le plan (arêtes réelles),
-                # vue contenant la direction mesurée.
+                # Formes §53/§56 : points calculés par le plan, vues
+                # candidates CLASSÉES avec la règle « pas de cote sur des
+                # lignes cachées » — on essaie les vues où la forme est
+                # visible (coupe pour la profondeur, face du côté ouvert
+                # pour les côtés/positions de poche...), jamais une vue où
+                # les arêtes visées sont en pointillés. Picks sommet
+                # d'abord + méthode linéaire forcée par la direction
+                # mesurée (anti-angulaire §55).
                 variantes = cote.get("points_variantes_mm") or (
                     [cote.get("points_mm")] if cote.get("points_mm") else [])
                 variantes = [[tuple(float(x) for x in p) for p in var]
@@ -1379,11 +1445,58 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if not variantes:
                     echec(cote, "points de pose absents du plan")
                     continue
-                vue = choisit_vue(vues, cote.get("measure_dir_mm"), "profil")
-                if vue is None:
-                    echec(cote, "aucune vue de profil pour cet axe")
+                mdir = cote.get("measure_dir_mm")
+                if kind == "pocket_depth":
+                    cands = [v for v in _vues_contenant(mdir) if _est_coupe(v)]
+                    if not cands:
+                        echec(cote, "aucune vue de coupe contenant la profondeur "
+                                    "de poche — pas de cote sur lignes cachées")
+                        continue
+                elif kind in ("pocket_size", "pocket_gap"):
+                    fdir = cote.get("face_dir_mm")
+                    u_f = _unitaire(fdir) if fdir else None
+                    cands = []
+                    if u_f is not None:
+                        # Vue de face du côté ouvert (l'observateur est du
+                        # côté d'ouverture : poche visible en pleins traits).
+                        cands += [v for v in _vues_face(fdir)
+                                  if _dot(u_f, v["dir"]) > 0]
+                    cands += [v for v in _vues_contenant(mdir) if _est_coupe(v)]
+                    if not cands:
+                        echec(cote, "ni vue du côté ouvert de la poche ni coupe "
+                                    "contenant la mesure — pas de cote sur "
+                                    "lignes cachées")
+                        continue
+                elif kind == "slot_width":
+                    f0 = face_de(cote)
+                    cands = _vues_face(f0.get("axis") if f0 else None)
+                    if not cands:
+                        cands = _vues_contenant(mdir)
+                elif kind == "chamfer_flat":
+                    f0 = face_de(cote)
+                    n_ch = _unitaire(f0.get("normal")) if f0 else None
+                    cands = []
+                    if n_ch is not None:
+                        k_ch = min(range(3), key=lambda kk: abs(n_ch[kk]))
+                        k_dir = [0.0, 0.0, 0.0]
+                        k_dir[k_ch] = 1.0
+                        cands += _vues_face(tuple(k_dir))
+                    for v in _vues_contenant(mdir):
+                        if v not in cands:
+                            cands.append(v)
+                else:  # shoulder_pos : marches extérieures, vues de profil
+                    cands = _vues_contenant(mdir)
+                if not cands:
+                    echec(cote, "aucune vue adaptée avec lignes visibles")
                     continue
-                pose(cote, vue, variantes[0], variantes=variantes)
+                for _i_v, vue in enumerate(cands):
+                    ok_v, _det_v = pose(
+                        cote, vue, variantes[0], variantes=variantes,
+                        vertex_dabord=True,
+                        methode_forcee=_methode_depuis_mesure(vue, mdir),
+                        journaliser=(_i_v == len(cands) - 1))
+                    if ok_v:
+                        break
 
             else:
                 echec(cote, "type de cote inconnu")
