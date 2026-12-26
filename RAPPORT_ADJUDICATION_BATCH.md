@@ -343,6 +343,28 @@ ré-extraction : lectures API `IsToroid`/`TorusParams`/`ConeParams`
 protégées, `surface_params_raw` conservé pour diagnostic si une
 lecture diffère.
 
+11. **Retour Windows 2-4 (ré-extraction probe) — corrections** :
+    - Filetage M6 **capté** dans le modèle (`M6x1.0`, parent
+      `Révolution1`) mais `Diameter` stocké = **Ø4,891 (mineur)** ≠
+      face Ø6,0 : association par le **nominal de la désignation**.
+      Longueur : acceptée à la valeur modèle (`BlindDepth` 3,0) **ou**
+      à la face habillée (7,2) — l'une ou l'autre cotée suffit.
+    - Chanfrein **confirmé** (C0,8) ; `ConeParams` = `[origine, axe,
+      rayon de référence, demi-angle]` — mapping corrigé.
+    - Tore **non classé** (`toroidal_faces: []`) : lecture du drapeau
+      de surface robuste (propriété ou méthode, noms alternatifs) +
+      compteur de faces non classées mis en warning. À re-tester à la
+      ré-extraction.
+    - Traits d'axe : `GetCenterLines` renvoie **None** quand la vue
+      n'en a pas → statut `null_return` lu comme collection vide.
+
+Validé sur le JSON ré-extrait réel : filetage M6 + longueur +
+chanfrein C0,8 + trait d'axe + les findings préexistants vrais ;
+rayon en simulation (tore simulé) ; suppressions par cote 3,0 / 7,2 /
+cosmétique Ø6 / trait présent ; plaque 2-2 delta zéro ; corpus
+**18 = 18, zéro delta exact**. Reste la capture torique des congés à
+confirmer à la ré-extraction.
+
 ---
 
 ## 8. Notes techniques

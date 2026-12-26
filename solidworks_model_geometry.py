@@ -153,6 +153,7 @@ def _extract_brep_faces(
     pln_idx = 0
     con_idx = 0
     tor_idx = 0
+    unclassified_count = 0
     for body_raw in bodies:
         body = _cast(typed, body_raw, "IBody2")
         try:
@@ -175,18 +176,26 @@ def _extract_brep_faces(
                     pass
                 is_cyl = bool(surf.IsCylinder()) if hasattr(surf, "IsCylinder") else False
                 is_pln = bool(surf.IsPlane()) if hasattr(surf, "IsPlane") else False
-                is_cone = False
-                if hasattr(surf, "IsCone"):
+                def _surf_flag(_name: str) -> bool:
+                    # Property-or-method safe read: surface-type flags are
+                    # not uniform across SolidWorks versions (« pièce
+                    # test 2-4 »: conge torique jamais classe avec un
+                    # simple appel IsToroid()).
                     try:
-                        is_cone = bool(surf.IsCone())
+                        _v = getattr(surf, _name)
                     except Exception:
-                        is_cone = False
-                is_tor = False
-                if hasattr(surf, "IsToroid"):
+                        return False
                     try:
-                        is_tor = bool(surf.IsToroid())
+                        return bool(_v() if callable(_v) else _v)
                     except Exception:
-                        is_tor = False
+                        return False
+
+                is_cone = _surf_flag("IsCone")
+                is_tor = (
+                    _surf_flag("IsToroid")
+                    or _surf_flag("IsToroidal")
+                    or _surf_flag("IsTorus")
+                )
                 if is_cyl:
                     params = _safe_float_list(_com_value(surf, "CylinderParams"), 7)
                     if params is not None:
@@ -266,15 +275,20 @@ def _extract_brep_faces(
                     cone_origin = None
                     cone_axis = None
                     cone_half_angle = None
+                    cone_ref_radius_mm = None
                     if cone_params is not None and len(cone_params) >= 7:
+                        # Layout observed (« pièce test 2-4 », retour Windows):
+                        # [origin(3), axis(3), ref_radius_m, half_angle_rad]
                         cone_origin = [round(cone_params[0] * 1000.0, 6), round(cone_params[1] * 1000.0, 6), round(cone_params[2] * 1000.0, 6)]
                         cone_axis = [round(cone_params[3], 8), round(cone_params[4], 8), round(cone_params[5], 8)]
-                        cone_half_angle = round(cone_params[6], 8)
+                        cone_ref_radius_mm = round(cone_params[6] * 1000.0, 6)
+                        cone_half_angle = round(cone_params[7], 8) if len(cone_params) >= 8 else None
                     cones.append({
                         "face_id": f"con_{con_idx:04d}",
                         "origin_mm": cone_origin,
                         "axis": cone_axis,
                         "half_angle_rad": cone_half_angle,
+                        "reference_radius_mm": cone_ref_radius_mm,
                         "surface_params_raw": [round(float(v), 10) for v in cone_params] if cone_params else None,
                         "area_m2": round(area_m2, 9) if area_m2 is not None else None,
                         "source_feature_type": src_feat_type,
@@ -327,8 +341,12 @@ def _extract_brep_faces(
                         "is_from_profile_feature": False,
                         "face_box_size_mm": face_box_size_mm,
                     })
+                else:
+                    unclassified_count += 1
             except Exception as exc:
                 warnings.append(f"Face inspection failed: {exc}")
+    if unclassified_count:
+        warnings.append(f"{unclassified_count} face(s) sans type cylindre/plan/cone/tore reconnu (surface non classee).")
     return cylinders, planes, cones, tori
 
 

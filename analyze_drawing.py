@@ -360,6 +360,26 @@ def _thread_designation_from_entry(entry: dict[str, Any], fallback_mm: Any = Non
     return None
 
 
+
+def _thread_nominal_mm(entry: dict[str, Any]) -> float | None:
+    """Nominal (M) / major (G) diameter of a model cosmetic thread, from
+    its designation — the stored Diameter is the MINOR diameter on a
+    boss (« pièce test 2-4 » retour Windows: M6x1.0 stocké Ø4.891,
+    face Ø6.0 ; sur un trou, c'est le nominal qui est stocké)."""
+    desig = _thread_designation_from_entry(entry, None)
+    if desig:
+        _maj = _G_MAJOR_DIAMETER_MM.get(desig)
+        if _maj is not None:
+            return _maj
+        _nom = _norm_thread_nominal(desig)
+        if _nom:
+            try:
+                return float(_nom[1:])
+            except ValueError:
+                pass
+    _d = (entry or {}).get("diameter_mm")
+    return float(_d) if isinstance(_d, (int, float)) else None
+
 def _plan_has_thread_cote(desig: str | None, nominal_mm: Any, dims: list[dict[str, Any]]) -> bool:
     """True when the plan already carries a thread dimension: cosmetic-
     thread cote at major/nominal value, or designation written in a
@@ -2160,13 +2180,13 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         # must carry the thread designation, not a bare Ø.
                         _ct_hit = None
                         for _ct in model_threads:
-                            _ctd = _ct.get("diameter_mm")
-                            if isinstance(_ctd, (int, float)) and abs(float(_ctd) - diam) <= 0.05:
+                            _ctd = _thread_nominal_mm(_ct)
+                            if _ctd is not None and abs(_ctd - diam) <= 0.05:
                                 _ct_hit = _ct
                                 break
                         if _ct_hit is not None:
                             _desig_ct = _thread_designation_from_entry(_ct_hit, diam)
-                            if _plan_has_thread_cote(_desig_ct, _ct_hit.get("diameter_mm"), dims):
+                            if _plan_has_thread_cote(_desig_ct, _thread_nominal_mm(_ct_hit), dims):
                                 msg = None
                             else:
                                 msg = f"Il manque la cote du filetage {_desig_ct} sur le plan."
@@ -2188,8 +2208,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     # l'arbre est coté 8 au total, le filetage M6 court sur 7.2).
     for _ct in model_threads:
         _desig_ct = _thread_designation_from_entry(_ct, None)
-        _ctd = _ct.get("diameter_mm")
-        if not _desig_ct or not isinstance(_ctd, (int, float)):
+        _ctd = _thread_nominal_mm(_ct)
+        if not _desig_ct or _ctd is None:
             continue
         _face = None
         for _c in cylinders:
@@ -2206,13 +2226,20 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             # already owns it (MACHINING_DEPTH_MISSING).
             continue
         _ax_dom = max(range(3), key=lambda _i: abs(float(_face["axis"][_i])))
-        _len = _ct.get("blind_depth_mm")
-        if not (isinstance(_len, (int, float)) and _len > 0):
-            _box = _face.get("face_box_size_mm") or []
-            _len = float(_box[_ax_dom]) if len(_box) == 3 else None
-        if not (isinstance(_len, (int, float)) and _len > 0):
+        # Either length coted is enough: the modelled blind depth
+        # (« pièce test 2-4 »: 3.0 lu dans le modèle) or the dressed
+        # face length (7.2) — the plan may legitimately dimension one.
+        _lens: list[float] = []
+        _blind = _ct.get("blind_depth_mm")
+        if isinstance(_blind, (int, float)) and _blind > 0:
+            _lens.append(float(_blind))
+        _box = _face.get("face_box_size_mm") or []
+        if len(_box) == 3 and float(_box[_ax_dom]) > 0:
+            _lens.append(float(_box[_ax_dom]))
+        if not _lens:
             continue
-        if not _value_present(float(_len), _pinned_by_axis[_ax_dom] + _axisless_vals):
+        _pool_len = _pinned_by_axis[_ax_dom] + _axisless_vals
+        if not any(_value_present(_l, _pool_len) for _l in _lens):
             report["findings"].append({
                 "severity": "warning" if downgrade_machined_errors else "error",
                 "rule": "THREAD_LENGTH_MISSING",
@@ -2307,7 +2334,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     _cl = _rec.get("centerlines")
                     if not isinstance(_cl, dict):
                         continue
-                    if _cl.get("status") not in ("returned", "partial", "empty"):
+                    # "null_return": SolidWorks returns None when the
+                    # view holds no centerline (« pièce test 2-4 » retour
+                    # Windows) — collected, and empty.
+                    if _cl.get("status") not in ("returned", "partial", "empty", "null_return"):
                         continue
                     if int(_cl.get("annotation_count") or 0) > 0:
                         continue
