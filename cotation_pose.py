@@ -71,15 +71,23 @@ def direction_vue(array_data):
     return _unitaire((array_data[6], array_data[7], array_data[8]))
 
 
-def vers_feuille(array_mtv, array_vue, p_mm):
+def vers_feuille(vue, p_mm):
     """Point modele (mm) -> coordonnees feuille (metres) pour SelectByID2.
 
-    Meme mapping que le probe : feuille = origine(GetXform) +
-    point_vue * echelle(GetXform), en metres. array_vue =
-    [origine_x, origine_y, echelle] (GetXform, cf. _vues_plan).
+    Matrice GetViewXform : elle projette le modele DIRECTEMENT sur la
+    feuille (translation = centre de la vue sur la feuille, echelle de
+    la vue incluse) — prouve au terrain (§35) : ajouter l'origine
+    GetXform la comptait deux fois et les points tombaient hors feuille.
+    Repli propriete ModelToViewTransform (modele->vue, sans placement) :
+    feuille = origine(GetXform) + point_vue * echelle(GetXform).
     """
-    pv = projette_xy(array_mtv, p_mm)
-    if pv is None or array_vue is None or len(array_vue) < 3:
+    pv = projette_xy(vue.get("mtv"), p_mm)
+    if pv is None:
+        return None
+    if vue.get("mtv_directe"):
+        return pv
+    array_vue = vue.get("vue_xform")
+    if array_vue is None or len(array_vue) < 3:
         return None
     try:
         ox, oy = float(array_vue[0]), float(array_vue[1])
@@ -360,14 +368,18 @@ def _vues_plan(doc):
         if nom_feuille and nom == nom_feuille:
             return
         # Matrices lues comme le probe (valide sur poste reel) :
-        # modele->vue via GetViewXform (13 valeurs) ; vue->feuille via
-        # GetXform ([origine_x, origine_y, echelle], en metres).
-        # Repli modele->vue : propriete ModelToViewTransform (ArrayData).
+        # GetViewXform (13 valeurs) projette le modele directement sur
+        # la feuille (translation = centre de la vue, terrain §35) ;
+        # GetXform ([origine_x, origine_y, echelle], en metres) ne sert
+        # qu'au repli. Repli : propriete ModelToViewTransform (ArrayData,
+        # modele->vue sans placement, origine GetXform a ajouter).
         tx_mtv, e_mtv = _com_get(v, "GetViewXform")
         mtv = _array_data(tx_mtv)
+        mtv_directe = mtv is not None
         if mtv is None:
             tp_mtv, e_prop = _com_get(v, "ModelToViewTransform")
             mtv = _array_data(tp_mtv)
+            mtv_directe = False
             if not e_mtv:
                 e_mtv = e_prop
         tx_vx, e_vx = _com_get(v, "GetXform")
@@ -391,6 +403,7 @@ def _vues_plan(doc):
             "mtv": mtv,
             "vue_xform": vx,
             "dir": direction_vue(mtv) if mtv else None,
+            "mtv_directe": mtv_directe,
             "pos_mm": pos_mm,
             "echelle": echelle,
         })
@@ -500,7 +513,7 @@ def _pose_dimension(model, vue, points_mm, rang: int):
     """
     pts = []
     for p in points_mm:
-        f = vers_feuille(vue["mtv"], vue["vue_xform"], p)
+        f = vers_feuille(vue, p)
         if f is None:
             return "projection", pts, None
         pts.append(f)
@@ -535,7 +548,7 @@ def _pose_dimension(model, vue, points_mm, rang: int):
 
 def _note_texte(model, vue, point_mm, texte: str) -> bool:
     """Note de plan ancree pres d'un point (repli pour les filetages)."""
-    f = vers_feuille(vue["mtv"], vue["vue_xform"], point_mm)
+    f = vers_feuille(vue, point_mm)
     if f is None:
         return False
     try:
@@ -819,7 +832,7 @@ def main(argv=None) -> int:
     journal.append("Activation du plan : "
                    + (act_res[:80] if isinstance(act_res, str)
                       else type(act_res).__name__))
-    doc_actif, _ = _com_get(sw, "ActiveDoc")
+    doc_actif, _ = _com_get(sw_cast, "ActiveDoc")
     titre_actif = None
     if doc_actif is not None:
         titre_actif, _ = _com_get(doc_actif, "GetTitle")
@@ -833,7 +846,8 @@ def main(argv=None) -> int:
             pass
 
     vues, erreurs_vues = _vues_plan(doc)
-    vues_ok = [v for v in vues if v["mtv"] is not None and v["vue_xform"] is not None]
+    vues_ok = [v for v in vues
+               if v["mtv"] is not None and (v.get("mtv_directe") or v["vue_xform"] is not None)]
     if erreurs_vues:
         journal.append("Accès vues délicat : " + " ; ".join(erreurs_vues[:4]))
     journal.append("Vues détectées : " + (", ".join(
