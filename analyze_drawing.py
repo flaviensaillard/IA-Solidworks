@@ -761,12 +761,13 @@ def _check_overdimensioning_chains(
                 for _k in range(3):
                     if abs(_p[_k] - _p[_k + 3]) <= 0.001:
                         hybrid_edges.append((
-                            ("c", view_key, _k, round(_p[_k], 3)),
+                            ("c", _k, round(_p[_k], 3)),
                             ("e", view_key, _unloc_fp),
                             v, aid,
                         ))
 
     seen_loops: set[frozenset[str]] = set()
+    seen_loop_sigs: set[frozenset] = set()
     edges = all_edges
     if len(edges) >= 3:
         adj: dict[str, list[tuple[str, float, str]]] = {}
@@ -851,8 +852,10 @@ def _check_overdimensioning_chains(
                         )
             if matched_path is not None:
                 loop_ids = frozenset([target_aid] + [p[0] for p in matched_path])
-                if loop_ids not in seen_loops:
+                _sig = frozenset(("c", g_axis, _n) for _n in visited)
+                if loop_ids not in seen_loops and _sig not in seen_loop_sigs:
                     seen_loops.add(loop_ids)
+                    seen_loop_sigs.add(_sig)
                     loop_vals = [target_v] + [p[1] for p in matched_path]
                     _ax = local_labels.get(g_axis)
                     findings.append({
@@ -868,12 +871,13 @@ def _check_overdimensioning_chains(
     # l'autre bord ; la cote d'ensemble 210, elle, est localisée). The
     # unlocated node is shared ONLY via the same entity fingerprint in the
     # same view; the located node is the located entity's constant
-    # coordinate. Never joined by value alone.
+    # coordinate in MODEL space (shared across views — a chain split
+    # over several views still closes). Never joined by value alone.
     hybrid_all: list[tuple[tuple, tuple, float, str]] = list(hybrid_edges)
     for _vk, _gax, _gs, _ge, _gv, _aid in geom_segs:
         hybrid_all.append((
-            ("c", _vk, _gax, round(_gs, 3)),
-            ("c", _vk, _gax, round(_ge, 3)),
+            ("c", _gax, round(_gs, 3)),
+            ("c", _gax, round(_ge, 3)),
             _gv, _aid,
         ))
     if len(hybrid_all) >= 3:
@@ -899,15 +903,17 @@ def _check_overdimensioning_chains(
                         _stack.append((_nxt, _nt, _vis | {_nxt}, _path + [(_aid2, _val)]))
             if _matched is not None:
                 _lids = frozenset([_taid] + [p[0] for p in _matched])
-                if _lids not in seen_loops:
+                _sig2 = frozenset(_vis)
+                if _lids not in seen_loops and _sig2 not in seen_loop_sigs:
                     seen_loops.add(_lids)
+                    seen_loop_sigs.add(_sig2)
                     _lvals = [_tv] + [p[1] for p in _matched]
                     _ax2 = None
                     if (
                         _na[0] == "c" and _nb[0] == "c"
-                        and _na[1] == _nb[1] and _na[2] == _nb[2]
+                        and _na[1] == _nb[1]
                     ):
-                        _ax2 = local_labels.get(_na[2])
+                        _ax2 = local_labels.get(_na[1])
                     if _ax2 is None:
                         _ax2 = _chain_axis_label(_lvals, size_xyz or [])
                     findings.append({
@@ -3486,6 +3492,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     seen_dim_pairs: dict[tuple[str, str], tuple[str, float]] = {}
     _dup_same_view_done: set[tuple[str, str]] = set()
     seen_dim_objs: dict[tuple[str, str], dict[str, Any]] = {}
+    _dup_aids: set[str] = set()
 
     def _same_view_duplicate_confirmed(d1: dict, d2: dict) -> bool:
         """Strong physical identity between two same-key dimensions.
@@ -3604,6 +3611,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if key in seen_dim_pairs and seen_dim_pairs[key][0] != vkey:
             other_view, other_val = seen_dim_pairs[key]
             if abs(other_val - v) <= TOL_MM:
+                _first_of_key = seen_dim_objs.get(key)
+                if _first_of_key is not None:
+                    _dup_aids.add(str(_first_of_key.get("annotation_id") or _first_of_key.get("annotation_name") or "?"))
+                _dup_aids.add(str(d.get("annotation_id") or d.get("annotation_name") or "?"))
                 report["findings"].append({
                     "severity": "warning",
                     "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
@@ -3628,6 +3639,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 and _same_view_duplicate_confirmed(_first_dim, d)
             ):
                 _dup_same_view_done.add(key)
+                if _first_dim is not None:
+                    _dup_aids.add(str(_first_dim.get("annotation_id") or _first_dim.get("annotation_name") or "?"))
+                _dup_aids.add(str(d.get("annotation_id") or d.get("annotation_name") or "?"))
                 report["findings"].append({
                     "severity": "warning",
                     "rule": "DUPLICATE_DIM",
@@ -3639,6 +3653,113 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         else:
             seen_dim_pairs[key] = (vkey, v)
             seen_dim_objs[key] = d
+
+    # Cross-view diametral duplicate on the SAME cylinder (« pièce test »
+    # UPE140 : le Ø30 coté deux fois sur la vue de face est répété dans la
+    # coupe A-A sur une arête différente — les empreintes ne relient pas
+    # les deux vues). A diametral-marked cote is attributed to a cylinder
+    # only when the model holds exactly one cylindrical surface of that
+    # diameter (ambiguity veto: distinct holes of the same diameter, each
+    # coted once, stay legitimate). Dims already reported by the
+    # fingerprint rules above are not reported twice.
+    def _aid_of(_x: dict) -> str:
+        return str(_x.get("annotation_id") or _x.get("annotation_name") or "?")
+
+    def _is_diametral_marked(_d: dict) -> bool:
+        if _d.get("diametric"):
+            return True
+        _pp = _d.get("display_text_parts") or {}
+        _pfx = str(_pp.get("prefix") or "") if isinstance(_pp, dict) else ""
+        if _d.get("dimension_type_code") == 5 and "R" not in _pfx:
+            return True
+        return "<MOD-DIAM>" in _pfx or "Ø" in _pfx or "⌀" in _pfx
+
+    _diam_groups: list[tuple[float, list[dict]]] = []
+    for _d in dims:
+        _pp = _d.get("display_text_parts") or {}
+        _pfx = str(_pp.get("prefix") or "") if isinstance(_pp, dict) else ""
+        _sfx = str(_pp.get("suffix") or "") if isinstance(_pp, dict) else ""
+        _dtxt = str(_d.get("display_text") or "").strip()
+        _paren_d = (
+            bool(_d.get("is_parenthesized") or _d.get("parenthesized") or _d.get("show_parenthesis"))
+            or ("(" in _pfx and ")" in _sfx)
+            or (_dtxt.startswith("(") and _dtxt.endswith(")"))
+        )
+        if _d.get("is_reference_dimension") or _paren_d:
+            continue
+        if not _is_diametral_marked(_d):
+            continue
+        _vv = _dim_value_mm(_d)
+        if _vv is None or _vv <= TOL_MM:
+            continue
+        _match_groups = [
+            _g for _g in coaxial_groups
+            if any(
+                isinstance(_c.get("diameter_mm"), (int, float))
+                and abs(float(_c["diameter_mm"]) - float(_vv)) <= TOL_MM
+                for _c in _g
+            )
+        ]
+        if len(_match_groups) != 1:
+            continue
+        _hits = [
+            _c for _c in _match_groups[0]
+            if isinstance(_c.get("diameter_mm"), (int, float))
+            and abs(float(_c["diameter_mm"]) - float(_vv)) <= TOL_MM
+        ]
+        # Exactly one cylindrical FACE of this diameter in the model.
+        # Revolution journals share the profile axis origin (4113: two
+        # distinct Ø70 shaft segments, both origin [0,0,0]) — origin
+        # equality must NOT merge them; each may legitimately be coted.
+        _unique_surface = len(_hits) == 1
+        if not _unique_surface:
+            continue
+        _placed = False
+        for _gv0, _gdl in _diam_groups:
+            if abs(_gv0 - float(_vv)) <= TOL_MM:
+                _gdl.append(_d)
+                _placed = True
+                break
+        if not _placed:
+            _diam_groups.append((float(_vv), [_d]))
+    for _gvv, _gdl in _diam_groups:
+        if len(_gdl) < 2:
+            continue
+        _fresh = [_d for _d in _gdl if _aid_of(_d) not in _dup_aids]
+        _flagged = [_d for _d in _gdl if _aid_of(_d) in _dup_aids]
+        _vkey_of = lambda _x: f"{_x.get('sheet') or ''}/{_x.get('view') or ''}"  # noqa: E731
+        _pair = None
+        if len(_fresh) >= 2:
+            _pair = (_fresh[0], _fresh[1])
+        elif len(_fresh) == 1 and _flagged:
+            _other = next(
+                (_d for _d in _flagged if _vkey_of(_d) != _vkey_of(_fresh[0])),
+                _flagged[0],
+            )
+            _pair = (_other, _fresh[0])
+        if _pair is None:
+            continue
+        _va, _vb = _vkey_of(_pair[0]), _vkey_of(_pair[1])
+        if _va != _vb:
+            report["findings"].append({
+                "severity": "warning",
+                "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+                "message": (
+                    f"Le diamètre {_gvv:.2f} mm est coté en double entre '{_va}' et '{_vb}' "
+                    "(même cylindre, sans parenthèses de référence)."
+                ),
+            })
+        else:
+            report["findings"].append({
+                "severity": "warning",
+                "rule": "DUPLICATE_DIM",
+                "message": (
+                    f"Le diamètre {_gvv:.2f} mm est coté en double sur la vue '{_va}' "
+                    "(même cylindre, sans parenthèses de référence)."
+                ),
+            })
+        for _d in _gdl:
+            _dup_aids.add(_aid_of(_d))
 
     # Fusion position + profondeur par feature (demande utilisateur) :
     # « Pour le taraudage M8x1.00 il manque la profondeur Z et une cote en X. »
