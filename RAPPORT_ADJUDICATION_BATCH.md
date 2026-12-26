@@ -948,6 +948,43 @@ dispatch analyse inchangé (pièce test 2-5 : 7 findings
 hors info). À retester sur le PC Windows via le bouton
 « Mettre à jour Alice » : les [posée] sont attendues.
 
+## 36. Cotation pose : activation multi-formats vérifiée ; diagnostic « 3 cotes »
+
+Retour terrain après §35 : les points feuille sont
+désormais justes ((64.9, 198.9) / (164.9, 198.9) = centre
+± 50, sur les arêtes) mais la sélection échoue toujours,
+et le journal dit toujours « Document actif : NON
+(actif = None) » alors que l'activation ne lève aucune
+exception — notre journal ne montrait que le type du
+résultat (« tuple »). Hypothèse : ActivateDoc3 refuse
+SILENCIEUSEMENT (retval False, sans exception) le titre
+« nom - Feuille1 » selon les versions ; le plan n'est
+jamais devenu actif, et la sélection par coordonnées —
+ainsi que le comptage via SelectionManager (None au
+journal) — exigent un document actif.
+
+Correctif : _active_le_plan essaie successivement le titre
+complet, le stem sans suffixe feuille, le chemin complet
+et le nom de fichier, en vérifiant après chaque essai que
+le document actif EST le plan (comparaison par chemin
+normalisé) ; chaque essai est journalisé (retval + code
+d'erreur). Le compteur de sélection retente via un cast
+ISelectionMgr. Le journal affiche en outre les compteurs
+de faces de l'extraction modèle et les types de cotes du
+plan — diagnostic pour la remarque « 3 cotes seulement
+alors qu'il y a plusieurs usinages » : les Ø exigent des
+faces cylindriques avec diameter_mm dans l'extraction ;
+la ligne dira si elles y sont (logique du plan) ou absentes
+(extraction à corriger). Le fichier
+raw_json/<plan>_cotation_src.json (à côté de l'exe) est la
+source exacte du plan, à joindre au besoin.
+
+Validé hors SolidWorks sur faux objets COM (activation
+acceptée à la 2e forme, échec total propre, repli
+compteur) ; dispatch analyse inchangé (pièce test 2-5 :
+7 findings hors info). À retester sur le PC Windows via
+le bouton « Mettre à jour Alice » + « Copier le journal ».
+
 ---
 
 ## 8. Notes techniques
