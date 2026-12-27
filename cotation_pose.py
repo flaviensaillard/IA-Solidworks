@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 import time
 from pathlib import Path
@@ -817,10 +818,11 @@ def _texte_cote(cree, prefixe=None, suffixe=None, tout=None) -> bool:
     ok = False
     if tout:
         # swDimensionTextAll (0) : texte entier remplace et valeur
-        # masquee (doc API). Le texte est LITTERAL (§60) : les jetons
-        # HoleWizard <hw-...> ne sont pas resolus par SetText en API
-        # (terrain test3 : affichés tels quels sur le dessin). Repli
-        # prefixe/suffixe si l'appel echoue.
+        # masquee (doc API). Le texte est LITTERAL (§60/§61) : les
+        # jetons <hw-...> ne sont pas resolus par SetText en API.
+        # C'est le REPLI de l'appel de perçage natif AddHoleCallout2
+        # (vue de face, §61) et le texte des Ø de taraudage en coupe.
+        # Repli prefixe/suffixe si l'appel echoue.
         try:
             disp.SetText(0, str(tout))
             return True
@@ -974,6 +976,70 @@ def _place_texte(vue, pts, rang):
     return mx - dec * 0.7, my + dec * 0.7
 
 
+def _appel_percage(model, pt_m):
+    """Vrai appel de perçage SolidWorks (IDrawingDoc.AddHoleCallout2) :
+    l'arête de l'alésage préalablement sélectionnée reçoit le callout
+    natif Ø + profondeur. SW ouvre le PropertyManager : l'utilisateur
+    clique OK (outil « symbole pour le perçage », demande §61 —
+    pose interactive via le bouton). Retourne la display dimension
+    créée ou None (API indisponible / annulation)."""
+    x, y = float(pt_m[0]), float(pt_m[1])
+    for cible in (_late(model), _cast(model, "IDrawingDoc")):
+        if cible is None:
+            continue
+        fn = getattr(cible, "AddHoleCallout2", None)
+        if callable(fn):
+            try:
+                return fn(float(x) + 0.03, float(y) + 0.02, 0.0)
+            except Exception:
+                continue
+    return None
+
+
+def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max):
+    """Paires axiales entrée -> fond fileté pour la cote de longueur
+    d'un taraudage interne en coupe (§61) : mêmes génératrices que
+    les paires Ø du plan ; station d'entrée = extrémité du tronçon
+    la plus proche de l'extérieur de la pièce (bbox)."""
+    a = _unitaire(face.get("axis"))
+    origine = face.get("origin_mm")
+    if a is None or not origine or not pts_profil:
+        return []
+    o = [float(x) for x in origine]
+
+    def _s_rel(p):
+        return sum((float(p[k]) - o[k]) * a[k] for k in range(3))
+
+    def _rad_rel(p):
+        sp = _s_rel(p)
+        return tuple(float(p[k]) - o[k] - sp * a[k] for k in range(3))
+
+    _stats = [_s_rel(_var[0]) for _var in pts_profil if _var]
+    if not _stats:
+        return []
+    _smin_b = sum((float(bbox_min[k]) - o[k]) * a[k] for k in range(3))
+    _smax_b = sum((float(bbox_max[k]) - o[k]) * a[k] for k in range(3))
+    _s_entree = min(_stats, key=lambda sv: min(abs(sv - _smin_b), abs(sv - _smax_b)))
+    _sens_in = 1.0 if abs(_s_entree - _smin_b) <= abs(_s_entree - _smax_b) else -1.0
+    if max(_stats) - min(_stats) > 0.01:
+        _sens_in = 1.0 if abs(_s_entree - min(_stats)) < 1e-9 else -1.0
+    _pairs = []
+    _vus = set()
+    for _var in pts_profil:
+        if not _var:
+            continue
+        _rad_v = _rad_rel(_var[0])
+        _cle = tuple(round(x, 3) for x in _rad_v)
+        if _cle in _vus:
+            continue
+        _vus.add(_cle)
+        _p1 = tuple(o[k] + _s_entree * a[k] + _rad_v[k] for k in range(3))
+        _p2 = tuple(o[k] + (_s_entree + _sens_in * float(profondeur_mm)) * a[k]
+                    + _rad_v[k] for k in range(3))
+        _pairs.append([_p1, _p2])
+    return _pairs
+
+
 # Cotes linéaires qui ne doivent jamais porter de préfixe Ø : SW en
 # ajoute un (<MOD-DIAM>) à certaines cotes entre arcs (rainure test3,
 # terrain §60) — on le retire après création réussie.
@@ -987,7 +1053,8 @@ _KINDS_SANS_PREFIXE = frozenset({
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
                     texte_prefix=None, texte_suffix=None, texte_all=None,
-                    vertex_dabord=False, methode_forcee=None):
+                    vertex_dabord=False, methode_forcee=None,
+                    appel_percage=False):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
     Sequence SolidworksMCP.add_dimension en liaison tardive, avec deux
@@ -1020,6 +1087,35 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         _pause(0.5)
         echec_sel = None
         try:
+            if appel_percage and len(pts) == 1:
+                # Appel de perçage natif (§61) : arête de l'alésage
+                # sélectionnée -> AddHoleCallout2 (dialogue OK côté
+                # utilisateur). Échec/annulation -> repli cote Ø
+                # classique ci-dessous (texte littéral du plan).
+                _ok_e, _det_e = _selectionne(
+                    model, pts[0][0], pts[0][1], append=False,
+                    vertex_dabord=False)
+                if _ok_e:
+                    _dim_c = _appel_percage(model, pts[0])
+                    if _dim_c is not None:
+                        _val_c = None
+                        try:
+                            _val_c = float(
+                                _late(_dim_c).GetDimension2(0).SystemValue) * 1000.0
+                        except Exception:
+                            _val_c = None
+                        if (attendu_mm is None or _val_c is None
+                                or abs(_val_c - float(attendu_mm)) <= 0.05):
+                            _nb_c = _nb_selectionnes(model)
+                            _clear(model)
+                            _pause(0.25)
+                            return "ok", pts, _nb_c, (
+                                f"AddHoleCallout2, {_val_c:.2f} mm relue ; appel de perçage natif posé"
+                                if _val_c is not None else
+                                "AddHoleCallout2 ; appel de perçage natif posé")
+                        _supprime_dimension(model, _dim_c)
+                        _clear(model)
+                        _pause(0.25)
             for j, (x, y) in enumerate(pts):
                 ok_sel, detail_sel = _selectionne(
                     model, x, y, append=(j > 0), vertex_dabord=vertex_dabord)
@@ -1071,18 +1167,29 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all):
                 detail_crea += " ; texte de cote posé"
         elif kind in _KINDS_SANS_PREFIXE:
-            # Préfixe Ø parasite ajouté par SW (§60, rainure test3) :
-            # retiré seulement s'il est réellement présent (GetText(1)).
+            # Préfixe Ø parasite ajouté par SW (§60 rainure test3 ;
+            # SetText(1, "") sans effet au terrain §60) : forcage
+            # « Display as Linear » IDisplayDimension.DisplayAsLinear
+            # (§61), relecture — journal honnête si sans effet.
             try:
                 _pfx = _late(cree).GetText(1)
             except Exception:
                 _pfx = None
             if _pfx:
                 try:
-                    _late(cree).SetText(1, "")
-                    detail_crea += " ; préfixe Ø parasite retiré"
+                    _late(cree).DisplayAsLinear = True
                 except Exception:
                     pass
+                try:
+                    _late(cree).SetText(1, "")
+                except Exception:
+                    pass
+                try:
+                    _pfx2 = _late(cree).GetText(1)
+                except Exception:
+                    _pfx2 = _pfx
+                detail_crea += (" ; Ø parasite retiré" if not _pfx2
+                                else " ; Ø parasite NON retiré (à corriger à la main)")
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
     pts_r = []
@@ -1254,7 +1361,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
              texte_prefix=None, texte_suffix=None, texte_all=None,
-             vertex_dabord=False, methode_forcee=None, journaliser=True):
+             vertex_dabord=False, methode_forcee=None, journaliser=True,
+             appel_percage=False):
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
@@ -1263,7 +1371,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             attendu_mm=attendu, variantes=variantes,
             texte_prefix=texte_prefix, texte_suffix=texte_suffix,
             texte_all=texte_all,
-            vertex_dabord=vertex_dabord, methode_forcee=methode_forcee)
+            vertex_dabord=vertex_dabord, methode_forcee=methode_forcee,
+            appel_percage=appel_percage)
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             if detail:
@@ -1350,9 +1459,19 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if vue is not None:
                     pts_cercle = _points_sur_cercle(face, float(cote["value_mm"]) / 2.0)
                     if pts_cercle:
+                        # Perçage en vue de face (§61) : appel de
+                        # perçage natif ; les bosses gardent la Ø.
+                        _tdoc61 = str(face.get("source_feature_type") or "").lower()
+                        _appel_d61 = ("hole" in _tdoc61 or _tdoc61 == "ice"
+                                      or "cut" in _tdoc61
+                                      or bool(re.search(
+                                          r"perçage|perfor|taraud",
+                                          str(face.get("source_feature_name") or ""),
+                                          re.IGNORECASE)))
                         _pose_ok, _det = pose(
                             cote, vue, [pts_cercle[0]],
                             variantes=[[p] for p in pts_cercle],
+                            appel_percage=_appel_d61,
                             journaliser=not _a_profil or not _vues_prof)
                 if not _pose_ok and _a_profil and _vues_prof:
                     for _i_v, _vue_p in enumerate(_vues_prof):
@@ -1425,18 +1544,54 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             attendu=rayon * 2.0,
                             texte_prefix=desig or None, texte_suffix=suffixe or None,
                             texte_all=appel_hw,
+                            appel_percage=bool(appel_hw),
                             journaliser=not _a_profil or not _vues_prof)
                 if not ok_pose and _a_profil and _vues_prof:
+                    _court_p = desig
+                    for _pref61 in ("Trou taraudé ", "Filetage ", "Taraudage "):
+                        if _court_p.startswith(_pref61):
+                            _court_p = _court_p[len(_pref61):].strip()
+                            break
                     for _i_v, _vue_p in enumerate(_vues_prof):
-                        ok_pose, det_pose = pose(
-                            cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
-                            attendu=rayon * 2.0,
-                            texte_prefix=desig or None, texte_suffix=suffixe or None,
-                            texte_all=appel_hw,
-                            vertex_dabord=True,
-                            methode_forcee=_methode_depuis_mesure(
-                                _vue_p, cote.get("measure_dir_mm")),
-                            journaliser=(_i_v == len(_vues_prof) - 1))
+                        if cote.get("interne"):
+                            # Coupe (§61, demande utilisateur) : Ø du
+                            # perçage portant la désignation + cote de
+                            # longueur à la profondeur filetée — pas
+                            # d'appel de perçage en coupe.
+                            ok_pose, det_pose = pose(
+                                cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
+                                attendu=rayon * 2.0,
+                                texte_all=_court_p or None,
+                                vertex_dabord=True,
+                                methode_forcee=_methode_depuis_mesure(
+                                    _vue_p, cote.get("measure_dir_mm")),
+                                journaliser=(_i_v == len(_vues_prof) - 1))
+                            if ok_pose and cote.get("depth_mm"):
+                                _pts_long = _points_longueur_thread(
+                                    face, _pts_profil, float(cote["depth_mm"]),
+                                    bbox_min, bbox_max)
+                                if _pts_long:
+                                    _cote_long = dict(cote)
+                                    _cote_long["kind"] = "thread_length"
+                                    _cote_long["label"] = (
+                                        f"{_court_p} prof. {float(cote['depth_mm']):.2f}")
+                                    pose(_cote_long, _vue_p, _pts_long[0],
+                                         variantes=_pts_long,
+                                         attendu=float(cote["depth_mm"]),
+                                         vertex_dabord=True,
+                                         methode_forcee=_methode_depuis_mesure(
+                                             _vue_p, face.get("axis")),
+                                         journaliser=True)
+                        else:
+                            ok_pose, det_pose = pose(
+                                cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
+                                attendu=rayon * 2.0,
+                                texte_prefix=desig or None, texte_suffix=suffixe or None,
+                                texte_all=appel_hw,
+                                vertex_dabord=True,
+                                methode_forcee=_methode_depuis_mesure(
+                                    _vue_p, cote.get("measure_dir_mm")),
+                                journaliser=(_i_v == len(_vues_prof) - 1))
                         if ok_pose:
                             break
                     pt = _pts_profil[0][0]

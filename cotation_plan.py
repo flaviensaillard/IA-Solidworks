@@ -258,21 +258,33 @@ def build_cotation_plan(data: dict) -> dict:
         }
         if "holewzd" in str(thr.get("parent_feature_type") or "").lower():
             # Taraudage HoleWizard : appel au format natif (§58,
-            # demande utilisateur), ecrit en LITTERAL resolu (§60,
-            # terrain test3 : les jetons <hw-...> passes a SetText(All)
-            # ne sont pas resolus par SW en API et s'affichaient tels
-            # quels sur le dessin ; AddHoleCallout2 existe mais ouvre
-            # un dialogue modal). Rendu identique : « G1/8 - 6H
-            # ↧ 19,46 », valeur Ø masquée.
+            # demande utilisateur). En vue de face, la pose utilise
+            # l'outil « symbole pour le perçage » (AddHoleCallout2,
+            # §61) ; ce littéral résolu est le REPLI quand l'outil
+            # est indisponible : pas de classe « - 6H » (jamais sur
+            # leurs plans, §61) et <HOLE-DEPTH> que SW résout en
+            # symbole de profondeur (le caractère ↧ ne s'affiche pas
+            # partout). Rendu : « G1/8 <HOLE-DEPTH> 19,46 ».
             _court = designation
             for _pref in ("Trou taraudé ", "Taraudage ", "Filetage "):
                 if _court.startswith(_pref):
                     _court = _court[len(_pref):].strip()
                     break
-            _dim_f["label"] = f"{_court} - 6H" + (f" prof. {_fmt_cote(prof)}" if prof else "")
+            _dim_f["label"] = _court + (f" prof. {_fmt_cote(prof)}" if prof else "")
             _dim_f["thread_callout_literal"] = (
-                f"{_court} - 6H ↧ {_fmt_cote(prof).replace('.', ',')}"
-                if prof else f"{_court} - 6H")
+                f"{_court} <HOLE-DEPTH> {_fmt_cote(prof).replace('.', ',')}"
+                if prof else f"{_court}")
+        # Taraudage interne (perçage < nominal) ou extérieur (§61 :
+        # l'appel de perçage ne vaut qu'en vue de face ; en coupe, un
+        # taraudage interne se cote Ø du perçage + longueur).
+        _faces61 = [f for f in (g["faces"] if g else [])
+                    if isinstance(f.get("diameter_mm"), (int, float))]
+        _sous61 = [f for f in _faces61 if float(f["diameter_mm"]) <= float(nominal) + 0.05] if nominal else []
+        _choisie61 = (max(_sous61, key=lambda f: float(f["diameter_mm"])) if _sous61
+                      else (min(_faces61, key=lambda f: abs(float(f["diameter_mm"]) - float(nominal)))
+                            if _faces61 and nominal else None))
+        _dim_f["interne"] = bool(
+            _choisie61 is not None and float(_choisie61["diameter_mm"]) < float(nominal) - 0.02)
         dimensions.append(_dim_f)
         if g is None:
             notes.append(f"Filetage {designation or '?'} non rattaché à un cylindre "

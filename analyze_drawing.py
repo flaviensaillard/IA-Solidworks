@@ -3499,6 +3499,23 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                             for _ct in model_threads
                         ):
                             found_depth_txt = True
+                    if not found_depth_txt and _face_nom_q5 is not None and any(
+                        isinstance(_ct.get("blind_depth_mm"), (int, float))
+                        and _ct["blind_depth_mm"] > 0
+                        and (_ctn := _thread_nominal_mm(_ct)) is not None
+                        and abs(_ctn - _face_nom_q5) <= 0.05
+                        and _value_present(float(_ct["blind_depth_mm"]), linear_only_values_mm)
+                        and any(
+                            abs((_dv4 := _dim_value_mm(_d4)) - float(d_mm)) <= 0.02
+                            and _plan_has_thread_cote(
+                                _thread_designation_from_entry(_ct), _ctn, [_d4])
+                            for _d4 in dims
+                        )
+                        for _ct in model_threads
+                    ):
+                        # Coupe §61 : Ø du perçage portant la désignation
+                        # + cote de longueur simple à la profondeur filetée.
+                        found_depth_txt = True
                 if not found_depth_txt:
                     checked_depth_diams.add(d_key)
                     # Duplicate suppression: a non-hole feature length
