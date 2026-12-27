@@ -2520,3 +2520,17 @@ voit chaque cote se poser ou échouer en direct — un blocage
 dialogue se voit immédiatement (`[appel] … clique OK`).
 
 **Tests** : suites 59/60/61/62 OK.
+
+
+## §67 — Démarrage de pose flushé : voir où ça bloque
+
+Terrain : « Alice ne met plus aucune cote » après les lots
+§63–§66. Le pattern de streaming §65 est validé en sandbox ;
+en revanche les prints de démarrage du sous-processus de pose
+(connexion, ouverture du plan) n'étaient pas flushés : en pipe,
+ils restent bufferisés — un blocage COM dès la connexion (ex. :
+dialogue d'appel resté ouvert dans SolidWorks après le kill du
+timeout test4 §62, SolidWorks figé) est invisible, statut figé.
+§67 flushe tous les prints de démarrage et ajoute
+« [pose] démarrage — connexion à SolidWorks… » avant le premier
+appel COM : le streamé montre désormais exactement où ça bloque.

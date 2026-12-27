@@ -2303,8 +2303,8 @@ def main(argv=None) -> int:
         print(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...", flush=True)
         doc, err_open = _ouvre_plan(sw, chemin_plan)
         if doc is None:
-            print(f"Ouverture du plan par Alice impossible ({err_open}). ", flush=True)
-                  "Dernier recours : ouvre-le manuellement dans SolidWorks.")
+            print(f"Ouverture du plan par Alice impossible ({err_open}). "
+                  "Dernier recours : ouvre-le manuellement dans SolidWorks.", flush=True)
             visibles = [f"{t or '?'} ({c or 'sans chemin'})"
                         for _d, t, c in _documents_ouverts(sw)]
             if visibles:
