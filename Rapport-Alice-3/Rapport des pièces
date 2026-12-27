@@ -1,0 +1,145 @@
+=== pièce test 3.SLDDRW ===
+Plan de cotation proposé — pièce test 3.SLDDRW
+(19 cotes)
+
+Encombrements : 100.00 · 100.00 · 50.00
+Filetages : G1/8 prof. 19.46
+Congés : R2.00 · R5.00 (×4)
+Rainure / poche / chanfrein plat / épaulements : Largeur rainure 10.00 · Profondeur poche 5.00 · Côté poche (Y) 44.00 · Côté poche (Z) 44.00 · Position poche (Y) 3.00 · Position poche (Z) 3.00 · Chanfrein d'angle 10.00 × 45.00° · Épaulement Y 50.00 · Épaulement X 50.00
+Positions :
+  X : 30.00  (bord min X -> centre(s) cyl_0001, cyl_0003, cyl_0004)
+  Y : 30.00  (bord min Y -> centre(s) cyl_0001)
+  Y : 39.00  (centre à 30.00 de Y -> centre(s) cyl_0004)
+  Y : 16.00  (centre à 69.00 de Y -> centre(s) cyl_0003)
+
+Notes :
+  - Ø8.8 (cyl_0001) coaxial au filetage Trou taraudé G1/8 : couvert par la cote de filetage (perçage avant taraudage ou nominal), pas de Ø séparé.
+  - Cône con_0001 de 59° (Trou taraudé G1/81) : dépouille/pointe, pas de cote de chanfrein générée.
+  - Positions des centres non générées en v1 pour les groupes d'axe X (v1 : perçages d'axe local Z uniquement).
+  - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
+Plan de cotation enregistré : pièce test 3_cotation.json
+Pose des cotes :
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 3.SLDDRW)...
+Document : pièce test 3 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue de mise en plan3 (dir. vue OK), Vue en coupe A-A (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(211.0, 208.9) mm ; origine GetXform=(211.0, 208.9) mm ; échelle=1.0
+Repère « Vue de mise en plan3 » : Position=(67.8, 208.9) mm ; origine GetXform=(67.8, 208.9) mm ; échelle=1.0
+Repère « Vue en coupe A-A » : Position=(211.0, 114.6) mm ; origine GetXform=(211.0, 114.6) mm ; échelle=1.0
+Extraction modèle : cylindrical_faces=8, conical_faces=1, toroidal_faces=0, planar_faces=16 ; types de cotes du plan : chamfer_flat, overall, pocket_depth, pocket_gap, pocket_size, position, radius, shoulder_pos, slot_width, spacing, thread
+[posée] 100.00 dans « Vue de mise en plan1 » [AddHorizontalDimension2, 100.00 mm relue]
+[posée] 100.00 dans « Vue de mise en plan1 » [AddVerticalDimension2, 100.00 mm relue]
+[posée] 50.00 dans « Vue de mise en plan3 » [AddHorizontalDimension2, 50.00 mm relue]
+[posée] G1/8 prof. 19.46 dans « Vue de mise en plan1 » [AddHoleCallout2, 8.80 mm relue ; appel de perçage natif posé]
+[posée] R2.00 dans « Vue de mise en plan1 » [AddRadialDimension2, 2.00 mm relue]
+[posée] R5.00 (×4) dans « Vue de mise en plan3 » [AddRadialDimension2, 5.00 mm relue]
+[posée] 30.00 dans « Vue de mise en plan1 » [AddDimension2, 30.00 mm relue]
+[posée] 30.00 dans « Vue de mise en plan1 » [AddVerticalDimension2, 30.00 mm relue]
+[posée] 39.00 dans « Vue de mise en plan1 » [AddVerticalDimension2, 39.00 mm relue]
+[posée] 16.00 dans « Vue de mise en plan1 » [AddVerticalDimension2, 16.00 mm relue]
+[posée] Largeur rainure 10.00 dans « Vue de mise en plan1 » [AddHorizontalDimension2, 10.00 mm relue ; Ø parasite retiré]
+[posée] Profondeur poche 5.00 dans « Vue en coupe A-A » [AddHorizontalDimension2, 5.00 mm relue]
+[posée] Côté poche (Y) 44.00 dans « Vue de mise en plan3 » [AddVerticalDimension2, 44.00 mm relue]
+[posée] Côté poche (Z) 44.00 dans « Vue de mise en plan3 » [AddHorizontalDimension2, 44.00 mm relue]
+[posée] Position poche (Y) 3.00 dans « Vue de mise en plan3 » [AddVerticalDimension2, 3.00 mm relue]
+[posée] Position poche (Z) 3.00 dans « Vue de mise en plan3 » [AddHorizontalDimension2, 3.00 mm relue]
+[posée] Chanfrein d'angle 10.00 × 45.00° dans « Vue de mise en plan1 » [AddHorizontalDimension2, 10.00 mm relue]
+[posée] Épaulement Y 50.00 dans « Vue de mise en plan1 » [AddVerticalDimension2, 50.00 mm relue]
+[posée] Épaulement X 50.00 dans « Vue de mise en plan1 » [AddHorizontalDimension2, 50.00 mm relue]
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 3.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après pose : 0 manquant(s), 0 alerte(s) restant(s).
+Rapport complet : pièce test 3_apres_pose.json
+
+=== pièce test 2.SLDDRW ===
+Plan de cotation proposé — pièce test 2.SLDDRW
+(17 cotes)
+
+Encombrements : 20.00 · 15.00 · 15.00
+Diamètres : Ø4.4 · Ø10 · Ø15
+Filetages : M6x1.0 (prof. 3.00) · M4x0.7 prof. 8.00
+Chanfreins : Ø7.60 × 45.00°
+Congés : R1.00
+Rainure / poche / chanfrein plat / épaulements : Tronçon Ø10.00 L5.00 · Tronçon Ø15.00 L5.00 · Tronçon Ø6.00 L2.00 · Tronçon intérieur Ø3.30 L5.00 · Tronçon intérieur Ø6.00 L5.00 · Tronçon intérieur Ø4.40 L2.00 · Longueur filetage M6x1.0 3.00
+
+Notes :
+  - Cône con_0002 de 59° (Trou taraudé M4x0.71) : dépouille/pointe, pas de cote de chanfrein générée.
+  - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
+Plan de cotation enregistré : pièce test 2_cotation.json
+Pose des cotes :
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 2.SLDDRW)...
+Document : pièce test 2 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan2 (dir. vue OK), Vue en coupe A-A (dir. vue OK)
+Repère « Vue de mise en plan2 » : Position=(226.9, 239.4) mm ; origine GetXform=(226.9, 239.4) mm ; échelle=5.0
+Repère « Vue en coupe A-A » : Position=(226.9, 136.1) mm ; origine GetXform=(226.9, 136.1) mm ; échelle=5.0
+Extraction modèle : cylindrical_faces=5, conical_faces=2, toroidal_faces=1, planar_faces=5 ; types de cotes du plan : chamfer, diameter_profil, overall, radius, thread, thread_length, turned_segment
+[posée] 20.00 dans « Vue de mise en plan2 » [AddHorizontalDimension2, 20.00 mm relue]
+[posée] 15.00 dans « Vue en coupe A-A » [AddVerticalDimension2, 15.00 mm relue ; Ø parasite retiré]
+[non posée] 15.00 (overall) : sélection impossible dans « Vue de mise en plan2 » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (251.9, 201.9) ; (226.9, 276.9) ; EDGE: False ; VERTEX: False)
+[posée] M6x1.0 (prof. 3.00) dans « Vue en coupe A-A » [AddVerticalDimension2, 6.00 mm relue ; texte de cote posé]
+[posée] M4x0.7 prof. 8.00 dans « Vue en coupe A-A » [AddVerticalDimension2, 3.30 mm relue ; texte de cote posé]
+[non posée] M4x0.7 prof. 8.00 (thread_length) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (176.9, 136.1) ; (216.9, 136.1) ; VERTEX: False ; EDGE: False)
+[non posée] Ø7.60 × 45.00° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 8.80 mm != attendue 7.60 mm — cote supprimée)
+[non posée] Ø7.60 × 45.00° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (AddDimension2: retour vide)
+[non posée] R1.00 (radius) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 13.00 mm != attendue 1.00 mm — cote supprimée)
+[posée] Tronçon Ø10.00 L5.00 dans « Vue de mise en plan2 » [AddHorizontalDimension2, 5.00 mm relue]
+[posée] Tronçon Ø15.00 L5.00 dans « Vue de mise en plan2 » [AddHorizontalDimension2, 5.00 mm relue]
+[posée] Tronçon Ø6.00 L2.00 dans « Vue de mise en plan2 » [AddHorizontalDimension2, 2.00 mm relue]
+[non posée] Tronçon intérieur Ø3.30 L5.00 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (179.9, 136.1) ; (198.9, 136.1) ; VERTEX: False ; EDGE: False)
+[non posée] Tronçon intérieur Ø6.00 L5.00 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (204.9, 136.1) ; (223.9, 136.1) ; VERTEX: False ; EDGE: False)
+[posée] Tronçon intérieur Ø4.40 L2.00 dans « Vue en coupe A-A » [AddHorizontalDimension2, 2.00 mm relue]
+[posée] Ø4.40 dans « Vue en coupe A-A » [AddVerticalDimension2, 4.40 mm relue ; texte de cote posé]
+[posée] Ø10.00 dans « Vue en coupe A-A » [AddVerticalDimension2, 10.00 mm relue ; texte de cote posé]
+[posée] Ø15.00 dans « Vue en coupe A-A » [AddVerticalDimension2, 15.00 mm relue ; texte de cote posé]
+[non posée] Longueur filetage M6x1.0 3.00 (thread_length) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (204.1, 136.1) ; (214.6, 136.1) ; VERTEX: False ; EDGE: False)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 2.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après pose : 4 manquant(s), 1 alerte(s) restant(s).
+  - [error] La longueur du filetage M6 n'est pas cotée sur le plan.
+  - [error] Il manque la cote du chanfrein C0.8 sur le plan.
+  - [error] Il manque la cote du rayon R1 sur le plan.
+  - [error] Pour le taraudage M4x0.7 il manque la profondeur Z.
+  - [warning] Le diamètre 15.00 mm est coté en double sur la vue 'Feuille1/Vue en coupe A-A' (même cylindre, sans parenthèses de référence).
+Rapport complet : pièce test 2_apres_pose.json
+
+=== pièce test 4.SLDDRW ===
+Plan de cotation proposé — pièce test 4.SLDDRW
+(40 cotes)
+
+Encombrements : 100.00 · 100.00 · 50.00
+Diamètres : Ø4.5 · Ø8 · Ø30
+Filetages : M7x1.0 prof. 10.00
+Chanfreins : Ø30.00 × 45.00° · Ø100.00 × 45.00°
+Congés : R3.00
+Rainure / poche / chanfrein plat / épaulements : Largeur rainure 8.00 · Largeur rainure 8.00 · Largeur rainure 8.00 · Largeur rainure 8.00 · Largeur rainure 8.00 · Largeur rainure 8.00 · Largeur rainure 8.00 · Largeur rainure 8.00 · Épaulement Z 10.00 · Épaulement X 44.00 · Tronçon Ø30.00 L30.00 · Profondeur perçage radial 9.00
+Positions :
+  X : 15.00  (bord min X -> centre(s) cyl_0014, cyl_0019)
+  X : 10.00  (centre à 15.00 de X -> centre(s) cyl_0015, cyl_0020)
+  X : 0.25  (centre à 25.00 de X -> centre(s) cyl_0016, cyl_0017)
+  X : 12.75  (centre à 25.25 de X -> centre(s) cyl_0021, cyl_0022)
+  X : 12.00  (centre à 38.00 de X -> centre(s) cyl_0001, cyl_0002, cyl_0005, cyl_0006, cyl_0012, cyl_0013)
+  X : 12.00  (centre à 50.00 de X -> centre(s) cyl_0008, cyl_0009)
+  X : 12.75  (centre à 62.00 de X -> centre(s) cyl_0007, cyl_0018)
+  X : 0.25  (centre à 74.75 de X -> centre(s) cyl_0011, cyl_0024)
+  X : 10.00  (centre à 75.00 de X -> centre(s) cyl_0010, cyl_0023)
+  Y : 15.00  (bord min Y -> centre(s) cyl_0012, cyl_0021)
+  Y : 10.00  (centre à 15.00 de Y -> centre(s) cyl_0013, cyl_0022)
+  Y : 0.25  (centre à 25.00 de Y -> centre(s) cyl_0017, cyl_0018)
+  Y : 12.75  (centre à 25.25 de Y -> centre(s) cyl_0023, cyl_0024)
+  Y : 12.00  (centre à 38.00 de Y -> centre(s) cyl_0001, cyl_0002, cyl_0010, cyl_0011, cyl_0014, cyl_0015)
+  Y : 12.00  (centre à 50.00 de Y -> centre(s) cyl_0019, cyl_0020)
+  Y : 12.75  (centre à 62.00 de Y -> centre(s) cyl_0007, cyl_0016)
+  Y : 0.25  (centre à 74.75 de Y -> centre(s) cyl_0006, cyl_0009)
+  Y : 10.00  (centre à 75.00 de Y -> centre(s) cyl_0005, cyl_0008)
+
+Notes :
+  - 1 diamètre(s) coaxial(aux) sans tronçon apparié dans le profil : non cotés en profil (§57).
+  - Perçages radiaux (§57) : position axiale, Ø/taraudage et profondeur borgne cotés ; positions angulaires non cotées (à placer en coupe ou au rapporteur).
+  - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
+Plan de cotation enregistré : pièce test 4_cotation.json
+Pose des cotes :
+Pose interrompue (délai dépassé) : vérifie SolidWorks.
+Analyse après pose impossible (extraction du plan coté).
