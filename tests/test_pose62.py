@@ -92,3 +92,29 @@ if os.path.exists(_p4):
                and isinstance(d.get('value_mm'), (int, float)) and d['value_mm'] < 1.0]
     assert not _petits, _petits[:3]
     print('plan test4 sans micro-spacing OK')
+
+# --- §64 : anti-surcotation — Ø15 test2 couvert par l'encombrement ---
+_base64 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_src2_64 = os.path.join(_base64, 'Rapport-Alice-3', 'pièce test 2_cotation_src.json')
+_probe2_64 = os.path.join(_base64, 'Rapport-Alice-3', 'pièce test 2.json')
+if os.path.exists(_src2_64):
+    _plan2_64 = cplan.build_cotation_plan(json.load(open(_src2_64, encoding='utf-8')))
+    _dp15 = [d for d in _plan2_64['dimensions'] if d['kind'] == 'diameter_profil'
+             and abs(float(d['value_mm']) - 15.0) <= 0.05]
+    assert not _dp15, _dp15
+    assert any(str(d.get('value_mm')) == '10.0' for d in _plan2_64['dimensions']
+               if d['kind'] == 'diameter_profil')  # Ø10 toujours généré
+    assert any('surcotation' in n for n in _plan2_64.get('notes', [])), _plan2_64.get('notes')
+    print('plan test2 : Ø15 supprimé (anti-surcotation) OK')
+if os.path.exists(_probe2_64):
+    import analyze_drawing as _az64, copy as _copy64
+    _probe64 = json.load(open(_probe2_64, encoding='utf-8'))
+    # Simulation du plan §64 : on retire le Ø15 (RD7 coupe, 0.015) du
+    # relevé terrain — l'analyseur ne doit voir ni doublon ni manquant.
+    _probe64['dimensions'] = [x for x in (_probe64.get('dimensions') or [])
+                              if not (x.get('annotation_name') == 'RD7'
+                                      and 'coupe' in (x.get('view') or ''))]
+    _f64 = _az64.analyze_drawing(_probe64)['findings']
+    assert not [f for f in _f64 if f['rule'] == 'DUPLICATE_DIM'], _f64
+    assert not [f for f in _f64 if 'Ø15' in f['message'] and 'manque' in f['message']], _f64
+    print('analyseur sans RD7 : ni doublon ni Ø15 manquant OK')

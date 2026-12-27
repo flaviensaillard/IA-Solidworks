@@ -2457,3 +2457,23 @@ inchangé → corpus delta 0/36 par construction.
 **Reste terrain** : retester test2 (4 manquants + doublon Ø15
 cosmétique), test3 (rendu callout sans 6H, rainure sans Ø),
 test4 (pose complète — clics sur les dialogues d'appel requis).
+
+
+## §64 — Anti-surcotation au plan : Ø couvert par l'encombrement supprimé
+
+Rappel utilisateur (terrain) : cotes surabondantes, surcotation et
+sous-cotation INTERDITES — le doublon Ø15 de test2 (encombrement 15
++ Ø15 en coupe) devait être supprimé, pas seulement dé-flagé.
+
+**Plan (`cotation_plan.py`)** : dans la cotation tournée (§57), un
+cylindre extérieur dont le Ø égale l'étendue bbox radiale
+(qu'il atteint à 0,05 près par sa face) est couvert par
+l'encombrement perpendiculaire déjà généré — le `diameter_profil`
+n'est plus émis (note explicite au rapport du plan). Simulation
+vérifiée sur le probe terrain test2 : sans le RD7 Ø15, ni
+`DUPLICATE_DIM` ni `CYLINDER_DIAMETER_MISSING` (l'encombrement 15
+en coupe couvre le cylindre). Test2 passe de 17 à 16 cotes.
+
+**Tests** : suites 59/60/61/62 OK ; test62 §64 (plan test2 sans
+Ø15 + Ø10 toujours là, analyseur sans RD7 propre). Analyseur
+inchangé → corpus delta 0/36 par construction.

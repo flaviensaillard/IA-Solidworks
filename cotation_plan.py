@@ -1082,6 +1082,34 @@ def build_cotation_plan(data: dict) -> dict:
             if _best57 is None:
                 _non_cotes57 += 1
                 continue
+            if not _best57[2]:
+                # §64 : SURCOTATION INTERDITE (règle maison rappelée au
+                # terrain) — si ce cylindre extérieur définit seul
+                # l'encombrement radial (Ø == étendue bbox perpendi-
+                # culaire atteinte par la face), l'encombrement
+                # perpendiculaire le couvre déjà : pas de Ø séparé
+                # (terrain test2 : Ø15 en double avec l'overall 15
+                # en coupe ; simulation analyseur : couvert, aucun
+                # manquant sans le Ø).
+                _couvre_ext57 = False
+                for _axr57 in [k for k in range(3) if k != _A]:
+                    _et57 = float(max_mm[_axr57] or 0.0) - float(min_mm[_axr57] or 0.0)
+                    if abs(_dval57 - _et57) > 0.05:
+                        continue
+                    for _ff57 in _faces_d57:
+                        _oo57 = _ff57.get("origin_mm") or []
+                        if len(_oo57) == 3 and (
+                                abs(float(_oo57[_axr57]) + _r57 - float(max_mm[_axr57] or 0.0)) <= 0.05
+                                or abs(float(_oo57[_axr57]) - _r57 - float(min_mm[_axr57] or 0.0)) <= 0.05):
+                            _couvre_ext57 = True
+                            break
+                    if _couvre_ext57:
+                        break
+                if _couvre_ext57:
+                    notes.append(
+                        f"Ø{_fmt_cote(_dval57)} couvert par l'encombrement "
+                        f"perpendiculaire (anti-surcotation §64) : pas de Ø séparé.")
+                    continue
             # Stations aux extrémités d'abord (coins sélectionnables
             # en vue de profil ; à mi-silhouette, aucun sommet — §59).
             _sts57 = [_best57[0], _best57[1], (_best57[0] + _best57[1]) / 2.0]
