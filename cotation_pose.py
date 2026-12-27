@@ -2278,34 +2278,37 @@ def main(argv=None) -> int:
     journal = _Journal()
     journal._imprime_en_direct = True  # type: ignore[attr-defined]
     if len(argv) < 3:
-        print("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>")
+        print("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>", flush=True)
         return 2
     try:
         extraction = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
         plan = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         chemin_plan = Path(argv[2])
     except Exception as exc:
-        print(f"Entrées illisibles : {exc}")
+        print(f"Entrées illisibles : {exc}", flush=True)
         return 1
 
+    # §67 : ligne flushée AVANT la connexion COM — si SolidWorks est
+    # figé (dialogue resté ouvert), le streamé s'arrête juste après.
+    print("[pose] démarrage — connexion à SolidWorks…", flush=True)
     sw, err = _connecter()
     if sw is None:
-        print(err)
+        print(err, flush=True)
         return 1
     doc = _document_ouvert(sw, chemin_plan)
     plan_ouvert_par_alice = False
     if doc is None:
         # Alice ouvre elle-meme le plan en mode editable : plus besoin
         # de l'ouvrir a la main avant de cliquer « Coter le plan ».
-        print(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...")
+        print(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...", flush=True)
         doc, err_open = _ouvre_plan(sw, chemin_plan)
         if doc is None:
-            print(f"Ouverture du plan par Alice impossible ({err_open}). "
+            print(f"Ouverture du plan par Alice impossible ({err_open}). ", flush=True)
                   "Dernier recours : ouvre-le manuellement dans SolidWorks.")
             visibles = [f"{t or '?'} ({c or 'sans chemin'})"
                         for _d, t, c in _documents_ouverts(sw)]
             if visibles:
-                print("Documents ouverts vus par la pose : " + " ; ".join(visibles))
+                print("Documents ouverts vus par la pose : " + " ; ".join(visibles), flush=True)
             return 1
         plan_ouvert_par_alice = True
 
