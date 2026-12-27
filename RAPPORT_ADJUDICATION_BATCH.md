@@ -2534,3 +2534,27 @@ timeout test4 §62, SolidWorks figé) est invisible, statut figé.
 §67 flushe tous les prints de démarrage et ajoute
 « [pose] démarrage — connexion à SolidWorks… » avant le premier
 appel COM : le streamé montre désormais exactement où ça bloque.
+
+
+## §68 — Deadlock du streaming §65 : lecteur tolérant + attente bornée
+
+Terrain : « plus aucune cote », statut vide, aucun dialogue.
+Le streaming §65 pouvait se figer indéfiniment : lecteur thread
+en itération sur le pipe (mort possible sur erreur de décodage)
+puis `_proc65.wait()` **sans timeout** dans le thread de
+cotation — si l'enfant restait vivant (pièce tournée en pose
+longue, écriture bloquée), plus rien ne se terminait ni ne
+s'affichait.
+
+**App (`alice_app.py`)** : lecteur en `readline` explicite,
+décodage `errors="replace"` (le lecteur ne meurt jamais), flags
+d'invocation revenus à ceux du `subprocess.run` d'avant §65
+(retrait du `CREATE_NO_WINDOW` ajouté en §65), attente finale
+bornée (10 s puis kill). Pattern validé en sandbox (octets
+invalides + enfant lent : aucun deadlock).
+
+**Pose** : `_affiche_journal` flush aussi (les lignes de journal
+streamées ne restent plus dans le buffer du pipe).
+
+**Tests** : py_compile app/pose ; suites pose inchangées (§68 ne
+touche que le transport du journal).

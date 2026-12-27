@@ -630,16 +630,24 @@ class AliceApp(ctk.CTk):
 
                     def _reader65(proc, q):
                         try:
-                            for _ligne in proc.stdout:
+                            while True:
+                                _ligne = proc.stdout.readline()
+                                if not _ligne:
+                                    break
                                 q.put(_ligne)
                         except Exception:
                             pass
                         q.put(None)
 
+                    # §68 : décodage tolérant (errors=replace : le
+                    # lecteur ne meurt jamais sur un octet) et flags
+                    # d'invocation d'avant §65 (le CREATE_NO_WINDOW
+                    # ajouté en §65 est retiré : invoquer comme le
+                    # subprocess.run qui fonctionnait au terrain).
                     _proc65 = subprocess.Popen(
                         _pose_cmd + [str(raw_json), str(plan_path), str(drawing)],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                        text=True, **_no_window_kwargs(),
+                        text=True, errors="replace",
                     )
                     threading.Thread(target=_reader65, args=(_proc65, _file65),
                                      daemon=True).start()
@@ -664,7 +672,11 @@ class AliceApp(ctk.CTk):
                         if _txt65:
                             _lignes65.append(_txt65)
                             self._set_status(f"{prefix}Pose : {_txt65[:110]}")
-                    _proc65.wait()
+                    try:
+                        _proc65.wait(timeout=10)
+                    except Exception:
+                        _proc65.kill()
+                        _proc65.wait()
                     sortie_pose = "\n".join(_lignes65).strip()
                 except Exception as _exc65:
                     sortie_pose = f"Pose interrompue ({type(_exc65).__name__} : {_exc65})."

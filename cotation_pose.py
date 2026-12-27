@@ -2251,9 +2251,9 @@ def _affiche_journal(journal) -> None:
         return  # déjà imprimé au fil de l'eau (main, §63)
     texte = "\n".join(journal)
     try:
-        print(texte)
+        print(texte, flush=True)
     except UnicodeEncodeError:
-        print(texte.encode("cp1252", "replace").decode("cp1252"))
+        print(texte.encode("cp1252", "replace").decode("cp1252"), flush=True)
 
 
 def main(argv=None) -> int:
