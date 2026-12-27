@@ -50,3 +50,45 @@ assert abs(valeur - 7.6) <= 0.05, valeur
 print('1pt forcé diamètre OK:', detail)
 
 print('OK')
+
+# --- §63 : _dirs_feuille / _paires_vue (génératrices alignées feuille) ---
+# Vue coupe fictive : sheet_x = X, sheet_y = Z (la vraie coupe test2,
+# où les directions Y du plan projetaient sur l'axe).
+_vue63 = {"nom": "coupe", "mtv": [5.0, 0, 0, 0, 0, 5.0, 0, -5.0, 0, 0.2269, 0.1361, 0, 5.0]}
+_dirs63 = cp._dirs_feuille(_vue63)
+assert len(_dirs63) == 2 and _dirs63[0] == (0.0, 0.0, 1.0), _dirs63  # sheet_y = Z d'abord
+_pairs63 = cp._paires_vue(_vue63, (-20.0, 0.0, 0.0), (1.0, 0.0, 0.0), 1.65, 0.0, 5.0)
+assert _pairs63, _pairs63
+_p0, _p1 = _pairs63[0]
+assert abs(abs(_p0[2]) - 1.65) <= 0.01 and abs(_p0[1]) <= 0.01, _pairs63[0]  # décalage en Z
+assert abs(abs(_p1[0] - _p0[0]) - 5.0) <= 0.01, _pairs63[0]
+print('paires vue §63 OK:', _pairs63[0])
+
+# --- §63 : _nettoie_appel (convention maison sur l'appel natif) ---
+class _FakeAppel:
+    def __init__(self, parties):
+        self.parties = dict(parties)
+    def GetText(self, i):
+        return self.parties.get(i, "")
+    def SetText(self, i, txt):
+        self.parties[i] = txt
+
+_fa = _FakeAppel({1: "G1/8 - 6H <HOLE-DEPTH> 19.46", 3: "<MOD-DIAM> 8.8 <HOLE-DEPTH> 22.18"})
+assert cp._nettoie_appel(_fa) is True
+assert _fa.parties[1] == "G1/8 <HOLE-DEPTH> 19.46", _fa.parties
+assert _fa.parties[3] == "", _fa.parties
+_fb = _FakeAppel({1: "Ø8.8 <HOLE-DEPTH> 19.46"})  # trou lisse : rien à nettoyer
+assert cp._nettoie_appel(_fb) is False
+print('nettoyage appel §63 OK')
+
+# --- §63 : plan test4 — plus aucun spacing < 1 mm (bruit 0,25) ---
+_p4 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                   'Rapport-Alice-3', 'pièce test 4_cotation_src.json')
+if os.path.exists(_p4):
+    _src4 = json.load(open(_p4, encoding='utf-8'))
+    _plan4 = cplan.build_cotation_plan(_src4)
+    _petits = [d for d in _plan4['dimensions']
+               if d['kind'] in ('spacing', 'position')
+               and isinstance(d.get('value_mm'), (int, float)) and d['value_mm'] < 1.0]
+    assert not _petits, _petits[:3]
+    print('plan test4 sans micro-spacing OK')

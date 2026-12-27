@@ -503,7 +503,8 @@ def build_cotation_plan(data: dict) -> dict:
             origine_txt = f"bord min {axe_local}"
             for pos in sorted(par_pos):
                 val = pos - precedent
-                if val > 1e-9:
+                if val >= 1.0:  # §63 : écarts < 1 mm = bruit (centres
+                    # quasi confondus, terrain test4 : 0,25 partout)
                     ids = [f.get("face_id") for g in par_pos[pos] for f in g["faces"]]
                     dimensions.append({
                         "kind": "position" if precedent == 0.0 else "spacing",

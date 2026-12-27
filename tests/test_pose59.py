@@ -143,7 +143,7 @@ assert par['M6x1.0 (prof. 3.00)'][0][1] == "Vue de mise en plan2", par
 assert par['M4x0.7 prof. 8.00'][0][1] == "Vue en coupe A-A", par
 assert par['M4x0.7 prof. 8.00'][1][1] == "Vue en coupe A-A", par  # longueur §61
 assert par['Ø7.60 × 45.00°'][0][1] == "Vue de mise en plan2", par
-assert par['R1.00'][0][1] == "Vue de mise en plan2", par
+assert par['R1.00'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)
 assert par['Ø10.00'][0][1] == "Vue de mise en plan2", par
 assert par['Tronçon intérieur Ø3.30 L5.00'][0][1] == "Vue en coupe A-A", par
 print("vues §59/§61 OK ; textes:", m.textes)

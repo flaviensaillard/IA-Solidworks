@@ -105,7 +105,17 @@ print("C1:", st, "|", det, "| DisplayAsLinear:", dim.DisplayAsLinear)
 assert st == "ok" and dim.DisplayAsLinear is True and dim.prefixe == ""
 assert "Ø parasite retiré" in det
 
-dim = FakeDimP(0.010, "<MOD-DIAM>", settext_muette=True)
+class FakeDimPBloque(FakeDimP):
+    # DisplayAsLinear qui ne tient pas (setter muet) : le forçage
+    # §63 doit échouer franchement et retomber sur le littéral relu.
+    @property
+    def DisplayAsLinear(self):
+        return False
+    @DisplayAsLinear.setter
+    def DisplayAsLinear(self, v):
+        pass
+
+dim = FakeDimPBloque(0.010, "<MOD-DIAM>", settext_muette=True)
 st, _p, _n, det = cp._pose_dimension(
     FakeModelP(dim), VUE, [(0, 0, 0), (10, 0, 0)], 0,
     kind="slot_width", attendu_mm=10.0)

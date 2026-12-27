@@ -621,11 +621,19 @@ class AliceApp(ctk.CTk):
                 try:
                     p3 = subprocess.run(
                         _pose_cmd + [str(raw_json), str(plan_path), str(drawing)],
-                        capture_output=True, text=True, timeout=900,
+                        capture_output=True, text=True, timeout=1500,
                     )
                     sortie_pose = ((p3.stdout or "") + (p3.stderr or "")).strip()
-                except subprocess.TimeoutExpired:
-                    sortie_pose = "Pose interrompue (délai dépassé) : vérifie SolidWorks."
+                except subprocess.TimeoutExpired as _exp:
+                    # §63 : sauver le journal imprimé au fil de l'eau
+                    # plutôt que tout perdre (terrain test4).
+                    _partiel = ""
+                    for _src in (_exp.stdout, _exp.stderr):
+                        if _src:
+                            _partiel += _src if isinstance(_src, str) else _src.decode("utf-8", "replace")
+                    sortie_pose = (f"Pose interrompue (délai dépassé) — journal partiel :\n{_partiel.strip()}"
+                                   if _partiel.strip()
+                                   else "Pose interrompue (délai dépassé) : vérifie SolidWorks.")
                 # Boucle de verification (§48) : extraction + analyse du
                 # plan fraichement enregistre (meme chaine que le bouton
                 # Analyser) ; releve complet dans raw_json, resume dans

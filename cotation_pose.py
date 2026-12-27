@@ -1001,7 +1001,7 @@ def _appel_percage(model, pt_m):
     return None
 
 
-def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max):
+def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max, vue=None):
     """Paires axiales entrée -> fond fileté pour la cote de longueur
     d'un taraudage interne en coupe (§61) : mêmes génératrices que
     les paires Ø du plan ; station d'entrée = extrémité du tronçon
@@ -1042,7 +1042,100 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max)
         _p2 = tuple(o[k] + (_s_entree + _sens_in * float(profondeur_mm)) * a[k]
                     + _rad_v[k] for k in range(3))
         _pairs.append([_p1, _p2])
+    # §63 : paires alignées feuille en tête (terrain test2 : les
+    # génératrices du plan projetaient sur l'axe de la coupe).
+    if vue is not None and _pairs:
+        _r_l = math.sqrt(sum(x * x for x in _rad_rel(pts_profil[0][0])))
+        _s_fin = _s_entree + _sens_in * float(profondeur_mm)
+        _pv = _paires_vue(vue, o, a, _r_l,
+                          min(_s_entree, _s_fin), max(_s_entree, _s_fin))
+        if _pv:
+            _pairs = _pv + _pairs
     return _pairs
+
+
+def _dirs_feuille(vue):
+    """Directions MODELE des axes feuille (lignes 2 puis 1 de R) :
+    points décalés le long de ces directions = sur les silhouettes /
+    génératrices PROJETÉES de cette vue (§63, terrain test2 : les
+    directions Y/Z du plan projetaient sur l'axe dans la coupe)."""
+    mtv = (vue or {}).get("mtv") or []
+    if len(mtv) < 6:
+        return []
+    out = []
+    for _row in (mtv[3:6], mtv[0:3]):
+        _d = _unitaire([float(x) for x in _row])
+        if _d is not None and _d not in out:
+            out.append(_d)
+    return out
+
+
+def _paires_vue(vue, origine, axe, rayon, s0, s1):
+    """Paires axiales (s0->s1 le long de l'axe, à rayon constant)
+    sur les génératrices alignées feuille : direction sheet_y puis
+    sheet_x projetées dans le plan ⟂ axe, coins puis halo/rentrées
+    (§63 tronçons intérieurs / thread_length en coupe)."""
+    a = _unitaire(axe)
+    if a is None or origine is None or rayon is None:
+        return []
+    o = [float(x) for x in origine]
+    _pairs = []
+    _etapes = [(float(s0), float(s1))]
+    if s1 - s0 > 0.35:
+        _etapes.append((float(s0) + 0.15, float(s1) - 0.15))
+    _ins = min(0.6, 0.15 * (s1 - s0)) if s1 - s0 > 0 else 0.0
+    if _ins > 0.05 and s1 - s0 > 2.0 * _ins + 0.05:
+        _etapes.append((float(s0) + _ins, float(s1) - _ins))
+    for _w in _dirs_feuille(vue):
+        _d = _dot(_w, a)
+        _perp = tuple(_w[k] - _d * a[k] for k in range(3))
+        _n = math.sqrt(sum(x * x for x in _perp))
+        if _n < 0.2:
+            continue
+        _u = tuple(x / _n for x in _perp)
+        for _sgn in (1.0, -1.0):
+            for (_sa, _sb) in _etapes:
+                _pairs.append([
+                    tuple(o[k] + _sa * a[k] + _sgn * float(rayon) * _u[k] for k in range(3)),
+                    tuple(o[k] + _sb * a[k] + _sgn * float(rayon) * _u[k] for k in range(3))])
+    return _pairs
+
+
+def _nettoie_appel(dim):
+    """Convention maison sur l'appel de perçage natif (§63 terrain
+    test3 : SW rend « G1/8 - 6H ↧19,46 » + ligne Ø foret ↧22,18 ;
+    l'entreprise ne met JAMAIS la classe et ne garde qu'une ligne).
+    Retire « - 6H/- 6g » de la désignation (partie 1) et vide la
+    ligne du foret (parties 3/4 avec <MOD-DIAM>) quand une
+    désignation de filetage est présente. True si modifié."""
+    if dim is None:
+        return False
+    disp = _late(dim)
+
+    def _get(i):
+        try:
+            return disp.GetText(i) or ""
+        except Exception:
+            return ""
+    p1 = _get(1)
+    if not re.search(r"(^|\s)(M\d|G\d|Tr\d|B\d|R\d)", p1):
+        return False
+    mod = False
+    p1n = re.sub(r"\s*-\s*6[HhGg]\b", "", p1)
+    if p1n != p1:
+        try:
+            disp.SetText(1, p1n)
+            mod = True
+        except Exception:
+            pass
+    for idx in (3, 4):
+        if "<MOD-DIAM>" in _get(idx):
+            try:
+                disp.SetText(idx, "")
+                mod = True
+            except Exception:
+                pass
+    return mod
 
 
 # Cotes linéaires qui ne doivent jamais porter de préfixe Ø : SW en
@@ -1111,20 +1204,23 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                             _val_c = None
                         if (attendu_mm is None or _val_c is None
                                 or abs(_val_c - float(attendu_mm)) <= 0.05):
+                            _net_c = _nettoie_appel(_dim_c)
                             _nb_c = _nb_selectionnes(model)
                             _clear(model)
                             _pause(0.25)
-                            return "ok", pts, _nb_c, (
-                                f"AddHoleCallout2, {_val_c:.2f} mm relue ; appel de perçage natif posé"
-                                if _val_c is not None else
-                                "AddHoleCallout2 ; appel de perçage natif posé")
+                            _det_c = (f"AddHoleCallout2, {_val_c:.2f} mm relue ; appel de perçage natif posé"
+                                      if _val_c is not None else
+                                      "AddHoleCallout2 ; appel de perçage natif posé")
+                            if _net_c:
+                                _det_c += " ; convention maison (sans classe ni ligne foret)"
+                            return "ok", pts, _nb_c, _det_c
                         _supprime_dimension(model, _dim_c)
                         _clear(model)
                         _pause(0.25)
             for j, (x, y) in enumerate(pts):
                 ok_sel, detail_sel = _selectionne(
                     model, x, y, append=(j > 0), vertex_dabord=vertex_dabord)
-                if not ok_sel and kind in ("position", "spacing"):
+                if not ok_sel:  # §63 : second essai tous kinds (avant : position/spacing seuls)
                     # Sélections intermittentes terrain (§48/§55) : un
                     # second essai après réactivation de la vue.
                     _active_vue(model, vue.get("nom"))
@@ -1172,29 +1268,58 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all):
                 detail_crea += " ; texte de cote posé"
         elif kind in _KINDS_SANS_PREFIXE:
-            # Préfixe Ø parasite ajouté par SW (§60 rainure test3 ;
-            # SetText(1, "") sans effet au terrain §60) : forcage
-            # « Display as Linear » IDisplayDimension.DisplayAsLinear
-            # (§61), relecture — journal honnête si sans effet.
+            # Préfixe Ø parasite (§60/§61 terrain : SetText(1, "")
+            # seul est RÉGÉNÉRÉ par SW au rechargement — le Ø était
+            # toujours rendu malgré le journal « retiré » §61).
+            # §63 : DisplayAsLinear via cast IDisplayDimension PUIS
+            # RELU (le forçage doit tenir) ; repli texte entier
+            # littéral (valeur masquée, prouvé §60) sinon.
+            _disp = _cast(cree, "IDisplayDimension")
+            if _disp is None:
+                _disp = _late(cree)
+            _pfx0 = ""
             try:
-                _pfx = _late(cree).GetText(1)
+                _pfx0 = _disp.GetText(1) or ""
             except Exception:
-                _pfx = None
-            if _pfx:
+                _pfx0 = ""
+            _lin = False
+            if _pfx0:
                 try:
-                    _late(cree).DisplayAsLinear = True
+                    _disp.DisplayAsLinear = True
                 except Exception:
                     pass
                 try:
-                    _late(cree).SetText(1, "")
+                    _lin = bool(_late(cree).DisplayAsLinear)
+                except Exception:
+                    _lin = False
+            if _pfx0 and _lin:
+                try:
+                    _disp.SetText(1, "")
                 except Exception:
                     pass
+                _pfx2 = "?"
                 try:
-                    _pfx2 = _late(cree).GetText(1)
+                    _pfx2 = _disp.GetText(1) or ""
                 except Exception:
-                    _pfx2 = _pfx
-                detail_crea += (" ; Ø parasite retiré" if not _pfx2
+                    _pfx2 = "?"
+                if not _pfx2:
+                    detail_crea += " ; Ø parasite retiré (DisplayAsLinear)"
+                    _pfx0 = ""
+            if _pfx0 and attendu_mm is not None:
+                # Repli texte entier littéral — revendiqué seulement
+                # si la relecture le confirme (§63, journal honnête).
+                _lit = f"{float(attendu_mm):.2f}".replace(".", ",")
+                _ok_lit = False
+                try:
+                    _disp.SetText(0, _lit)
+                    _ok_lit = _lit in (_disp.GetText(0) or "")
+                except Exception:
+                    _ok_lit = False
+                detail_crea += (" ; Ø parasite retiré (texte littéral)" if _ok_lit
                                 else " ; Ø parasite NON retiré (à corriger à la main)")
+            elif _pfx0:
+                detail_crea += " ; Ø parasite NON retiré (à corriger à la main)"
+            # sinon préfixe déjà propre : rien à faire ni à journaliser
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
     pts_r = []
@@ -1414,8 +1539,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         try:
             if kind == "overall":
                 idx = int(axes_modele.get(cote["axis"], 0))
-                vue = choisit_vue(vues, unite_modele(cote["axis"]), "profil")
-                if vue is None:
+                _vues_ov = _vues_contenant(unite_modele(cote["axis"]))
+                if not _vues_ov:
                     echec(cote, "aucune vue de profil pour cet axe")
                     continue
                 # Variantes le long des faces extremes : le centre de la
@@ -1449,7 +1574,15 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 _qb62[j] = bbox_min[j] + _fb62 * (bbox_max[j] - bbox_min[j])
                         _qa62[idx] = bbox_max[idx]; _qb62[idx] = bbox_min[idx]
                         variantes.append([tuple(_qa62), tuple(_qb62)])
-                pose(cote, vue, variantes[0], variantes=variantes)
+                # §63 : toutes les vues de profil candidates
+                # (terrain test2 : l'encombrement 15 Z échouait en
+                # vue de face alors que la coupe passait).
+                for _i_ov, _vue_ov in enumerate(_vues_ov):
+                    _ok_ov, _det_ov = pose(
+                        cote, _vue_ov, variantes[0], variantes=variantes,
+                        journaliser=(_i_ov == len(_vues_ov) - 1))
+                    if _ok_ov:
+                        break
 
             elif kind in ("diameter", "diameter_profil"):
                 # Ø classique sur cercle (vue de face) ; à défaut, Ø en
@@ -1576,6 +1709,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                       if abs(_dot(_up57, v["dir"])) <= 0.01]
                 if cote.get("section_only"):
                     _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
+                _court_p = desig
+                for _pref61 in ("Trou taraudé ", "Filetage ", "Taraudage "):
+                    if _court_p.startswith(_pref61):
+                        _court_p = _court_p[len(_pref61):].strip()
+                        break
                 vue = choisit_vue(vues, face.get("axis"), "face")
                 ok_pose, det_pose = False, ""
                 pt = None
@@ -1583,19 +1721,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     pts_cercle = _points_sur_cercle(face, rayon)
                     if pts_cercle:
                         pt = pts_cercle[0]
+                        # §63 : texte entier (valeur masquée) plutôt
+                        # que préfixe+suffixe — SW ajoutait <MOD-DIAM>
+                        # au préfixe (« M6x1,06,00 » collé, terrain).
                         ok_pose, det_pose = pose(
                             cote, vue, [pt], variantes=[[p] for p in pts_cercle],
                             attendu=rayon * 2.0,
-                            texte_prefix=desig or None, texte_suffix=suffixe or None,
-                            texte_all=appel_hw,
+                            texte_all=appel_hw or _court_p or None,
                             appel_percage=bool(appel_hw),
                             journaliser=not _a_profil or not _vues_prof)
                 if not ok_pose and _a_profil and _vues_prof:
-                    _court_p = desig
-                    for _pref61 in ("Trou taraudé ", "Filetage ", "Taraudage "):
-                        if _court_p.startswith(_pref61):
-                            _court_p = _court_p[len(_pref61):].strip()
-                            break
                     for _i_v, _vue_p in enumerate(_vues_prof):
                         if cote.get("interne"):
                             # Coupe (§61, demande utilisateur) : Ø du
@@ -1613,7 +1748,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             if ok_pose and cote.get("depth_mm"):
                                 _pts_long = _points_longueur_thread(
                                     face, _pts_profil, float(cote["depth_mm"]),
-                                    bbox_min, bbox_max)
+                                    bbox_min, bbox_max, _vue_p)
                                 if _pts_long:
                                     _cote_long = dict(cote)
                                     _cote_long["kind"] = "thread_length"
@@ -1630,8 +1765,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             ok_pose, det_pose = pose(
                                 cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
                                 attendu=rayon * 2.0,
-                                texte_prefix=desig or None, texte_suffix=suffixe or None,
-                                texte_all=appel_hw,
+                                texte_all=_court_p or appel_hw or None,
                                 vertex_dabord=True,
                                 methode_forcee=_methode_depuis_mesure(
                                     _vue_p, cote.get("measure_dir_mm")),
@@ -1695,7 +1829,15 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # circulaire d'embouchure (§62 : la paire sur le même
                 # cercle est refusée par SW, terrain test2 chanfrein).
                 _points_rim_c = []
-                for _w in _dirs_c:
+                # §63 : directions feuille d'abord (haut/bas du cercle
+                # projeté = sur l'arête dans CETTE vue ; terrain
+                # test2 : le point méridien lisait Ø8,80).
+                _dirs_rim_c = []
+                for _w in (_dirs_feuille(vue) + _dirs_c):
+                    _wu_c = _unitaire(_w)
+                    if _wu_c is not None and _wu_c not in _dirs_rim_c:
+                        _dirs_rim_c.append(_wu_c)
+                for _w in _dirs_rim_c:
                     for _sgn_c in (1.0, -1.0):
                         _points_rim_c.append(tuple(
                             _station_c[k] + _sgn_c * _r_grand * _w[k] for k in range(3)))
@@ -1741,22 +1883,55 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     _min_r = float(cote["value_mm"])
                     _pts_r = []
                     if _a_r is not None and _u_r is not None and _v_r is not None and _o_r is not None:
-                        for _w_r in (_u_r, tuple(-x for x in _u_r), _v_r, tuple(-x for x in _v_r)):
-                            _c_r = tuple(float(_o_r[k]) + _maj_r * _w_r[k] for k in range(3))
-                            for _ang_r in (45.0, 25.0, 65.0):
-                                _ca_r = math.cos(math.radians(_ang_r))
-                                _sa_r = math.sin(math.radians(_ang_r))
-                                for _s_r in (_a_r, tuple(-x for x in _a_r)):
+                        # §63 : quadrant du patch seul (origine = point
+                        # tangent au cylindre ; le sens axial va vers
+                        # le plan tangent, côté centre de la pièce) —
+                        # terrain test2 : moitié des points hors face,
+                        # lus sur le cercle tangent Ø13. Coupes
+                        # d'abord (l'arc de section est une vraie
+                        # arête, pas une silhouette).
+                        _sens_r = _a_r
+                        _ctr_r = [(float(bbox_min[k]) + float(bbox_max[k])) / 2.0 for k in range(3)]
+                        if sum((_ctr_r[k] - float(_o_r[k])) * _a_r[k] for k in range(3)) < 0:
+                            _sens_r = tuple(-x for x in _a_r)
+                        _vues_r = _vues_contenant(face.get("axis"))
+                        _vues_r.sort(key=lambda v: (0 if _est_coupe(v) else 1))
+                        if not _vues_r and vue is not None:
+                            _vues_r = [vue]
+                        for _i_rv, _vue_rv in enumerate(_vues_r):
+                            _ws_r = []
+                            for _w_r in (_dirs_feuille(_vue_rv)
+                                         + [_u_r, tuple(-x for x in _u_r),
+                                            _v_r, tuple(-x for x in _v_r)]):
+                                if _w_r is None:
+                                    continue
+                                _wu_r = _unitaire(_w_r)
+                                if _wu_r is None:
+                                    continue
+                                if any(abs(_dot(_wu_r, _wv_r)) > 0.999 for _wv_r in _ws_r):
+                                    continue
+                                _ws_r.append(_wu_r)
+                            _pts_r = []
+                            for _w_r in _ws_r:
+                                _c_r = tuple(float(_o_r[k]) + _maj_r * _w_r[k] for k in range(3))
+                                for _ang_r in (45.0, 65.0, 25.0):
+                                    _ca_r = math.cos(math.radians(_ang_r))
+                                    _sa_r = math.sin(math.radians(_ang_r))
                                     _pts_r.append(tuple(
-                                        _c_r[k] + _min_r * (_ca_r * _w_r[k] + _sa_r * _s_r[k])
+                                        _c_r[k] + _min_r * (_ca_r * _w_r[k] + _sa_r * _sens_r[k])
                                         for k in range(3)))
-                            _pts_r.append(tuple(_c_r[k] + _min_r * _w_r[k] for k in range(3)))
-                            _pts_r.append(tuple(_c_r[k] + _min_r * _a_r[k] for k in range(3)))
-                            _pts_r.append(tuple(_c_r[k] - _min_r * _a_r[k] for k in range(3)))
+                                _pts_r.append(tuple(_c_r[k] + _min_r * _w_r[k] for k in range(3)))
+                                _pts_r.append(tuple(_c_r[k] + _min_r * _sens_r[k] for k in range(3)))
+                            if _pts_r:
+                                _ok_r, _det_r = pose(
+                                    cote, _vue_rv, [_pts_r[0]],
+                                    variantes=[[p] for p in _pts_r],
+                                    journaliser=(_i_rv == len(_vues_r) - 1))
+                                if _ok_r:
+                                    break
                     if not _pts_r:
                         echec(cote, "point de sélection indéterminé")
                         continue
-                    pose(cote, vue, [_pts_r[0]], variantes=[[p] for p in _pts_r])
                 else:
                     rayon_ext = float(cote["value_mm"])
                     pts_cercle = _points_sur_cercle(face, rayon_ext)
@@ -1916,8 +2091,32 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     echec(cote, "aucune vue adaptée avec lignes visibles")
                     continue
                 for _i_v, vue in enumerate(cands):
+                    _var_vue = variantes
+                    if kind in ("turned_segment", "thread_length"):
+                        # §63 : paires sur les génératrices alignées
+                        # feuille en tête (terrain test2 : tronçons
+                        # intérieurs Ø3,30/Ø6,00 et longueur M6 en
+                        # sélection impossible — les directions du
+                        # plan projetaient sur l'axe de la coupe).
+                        _face_v = face_de(cote)
+                        if _face_v is not None and isinstance(_face_v.get("diameter_mm"), (int, float)):
+                            _a_v = _unitaire(_face_v.get("axis"))
+                            _o_v = _face_v.get("origin_mm")
+                            if _a_v is not None and _o_v is not None:
+                                _o3_v = [float(x) for x in _o_v]
+                                _stats_v = []
+                                for _var0 in variantes:
+                                    for _p0 in _var0:
+                                        _stats_v.append(sum(
+                                            (float(_p0[k]) - _o3_v[k]) * _a_v[k]
+                                            for k in range(3)))
+                                if _stats_v:
+                                    _var_vue = _paires_vue(
+                                        vue, _o3_v, _a_v,
+                                        float(_face_v["diameter_mm"]) / 2.0,
+                                        min(_stats_v), max(_stats_v)) + variantes
                     ok_v, _det_v = pose(
-                        cote, vue, variantes[0], variantes=variantes,
+                        cote, vue, _var_vue[0], variantes=_var_vue,
                         vertex_dabord=True,
                         methode_forcee=_methode_depuis_mesure(vue, mdir),
                         journaliser=(_i_v == len(cands) - 1))
@@ -2024,6 +2223,8 @@ def _ferme_plan(sw, titre) -> bool:
 
 def _affiche_journal(journal) -> None:
     """Imprime le journal sans jamais planter sur l'encodage console."""
+    if getattr(journal, "_imprime_en_direct", False):
+        return  # déjà imprimé au fil de l'eau (main, §63)
     texte = "\n".join(journal)
     try:
         print(texte)
@@ -2037,7 +2238,21 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(errors="replace")
     except Exception:
         pass
-    journal: list[str] = []
+    class _Journal(list):
+        """Journal imprimé au fil de l'eau (flush) : un timeout du
+        subprocess (§63 terrain test4) ne perd plus la pose déjà
+        faite — la sortie partielle est récupérable par Alice."""
+
+        def append(self, item):
+            super().append(item)
+            _affiche_journal([item])
+            try:
+                sys.stdout.flush()
+            except Exception:
+                pass
+
+    journal = _Journal()
+    journal._imprime_en_direct = True  # type: ignore[attr-defined]
     if len(argv) < 3:
         print("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>")
         return 2

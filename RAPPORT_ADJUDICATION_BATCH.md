@@ -2404,3 +2404,56 @@ corpus delta 0/36 par construction.
 **Reste terrain** : retester avec l'exe §62 (inclut §61) — dialogue
 appel de perçage, disparition du `<MOD-DIAM>` (`DisplayAsLinear`),
 et les 3 manquants test2 ci-dessus.
+
+
+## §63 — Run terrain §61+§62 (Rapport-Alice-3) : génération alignée feuille, appel nettoyé, préfixe Ø vérifié
+
+Retours terrain sur le build §61+§62 (test2, test3, nouveau test4).
+**Test3 : 19/19, 0 manquant, 0 alerte** — appel de perçage natif
+posé, mais le rendu SW porte « G1/8 - 6H » + ligne Ø foret et la
+rainure garde son « Ø10 » (le « Ø parasite retiré » §61 ne tenait
+pas : SetText seul est régénéré par SW au rechargement).
+**Test2 : 4 manquants** (longueur M6 externe, chanfrein C0.8, R1,
+profondeur M4) + doublon Ø15 en coupe. **Test4 : pose interrompue
+par timeout subprocess** (900 s, journal perdu).
+
+**Pose (`cotation_pose.py`)**
+- Génératrices alignées feuille (`_dirs_feuille` / `_paires_vue`,
+  directions des lignes 1/2 de R) en tête des variantes des
+  tronçons tournés et `thread_length` (§62), de la longueur de
+  taraudage en coupe (§61) : les directions Y/Z du plan projetaient
+  sur l'axe de la coupe réelle. Second essai de sélection après
+  réactivation pour tous les kinds (était position/spacing).
+- Chanfrein Ø embouchure : points du bord alignés feuille d'abord
+  (terrain : point méridien lu Ø8,80).
+- Rayon tore : quadrant du patch uniquement (sens axial vers le
+  plan tangent via centre bbox ; terrain : lus sur le cercle
+  tangent Ø13), coupes d'abord (l'arc de section est une vraie
+  arête, pas une silhouette).
+- Encombrements : toutes les vues de profil candidates essayées
+  (terrain : 15 Z échouait en face alors que la coupe passait).
+- Préfixe Ø parasite : `DisplayAsLinear` via cast
+  `IDisplayDimension` PUIS relu ; repli texte entier littéral
+  relu (valeur masquée) ; journal honnête dans les 3 cas.
+- Appel de perçage natif nettoyé (`_nettoie_appel`) : retire
+  « - 6H/- 6g » de la désignation et vide la ligne Ø foret —
+  convention maison, une seule ligne « G1/8 ↧19,46 ».
+- Filetages en profil (externe comme interne) : texte entier
+  (valeur masquée) au lieu de préfixe+suffixe — terrain : SW
+  collait la valeur (« M6x1,06,00 prof. 3,00 »).
+- Journal imprimé au fil de l'eau (flush) : un timeout ne perd
+  plus la pose déjà faite.
+
+**Plan (`cotation_plan.py`)** : spacings/positions < 1 mm filtrés
+(terrain test4 : chaînes de 0,25 entre centres quasi confondus).
+
+**App (`alice_app.py`)** : timeout de pose 900 → 1500 s ; le
+journal partiel est récupéré en cas de timeout.
+
+**Tests** : suites 59/60/61/62 OK (test62 étendu : paires vue,
+nettoyage d'appel, plan test4 sans micro-spacing). Analyseur
+inchangé → corpus delta 0/36 par construction.
+
+**Reste terrain** : retester test2 (4 manquants + doublon Ø15
+cosmétique), test3 (rendu callout sans 6H, rainure sans Ø),
+test4 (pose complète — clics sur les dialogues d'appel requis).
