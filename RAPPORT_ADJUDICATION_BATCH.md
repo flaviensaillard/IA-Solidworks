@@ -2261,6 +2261,97 @@ Reste à confirmer au terrain : plan vierge, bouton
 **0 manquant** (et sur le test 2 tourné : « M4x0.7 - 6H
 ↧ 8,00 » en coupe).
 
+## 61. Appel de perçage natif en vue de face, Ø+longueur en coupe, fin du « 6H » et du Ø parasite (run terrain test3 post-§60)
+
+Run terrain §60 joint : 19/19 posées, 0 manquant — la
+rainure est bien « 10 » au journal (« préfixe Ø parasite
+retiré ») **mais le PDF montre toujours « Ø10 »** :
+`SetText(1, "")` est sans effet sur ce préfixe système.
+L'utilisateur précise alors la convention de son
+entreprise (à appliquer) :
+
+- **pas de classe « 6H »** sur les taraudages (jamais sur
+  leurs plans) ;
+- le signe profondeur doit être **`<HOLE-DEPTH>`** (que SW
+  résout en symbole ↧) et non le caractère ↧ (invisible
+  dans leur police) ;
+- **perçages et taraudages en vue de dessus** : l'outil
+  « symbole pour le perçage » (appel de perçage natif) ;
+- **en coupe** : une cote de diamètre + une cote de
+  longueur (pas d'appel de perçage).
+
+Correctifs §61 :
+
+**1. `DisplayAsLinear` pour le Ø parasite.**
+`IDisplayDimension.DisplayAsLinear = True` (équivalent API
+de « Display as Linear ») après création des kinds
+linéaires sans préfixe, puis relecture du préfixe :
+journal « Ø parasite retiré », ou « Ø parasite NON retiré
+(à corriger à la main) » si SW refuse.
+
+**2. Appel de perçage natif en vue de face.**
+`IDrawingDoc.AddHoleCallout2(x, y, 0)` (arête de l'alésage
+sélectionnée, position décalée) pour les taraudages
+HoleWizard (vue de face, points du cercle) et pour les
+perçages (kind `diameter` dont la face provient d'une
+feature de perçage/coupe : HoleWzd, ICE, cut, nom
+« perçage/taraud ») ; les bosses gardent la cote Ø
+classique. L'outil ouvre le PropertyManager : l'utilisateur
+cliquera OK (pose interactive assumée). Valeur Ø relue
+contrôlée (±0,05 mm, suppression si fausse). Repli
+automatique sur la cote Ø + texte littéral si l'API est
+absente, annulée ou fausse.
+
+**3. Littéral de repli sans classe.**
+Plan : `thread_callout_literal` =
+« G1/8 <HOLE-DEPTH> 19,46 » (ni « - 6H », ni caractère
+↧) ; le libellé interne perd aussi « - 6H ». Le plan
+marque chaque taraudage `interne` (face du perçage
+choisie — plus grand Ø ≤ nominal — strictement sous le
+nominal).
+
+**4. Taraudage interne en coupe/profil : Ø + longueur.**
+La cote Ø du perçage porte la désignation courte en texte
+entier (`SetText(0)`, valeur masquée — comme leur plan de
+référence « G1/8 » en coupe), suivie d'une cote de
+**longueur** axiale égale à la profondeur filetée du
+modèle (points entrée → fond sur la même génératrice,
+station d'entrée = extrémité du tronçon côté extérieur
+de la pièce ; sélection sommet d'abord). Taraudages
+externes inchangés (paire Ø + texte §57).
+
+**5. Analyseur (extension Q5 ciblée).**
+Profondeur d'un taraudage borgne acceptée en coupe si :
+une cote portant la désignation a pour valeur le Ø du
+perçage **et** une cote linéaire simple égale la
+`blind_depth_mm` du filetage cosmétique du modèle.
+Vérifié sur les probes terrain mutés : forme jetons
+natifs (`<hw-threaddesc>`, vraie Hole Callout), forme
+littérale `<HOLE-DEPTH>`, et couple coupe Ø+longueur
+(test2) → tous à 0 finding sur le périmètre M4/G1/8.
+
+Tests : `tests/test_pose61.py` (appel natif utilisé,
+repli littéral, `DisplayAsLinear` effectif + journal
+honnête, les 3 formes analyseur) ; `tests/test_pose59.py`
+reconstruit (12 créations test2 dont la longueur M4 en
+coupe, textes vérifiés) ; `tests/test_pose60.py`
+reconstruit ; corpus delta **0/36** vs l'analyseur
+`fe56b19`. **Incident de session** : le sandbox est revenu
+au commit de base et `/tmp` a été vidé en début de tour
+(repo récupéré par `reset --hard origin/fe56b19`, aucun
+commit perdu) ; les suites historiques
+pose45–48/53/55/56/57/58, uniquement dans `/tmp`, sont
+perdues — les branches poche/spacing/allongement
+concernées sont inchangées par §61 (diff relu), et les
+tests 59/60/61 sont désormais commités dans `tests/`.
+
+Reste à confirmer au terrain : plan vierge, bouton
+« Mettre à jour Alice » → dialogue d'appel de perçage à
+confirmer par OK pour le G1/8 (« G1/8 ↧ 19,46 » natif,
+sans 6H), rainure « 10 » sans Ø, toujours 0 manquant ;
+sur le test 2, M4 en coupe = désignation sur le Ø +
+longueur 8,00, visé 0 manquant.
+
 ---
 
 ## 8. Notes techniques
