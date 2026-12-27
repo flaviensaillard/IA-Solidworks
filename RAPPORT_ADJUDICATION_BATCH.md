@@ -2499,3 +2499,24 @@ dans SolidWorks…` (flush) AVANT `AddHoleCallout2`.
 
 **Tests** : suites 59/60/61/62 OK (app : py_compile seulement,
 pas de GUI en sandbox).
+
+
+## §66 — Régression « pièces tournées » : budget de tentatives par cote
+
+Terrain : « avant ça fonctionnait, plus maintenant sur les pièces
+de tournage » — pose qui semble tourner en rond sans rien poser.
+Cause : §63 a multiplié les essais par cote (vues multiples ×
+grille 1/20 × paires alignées feuille × second essai de
+sélection) ; une cote en échec pouvait grinder des minutes, et
+l'exe §63/§64 capturait le journal sans l'afficher (aucun retour
+avant la fin ou le timeout).
+
+**Pose (`cotation_pose.py`)** : budget dur de 18 variantes par
+appel `_pose_dimension` (les variantes sont ordonnées par
+probabilité de succès) ; encombrements : grille 1/20 reléguée en
+dernier et réservée à la première vue candidate (11 variantes
+primaires par vue suivante). Avec le stream §65, l'utilisateur
+voit chaque cote se poser ou échouer en direct — un blocage
+dialogue se voit immédiatement (`[appel] … clique OK`).
+
+**Tests** : suites 59/60/61/62 OK.

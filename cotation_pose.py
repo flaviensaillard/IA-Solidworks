@@ -1166,6 +1166,13 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
     """
     model = _late(model)  # toute la sequence en liaison tardive (§44)
     toutes = list(variantes) if variantes else [list(points_mm)]
+    # §66 : budget de tentatives par cote — §63 a multiplié les
+    # variantes (multi-vues × grille × paires vue × second essai) :
+    # une cote en échec pouvait grinder des minutes (« tourne en
+    # rond » terrain pièces tournées). Sèche au-delà de 18 essais :
+    # les variantes sont ordonnées par probabilité de succès.
+    if len(toutes) > 18:
+        toutes = toutes[:18]
     dernier_statut, dernier_detail, dernier_nb = "selection", "", None
     for points in toutes:
         pts = []
@@ -1553,8 +1560,6 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # 100, terrain §44) — la valeur relue tranche.
                 variantes = []
                 _fracs = [0.5, 0.25, 0.75, 0.1, 0.9]
-                _fracs += [round(_i / 20.0, 2) for _i in range(1, 20)
-                           if all(abs(_i / 20.0 - _f0) > 0.02 for _f0 in _fracs)]
                 for frac in _fracs:
                     q1, q2 = list(centre_bbox), list(centre_bbox)
                     for j in range(3):
@@ -1578,12 +1583,27 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 _qb62[j] = bbox_min[j] + _fb62 * (bbox_max[j] - bbox_min[j])
                         _qa62[idx] = bbox_max[idx]; _qb62[idx] = bbox_min[idx]
                         variantes.append([tuple(_qa62), tuple(_qb62)])
+                # §66 : grille 1/20 en DERNIER (après primaires et
+                # diagonales) — et seulement sur la première vue ;
+                # les vues suivantes ne reçoivent que les 11
+                # variantes primaires (budget temps total).
+                _grille66 = [round(_i / 20.0, 2) for _i in range(1, 20)
+                             if all(abs(_i / 20.0 - _f0) > 0.02 for _f0 in _fracs)]
+                for _frac66 in _grille66:
+                    q1, q2 = list(centre_bbox), list(centre_bbox)
+                    for j in range(3):
+                        if j != idx:
+                            val = bbox_min[j] + _frac66 * (bbox_max[j] - bbox_min[j])
+                            q1[j] = val; q2[j] = val
+                    q1[idx] = bbox_min[idx]; q2[idx] = bbox_max[idx]
+                    variantes.append([tuple(q1), tuple(q2)])
                 # §63 : toutes les vues de profil candidates
                 # (terrain test2 : l'encombrement 15 Z échouait en
                 # vue de face alors que la coupe passait).
                 for _i_ov, _vue_ov in enumerate(_vues_ov):
+                    _vars_ov = variantes if _i_ov == 0 else variantes[:11]
                     _ok_ov, _det_ov = pose(
-                        cote, _vue_ov, variantes[0], variantes=variantes,
+                        cote, _vue_ov, _vars_ov[0], variantes=_vars_ov,
                         journaliser=(_i_ov == len(_vues_ov) - 1))
                     if _ok_ov:
                         break
