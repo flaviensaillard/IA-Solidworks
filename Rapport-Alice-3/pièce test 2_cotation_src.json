@@ -1,0 +1,585 @@
+{
+  "drawing_file_name": "pièce test 2.SLDDRW",
+  "model_file_name": "pièce test 2",
+  "extraction_cotation": true,
+  "source": "Plan ouvert lu en lecture légère ; modèle réutilisé tel quel s'il était déjà ouvert, sinon copie silencieuse ouverte par Alice puis refermée (rien n'a été enregistré).",
+  "model_geometry_evidence": {
+    "schema_version": "1.5.0",
+    "model_file_name": "pièce test 2",
+    "active_configuration": "De base",
+    "configuration_names": [
+      "De base"
+    ],
+    "read_only": true,
+    "is_weldment": false,
+    "weldment_features": [],
+    "profile_names": [],
+    "bounding_box": {
+      "status": "returned",
+      "source": "IBody2.GetBodyBox",
+      "solid_body_count": 1,
+      "unit": "mm",
+      "min_mm": [
+        -20.0,
+        -7.5,
+        -7.5
+      ],
+      "max_mm": [
+        0.0,
+        7.5,
+        7.5
+      ],
+      "size_xyz_mm": [
+        20.0,
+        15.0,
+        15.0
+      ],
+      "size_sorted_desc_mm": [
+        20.0,
+        15.0,
+        15.0
+      ]
+    },
+    "cylindrical_face_count": 5,
+    "cylindrical_faces": [
+      {
+        "face_id": "cyl_0001",
+        "origin_mm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius_mm": 3.0,
+        "diameter_mm": 6.0,
+        "area_m2": 0.000135717,
+        "source_feature_type": "Revolution",
+        "source_feature_name": "Révolution1",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          7.2,
+          6.0,
+          6.0
+        ]
+      },
+      {
+        "face_id": "cyl_0002",
+        "origin_mm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius_mm": 2.2,
+        "diameter_mm": 4.4,
+        "area_m2": 2.7646e-05,
+        "source_feature_type": "Revolution",
+        "source_feature_name": "Révolution1",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          2.0,
+          4.4,
+          4.4
+        ]
+      },
+      {
+        "face_id": "cyl_0003",
+        "origin_mm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius_mm": 5.0,
+        "diameter_mm": 10.0,
+        "area_m2": 0.00015708,
+        "source_feature_type": "Revolution",
+        "source_feature_name": "Révolution1",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          5.0,
+          10.0,
+          10.0
+        ]
+      },
+      {
+        "face_id": "cyl_0004",
+        "origin_mm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius_mm": 7.5,
+        "diameter_mm": 15.0,
+        "area_m2": 0.000188496,
+        "source_feature_type": "Revolution",
+        "source_feature_name": "Révolution1",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          4.0,
+          15.0,
+          15.0
+        ]
+      },
+      {
+        "face_id": "cyl_0005",
+        "origin_mm": [
+          -20.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius_mm": 1.65,
+        "diameter_mm": 3.3,
+        "area_m2": 0.000119223,
+        "source_feature_type": "HoleWzd",
+        "source_feature_name": "Trou taraudé M4x0.71",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          11.5,
+          3.3,
+          3.3
+        ]
+      }
+    ],
+    "planar_face_count": 5,
+    "planar_faces": [
+      {
+        "face_id": "pln_0001",
+        "normal": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "origin_mm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "signed_offset_mm": -0.0,
+        "area_m2": 1.5205e-05
+      },
+      {
+        "face_id": "pln_0002",
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "origin_mm": [
+          -8.0,
+          3.0,
+          0.0
+        ],
+        "signed_offset_mm": -8.0,
+        "area_m2": 1.3069e-05
+      },
+      {
+        "face_id": "pln_0003",
+        "normal": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "origin_mm": [
+          -10.0,
+          2.2,
+          0.0
+        ],
+        "signed_offset_mm": 10.0,
+        "area_m2": 6.3335e-05
+      },
+      {
+        "face_id": "pln_0004",
+        "normal": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "origin_mm": [
+          -15.0,
+          5.0,
+          0.0
+        ],
+        "signed_offset_mm": 15.0,
+        "area_m2": 5.4192e-05
+      },
+      {
+        "face_id": "pln_0005",
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "origin_mm": [
+          -20.0,
+          7.5,
+          0.0
+        ],
+        "signed_offset_mm": -20.0,
+        "area_m2": 0.000168162
+      }
+    ],
+    "conical_face_count": 2,
+    "conical_faces": [
+      {
+        "face_id": "con_0001",
+        "origin_mm": [
+          -0.8,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "half_angle_rad": 0.78539816,
+        "reference_radius_mm": 3.0,
+        "surface_params_raw": [
+          -0.0008,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.003,
+          0.7853981634
+        ],
+        "area_m2": 1.8482e-05,
+        "source_feature_type": "Chamfer",
+        "source_feature_name": "Chanfrein1",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          0.8,
+          6.0,
+          6.0
+        ]
+      },
+      {
+        "face_id": "con_0002",
+        "origin_mm": [
+          -8.5,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "half_angle_rad": 1.02974426,
+        "reference_radius_mm": 1.65,
+        "surface_params_raw": [
+          -0.0085,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.00165,
+          1.0297442587
+        ],
+        "area_m2": 9.978e-06,
+        "source_feature_type": "HoleWzd",
+        "source_feature_name": "Trou taraudé M4x0.71",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          0.991,
+          3.3,
+          3.3
+        ]
+      }
+    ],
+    "toroidal_face_count": 1,
+    "toroidal_faces": [
+      {
+        "face_id": "tor_0001",
+        "origin_mm": [
+          -16.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "major_radius_mm": 6.5,
+        "minor_radius_mm": 1.0,
+        "surface_params_raw": [
+          -0.016,
+          0.0,
+          0.0,
+          -1.0,
+          -0.0,
+          -0.0,
+          0.0065,
+          0.001
+        ],
+        "area_m2": 7.0436e-05,
+        "source_feature_type": "Fillet",
+        "source_feature_name": "Congé1",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          1.0,
+          15.0,
+          15.0
+        ]
+      }
+    ],
+    "model_cosmetic_thread_count": 2,
+    "model_cosmetic_threads": [
+      {
+        "feature_name": "Représentation de filetage1",
+        "parent_feature_name": "Révolution1",
+        "parent_feature_type": "Revolution",
+        "designation_raw": "M6x1.0",
+        "size_raw": "M6x1.0",
+        "diameter_mm": 4.891,
+        "blind_depth_mm": 3.0,
+        "end_condition": 0,
+        "diameter_type": 3,
+        "apply_thread": 0
+      },
+      {
+        "feature_name": "Filetage de perçage1",
+        "parent_feature_name": "Trou taraudé M4x0.71",
+        "parent_feature_type": "HoleWzd",
+        "designation_raw": "Trou taraudé M4x0.7",
+        "size_raw": "",
+        "diameter_mm": 4.0,
+        "blind_depth_mm": 8.0,
+        "end_condition": 0,
+        "diameter_type": 2,
+        "apply_thread": 0
+      }
+    ],
+    "sketch_relation_count": 20,
+    "sketch_relation_summary": {
+      "sgPERPENDICULAR": 1,
+      "sgOFFSET": 5,
+      "sgDIAMETER": 6,
+      "sgCODE_41": 3,
+      "sgDISTANCE": 5
+    },
+    "sketch_relations": [
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 9,
+        "relation_type_name": "sgPERPENDICULAR"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 5,
+        "relation_type_name": "sgOFFSET"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 4,
+        "relation_type_name": "sgDIAMETER"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 5,
+        "relation_type_name": "sgOFFSET"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 4,
+        "relation_type_name": "sgDIAMETER"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 5,
+        "relation_type_name": "sgOFFSET"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 4,
+        "relation_type_name": "sgDIAMETER"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 5,
+        "relation_type_name": "sgOFFSET"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 4,
+        "relation_type_name": "sgDIAMETER"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 5,
+        "relation_type_name": "sgOFFSET"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 4,
+        "relation_type_name": "sgDIAMETER"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 4,
+        "relation_type_name": "sgDIAMETER"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 41,
+        "relation_type_name": "sgCODE_41"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 41,
+        "relation_type_name": "sgCODE_41"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 41,
+        "relation_type_name": "sgCODE_41"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      }
+    ],
+    "custom_properties": {
+      "config_name": "",
+      "property_count": 13,
+      "properties": {
+        "Client": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Titre affaire": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Sous ensemble": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Révision": {
+          "raw": "A",
+          "resolved": "A"
+        },
+        "Dessiné par": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Fabricant": {
+          "raw": "Alp Conception",
+          "resolved": "Alp Conception"
+        },
+        "DateCréation": {
+          "raw": "$PRP:\"SW-Short Date\"",
+          "resolved": "27/12/2026"
+        },
+        "Masse": {
+          "raw": "\"SW-Masse@pièce test 2.SLDPRT\"",
+          "resolved": "0.01"
+        },
+        "Description": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Finition": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Traitement": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Matériau": {
+          "raw": "\"SW-Matériau@@De base@pièce test 2.SLDPRT\"",
+          "resolved": "1.7225 (42CrMo4)"
+        },
+        "Profil": {
+          "raw": "",
+          "resolved": ""
+        }
+      }
+    },
+    "materials_by_config": {
+      "De base": "('1.7225 (42CrMo4)', 'Liste materials')"
+    },
+    "config_custom_properties": {
+      "De base": {
+        "config_name": "De base",
+        "property_count": 1,
+        "properties": {
+          "Matériau": {
+            "raw": "\"SW-Matériau@@De base@pièce test 2.SLDPRT\"",
+            "resolved": "1.7225 (42CrMo4)"
+          }
+        }
+      }
+    },
+    "through_machining_features": [],
+    "warnings": []
+  }
+}

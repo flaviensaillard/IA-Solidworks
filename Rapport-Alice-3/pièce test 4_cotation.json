@@ -1,0 +1,1458 @@
+{
+  "schema": "alice_cotation_plan/1",
+  "source_drawing": "pièce test 4.SLDDRW",
+  "model_file_name": "pièce test 4",
+  "frame": {
+    "sizes_local_mm": {
+      "X": 100.0,
+      "Y": 100.0,
+      "Z": 50.0
+    },
+    "model_axes_for_local": {
+      "X": 0,
+      "Y": 1,
+      "Z": 2
+    }
+  },
+  "dimensions": [
+    {
+      "kind": "overall",
+      "axis": "X",
+      "value_mm": 100.0,
+      "view": null,
+      "entities": [],
+      "label": "100.00"
+    },
+    {
+      "kind": "overall",
+      "axis": "Y",
+      "value_mm": 100.0,
+      "view": null,
+      "entities": [],
+      "label": "100.00"
+    },
+    {
+      "kind": "overall",
+      "axis": "Z",
+      "value_mm": 50.0,
+      "view": null,
+      "entities": [],
+      "label": "50.00"
+    },
+    {
+      "kind": "thread",
+      "axis": "Z",
+      "designation": "M7x1.0",
+      "nominal_mm": 7.0,
+      "depth_mm": 10.0,
+      "view": null,
+      "entities": [
+        "cyl_0007"
+      ],
+      "label": "M7x1.0 prof. 10.00",
+      "thread_callout_literal": "M7x1.0 <HOLE-DEPTH> 10,00",
+      "interne": true,
+      "points_mm": [
+        [
+          -15.0,
+          0.0,
+          10.0
+        ],
+        [
+          15.0,
+          0.0,
+          10.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -15.0,
+            0.0,
+            10.0
+          ],
+          [
+            15.0,
+            0.0,
+            10.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            10.0
+          ],
+          [
+            0.0,
+            15.0,
+            10.0
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            40.0
+          ],
+          [
+            15.0,
+            0.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            40.0
+          ],
+          [
+            0.0,
+            15.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            25.0
+          ],
+          [
+            15.0,
+            0.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            25.0
+          ],
+          [
+            0.0,
+            15.0,
+            25.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 4.5,
+      "designation": "Ø4.5",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "Ø4.50",
+      "points_mm": [
+        [
+          15.0,
+          0.0,
+          27.75
+        ],
+        [
+          15.0,
+          0.0,
+          32.25
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            15.0,
+            0.0,
+            27.75
+          ],
+          [
+            15.0,
+            0.0,
+            32.25
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            27.75
+          ],
+          [
+            -15.0,
+            0.0,
+            32.25
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "plane_dir_mm": [
+        1.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 8.0,
+      "designation": "Ø8",
+      "view": null,
+      "entities": [
+        "cyl_0004"
+      ],
+      "label": "Ø8.00",
+      "points_mm": [
+        [
+          15.0,
+          0.0,
+          26.0
+        ],
+        [
+          15.0,
+          0.0,
+          34.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            15.0,
+            0.0,
+            26.0
+          ],
+          [
+            15.0,
+            0.0,
+            34.0
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            26.0
+          ],
+          [
+            -15.0,
+            0.0,
+            34.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "plane_dir_mm": [
+        1.0,
+        -0.0,
+        -0.0
+      ]
+    },
+    {
+      "kind": "chamfer",
+      "axis": "Z",
+      "value_mm": 30.0,
+      "angle_deg": 45.0,
+      "axial_mm": 2.0,
+      "designation": "Ø30 × 45°",
+      "view": null,
+      "entities": [
+        "con_0001"
+      ],
+      "label": "Ø30.00 × 45.00°"
+    },
+    {
+      "kind": "chamfer",
+      "axis": "Z",
+      "value_mm": 100.0,
+      "angle_deg": 45.0,
+      "axial_mm": 1.0,
+      "designation": "Ø100 × 45°",
+      "view": null,
+      "entities": [
+        "con_0002"
+      ],
+      "label": "Ø100.00 × 45.00°"
+    },
+    {
+      "kind": "radius",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "count": 1,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "tor_0001"
+      ],
+      "label": "R3.00"
+    },
+    {
+      "kind": "position",
+      "axis": "X",
+      "value_mm": 15.0,
+      "from": "bord min X",
+      "to": "centre(s) cyl_0014, cyl_0019",
+      "view": null,
+      "entities": [
+        "cyl_0014",
+        "cyl_0019"
+      ],
+      "label": "15.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 10.0,
+      "from": "centre à 15.00 de X",
+      "to": "centre(s) cyl_0015, cyl_0020",
+      "view": null,
+      "entities": [
+        "cyl_0015",
+        "cyl_0020"
+      ],
+      "label": "10.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 0.251,
+      "from": "centre à 25.00 de X",
+      "to": "centre(s) cyl_0016, cyl_0017",
+      "view": null,
+      "entities": [
+        "cyl_0016",
+        "cyl_0017"
+      ],
+      "label": "0.25"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 12.749,
+      "from": "centre à 25.25 de X",
+      "to": "centre(s) cyl_0021, cyl_0022",
+      "view": null,
+      "entities": [
+        "cyl_0021",
+        "cyl_0022"
+      ],
+      "label": "12.75"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 12.0,
+      "from": "centre à 38.00 de X",
+      "to": "centre(s) cyl_0001, cyl_0002, cyl_0005, cyl_0006, cyl_0012, cyl_0013",
+      "view": null,
+      "entities": [
+        "cyl_0001",
+        "cyl_0002",
+        "cyl_0005",
+        "cyl_0006",
+        "cyl_0012",
+        "cyl_0013"
+      ],
+      "label": "12.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 12.0,
+      "from": "centre à 50.00 de X",
+      "to": "centre(s) cyl_0008, cyl_0009",
+      "view": null,
+      "entities": [
+        "cyl_0008",
+        "cyl_0009"
+      ],
+      "label": "12.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 12.749,
+      "from": "centre à 62.00 de X",
+      "to": "centre(s) cyl_0007, cyl_0018",
+      "view": null,
+      "entities": [
+        "cyl_0007",
+        "cyl_0018"
+      ],
+      "label": "12.75"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 0.251,
+      "from": "centre à 74.75 de X",
+      "to": "centre(s) cyl_0011, cyl_0024",
+      "view": null,
+      "entities": [
+        "cyl_0011",
+        "cyl_0024"
+      ],
+      "label": "0.25"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 10.0,
+      "from": "centre à 75.00 de X",
+      "to": "centre(s) cyl_0010, cyl_0023",
+      "view": null,
+      "entities": [
+        "cyl_0010",
+        "cyl_0023"
+      ],
+      "label": "10.00"
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 15.0,
+      "from": "bord min Y",
+      "to": "centre(s) cyl_0012, cyl_0021",
+      "view": null,
+      "entities": [
+        "cyl_0012",
+        "cyl_0021"
+      ],
+      "label": "15.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 10.0,
+      "from": "centre à 15.00 de Y",
+      "to": "centre(s) cyl_0013, cyl_0022",
+      "view": null,
+      "entities": [
+        "cyl_0013",
+        "cyl_0022"
+      ],
+      "label": "10.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 0.251,
+      "from": "centre à 25.00 de Y",
+      "to": "centre(s) cyl_0017, cyl_0018",
+      "view": null,
+      "entities": [
+        "cyl_0017",
+        "cyl_0018"
+      ],
+      "label": "0.25"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 12.749,
+      "from": "centre à 25.25 de Y",
+      "to": "centre(s) cyl_0023, cyl_0024",
+      "view": null,
+      "entities": [
+        "cyl_0023",
+        "cyl_0024"
+      ],
+      "label": "12.75"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 12.0,
+      "from": "centre à 38.00 de Y",
+      "to": "centre(s) cyl_0001, cyl_0002, cyl_0010, cyl_0011, cyl_0014, cyl_0015",
+      "view": null,
+      "entities": [
+        "cyl_0001",
+        "cyl_0002",
+        "cyl_0010",
+        "cyl_0011",
+        "cyl_0014",
+        "cyl_0015"
+      ],
+      "label": "12.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 12.0,
+      "from": "centre à 50.00 de Y",
+      "to": "centre(s) cyl_0019, cyl_0020",
+      "view": null,
+      "entities": [
+        "cyl_0019",
+        "cyl_0020"
+      ],
+      "label": "12.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 12.749,
+      "from": "centre à 62.00 de Y",
+      "to": "centre(s) cyl_0007, cyl_0016",
+      "view": null,
+      "entities": [
+        "cyl_0007",
+        "cyl_0016"
+      ],
+      "label": "12.75"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 0.251,
+      "from": "centre à 74.75 de Y",
+      "to": "centre(s) cyl_0006, cyl_0009",
+      "view": null,
+      "entities": [
+        "cyl_0006",
+        "cyl_0009"
+      ],
+      "label": "0.25"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 10.0,
+      "from": "centre à 75.00 de Y",
+      "to": "centre(s) cyl_0005, cyl_0008",
+      "view": null,
+      "entities": [
+        "cyl_0005",
+        "cyl_0008"
+      ],
+      "label": "10.00"
+    },
+    {
+      "kind": "slot_width",
+      "axis": "X",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0005",
+        "cyl_0006"
+      ],
+      "points_mm": [
+        [
+          -4.0,
+          35.0,
+          0.0
+        ],
+        [
+          4.0,
+          35.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -4.0,
+            35.0,
+            0.0
+          ],
+          [
+            4.0,
+            35.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            -4.0,
+            35.0,
+            10.0
+          ],
+          [
+            4.0,
+            35.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "slot_width",
+      "axis": "X",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0008",
+        "cyl_0009"
+      ],
+      "points_mm": [
+        [
+          8.0,
+          35.0,
+          0.0
+        ],
+        [
+          16.0,
+          35.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            8.0,
+            35.0,
+            0.0
+          ],
+          [
+            16.0,
+            35.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            8.0,
+            35.0,
+            10.0
+          ],
+          [
+            16.0,
+            35.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "slot_width",
+      "axis": "Y",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0010",
+        "cyl_0011"
+      ],
+      "points_mm": [
+        [
+          35.0,
+          -4.0,
+          0.0
+        ],
+        [
+          35.0,
+          4.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            35.0,
+            -4.0,
+            0.0
+          ],
+          [
+            35.0,
+            4.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            35.0,
+            -4.0,
+            10.0
+          ],
+          [
+            35.0,
+            4.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "slot_width",
+      "axis": "X",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0012",
+        "cyl_0013"
+      ],
+      "points_mm": [
+        [
+          -4.0,
+          -35.0,
+          0.0
+        ],
+        [
+          4.0,
+          -35.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -4.0,
+            -35.0,
+            0.0
+          ],
+          [
+            4.0,
+            -35.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            -4.0,
+            -35.0,
+            10.0
+          ],
+          [
+            4.0,
+            -35.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "slot_width",
+      "axis": "Y",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0014",
+        "cyl_0015"
+      ],
+      "points_mm": [
+        [
+          -35.0,
+          -4.0,
+          0.0
+        ],
+        [
+          -35.0,
+          4.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -35.0,
+            -4.0,
+            0.0
+          ],
+          [
+            -35.0,
+            4.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            -35.0,
+            -4.0,
+            10.0
+          ],
+          [
+            -35.0,
+            4.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "slot_width",
+      "axis": "Y",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0019",
+        "cyl_0020"
+      ],
+      "points_mm": [
+        [
+          -35.0,
+          8.0,
+          0.0
+        ],
+        [
+          -35.0,
+          16.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -35.0,
+            8.0,
+            0.0
+          ],
+          [
+            -35.0,
+            16.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            -35.0,
+            8.0,
+            10.0
+          ],
+          [
+            -35.0,
+            16.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "slot_width",
+      "axis": "X",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0021",
+        "cyl_0022"
+      ],
+      "points_mm": [
+        [
+          -16.0,
+          -35.0,
+          0.0
+        ],
+        [
+          -8.0,
+          -35.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -16.0,
+            -35.0,
+            0.0
+          ],
+          [
+            -8.0,
+            -35.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            -16.0,
+            -35.0,
+            10.0
+          ],
+          [
+            -8.0,
+            -35.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "slot_width",
+      "axis": "Y",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8.00",
+      "entities": [
+        "cyl_0023",
+        "cyl_0024"
+      ],
+      "points_mm": [
+        [
+          35.0,
+          -16.0,
+          0.0
+        ],
+        [
+          35.0,
+          -8.0,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            35.0,
+            -16.0,
+            0.0
+          ],
+          [
+            35.0,
+            -8.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            35.0,
+            -16.0,
+            10.0
+          ],
+          [
+            35.0,
+            -8.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Z",
+      "value_mm": 10.0,
+      "label": "Épaulement Z 10.00",
+      "entities": [
+        "pln_0001"
+      ],
+      "points_mm": [
+        [
+          50.0,
+          50.0,
+          0.0
+        ],
+        [
+          50.0,
+          50.0,
+          10.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            50.0,
+            50.0,
+            0.0
+          ],
+          [
+            50.0,
+            50.0,
+            10.0
+          ]
+        ],
+        [
+          [
+            50.0,
+            0.0,
+            0.0
+          ],
+          [
+            50.0,
+            0.0,
+            10.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            0.0,
+            50.0,
+            10.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            10.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "X",
+      "value_mm": 44.0,
+      "label": "Épaulement X 44.00",
+      "entities": [
+        "pln_0007"
+      ],
+      "points_mm": [
+        [
+          -50.0,
+          50.0,
+          50.0
+        ],
+        [
+          -6.0,
+          50.0,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -50.0,
+            50.0,
+            50.0
+          ],
+          [
+            -6.0,
+            50.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            -50.0,
+            50.0,
+            25.0
+          ],
+          [
+            -6.0,
+            50.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            -50.0,
+            0.0,
+            50.0
+          ],
+          [
+            -6.0,
+            0.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            -50.0,
+            0.0,
+            25.0
+          ],
+          [
+            -6.0,
+            0.0,
+            25.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "turned_segment",
+      "axis": "Z",
+      "value_mm": 30.0,
+      "label": "Tronçon Ø30.00 L30.00",
+      "entities": [
+        "cyl_0001"
+      ],
+      "points_mm": [
+        [
+          15.0,
+          0.0,
+          10.0
+        ],
+        [
+          15.0,
+          0.0,
+          40.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            15.0,
+            0.0,
+            10.0
+          ],
+          [
+            15.0,
+            0.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            15.0,
+            10.0
+          ],
+          [
+            0.0,
+            15.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            10.0
+          ],
+          [
+            -15.0,
+            0.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            10.0
+          ],
+          [
+            0.0,
+            -15.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            15.0,
+            0.0,
+            10.15
+          ],
+          [
+            15.0,
+            0.0,
+            39.85
+          ]
+        ],
+        [
+          [
+            0.0,
+            15.0,
+            10.15
+          ],
+          [
+            0.0,
+            15.0,
+            39.85
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            10.15
+          ],
+          [
+            -15.0,
+            0.0,
+            39.85
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            10.15
+          ],
+          [
+            0.0,
+            -15.0,
+            39.85
+          ]
+        ],
+        [
+          [
+            15.0,
+            0.0,
+            10.6
+          ],
+          [
+            15.0,
+            0.0,
+            39.4
+          ]
+        ],
+        [
+          [
+            0.0,
+            15.0,
+            10.6
+          ],
+          [
+            0.0,
+            15.0,
+            39.4
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            10.6
+          ],
+          [
+            -15.0,
+            0.0,
+            39.4
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            10.6
+          ],
+          [
+            0.0,
+            -15.0,
+            39.4
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "kind": "diameter_profil",
+      "axis": "Z",
+      "value_mm": 30.0,
+      "designation": "Ø30",
+      "entities": [
+        "cyl_0001"
+      ],
+      "label": "Ø30.00",
+      "points_mm": [
+        [
+          -15.0,
+          0.0,
+          10.0
+        ],
+        [
+          15.0,
+          0.0,
+          10.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -15.0,
+            0.0,
+            10.0
+          ],
+          [
+            15.0,
+            0.0,
+            10.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            10.0
+          ],
+          [
+            0.0,
+            15.0,
+            10.0
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            40.0
+          ],
+          [
+            15.0,
+            0.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            40.0
+          ],
+          [
+            0.0,
+            15.0,
+            40.0
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            25.0
+          ],
+          [
+            15.0,
+            0.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            0.0,
+            -15.0,
+            25.0
+          ],
+          [
+            0.0,
+            15.0,
+            25.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "radial_hole_depth",
+      "axis": "X",
+      "value_mm": 9.0,
+      "label": "Profondeur perçage radial 9.00",
+      "entities": [
+        "cyl_0003",
+        "cyl_0004"
+      ],
+      "points_mm": [
+        [
+          15.0,
+          0.0,
+          30.0
+        ],
+        [
+          6.0,
+          0.0,
+          30.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            15.0,
+            0.0,
+            30.0
+          ],
+          [
+            6.0,
+            0.0,
+            30.0
+          ]
+        ],
+        [
+          [
+            -15.0,
+            0.0,
+            30.0
+          ],
+          [
+            -6.0,
+            0.0,
+            30.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        -0.0,
+        -0.0
+      ],
+      "plane_dir_mm": [
+        0.0,
+        0.0,
+        1.0
+      ]
+    }
+  ],
+  "notes": [
+    "1 diamètre(s) coaxial(aux) sans tronçon apparié dans le profil : non cotés en profil (§57).",
+    "Perçages radiaux (§57) : position axiale, Ø/taraudage et profondeur borgne cotés ; positions angulaires non cotées (à placer en coupe ou au rapporteur).",
+    "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
+  ]
+}
