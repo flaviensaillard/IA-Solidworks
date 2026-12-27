@@ -971,6 +971,15 @@ def build_cotation_plan(data: dict) -> dict:
         def _variantes_axe57(_s0, _s1, _r):
             _vars = [[_pt_ax57(_s0, _r, _u), _pt_ax57(_s1, _r, _u)] for _u in (_eB57, _eC57)]
             _vars += [[_pt_ax57(_s0, -_r, _u), _pt_ax57(_s1, -_r, _u)] for _u in (_eB57, _eC57)]
+            # Halo de coin (§62 terrain test2) : stations à 0,15 mm des
+            # extrémités — dans la tolérance de sélection sommet de SW
+            # sans retomber sur le coin lui-même.
+            _halo57 = 0.15
+            if _s1 - _s0 > 2.0 * _halo57 + 0.05:
+                _vars += [[_pt_ax57(_s0 + _halo57, _r, _u), _pt_ax57(_s1 - _halo57, _r, _u)]
+                          for _u in (_eB57, _eC57)]
+                _vars += [[_pt_ax57(_s0 + _halo57, -_r, _u), _pt_ax57(_s1 - _halo57, -_r, _u)]
+                          for _u in (_eB57, _eC57)]
             # Stations rentrées : les points exactement aux coins de
             # section peuvent être mal sélectionnés (§59 terrain test2,
             # tronçon intérieur Ø3.3 en coupe).
@@ -1117,17 +1126,30 @@ def build_cotation_plan(data: dict) -> dict:
             _boxl57 = float(_box57[_A] or 0.0)
             _i57, _j57 = _face_seg57[id(_fc57)]
             _runl57 = _B57[_j57] - _B57[_i57]
-            if _boxl57 <= 0.05 or _boxl57 > _runl57 + 0.05:
+            if _boxl57 <= 0.05:
                 continue
-            if any(abs(float(d.get("value_mm") or -1.0) - _boxl57) <= 0.05 for d in dimensions):
+            _blind57 = _dim.get("depth_mm")
+            if _boxl57 > _runl57 + 0.05:
+                # Face plus longue que le tronçon coté (§62 test2 M6 :
+                # boîte 7.2, tronçon 2.0) : longueur filetée du modèle
+                # (blind_depth) depuis le début du tronçon — l'analyseur
+                # accepte cette valeur (THREAD_LENGTH : blind ou boîte).
+                if not (isinstance(_blind57, (int, float)) and _blind57 > 0.05
+                        and float(_blind57) <= _boxl57 + 0.05):
+                    continue
+                _val57 = float(_blind57)
+                _sa57 = _B57[_i57]
+            else:
+                _val57 = _boxl57
+                _sa57 = _B57[_i57] + (_runl57 - _boxl57) / 2.0
+            if any(abs(float(d.get("value_mm") or -1.0) - _val57) <= 0.05 for d in dimensions):
                 continue
             _r57 = float(_fc57["diameter_mm"]) / 2.0
-            _sa57 = _B57[_i57] + (_runl57 - _boxl57) / 2.0
-            _vars57 = _variantes_axe57(_sa57, _sa57 + _boxl57, _r57)
+            _vars57 = _variantes_axe57(_sa57, _sa57 + _val57, _r57)
             dimensions.append({
                 "kind": "thread_length", "axis": local_of_model[_A],
-                "value_mm": round(float(_boxl57), 4),
-                "label": f"Longueur filetage {_dim.get('designation') or ''} {_fmt_cote(_boxl57)}",
+                "value_mm": round(float(_val57), 4),
+                "label": f"Longueur filetage {_dim.get('designation') or ''} {_fmt_cote(_val57)}",
                 "entities": _dim.get("entities") or [_fc57.get("face_id")],
                 "points_mm": _vars57[0], "points_variantes_mm": _vars57,
                 "measure_dir_mm": list(_axe57),

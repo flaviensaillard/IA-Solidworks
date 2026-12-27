@@ -2363,3 +2363,44 @@ longueur 8,00, visé 0 manquant.
   `plans_pdf/` ; adjudication faite via le **texte des PDF** (fiable, contient toutes les cotes).
 - **5111** : pas de PDF/PNG — non vérifiable par image (JSON seulement).
 - `raw_json\<plan>.json` écrit à chaque run ; `Rapport-Alice-1/` = tes JSON + avis poussés sur la branche.
+
+
+## §62 — Run terrain test2/test3 (§60) : longueur M6 externe, Ø en un point, halo, diagonales
+
+Retours terrain reçus sur l'ancien build §60 (l'exe §61 n'était pas
+encore installé : labels « 6H », ↧, `<MOD-DIAM>` persistant au PDF —
+§61 corrige ces trois points, à revalider au prochain run).
+Résidu test2 §60 : 3 manquants (longueur filetage M6 externe,
+chanfrein C0.8 non posé, R1 non posé) + warnings.
+
+**Plan (`cotation_plan.py`)**
+- `thread_length` externe : quand la boîte axiale de la face dépasse
+  le tronçon coté (M6 test2 : boîte 7,2 > tronçon 2,0), la longueur
+  filetée du modèle (`blind_depth_mm` = 3,00) est cotée depuis le
+  début du tronçon — l'analyseur accepte cette valeur
+  (`THREAD_LENGTH_MISSING` : blind ou boîte de face).
+- Tronçons tournés : variantes « halo » à 0,15 mm des extrémités
+  (dans la tolérance de sélection sommet de SW sans retomber sur le
+  coin de section, terrain §59).
+
+**Pose (`cotation_pose.py`)**
+- `_cree_dimension` : méthode imposée acceptée aussi en un point
+  (diamètre en un point sur l'arête circulaire vue de chant).
+- Chanfrein et `diameter_profil` : d'abord le diamètre en un point
+  (`AddDiameterDimension2` sur les points du bord) — la paire de
+  points sur le même cercle d'épaulement est refusée par SW
+  (terrain test2 : Ø15 doublonnés, chanfrein Ø7,60). Repli paire
+  ensuite, valeur relue ±0,05 toujours contrôlée.
+- Rayon tore : angles d'arc 45°/25°/65° sur les deux sens d'axe
+  (terrain test2 : R1 lu 13,00 au premier point → supprimé).
+- Encombrement : paires diagonales (stations différentes haut/bas)
+  en repli — les points tombent sur les extrémités des silhouettes.
+
+**Tests** : `tests/test_pose62.py` (thread_length blind, halo, 1pt
+forcé) OK ; test59/60/61 OK (compteur test59 : +2 §62, artefact du
+fake — valeur Ø relue sur le 1er point 1pt). Analyseur inchangé →
+corpus delta 0/36 par construction.
+
+**Reste terrain** : retester avec l'exe §62 (inclut §61) — dialogue
+appel de perçage, disparition du `<MOD-DIAM>` (`DisplayAsLinear`),
+et les 3 manquants test2 ci-dessus.

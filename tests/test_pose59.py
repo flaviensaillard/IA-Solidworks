@@ -129,7 +129,10 @@ for d, aa in zip(GEN_AFF, a):
     print("  ", d.get('kind'), d.get('label'), "->", aa)
 nonposees = [j for j in journal if j.startswith('[non posée]')]
 print("non posées:", nonposees)
-assert len(a) == len(GEN) + 1, (len(a), len(GEN), nonposees)
+# §62 : +2 créations Ø15 en 1pt — le fake lit la valeur Ø sur le
+# premier point (méridien y, z=0) ≠ 15 -> supprimée, 2e idem, 3e OK
+# (en réel SW lit le Ø de l'arête circulaire).
+assert len(a) == len(GEN) + 3, (len(a), len(GEN), nonposees)
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)

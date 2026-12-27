@@ -713,7 +713,12 @@ def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
     SolidworksMCP.add_dimension. Retourne (ok, detail valeur relue).
     """
     methodes = []
-    if methode_forcee and len(pts) >= 2:
+    if methode_forcee and len(pts) == 1:
+        # Diamètre en un point imposé (chanfrein Ø embouchure et Ø
+        # profil en vue de côté, §62) : AddDiameterDimension2 sur
+        # l'arête circulaire vue de chant.
+        methodes = [methode_forcee, "AddDimension2"]
+    elif methode_forcee and len(pts) >= 2:
         # Méthode imposée par la direction mesurée projetée sur la feuille
         # (§56) : une cote linéaire horizontale/verticale explicite, jamais
         # l'angulaire que AddDimension2 choisit entre deux arêtes
@@ -1429,6 +1434,21 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             q1[j] = val; q2[j] = val
                     q1[idx] = bbox_min[idx]; q2[idx] = bbox_max[idx]
                     variantes.append([tuple(q1), tuple(q2)])
+                # Paires diagonales (§62 terrain test2) : stations
+                # différentes en haut et en bas — les points tombent
+                # sur les extrémités des silhouettes (sélectionnables)
+                # plutôt que deux points du même cercle d'épaulement.
+                for _fa62 in (0.25, 0.5, 0.75):
+                    for _fb62 in (0.25, 0.5, 0.75):
+                        if _fa62 == _fb62:
+                            continue
+                        _qa62, _qb62 = list(centre_bbox), list(centre_bbox)
+                        for j in range(3):
+                            if j != idx:
+                                _qa62[j] = bbox_min[j] + _fa62 * (bbox_max[j] - bbox_min[j])
+                                _qb62[j] = bbox_min[j] + _fb62 * (bbox_max[j] - bbox_min[j])
+                        _qa62[idx] = bbox_max[idx]; _qb62[idx] = bbox_min[idx]
+                        variantes.append([tuple(_qa62), tuple(_qb62)])
                 pose(cote, vue, variantes[0], variantes=variantes)
 
             elif kind in ("diameter", "diameter_profil"):
@@ -1474,7 +1494,31 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             appel_percage=_appel_d61,
                             journaliser=not _a_profil or not _vues_prof)
                 if not _pose_ok and _a_profil and _vues_prof:
+                    # D'abord le Ø en un point sur l'arête circulaire
+                    # (§62 : la paire sur le même cercle d'épaulement
+                    # est refusée par SW, terrain test2 Ø15).
+                    _points_1pt62 = []
+                    for _var62 in _pts_profil:
+                        for _p62 in _var62:
+                            if _p62 not in _points_1pt62:
+                                _points_1pt62.append(_p62)
                     for _i_v, _vue_p in enumerate(_vues_prof):
+                        if _pose_ok:
+                            break
+                        _ok_p, _det_p = pose(
+                            cote, _vue_p, [_points_1pt62[0]],
+                            variantes=[[p] for p in _points_1pt62],
+                            attendu=float(cote["value_mm"]),
+                            vertex_dabord=True,
+                            methode_forcee="AddDiameterDimension2",
+                            texte_prefix="Ø",
+                            journaliser=False)
+                        if _ok_p:
+                            _pose_ok = True
+                            break
+                    for _i_v, _vue_p in enumerate(_vues_prof):
+                        if _pose_ok:
+                            break
                         _ok_p, _det_p = pose(
                             cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
                             vertex_dabord=True,
@@ -1647,9 +1691,25 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if not isinstance(_ang_c, (int, float)) and isinstance(_half_c, (int, float)):
                     _ang_c = math.degrees(float(_half_c))
                 _sfx_c = (f" × {_ang_c:g}°" if isinstance(_ang_c, (int, float)) else None)
-                pose(cote, vue, _variantes_c[0], variantes=_variantes_c,
-                     texte_prefix="Ø", texte_suffix=_sfx_c,
-                     note_extra="diamètre d'embouchure × angle")
+                # D'abord le diamètre en un point sur l'arête
+                # circulaire d'embouchure (§62 : la paire sur le même
+                # cercle est refusée par SW, terrain test2 chanfrein).
+                _points_rim_c = []
+                for _w in _dirs_c:
+                    for _sgn_c in (1.0, -1.0):
+                        _points_rim_c.append(tuple(
+                            _station_c[k] + _sgn_c * _r_grand * _w[k] for k in range(3)))
+                _ok_c, _det_c = pose(
+                    cote, vue, [_points_rim_c[0]],
+                    variantes=[[p] for p in _points_rim_c],
+                    attendu=2.0 * _r_grand,
+                    methode_forcee="AddDiameterDimension2",
+                    texte_prefix="Ø", texte_suffix=_sfx_c,
+                    note_extra="diamètre d'embouchure × angle")
+                if not _ok_c:
+                    pose(cote, vue, _variantes_c[0], variantes=_variantes_c,
+                         texte_prefix="Ø", texte_suffix=_sfx_c,
+                         note_extra="diamètre d'embouchure × angle")
 
             elif kind == "radius":
                 face = face_de(cote)
@@ -1681,13 +1741,18 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     _min_r = float(cote["value_mm"])
                     _pts_r = []
                     if _a_r is not None and _u_r is not None and _v_r is not None and _o_r is not None:
-                        _d45 = 0.7071067811865476
                         for _w_r in (_u_r, tuple(-x for x in _u_r), _v_r, tuple(-x for x in _v_r)):
                             _c_r = tuple(float(_o_r[k]) + _maj_r * _w_r[k] for k in range(3))
-                            for _s_r in (_a_r, tuple(-x for x in _a_r)):
-                                _pts_r.append(tuple(_c_r[k] + _min_r * _d45 * (_w_r[k] + _s_r[k]) for k in range(3)))
-                                _pts_r.append(tuple(_c_r[k] + _min_r * _w_r[k] for k in range(3)))
-                                _pts_r.append(tuple(_c_r[k] + _min_r * _s_r[k] for k in range(3)))
+                            for _ang_r in (45.0, 25.0, 65.0):
+                                _ca_r = math.cos(math.radians(_ang_r))
+                                _sa_r = math.sin(math.radians(_ang_r))
+                                for _s_r in (_a_r, tuple(-x for x in _a_r)):
+                                    _pts_r.append(tuple(
+                                        _c_r[k] + _min_r * (_ca_r * _w_r[k] + _sa_r * _s_r[k])
+                                        for k in range(3)))
+                            _pts_r.append(tuple(_c_r[k] + _min_r * _w_r[k] for k in range(3)))
+                            _pts_r.append(tuple(_c_r[k] + _min_r * _a_r[k] for k in range(3)))
+                            _pts_r.append(tuple(_c_r[k] - _min_r * _a_r[k] for k in range(3)))
                     if not _pts_r:
                         echec(cote, "point de sélection indéterminé")
                         continue
