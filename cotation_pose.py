@@ -1194,6 +1194,10 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     model, pts[0][0], pts[0][1], append=False,
                     vertex_dabord=False)
                 if _ok_e:
+                    # §65 : annonce AVANT le dialogue modal (journal
+                    # streamé dans Alice) — sans ça, attente muette
+                    # prise pour un plantage (« tourne en rond »).
+                    print("[appel] dialogue d'appel de perçage ouvert : clique OK dans SolidWorks…", flush=True)
                     _dim_c = _appel_percage(model, pts[0])
                     if _dim_c is not None:
                         _val_c = None

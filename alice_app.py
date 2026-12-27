@@ -618,22 +618,56 @@ class AliceApp(ctk.CTk):
                     if getattr(sys, "frozen", False)
                     else [py_exe, str(APP_DIR / "cotation_pose.py")]
                 )
+                # §65 : journal de pose STREAMÉ dans le statut (avant :
+                # capture muette jusqu'à la fin — un dialogue d'appel
+                # de perçage resté ouvert derrière Alice donnait
+                # l'impression d'un programme qui « tourne en rond »).
+                sortie_pose = ""
                 try:
-                    p3 = subprocess.run(
+                    import queue as _queue65
+                    import time as _time65
+                    _file65 = _queue65.Queue()
+
+                    def _reader65(proc, q):
+                        try:
+                            for _ligne in proc.stdout:
+                                q.put(_ligne)
+                        except Exception:
+                            pass
+                        q.put(None)
+
+                    _proc65 = subprocess.Popen(
                         _pose_cmd + [str(raw_json), str(plan_path), str(drawing)],
-                        capture_output=True, text=True, timeout=1500,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, **_no_window_kwargs(),
                     )
-                    sortie_pose = ((p3.stdout or "") + (p3.stderr or "")).strip()
-                except subprocess.TimeoutExpired as _exp:
-                    # §63 : sauver le journal imprimé au fil de l'eau
-                    # plutôt que tout perdre (terrain test4).
-                    _partiel = ""
-                    for _src in (_exp.stdout, _exp.stderr):
-                        if _src:
-                            _partiel += _src if isinstance(_src, str) else _src.decode("utf-8", "replace")
-                    sortie_pose = (f"Pose interrompue (délai dépassé) — journal partiel :\n{_partiel.strip()}"
-                                   if _partiel.strip()
-                                   else "Pose interrompue (délai dépassé) : vérifie SolidWorks.")
+                    threading.Thread(target=_reader65, args=(_proc65, _file65),
+                                     daemon=True).start()
+                    _lignes65: list[str] = []
+                    _deadline65 = _time65.time() + 1500
+                    while True:
+                        try:
+                            _item65 = _file65.get(timeout=1.0)
+                        except _queue65.Empty:
+                            if _proc65.poll() is not None:
+                                break
+                            if _time65.time() > _deadline65:
+                                _proc65.kill()
+                                _lignes65.append(
+                                    "Pose interrompue (délai dépassé) : "
+                                    "vérifie SolidWorks (dialogue d'appel de perçage resté ouvert ?)")
+                                break
+                            continue
+                        if _item65 is None:
+                            break
+                        _txt65 = _item65.strip()
+                        if _txt65:
+                            _lignes65.append(_txt65)
+                            self._set_status(f"{prefix}Pose : {_txt65[:110]}")
+                    _proc65.wait()
+                    sortie_pose = "\n".join(_lignes65).strip()
+                except Exception as _exc65:
+                    sortie_pose = f"Pose interrompue ({type(_exc65).__name__} : {_exc65})."
                 # Boucle de verification (§48) : extraction + analyse du
                 # plan fraichement enregistre (meme chaine que le bouton
                 # Analyser) ; releve complet dans raw_json, resume dans

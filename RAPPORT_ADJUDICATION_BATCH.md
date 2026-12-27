@@ -2477,3 +2477,25 @@ en coupe couvre le cylindre). Test2 passe de 17 à 16 cotes.
 **Tests** : suites 59/60/61/62 OK ; test62 §64 (plan test2 sans
 Ø15 + Ø10 toujours là, analyseur sans RD7 propre). Analyseur
 inchangé → corpus delta 0/36 par construction.
+
+
+## §65 — « Tourne en rond » : journal de pose streamé + annonce avant dialogue
+
+Terrain : pose figée sans aucune cote visible. Cause : Alice
+capturait la sortie du sous-processus de pose d'un bloc (statut
+muet pendant des minutes) et `AddHoleCallout2` ouvre un dialogue
+**modal bloquant** — resté ouvert derrière la fenêtre Alice, il
+attend le clic OK indéfiniment (même famille que le timeout test4
+§62/§63, sans aller jusqu'au kill car l'attente COM ne produit
+aucune sortie).
+
+**App (`alice_app.py`)** : la pose tourne en `Popen` avec lecteur
+thread + file ; chaque ligne du journal (flush §63) met à jour le
+statut en direct (« Pose : [posée] … »). Deadline 1500 s =
+kill + journal partiel conservé.
+
+**Pose (`cotation_pose.py`)** : ligne `[appel] dialogue … clique OK
+dans SolidWorks…` (flush) AVANT `AddHoleCallout2`.
+
+**Tests** : suites 59/60/61/62 OK (app : py_compile seulement,
+pas de GUI en sandbox).
