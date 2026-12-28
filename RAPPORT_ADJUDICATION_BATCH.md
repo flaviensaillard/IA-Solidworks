@@ -3280,3 +3280,68 @@ overall test4 (Vue3 transposée) ; « 42,91 » test5 (moitié de
 À diagnostiquer sur le prochain terrain : « Mettre à jour
 Alice », relancer Cotation 2 sur les 5 pièces, comparer aux PNG
 de `Pièces-ref/`.
+
+## §84 — Budget temps par cote : fin du broyage (35 min / 2 plans)
+
+Retour terrain : **35 minutes pour 2 plans** en Cotation 2 —
+« beaucoup trop long ». Question ouverte : repartir de zéro ?
+Diagnostic d'abord, chiffres du journal du run précédent à l'appui
+(durées cumulées des appels `pose()` mesurées par le code lui-même) :
+test1 52 s, test2 113 s, test3 60 s, test4 304 s, test5 161 s —
+presque tout sur des cotes en échec (10–28 s pièce). Trois causes :
+
+1. **Les décalages ±0,8 mm du §83 étaient essayés partout** :
+   `_selectionne` devenait 2 types × 5 décalages = 10 appels par
+   point (au lieu de 2), doublés par le retry vue forcée — le coût
+   d'un échec de sélection multiplié par ~5.
+2. **Angle mort de l'anti-broyage §72** : abandon après 8 variantes
+   à zéro sélection, mais une sélection partielle (point 1 OK,
+   point 2 jamais — cas test4 overall en vue transposée) remettait
+   le compteur à zéro à chaque variante. Un overall pouvait donc
+   tester 18 variantes × vues × ~20 appels COM = des centaines
+   d'appels pour une seule cote.
+3. **Pauses systématiques** : 0,25 s après chaque point sélectionné
+   (y compris entre les deux points d'une même cote) et sauvegarde
+   toutes les 4 s sur un plan qui grossit.
+
+**Décision : pas de restart.** L'analyseur et le planificateur
+(rapides, validés terrain) ne sont pas en cause ; la lenteur est
+concentrée dans la boucle de retry de pose, qui concentre aussi
+tout l'apprentissage COM (§36–§83). Un code neuf retrouverait les
+mêmes limites physiques (serveur COM unique, ~0,2–1 s/appel) sans
+les garde-fous actuels. Correctif chirurgical dans
+`cotation_pose.py` uniquement :
+
+- **Budget temps par cote** (`_BUDGET_COTE_S = 20 s`, paramètre de
+  performance — aucune valeur de pièce en dur) : échéance unique
+  par cote, partagée entre toutes les vues et tentatives
+  (holder remis à chaque cote dans `poser_cotes`, propagé à
+  `_pose_dimension` et au chanfrein natif). Échéance atteinte ->
+  statut `budget`, journalisé honnêtement
+  (« budget temps par cote atteint (20 s, §84) »), zéro appel COM
+  supplémentaire.
+- **Sélection en 2 phases** : points exacts (point seul, 2 appels)
+  pour toutes les variantes d'abord ; les décalages §83 ne servent
+  qu'en repli, sur les 3 premières variantes. Le coût d'un échec
+  systématique est divisé par ~5 avant même l'anti-broyage.
+- **Anti-broyage par signature** : même échec (statut, nb
+  sélectionnées) 3 fois de suite -> phase exacte abandonnée
+  (sélection, partiel et insertion suivis ; le compteur §72 du
+  zéro pur reste en filet). Le partiel répété — LE broyage
+  terrain — est enfin couvert.
+- **Régime de pauses** : pause inter-points supprimée (elle ne
+  sert qu'après création/suppression/changement de vue) ;
+  sauvegarde intermédiaire throttlée à 15 s.
+
+**Vérification** : `tests/test_pose84.py` (nouveau : comptage
+d'appels phase exacte/décalages, broyage simulé point 2
+impossible -> 3 variantes exactes + 3 décalages au lieu de 18,
+échéance dépassée -> aucun appel, dépassement en cours de boucle
+-> arrêt propre, succès nominal inchangé) ; suites
+59/60/61/62/69/71/73/74/75/77/79/81/82/84 vertes (70/72 sautés :
+données terrain absentes).
+
+**Objectif terrain** : ~1 min/plan quand la pose passe, 2–3 min
+au pire (chaque cote bornée à 20 s). À confirmer au prochain run :
+« Mettre à jour Alice » puis Cotation 2 — les durées par cote sont
+déjà journalisées, la comparaison sera immédiate.

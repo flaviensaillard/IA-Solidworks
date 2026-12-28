@@ -387,6 +387,9 @@ def _pause(secondes=0.25):
         pass
 
 
+_BUDGET_COTE_S = 20.0  # §84 : budget temps par cote posee (anti-broyage terrain : 35 min / 2 plans)
+
+
 def _items(x):
     """Normalise un SAFEARRAY/tuple COM sans eclater les scalaires.
 
@@ -793,7 +796,8 @@ def _callout_vide():
         return None
 
 
-def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False):
+def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False,
+                 avec_decalages: bool = True):
     """SelectByID2 d'une arete, sinon d'un sommet ; (ok, detail d'echec).
 
     Methode SolidworksMCP._pack_pick : a un point feuille donne, on essaie
@@ -805,7 +809,9 @@ def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False):
     dans le contour et sur l'arête visée (projection mtv exacte à
     ~1 mm près, tolérance de picking SolidWorks plus stricte) —
     après l'échec au point exact, quatre décalages de ±0,8 mm sont
-    tentés dans la même direction de type. La valeur relue de la
+    tentés dans la même direction de type. §84 : avec_decalages=False
+    = point exact seul (phase 1 de _pose_dimension) — les décalages
+    partout multipliaient par 5 le coût des échecs. La valeur relue de la
     cote créée garde le contrôle (§47) : un mauvais voisinage est
     supprimé, jamais laissé tel quel. Le rejet serveur COM garde
     la quarantaine §81 (1 retry, puis _ComMort)."""
@@ -815,8 +821,9 @@ def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False):
         raise _ComMort(f"Extension illisible ({err_ext})")
     ext = _late(ext)
     _flag_members(ext, "SelectByID2")
-    _decalages83 = [(0.0, 0.0), (0.0008, 0.0), (-0.0008, 0.0),
-                    (0.0, 0.0008), (0.0, -0.0008)]
+    _decalages83 = ([(0.0, 0.0), (0.0008, 0.0), (-0.0008, 0.0),
+                     (0.0, 0.0008), (0.0, -0.0008)]
+                    if avec_decalages else [(0.0, 0.0)])  # §84 phase exacte
     details = []
 
     def _un_sel83(kind, _x83, _y83):
@@ -1573,7 +1580,7 @@ def _verifie_diam_unique(cree, attendu_mm, imposer: bool = False) -> str:
         return ""
     except Exception:
         return ""
-def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
+def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=None):
     """§79 : vraie cote de chanfrein SolidWorks (swChamferDimension=10
     via IModelDocExtension.AddSpecificDimension) — demande
     utilisateur : la cote de chanfrein native pour TOUS les
@@ -1649,6 +1656,8 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
         _ty = float(_f_chamf[1]) + 0.012 * _dy / _ln
         _attendus79 = (_boxax, abs(_r_autre79 - float(_r_ref)), 2.0 * _r_grand)  # §81
         for _p_lead in (_p_lead1, _p_lead2):
+            if deadline is not None and time.monotonic() > deadline:
+                return False, ""  # §84 : budget de la cote épuisé
             _f_lead = vers_feuille(vue, _p_lead)
             if _f_lead is None:
                 continue
@@ -1715,7 +1724,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
                     texte_prefix=None, texte_suffix=None, texte_all=None,
                     vertex_dabord=False, methode_forcee=None,
-                    appel_percage=False):
+                    appel_percage=False, deadline=None):
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
     Sequence SolidworksMCP.add_dimension en liaison tardive, avec deux
@@ -1725,7 +1734,13 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
     sélection complète ; (2) valeur relue comparée à la valeur attendue
     du plan — écart > 0,05 mm : la cote créée est supprimée et la
     variante suivante est tentée, jamais laissée sur le plan.
-    Retourne (statut, pts_feuille_m, nb_selectionnes, detail).
+    §84 : budget temps par cote (deadline, défaut _BUDGET_COTE_S) et
+    sélection en 2 phases — points exacts pour toutes les variantes,
+    décalages ±0,8 mm (§83) seulement en repli sur les 3 premières ;
+    3 échecs identiques d'affilée abandonnent la phase exacte
+    (anti-broyage par signature, terrain : 35 min / 2 plans).
+    Retourne (statut, pts_feuille_m, nb_selectionnes, detail) ;
+    statut "budget" si l'échéance est atteinte avant succès.
     """
     model = _late(model)  # toute la sequence en liaison tardive (§44)
     toutes = list(variantes) if variantes else [list(points_mm)]
@@ -1738,7 +1753,32 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         toutes = toutes[:18]
     dernier_statut, dernier_detail, dernier_nb = "selection", "", None
     _zero72 = 0  # §72 : variantes consécutives à zéro sélection (anti-grind)
-    for points in toutes:
+    # §84 : 2 phases — exacte (toutes les variantes, point seul) puis
+    # décalages §83 sur les 3 premières ; signature d'échec répétée
+    # 3 fois -> phase exacte abandonnée (le compteur §72 seul se
+    # remettait à zéro sur sélection partielle : broyage sans fin).
+    _dl84 = deadline if deadline is not None else time.monotonic() + _BUDGET_COTE_S
+    _seq84 = [(p84, False) for p84 in toutes] + [(p84, True) for p84 in toutes[:3]]
+    _skip_exact84 = False
+    _sig84_prev, _sig84_run = None, 0
+
+    def _sig84_update(statut84, nb84):
+        nonlocal _sig84_prev, _sig84_run, _skip_exact84
+        _sig = (statut84, nb84)
+        if _sig == _sig84_prev:
+            _sig84_run += 1
+        else:
+            _sig84_prev, _sig84_run = _sig, 1
+        if _sig84_run >= 3:
+            _skip_exact84 = True
+        return _skip_exact84
+
+    for points, _avec_dec84 in _seq84:
+        if _skip_exact84 and not _avec_dec84:
+            continue  # §84 : phase exacte abandonnée -> repli décalages
+        if time.monotonic() > _dl84:
+            return ("budget", [], dernier_nb,
+                    f"budget temps par cote atteint ({_BUDGET_COTE_S:.0f} s, §84)")
         pts = []
         projection_ok = True
         for p in points:
@@ -1771,7 +1811,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                 # classique ci-dessous (texte littéral du plan).
                 _ok_e, _det_e = _selectionne(
                     model, pts[0][0], pts[0][1], append=False,
-                    vertex_dabord=False)
+                    vertex_dabord=False, avec_decalages=_avec_dec84)
                 if _ok_e:
                     # §65 : annonce AVANT le dialogue modal (journal
                     # streamé dans Alice) — sans ça, attente muette
@@ -1826,18 +1866,22 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                         _pause(0.25)
             for j, (x, y) in enumerate(pts):
                 ok_sel, detail_sel = _selectionne(
-                    model, x, y, append=(j > 0), vertex_dabord=vertex_dabord)
+                    model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
+                    avec_decalages=_avec_dec84)
                 if not ok_sel:  # §63 : second essai tous kinds (avant : position/spacing seuls)
                     # Sélections intermittentes terrain (§48/§55) : un
                     # second essai après réactivation de la vue.
                     _active_vue(model, vue.get("nom"), force=True)
                     _pause(0.5)
                     ok_sel, detail_sel = _selectionne(
-                        model, x, y, append=(j > 0), vertex_dabord=vertex_dabord)
+                        model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
+                        avec_decalages=_avec_dec84)
                 if not ok_sel:
                     echec_sel = detail_sel
                     break
-                _pause(0.25)
+                # §84 : pas de pause entre points d'une même sélection
+                # (les pauses utiles sont après création/suppression/
+                # changement de vue — rebuild — pas entre SelectByID2).
         except _ComMort as exc:
             return "com_mort", pts, None, str(exc)
         if echec_sel is not None:
@@ -1856,12 +1900,21 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     break
             else:
                 _zero72 = 0
+            # §84 anti-broyage par signature (§72 conservé ci-dessus
+            # pour le zéro pur) : même (statut, nb) 3 fois de suite =
+            # échec systématique de la famille — phase exacte abandonnée.
+            if _sig84_update("selection", dernier_nb):
+                dernier_detail = (echec_sel + " ; 3 échecs identiques — phase exacte abandonnée (§84 anti-broyage)")
             continue
         nb = _nb_selectionnes(model)
         if nb is not None and nb < len(pts):
             _clear(model)
             dernier_statut, dernier_detail, dernier_nb = "selection", "", nb
             _zero72 = 0  # sélection partielle : pas un zéro systématique
+            # §84 : partiel répété = broyage (point 2 jamais
+            # sélectionnable, §72 sans cesse remis à zéro).
+            if _sig84_update("selection", nb):
+                dernier_detail = "sélection partielle répétée — phase exacte abandonnée (§84 anti-broyage)"
             continue
         cx, cy = _place_texte(vue, pts, rang)
         ok_crea, detail_crea, valeur, cree = _cree_dimension(model, kind, pts, cx, cy, methode_forcee=methode_forcee)
@@ -1886,11 +1939,13 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             dernier_detail = (f"valeur relue {valeur:.2f} mm != attendue "
                               f"{float(attendu_mm):.2f} mm — cote {etat}")
             dernier_nb = nb
+            _sig84_update("insertion", nb)  # §84 : même valeur fausse 3× -> phase exacte abandonnée
             continue
         _clear(model)
         _pause(0.25)
         if not ok_crea:
             dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
+            _sig84_update("insertion", nb)  # §84
             continue
         # §81 : intention Ø explicite de l'appelant (texte_all « Ø15 »
         # tournage, préfixe « Ø » des Ø en profil) — capturée AVANT le
@@ -2417,12 +2472,13 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     def echec(cote, raison):
         journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
 
-    _last_save72 = [0.0]  # §72 : throttle des sauvegardes intermédiaires
+    _last_save72 = [time.monotonic()]  # §72/§84 : throttle des sauvegardes (15 s)
+    _dl_holder84 = [None]  # §84 : échéance budget de la cote en cours (remise à chaque cote)
 
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
              texte_prefix=None, texte_suffix=None, texte_all=None,
              vertex_dabord=False, methode_forcee=None, journaliser=True,
-             appel_percage=False):
+             appel_percage=False, deadline=None):
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
@@ -2433,17 +2489,18 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             texte_prefix=texte_prefix, texte_suffix=texte_suffix,
             texte_all=texte_all,
             vertex_dabord=vertex_dabord, methode_forcee=methode_forcee,
-            appel_percage=appel_percage)
+            appel_percage=appel_percage,
+            deadline=(deadline if deadline is not None else _dl_holder84[0]))
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
             if detail:
                 extra += f" [{detail}]"
             extra += f" ({time.monotonic() - _t0_69:.1f} s)"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
-            if sauvegarde is not None and time.monotonic() - _last_save72[0] >= 4.0:
-                # §72 : au plus une sauvegarde toutes les 4 s (le save
+            if sauvegarde is not None and time.monotonic() - _last_save72[0] >= 15.0:
+                # §72/§84 : au plus une sauvegarde toutes les 15 s (le save
                 # final reste dans main) — une mort COM ultérieure ne
-                # perd que les cotes des 4 dernières secondes.
+                # perd que les cotes des 15 dernières secondes.
                 _last_save72[0] = time.monotonic()
                 try:  # sauvegarde intermediaire : une mort COM ulterieure ne perd rien
                     sauvegarde()
@@ -2456,7 +2513,10 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 f"({detail}) — pose interrompue pour ne pas aggraver l'état COM ; "
                 "les cotes déjà posées sont sauvées au fil de l'eau.")
             raise _ComMort(str(detail))
-        if statut == "selection":
+        if statut == "budget":
+            raison = (f"budget temps par cote atteint ({_BUDGET_COTE_S:.0f} s, §84) "
+                      f"dans « {vue['nom']} » ({detail})")
+        elif statut == "selection":
             coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
             nb_txt = f"{nb} entité(s) sélectionnée(s) sur {len(pts)} ; " if nb is not None else ""
             det_txt = f" ; {detail}" if detail else ""
@@ -2473,6 +2533,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     centres_precedents: dict[str, tuple] = {}  # axe local -> dernier centre (positions)
     for cote in plan.get("dimensions") or []:
         kind = cote.get("kind")
+        _dl_holder84[0] = time.monotonic() + _BUDGET_COTE_S  # §84 : budget par cote, toutes vues/tentatives confondues
         try:
             if kind == "overall":
                 idx = int(axes_modele.get(cote["axis"], 0))
@@ -2763,7 +2824,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # (demande utilisateur, tous les chanfreins) ; repli
                 # historique Ø d'embouchure × angle si elle refuse.
                 _ok_nat79, _det_nat79 = _pose_chamfer_natif(
-                    model, vue, face, cote, bbox_min, bbox_max)
+                    model, vue, face, cote, bbox_min, bbox_max,
+                    deadline=_dl_holder84[0])
                 if _ok_nat79:
                     journal.append(
                         f"[posée] {cote.get('label')} dans « {vue['nom']} » [{_det_nat79}]")
