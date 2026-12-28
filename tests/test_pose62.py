@@ -10,7 +10,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cotation_plan as cplan
 import cotation_pose as cp
 
-SRC = json.load(open('/tmp/arena-coding-uploads/pièce test 2_cotation_src.json', encoding='utf-8'))
+_src2_62 = '/tmp/arena-coding-uploads/pièce test 2_cotation_src.json'
+if not os.path.exists(_src2_62):
+    _src2_62 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'Rapport-Alice-3', 'pièce test 2_cotation_src.json')
+SRC = json.load(open(_src2_62, encoding='utf-8'))
 plan = cplan.build_cotation_plan(SRC)
 
 # --- thread_length M6 (blind 3.0, face 7.2, tronçon 2.0) ---
@@ -111,10 +114,20 @@ if os.path.exists(_probe2_64):
     _probe64 = json.load(open(_probe2_64, encoding='utf-8'))
     # Simulation du plan §64 : on retire le Ø15 (RD7 coupe, 0.015) du
     # relevé terrain — l'analyseur ne doit voir ni doublon ni manquant.
-    _probe64['dimensions'] = [x for x in (_probe64.get('dimensions') or [])
-                              if not (x.get('annotation_name') == 'RD7'
-                                      and 'coupe' in (x.get('view') or ''))]
-    _f64 = _az64.analyze_drawing(_probe64)['findings']
-    assert not [f for f in _f64 if f['rule'] == 'DUPLICATE_DIM'], _f64
-    assert not [f for f in _f64 if 'Ø15' in f['message'] and 'manque' in f['message']], _f64
-    print('analyseur sans RD7 : ni doublon ni Ø15 manquant OK')
+    # §69 : le probe Rapport-Alice-3 a ete remplace par un releve de plan
+    # VIERGE (pose terrain en echec, aucune cote) — la simulation n'a
+    # alors plus de sens : on ne l'applique que si le RD7 d'origine est
+    # present dans le releve.
+    _dims64 = _probe64.get('dimensions') or []
+    _a_rd7 = any(x.get('annotation_name') == 'RD7' and 'coupe' in (x.get('view') or '')
+                 for x in _dims64)
+    if _a_rd7:
+        _probe64['dimensions'] = [x for x in _dims64
+                                  if not (x.get('annotation_name') == 'RD7'
+                                          and 'coupe' in (x.get('view') or ''))]
+        _f64 = _az64.analyze_drawing(_probe64)['findings']
+        assert not [f for f in _f64 if f['rule'] == 'DUPLICATE_DIM'], _f64
+        assert not [f for f in _f64 if 'Ø15' in f['message'] and 'manque' in f['message']], _f64
+        print('analyseur sans RD7 : ni doublon ni Ø15 manquant OK')
+    else:
+        print('probe test2 vierge (terrain §68/§69) : simulation §64 sans objet — ignore')

@@ -2558,3 +2558,75 @@ streamées ne restent plus dans le buffer du pipe).
 
 **Tests** : py_compile app/pose ; suites pose inchangées (§68 ne
 touche que le transport du journal).
+
+
+## §69 — Terrain post-§68 : repère de vue faux (sélections à zéro), lenteur, lot dossier
+
+Terrain (nouveau `Rapport-Alice-3/`, commits `e0d6905`+`5179885`) :
+« pas mal d'erreurs, de cotes manquantes, c'est très lent ».
+Bilan par plan (journal de pose) : test3 19/19 (correct), test1
+6 posées / 6 non posées seulement sur le début du plan, test2
+**0/17 — toutes les sélections à 0 entité**, test4 12/38,
+test5 12/30. Cause commune des échecs : des points feuille
+projetés hors de la géométrie de la vue. Preuve test2 (coupe A-A,
+contour réel mesuré sur le PNG terrain : x 263,9–338,9 mm,
+y 134,4–233,3 mm) : l'encombrement 20 était pointé en
+(297,7, **333,3**) / (297,7, 233,3) — y=333 mm est hors feuille
+(A3 : 297 mm) et 100 mm au-dessus de la pièce. Le repère
+`GetViewXform` était donc mal interprété pour cette vue
+(rotation/translation), alors qu'il fonctionne sur test3 :
+l'interprétation ne peut pas être fixée « à la main » pour tous
+les postes/vues.
+
+**Pose (`cotation_pose.py`) — calibrage sur le contour réel** :
+pour chaque vue, les 8 coins de la boîte modèle sont projetés
+selon 6 modes candidats (actuel historique, rotation transposée,
+translation ignorée + origine GetXform, origine ajoutée à la
+projection directe) ; le mode retenu minimise l'écart entre la
+boîte projetée et le contour `IView.GetOutline` de la vue
+(journalisé : `Calibrage « … » : contour=… ; projection=… ;
+écart centre=… mm`). « actuel » gagne à égalité (aucune
+régression sur les vues déjà justes). Une **porte hors-contour**
+saute ensuite toute variante dont les points sortent du contour
+de la vue (marge 2 mm / 2 %) : échec net « point(s) hors contour
+de la vue » sans aucun appel COM — fin du grind (chaque variante
+en échec coûtait plusieurs secondes de pauses COM × 18 × vues).
+L'activation de vue est cachée (vue courante seule ; le second
+essai force la réactivation) et chaque ligne de journal porte sa
+durée (`(x.x s)`) pour chiffrer la lenteur au prochain retour.
+
+**App (`alice_app.py`) — cotation de tout un dossier** : le
+bouton Dossier… collecte désormais les .SLDDRW **récursivement**
+(sous-dossiers inclus, triés, ~$ exclus) et le bouton devient
+« Coter le dossier (N) » ; la cotation enchaîne chaque plan
+isolément (`try` par fichier : un plan en échec ne tue plus le
+lot), le journal de chaque plan est sauvegardé dans `raw_json`
+dès sa fin (`<plan>_journal.txt`, sortie progressive) et un
+bilan de lot est écrit (`bilan_dossier.txt` : plans traités,
+cotes posées/non posées). Une pose sans aucune ligne de journal
+pendant 240 s est coupée (COM figé) — sauf attente du clic OK sur
+le dialogue d'appel de perçage (`[appel]`), où l'utilisateur
+peut être en train de cliquer ; le délai global reste 1500 s.
+
+**Stratégie « cotes du modèle 3D d'abord » (proposition
+terrain) — évaluée, non retenue telle quelle** : importer les
+cotes du modèle via « Insérer les éléments du modèle » amènerait
+les cotes de construction des esquisses/fonctions, souvent
+redondantes entre elles — la surcotation est interdite
+(règle §64). Le plan de cotation actuel EST déjà dérivé du
+modèle 3D (faces, filetages cosmétiques, stations) mais filtré
+en jeu de dessin complet et unique (anti-surcotation §64) ; le
+complément sain est « cible modèle → cotes déjà présentes →
+poser les manquantes », c'est-à-dire le filtrage que
+l'analyseur après pose pratique déjà en lecture. Ne pas poser
+en double sur un plan déjà coté reste couvert par ce relevé :
+si un plan du lot est déjà complet, le nouveau calibrage +
+porte hors-contour rendent l'échec rapide et visible au lieu
+d'un grind silencieux.
+
+**Tests** : nouveau `tests/test_pose69.py` (calibrage transposé
+retrouvé par le contour, mode actuel conservé sur vue juste,
+porte hors-contour = 0 appel COM, `lister_plans_dossier`
+récursif) ; suites 59/60/61/62 OK (test62 adapté : le probe
+test2 du nouveau lot est un plan vierge, la simulation §64 sur
+l'ancien RD7 est sans objet et ignorée explicitement).

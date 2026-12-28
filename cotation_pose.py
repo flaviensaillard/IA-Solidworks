@@ -48,7 +48,7 @@ def _dot(a, b) -> float:
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
-def projette_xy(array_data, p_mm):
+def projette_xy(array_data, p_mm, transpose=False):
     """Point modele (mm) -> coordonnees vue (metres, xy).
 
     Meme convention que le probe : ArrayData = rotation 3x3 row-major,
@@ -58,6 +58,8 @@ def projette_xy(array_data, p_mm):
         return None
     try:
         R = [float(x) for x in array_data[:9]]
+        if transpose:  # §69 : lecture colonne-major (calibrage contour)
+            R = [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]
         T = [float(x) for x in array_data[9:12]]
         s = float(array_data[12])
         p = (float(p_mm[0]) / 1000.0, float(p_mm[1]) / 1000.0, float(p_mm[2]) / 1000.0)
@@ -76,30 +78,161 @@ def direction_vue(array_data):
     return _unitaire((array_data[6], array_data[7], array_data[8]))
 
 
+def _projette_mode(vue, p_mm, mode):
+    """Projection modele -> feuille (metres) selon un mode candidat (§69).
+
+    Modes : "actuel" (comportement historique : GetViewXform directe
+    ou origine GetXform + echelle), "transpose" (rotation lue en
+    colonne-major), "sans_T*" (translation de la matrice ignoree,
+    origine GetXform seule) et "origine_direct*" (origine ajoutee a
+    la projection directe). Le suffixe "_transpose" combine les deux.
+    Le mode retenu par vue est choisi par calibre_vues (contour).
+    """
+    mtv = vue.get("mtv")
+    if mtv is None or len(mtv) < 13:
+        return None
+    mode = str(mode or "actuel")
+    base = projette_xy(mtv, p_mm, transpose=("transpose" in mode))
+    if base is None:
+        return None
+    vx = vue.get("vue_xform")
+    origine = None
+    ech = None
+    if vx is not None and len(vx) >= 3:
+        try:
+            origine = (float(vx[0]), float(vx[1]))
+            ech = float(vx[2])
+        except Exception:
+            origine = None
+    directe = bool(vue.get("mtv_directe"))
+    if mode in ("actuel", "transpose"):
+        if directe:
+            return base
+        if origine is None or ech is None:
+            return None
+        return (origine[0] + base[0] * ech, origine[1] + base[1] * ech)
+    if origine is None:
+        return None
+    k = 1.0 if directe else ech
+    if k is None:
+        return None
+    if mode.startswith("sans_T"):
+        try:
+            tx, ty = float(mtv[9]), float(mtv[10])
+        except Exception:
+            tx, ty = 0.0, 0.0
+        return (origine[0] + (base[0] - tx) * k,
+                origine[1] + (base[1] - ty) * k)
+    if mode.startswith("origine_direct"):
+        return (origine[0] + base[0] * k, origine[1] + base[1] * k)
+    return base
+
+
 def vers_feuille(vue, p_mm):
     """Point modele (mm) -> coordonnees feuille (metres) pour SelectByID2.
 
-    Matrice GetViewXform : elle projette le modele DIRECTEMENT sur la
-    feuille (translation = centre de la vue sur la feuille, echelle de
-    la vue incluse) — prouve au terrain (§35) : ajouter l'origine
-    GetXform la comptait deux fois et les points tombaient hors feuille.
-    Repli propriete ModelToViewTransform (modele->vue, sans placement) :
-    feuille = origine(GetXform) + point_vue * echelle(GetXform).
+    Mode historique (§35) : matrice GetViewXform directe sur la feuille
+    (translation = centre de la vue, echelle incluse) ; repli
+    ModelToViewTransform + origine/echelle GetXform. §69 : le mode de
+    projection de chaque vue est CALIBRE sur son contour reel
+    (IView.GetOutline) par calibre_vues — terrain test2 §68 : les
+    points projetes tombaient hors feuille (y=333 mm sur une A3) et
+    toutes les selections etaient a zero entite.
     """
-    pv = projette_xy(vue.get("mtv"), p_mm)
-    if pv is None:
-        return None
-    if vue.get("mtv_directe"):
-        return pv
-    array_vue = vue.get("vue_xform")
-    if array_vue is None or len(array_vue) < 3:
-        return None
+    return _projette_mode(vue, p_mm, vue.get("mode_projection") or "actuel")
+
+
+def _hors_contour(vue, pts_m):
+    """True si un point projete sort du contour (GetOutline) de la vue.
+
+    §69 : porte rapide — une variante dont les points sont hors du
+    rectangle de la vue ne peut selectionner aucune arete ; on saute
+    les appels COM (pauses + tentatives) au lieu de grinder. Marge :
+    2 mm mini, 2 % de la plus grande dimension du contour.
+    """
+    outline = vue.get("outline_mm") if isinstance(vue, dict) else None
+    if not outline or len(outline) < 4:
+        return False
     try:
-        ox, oy = float(array_vue[0]), float(array_vue[1])
-        ech = float(array_vue[2])
+        x1, x2 = sorted((float(outline[0]), float(outline[2])))
+        y1, y2 = sorted((float(outline[1]), float(outline[3])))
     except Exception:
-        return None
-    return (ox + pv[0] * ech, oy + pv[1] * ech)
+        return False
+    if x2 <= x1 or y2 <= y1:
+        return False
+    marg = max(2.0, 0.02 * max(x2 - x1, y2 - y1))
+    for x, y in pts_m:
+        xmm, ymm = float(x) * 1000.0, float(y) * 1000.0
+        if xmm < x1 - marg or xmm > x2 + marg or ymm < y1 - marg or ymm > y2 + marg:
+            return True
+    return False
+
+
+_MODES_PROJECTION69 = ("actuel", "transpose", "sans_T", "sans_T_transpose",
+                       "origine_direct", "origine_direct_transpose")
+
+
+def calibre_vues(vues, bbox_min, bbox_max):
+    """Choisit le mode de projection de chaque vue sur son contour (§69).
+
+    Pour chaque vue avec contour (GetOutline), on projette les 8 coins
+    de la boite modele selon chaque mode candidat ; le mode retenu
+    minimise l'ecart du centre projete avec le centre du contour
+    (+ demi-ecart de taille). "actuel" gagne a egalite (historique
+    valide sur test3). Si le mode transpose gagne, la direction de
+    vue est relue en colonne 3 de la matrice stockee.
+    Retourne les lignes de journal (une par vue calibree).
+    """
+    lignes = []
+    try:
+        coins = [(x, y, z)
+                 for x in (float(bbox_min[0]), float(bbox_max[0]))
+                 for y in (float(bbox_min[1]), float(bbox_max[1]))
+                 for z in (float(bbox_min[2]), float(bbox_max[2]))]
+    except Exception:
+        return lignes
+    for vue in vues:
+        outline = vue.get("outline_mm")
+        if not outline or len(outline) < 4:
+            continue
+        try:
+            x1, x2 = sorted((float(outline[0]), float(outline[2])))
+            y1, y2 = sorted((float(outline[1]), float(outline[3])))
+        except Exception:
+            continue
+        if x2 <= x1 or y2 <= y1:
+            continue
+        cx_o, cy_o = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+        w_o, h_o = x2 - x1, y2 - y1
+        meilleur = None
+        for mode in _MODES_PROJECTION69:
+            pts = [_projette_mode(vue, c, mode) for c in coins]
+            if any(pt is None for pt in pts):
+                continue
+            xs = [pt[0] * 1000.0 for pt in pts]
+            ys = [pt[1] * 1000.0 for pt in pts]
+            cx = (min(xs) + max(xs)) / 2.0
+            cy = (min(ys) + max(ys)) / 2.0
+            ecart_c = ((cx - cx_o) ** 2 + (cy - cy_o) ** 2) ** 0.5
+            ecart_t = abs((max(xs) - min(xs)) - w_o) + abs((max(ys) - min(ys)) - h_o)
+            score = ecart_c + 0.5 * ecart_t
+            if meilleur is None or score < meilleur[0]:
+                meilleur = (score, mode, ecart_c)
+        if meilleur is None:
+            continue
+        vue["mode_projection"] = meilleur[1]
+        vue["calib_ecart_mm"] = round(meilleur[2], 1)
+        if "transpose" in meilleur[1]:
+            mtv = vue.get("mtv") or []
+            if len(mtv) >= 9:
+                d3 = _unitaire((float(mtv[2]), float(mtv[5]), float(mtv[8])))
+                if d3 is not None:
+                    vue["dir"] = d3
+        lignes.append(
+            f"Calibrage « {vue.get('nom')} » : contour=({x1:.1f},{y1:.1f})-"
+            f"({x2:.1f},{y2:.1f}) mm ; projection={meilleur[1]} ; "
+            f"écart centre={meilleur[2]:.1f} mm")
+    return lignes
 
 
 def choisit_vue(vues, dir_modele, mode):
@@ -683,14 +816,26 @@ def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False):
     return False, " ; ".join(details)
 
 
-def _active_vue(model, nom_vue) -> None:
+_VUE_ACTIVE69 = [None]  # (id_modele, nom_vue, ref_modele) : vue COURANTE seule
+
+
+def _active_vue(model, nom_vue, force: bool = False) -> None:
     """Active la vue du plan (IDrawingDoc.ActivateView) avant de pointer.
 
     Pattern de l'exemple officiel Dassault « Add Reference Dimension » et
     de SolidworksMCP.insert_model_dimensions : la selection par
     coordonnees feuille se fait dans le contexte de la vue active.
+    §69 : cache de la vue courante — reactiver la meme vue a chaque
+    variante coutait ~0,5 s d'attente COM par essai (lot dossier lent) ;
+    force=True (second essai apres echec de selection) reactive quand
+    meme. La reference au modele est conservee pour eviter la
+    reutilisation d'un id() libere.
     """
     if not nom_vue:
+        return
+    courant = _VUE_ACTIVE69[0]
+    if (not force and courant is not None and courant[0] == id(model)
+            and courant[1] == str(nom_vue)):
         return
     try:
         drawing = _late(model)
@@ -698,6 +843,9 @@ def _active_vue(model, nom_vue) -> None:
         fn = getattr(drawing, "ActivateView", None)
         if callable(fn):
             fn(str(nom_vue))
+            # Vue courante seule : revenir a une vue precedente doit
+            # REACTIVER (sinon selections dans la mauvaise vue, test59).
+            _VUE_ACTIVE69[0] = (id(model), str(nom_vue), model)
             _pause(0.25)
     except Exception:
         pass
@@ -1186,6 +1334,14 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         if not projection_ok:
             dernier_statut, dernier_detail = "projection", ""
             continue
+        if _hors_contour(vue, pts):
+            # §69 : point projete hors du contour de la vue — repere de
+            # projection faux (terrain test2 : selections a zero entite
+            # et minutes perdues par cote). Aucun appel COM : echec net.
+            dernier_statut = "selection"
+            dernier_detail = "point(s) hors contour de la vue (repère de projection à vérifier)"
+            dernier_nb = 0
+            continue
         _clear(model)
         _pause(0.25)
         _active_vue(model, vue.get("nom"))
@@ -1234,7 +1390,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                 if not ok_sel:  # §63 : second essai tous kinds (avant : position/spacing seuls)
                     # Sélections intermittentes terrain (§48/§55) : un
                     # second essai après réactivation de la vue.
-                    _active_vue(model, vue.get("nom"))
+                    _active_vue(model, vue.get("nom"), force=True)
                     _pause(0.5)
                     ok_sel, detail_sel = _selectionne(
                         model, x, y, append=(j > 0), vertex_dabord=vertex_dabord)
@@ -1507,6 +1663,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
+        _t0_69 = time.monotonic()
         statut, pts, nb, detail = _pose_dimension(
             model, vue, points, rang, kind=str(cote.get("kind") or ""),
             attendu_mm=attendu, variantes=variantes,
@@ -1518,6 +1675,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             extra = f" — {note_extra}" if note_extra else ""
             if detail:
                 extra += f" [{detail}]"
+            extra += f" ({time.monotonic() - _t0_69:.1f} s)"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
             if sauvegarde is not None:
                 try:  # sauvegarde intermediaire : une mort COM ulterieure ne perd rien
@@ -1540,6 +1698,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             raison = f"projection impossible dans « {vue['nom']} »"
         else:
             raison = f"creation de la cote refusée dans « {vue['nom']} » ({detail})"
+        raison += f" ({time.monotonic() - _t0_69:.1f} s)"
         if journaliser:
             echec(cote, raison)
         return False, detail
@@ -2373,6 +2532,11 @@ def main(argv=None) -> int:
                     ("cylindrical_faces", "conical_faces", "toroidal_faces", "planar_faces"))
         + " ; types de cotes du plan : "
         + (", ".join(kinds) if kinds else "aucune"))
+    # §69 : calibrage du repere de projection de chaque vue sur son
+    # contour GetOutline (journalise : mode retenu + ecart de centre).
+    for _ligne_cal69 in calibre_vues(vues_ok, bbox_min, bbox_max):
+        journal.append(_ligne_cal69)
+
     def _checkpoint():
         # Sauvegarde intermediaire silencieuse apres chaque cote posee :
         # si SolidWorks meurt ensuite (terrain §55), le fichier conserve

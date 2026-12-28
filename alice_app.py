@@ -262,6 +262,23 @@ def _resume_apres_pose(report: dict) -> list[str]:
     return lignes
 
 
+def lister_plans_dossier(folder: Path) -> list[Path]:
+    """Tous les .SLDDRW d'un dossier, sous-dossiers inclus (§69).
+
+    Tri par chemin relatif (ordre stable d'un lot), fichiers
+    temporaires SolidWorks (~$...) exclus. Utilise par le bouton
+    Dossier… pour l'analyse comme pour la cotation de lot.
+    """
+    plans = [p_ for p_ in Path(folder).rglob("*")
+             if p_.is_file() and p_.suffix.lower() == ".slddrw"
+             and not p_.name.startswith("~$")]
+    try:
+        plans.sort(key=lambda p_: str(p_.relative_to(Path(folder))).lower())
+    except Exception:
+        plans.sort(key=lambda p_: str(p_).lower())
+    return plans
+
+
 class AliceApp(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
@@ -380,7 +397,7 @@ class AliceApp(ctk.CTk):
         self.selected_files = [self.selected_file]
         self.file_label.configure(text=self.selected_file.name)
         self.analyze_btn.configure(state="normal")
-        self.cotation_btn.configure(state="normal")
+        self.cotation_btn.configure(text="Coter le plan", state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -388,9 +405,9 @@ class AliceApp(ctk.CTk):
         if not dir_str:
             return
         folder = Path(dir_str)
-        files = sorted(
-            [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".slddrw" and not p.name.startswith("~$")]
-        )
+        # §69 : dossier recursif (sous-dossiers inclus) pour la
+        # cotation de lot « tous les plans du dossier ».
+        files = lister_plans_dossier(folder)
         if not files:
             messagebox.showwarning("Dossier vide", "Aucun fichier .SLDDRW trouvé dans ce dossier.")
             return
@@ -398,7 +415,9 @@ class AliceApp(ctk.CTk):
         self.selected_files = files
         self.file_label.configure(text=f"{folder.name} ({len(files)} plans)")
         self.analyze_btn.configure(state="normal")
-        self.cotation_btn.configure(state="normal")
+        self.cotation_btn.configure(
+            text=f"Coter le dossier ({len(files)})" if len(files) > 1 else "Coter le plan",
+            state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name}")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -570,165 +589,220 @@ class AliceApp(ctk.CTk):
             raw_dir.mkdir(exist_ok=True)
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
-                # Extraction cotation : Alice ouvre le plan elle-même si
-                # besoin (lecture seule silencieuse, cycle de vie du probe,
-                # refermé ensuite) ; s'il est déjà ouvert, il est réutilisé
-                # tel quel. JSON séparé (<plan>_cotation_src) pour ne jamais
-                # écraser le JSON d'analyse.
-                raw_json = raw_dir / f"{drawing.stem}_cotation_src.json"
-                if raw_json.exists():
-                    raw_json.unlink()
-                self._set_status(
-                    f"{prefix}Lecture du plan (Alice l'ouvre si besoin) : {drawing.name}…",
-                    f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Lecture…",
-                    "#7c3aed",
-                )
-                _extract_cmd = (
-                    [py_exe, "--alice-cotation-extract"]
-                    if getattr(sys, "frozen", False)
-                    else [py_exe, str(APP_DIR / "cotation_extraction.py")]
-                )
+                # §69 : chaque plan est isole (try par fichier) — une
+                # erreur sur un plan ne tue plus le lot ; le journal du
+                # plan est sauvegarde des sa fin (raw_json), pas seulement
+                # a la fin du dossier.
                 try:
-                    p1 = subprocess.run(
-                        _extract_cmd + [str(drawing), str(raw_json)],
-                        capture_output=True,
-                        text=True,
-                        timeout=600,
+                    # Extraction cotation : Alice ouvre le plan elle-même si
+                    # besoin (lecture seule silencieuse, cycle de vie du probe,
+                    # refermé ensuite) ; s'il est déjà ouvert, il est réutilisé
+                    # tel quel. JSON séparé (<plan>_cotation_src) pour ne jamais
+                    # écraser le JSON d'analyse.
+                    raw_json = raw_dir / f"{drawing.stem}_cotation_src.json"
+                    if raw_json.exists():
+                        raw_json.unlink()
+                    self._set_status(
+                        f"{prefix}Lecture du plan (Alice l'ouvre si besoin) : {drawing.name}…",
+                        f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Lecture…",
+                        "#7c3aed",
                     )
-                except subprocess.TimeoutExpired:
-                    sections.append(f"=== {drawing.name} ===\nLecture du plan interrompue (délai dépassé).")
-                    continue
-                if p1.returncode != 0:
-                    sortie_ext = ((p1.stdout or "") + (p1.stderr or "")).strip()
-                    sections.append(
-                        f"=== {drawing.name} ===\nLecture du plan impossible :\n{sortie_ext}"
-                    )
-                    continue
-                self._set_status(f"{prefix}Calcul du plan de cotation : {drawing.name}…")
-                data = json.loads(raw_json.read_text(encoding="utf-8"))
-                plan = build_cotation_plan(data)
-                plan_path = raw_dir / f"{drawing.stem}_cotation.json"
-                plan_path.write_text(
-                    json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
-                )
-                # Phase 2 : pose des cotes dans SolidWorks + enregistrement copie
-                self._set_status(f"{prefix}Pose des cotes dans SolidWorks : {drawing.name}…")
-                _pose_cmd = (
-                    [py_exe, "--alice-cotation-pose"]
-                    if getattr(sys, "frozen", False)
-                    else [py_exe, str(APP_DIR / "cotation_pose.py")]
-                )
-                # §65 : journal de pose STREAMÉ dans le statut (avant :
-                # capture muette jusqu'à la fin — un dialogue d'appel
-                # de perçage resté ouvert derrière Alice donnait
-                # l'impression d'un programme qui « tourne en rond »).
-                sortie_pose = ""
-                try:
-                    import queue as _queue65
-                    import time as _time65
-                    _file65 = _queue65.Queue()
-
-                    def _reader65(proc, q):
-                        try:
-                            while True:
-                                _ligne = proc.stdout.readline()
-                                if not _ligne:
-                                    break
-                                q.put(_ligne)
-                        except Exception:
-                            pass
-                        q.put(None)
-
-                    # §68 : décodage tolérant (errors=replace : le
-                    # lecteur ne meurt jamais sur un octet) et flags
-                    # d'invocation d'avant §65 (le CREATE_NO_WINDOW
-                    # ajouté en §65 est retiré : invoquer comme le
-                    # subprocess.run qui fonctionnait au terrain).
-                    _proc65 = subprocess.Popen(
-                        _pose_cmd + [str(raw_json), str(plan_path), str(drawing)],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                        text=True, errors="replace",
-                    )
-                    threading.Thread(target=_reader65, args=(_proc65, _file65),
-                                     daemon=True).start()
-                    _lignes65: list[str] = []
-                    _deadline65 = _time65.time() + 1500
-                    while True:
-                        try:
-                            _item65 = _file65.get(timeout=1.0)
-                        except _queue65.Empty:
-                            if _proc65.poll() is not None:
-                                break
-                            if _time65.time() > _deadline65:
-                                _proc65.kill()
-                                _lignes65.append(
-                                    "Pose interrompue (délai dépassé) : "
-                                    "vérifie SolidWorks (dialogue d'appel de perçage resté ouvert ?)")
-                                break
-                            continue
-                        if _item65 is None:
-                            break
-                        _txt65 = _item65.strip()
-                        if _txt65:
-                            _lignes65.append(_txt65)
-                            self._set_status(f"{prefix}Pose : {_txt65[:110]}")
-                    try:
-                        _proc65.wait(timeout=10)
-                    except Exception:
-                        _proc65.kill()
-                        _proc65.wait()
-                    sortie_pose = "\n".join(_lignes65).strip()
-                except Exception as _exc65:
-                    sortie_pose = f"Pose interrompue ({type(_exc65).__name__} : {_exc65})."
-                # Boucle de verification (§48) : extraction + analyse du
-                # plan fraichement enregistre (meme chaine que le bouton
-                # Analyser) ; releve complet dans raw_json, resume dans
-                # le journal. Non bloquant : la pose est deja sauvee.
-                releve_txt = ""
-                try:
-                    self._set_status(f"{prefix}Analyse après pose : {drawing.name}…")
-                    raw_analyse = raw_dir / f"{drawing.stem}.json"
-                    if raw_analyse.exists():
-                        raw_analyse.unlink()
-                    _extract_cmd2 = (
-                        [py_exe, "--alice-extract"]
+                    _extract_cmd = (
+                        [py_exe, "--alice-cotation-extract"]
                         if getattr(sys, "frozen", False)
-                        else [py_exe, str(APP_DIR / "solidworks_extractor.py")]
+                        else [py_exe, str(APP_DIR / "cotation_extraction.py")]
                     )
-                    p4 = subprocess.run(
-                        _extract_cmd2 + [str(drawing), "--include-model-geometry",
-                                         "--out", str(raw_analyse)],
-                        capture_output=True, text=True, timeout=600,
+                    try:
+                        p1 = subprocess.run(
+                            _extract_cmd + [str(drawing), str(raw_json)],
+                            capture_output=True,
+                            text=True,
+                            timeout=600,
+                        )
+                    except subprocess.TimeoutExpired:
+                        sections.append(f"=== {drawing.name} ===\nLecture du plan interrompue (délai dépassé).")
+                        continue
+                    if p1.returncode != 0:
+                        sortie_ext = ((p1.stdout or "") + (p1.stderr or "")).strip()
+                        sections.append(
+                            f"=== {drawing.name} ===\nLecture du plan impossible :\n{sortie_ext}"
+                        )
+                        continue
+                    self._set_status(f"{prefix}Calcul du plan de cotation : {drawing.name}…")
+                    data = json.loads(raw_json.read_text(encoding="utf-8"))
+                    plan = build_cotation_plan(data)
+                    plan_path = raw_dir / f"{drawing.stem}_cotation.json"
+                    plan_path.write_text(
+                        json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
                     )
-                    if p4.returncode != 0:
-                        releve_txt = "Analyse après pose impossible (extraction du plan coté)."
-                    else:
-                        _analyze_cmd2 = (
-                            [py_exe, "--alice-analyze"]
+                    # Phase 2 : pose des cotes dans SolidWorks + enregistrement copie
+                    self._set_status(f"{prefix}Pose des cotes dans SolidWorks : {drawing.name}…")
+                    _pose_cmd = (
+                        [py_exe, "--alice-cotation-pose"]
+                        if getattr(sys, "frozen", False)
+                        else [py_exe, str(APP_DIR / "cotation_pose.py")]
+                    )
+                    # §65 : journal de pose STREAMÉ dans le statut (avant :
+                    # capture muette jusqu'à la fin — un dialogue d'appel
+                    # de perçage resté ouvert derrière Alice donnait
+                    # l'impression d'un programme qui « tourne en rond »).
+                    sortie_pose = ""
+                    try:
+                        import queue as _queue65
+                        import time as _time65
+                        _file65 = _queue65.Queue()
+
+                        def _reader65(proc, q):
+                            try:
+                                while True:
+                                    _ligne = proc.stdout.readline()
+                                    if not _ligne:
+                                        break
+                                    q.put(_ligne)
+                            except Exception:
+                                pass
+                            q.put(None)
+
+                        # §68 : décodage tolérant (errors=replace : le
+                        # lecteur ne meurt jamais sur un octet) et flags
+                        # d'invocation d'avant §65 (le CREATE_NO_WINDOW
+                        # ajouté en §65 est retiré : invoquer comme le
+                        # subprocess.run qui fonctionnait au terrain).
+                        _proc65 = subprocess.Popen(
+                            _pose_cmd + [str(raw_json), str(plan_path), str(drawing)],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, errors="replace",
+                        )
+                        threading.Thread(target=_reader65, args=(_proc65, _file65),
+                                         daemon=True).start()
+                        _lignes65: list[str] = []
+                        _deadline65 = _time65.time() + 1500
+                        _last65 = _time65.time()
+                        _derniere65 = ""
+                        while True:
+                            try:
+                                _item65 = _file65.get(timeout=1.0)
+                            except _queue65.Empty:
+                                if _proc65.poll() is not None:
+                                    break
+                                if _time65.time() > _deadline65:
+                                    _proc65.kill()
+                                    _lignes65.append(
+                                        "Pose interrompue (délai dépassé) : "
+                                        "vérifie SolidWorks (dialogue d'appel de perçage resté ouvert ?)")
+                                    break
+                                # §69 : inactivite prolongee (aucune ligne
+                                # au journal) = pose figee (COM muet) : on
+                                # coupe pour ne pas bloquer le lot 25 min.
+                                # Exception : attente du clic OK sur le
+                                # dialogue d'appel de percage (ligne
+                                # [appel]) — l'utilisateur clique peut-etre.
+                                if (_lignes65 and "[appel]" not in _derniere65
+                                        and _time65.time() - _last65 > 240):
+                                    _proc65.kill()
+                                    _lignes65.append(
+                                        "Pose interrompue (240 s sans ligne de journal) : "
+                                        "SolidWorks semblait figé ; plan suivant du lot.")
+                                    break
+                                continue
+                            if _item65 is None:
+                                break
+                            _txt65 = _item65.strip()
+                            if _txt65:
+                                _lignes65.append(_txt65)
+                                _last65 = _time65.time()
+                                _derniere65 = _txt65
+                                self._set_status(f"{prefix}Pose : {_txt65[:110]}")
+                        try:
+                            _proc65.wait(timeout=10)
+                        except Exception:
+                            _proc65.kill()
+                            _proc65.wait()
+                        sortie_pose = "\n".join(_lignes65).strip()
+                    except Exception as _exc65:
+                        sortie_pose = f"Pose interrompue ({type(_exc65).__name__} : {_exc65})."
+                    # Boucle de verification (§48) : extraction + analyse du
+                    # plan fraichement enregistre (meme chaine que le bouton
+                    # Analyser) ; releve complet dans raw_json, resume dans
+                    # le journal. Non bloquant : la pose est deja sauvee.
+                    releve_txt = ""
+                    try:
+                        self._set_status(f"{prefix}Analyse après pose : {drawing.name}…")
+                        raw_analyse = raw_dir / f"{drawing.stem}.json"
+                        if raw_analyse.exists():
+                            raw_analyse.unlink()
+                        _extract_cmd2 = (
+                            [py_exe, "--alice-extract"]
                             if getattr(sys, "frozen", False)
-                            else [py_exe, str(APP_DIR / "analyze_drawing.py")]
+                            else [py_exe, str(APP_DIR / "solidworks_extractor.py")]
                         )
-                        rapport_path = raw_dir / f"{drawing.stem}_apres_pose.json"
-                        if rapport_path.exists():
-                            rapport_path.unlink()
-                        p5 = subprocess.run(
-                            _analyze_cmd2 + [str(raw_analyse), "--out", str(rapport_path)],
-                            capture_output=True, text=True, timeout=300,
+                        p4 = subprocess.run(
+                            _extract_cmd2 + [str(drawing), "--include-model-geometry",
+                                             "--out", str(raw_analyse)],
+                            capture_output=True, text=True, timeout=600,
                         )
-                        if p5.returncode != 0:
-                            releve_txt = "Analyse après pose impossible (analyse)."
+                        if p4.returncode != 0:
+                            releve_txt = "Analyse après pose impossible (extraction du plan coté)."
                         else:
-                            rapport = json.loads(rapport_path.read_text(encoding="utf-8"))
-                            releve_txt = "\n".join(_resume_apres_pose(rapport))
-                            releve_txt += f"\nRapport complet : {rapport_path.name}"
-                except Exception as exc:
-                    releve_txt = f"Analyse après pose impossible ({exc})."
+                            _analyze_cmd2 = (
+                                [py_exe, "--alice-analyze"]
+                                if getattr(sys, "frozen", False)
+                                else [py_exe, str(APP_DIR / "analyze_drawing.py")]
+                            )
+                            rapport_path = raw_dir / f"{drawing.stem}_apres_pose.json"
+                            if rapport_path.exists():
+                                rapport_path.unlink()
+                            p5 = subprocess.run(
+                                _analyze_cmd2 + [str(raw_analyse), "--out", str(rapport_path)],
+                                capture_output=True, text=True, timeout=300,
+                            )
+                            if p5.returncode != 0:
+                                releve_txt = "Analyse après pose impossible (analyse)."
+                            else:
+                                rapport = json.loads(rapport_path.read_text(encoding="utf-8"))
+                                releve_txt = "\n".join(_resume_apres_pose(rapport))
+                                releve_txt += f"\nRapport complet : {rapport_path.name}"
+                    except Exception as exc:
+                        releve_txt = f"Analyse après pose impossible ({exc})."
+                    sections.append(
+                        f"=== {drawing.name} ===\n{render_plan_text(plan)}\n"
+                        f"Plan de cotation enregistré : {plan_path.name}\n"
+                        f"Pose des cotes :\n{sortie_pose or '(aucune sortie)'}"
+                        + (f"\n{releve_txt}" if releve_txt else "")
+                    )
+                    # §69 : journal du plan sauvegarde des sa fin (un
+                    # crash ou un kill ensuite ne perd pas le lot) et
+                    # sortie progressive dans la fenetre popup.
+                    try:
+                        (raw_dir / f"{drawing.stem}_journal.txt").write_text(
+                            sections[-1], encoding="utf-8")
+                    except Exception:
+                        pass
+                    self._set_output("\n\n".join(sections))
+                except Exception as exc_file:
+                    sections.append(
+                        f"=== {drawing.name} ===\nErreur pendant la cotation "
+                        f"(plan ignoré, le dossier continue) : {exc_file}")
+                    try:
+                        (raw_dir / f"{drawing.stem}_journal.txt").write_text(
+                            sections[-1], encoding="utf-8")
+                    except Exception:
+                        pass
+                    self._set_output("\n\n".join(sections))
+            # §69 : bilan du lot (comptage des lignes de pose des journaux)
+            if sections:
+                _tot_posees = sum(1 for _sec in sections for _l in _sec.splitlines()
+                                   if _l.startswith("[posée]"))
+                _tot_non = sum(1 for _sec in sections for _l in _sec.splitlines()
+                                if _l.startswith("[non posée]"))
                 sections.append(
-                    f"=== {drawing.name} ===\n{render_plan_text(plan)}\n"
-                    f"Plan de cotation enregistré : {plan_path.name}\n"
-                    f"Pose des cotes :\n{sortie_pose or '(aucune sortie)'}"
-                    + (f"\n{releve_txt}" if releve_txt else "")
-                )
+                    f"Bilan : {len(drawings)} plan(s) traités, {_tot_posees} cote(s) "
+                    f"posée(s), {_tot_non} non posée(s).")
+                try:
+                    (raw_dir / "bilan_dossier.txt").write_text(
+                        "\n\n".join(sections), encoding="utf-8")
+                except Exception:
+                    pass
             self._set_status("Plan de cotation prêt.", "Cotation", "#7c3aed")
         except Exception as exc:
             sections.append(f"Erreur pendant la cotation : {exc}")
