@@ -1,5 +1,0 @@
-Sur la vue 'Vue en coupe A-A', il manque le trait d'axe pour la pièce de révolution.
-
-Le diamètre 6.00 mm est coté en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue en coupe A-A'. Retenez de supprimer la cote D1 et de conserver RD2.
-
-Sinon, je ne détecte pas d'autres erreurs.
