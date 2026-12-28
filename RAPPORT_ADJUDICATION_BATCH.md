@@ -4240,3 +4240,46 @@ tôle d'usinage, non marquées profilé, restent cotées).
 Tests : `test_pose102` (extracteur simulé face plane
 WeldMemberFeat marquée / Extrude non marquée, helper
 positions+rayons, suppression) ; suites **24/24 vertes**.
+
+---
+
+## §103 — « Aucun changement » après §102 : les cotes restantes venaient des congés du profilé (centres/tangentes), pas des faces planes
+
+Retour terrain test1 après §102 : les cotes du profilé
+(17, 119, 21, 140, 2×R12, 140, 70, 12) sont toujours là.
+Diagnostic sur les données du run §101 + la capture :
+
+- 17 = centre des congés R12 le long de la largeur (y=17),
+  21/119 = centre des congés le long de la hauteur (z=∓49
+  depuis les extrêmes), 12 = écart tangente/plan intérieur
+  (61−49), 70 = milieu de la hauteur. Aucune n'est une origine
+  de face plane : le helper §102, qui ne lisait que les plans,
+  ne pouvait pas les contenir.
+- Les R12 natifs partagent leur code type avec les Ø
+  (GetType rend 5 pour un Ø30 comme pour un R12 — confirmé
+  dans le JSON d'analyse) : sans lever l'ambiguïté par la
+  propriété `Diametric`, ils sont classés « diam » et la
+  suppression des rayons de section ne les voit jamais.
+
+**Correctifs §103** :
+- Planner : `_valeurs_section102` collecte les COORDONNÉES
+  caractéristiques des faces du profilé le long des axes de
+  section — plans (coordonnée normale), cylindres (centre et
+  centre±rayon sur les axes perpendiculaires : tangentes des
+  congés), extrêmes et milieu de boîte — puis enregistre
+  positions depuis min/max (`position`), écarts entre
+  coordonnées (`spacing`) et rayons.
+- Pose : `spacing` compte comme valeur de section linéaire ;
+  `_type_valeur_dim85` utilise `Diametric` pour classer
+  Ø vs R quand le code type est ambigu (repli code inchangé).
+- Journal : chaque passe de suppression journalise les
+  classes lues et les valeurs de section écartées par le
+  planner — vérifiable au prochain run terrain.
+
+Attendu test1 : 17, 119, 21, 70, 12 et les R12 supprimés ;
+les deux 140 restent gardés (collision §101 avec la position
+140 légitime).
+
+Tests : `test_pose103` (géométrie test1 synthétique : toutes
+les valeurs de la liste présentes, suppression ciblée avec
+gardes, Diametric Ø/R) ; suites **25/25 vertes**.

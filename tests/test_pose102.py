@@ -84,7 +84,7 @@ _vals = cplan._valeurs_section102(_planes102, _cyl102, _lo,
                                   [0, 0, 0], [210.0, 140.0, 65.0], "X")
 _pos_y = sorted(v["value_mm"] for v in _vals
                 if v["kind"] == "position" and v["axis"] == "Y")
-assert _pos_y == [21.0, 119.0], _vals  # depuis min ET depuis max (mêmes valeurs)
+assert _pos_y == [21.0, 70.0, 119.0, 140.0], _vals  # §103 : + milieu de boîte (70) et max
 assert all(v["axis"] != "X" for v in _vals if v["kind"] == "position"), _vals
 assert any(v["kind"] == "position" and v["axis"] == "Z" and v["value_mm"] == 9.0
            for v in _vals), _vals

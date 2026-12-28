@@ -2481,8 +2481,18 @@ def _type_valeur_dim85(disp):
         if _t2 is None or not (0.0 < _val < 1e6):
             return None
         _cl = _classe_dim85(_t2)
+        if _cl is None and int(_t2) in (4, 5, 6):
+            _cl = "diam"  # famille Ø/R (variantes observées 4/5/6) : Diametric tranche
         if _cl is None:
             return None
+        if _cl in ("diam", "radius"):
+            # §103 : le code type Ø/R est ambigu selon les versions
+            # (GetType rend 5 pour un Ø30 comme pour un R12 — terrain
+            # test1) : Diametric est la source fiable, sinon on garde
+            # la classe du code (6=diam, 5=radius).
+            _dia, _err_dia = _com_get(d, "Diametric")
+            if _err_dia is None and _dia is not None:
+                _cl = "diam" if bool(_dia) else "radius"
         return (_cl, _val)
     except Exception:
         return None
@@ -3067,7 +3077,7 @@ def _chaines_plan92(plan):
             continue
         if _k100 == "radius":
             profil100["radius"].append(float(_v100))
-        elif _k100 in ("overall", "shoulder_pos", "position"):  # §102 : positions de faces de section
+        elif _k100 in ("overall", "shoulder_pos", "position", "spacing"):  # §102/§103 : positions et écarts de section
             profil100["lin"].append(float(_v100))
     rayons100 = [float(_c.get("value_mm"))
                  for _c in (plan or {}).get("dimensions") or []
@@ -3208,6 +3218,18 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
     try:
         _objs = _dims_objets92(vues)
         _plaines = [[_o[0], _o[1], _o[2]] for _o in _objs]
+        # §103 : diagnostic terrain (« aucun changement » après §102) —
+        # le journal montre ce que le planner a écarté comme section de
+        # profilé et comment les cotes natives ont été classées.
+        _ch103, _pr103, _pf103, _ra103 = _chaines_plan92(plan)
+        _nb103 = {}
+        for _o in _plaines:
+            _nb103[_o[0]] = _nb103.get(_o[0], 0) + 1
+        journal.append(
+            f"[suppression §92/{phase}] cotes natives lues : {_nb103 or 'aucune'} ; "
+            f"section de profilé écartée par le planner : "
+            f"lin={sorted({round(float(_v), 3) for _v in _pf103['lin']})} mm, "
+            f"rayons={sorted({round(float(_v), 3) for _v in _pf103['radius']})} mm")
         for _j in _cibles_suppression92(plan, _plaines):
             _o = _objs[_j]
             _clear(model)

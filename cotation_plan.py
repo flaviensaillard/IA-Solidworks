@@ -124,13 +124,23 @@ def _est_conge_cylindre(face: dict) -> bool:
 
 def _valeurs_section102(planes, cylindres, local_of_model, min_mm, max_mm,
                         axe_profil_local):
-    """§102 : valeurs de section d'un profilé standard issues des faces
-    marquées ``is_from_profile_feature`` — positions des faces planes le
-    long des axes de section (depuis les deux extrêmes : l'AutoDimension
-    baseline cote depuis un datum, gauche/bas selon le sens de la vue)
-    et rayons des congés cylindriques. Le planner §72 n'écartait que les
-    encombrements de section qu'il avait lui-même générés ; le natif crée
-    aussi ces cumulées (terrain test1 : 21, 75, 105, 119...)."""
+    """§100/§102/§103 : valeurs de section d'un profilé standard issues
+    des faces marquées ``is_from_profile_feature``. Le planner §72
+    n'écarte que les encombrements de section qu'il génère lui-même ;
+    le natif (AutoDimension baseline) crée aussi des CUMULÉES depuis
+    un datum et des écarts entre sommets de la section. §103 (retour
+    terrain « aucun changement » après §102) : on collecte les
+    COORDONNÉES caractéristiques des faces du profilé le long des
+    axes de section — plans (coordonnée le long de leur normale),
+    cylindres de congé (centre et centre±rayon sur les axes
+    perpendiculaires à leur axe : tangentes), extrêmes et MILIEU de
+    la boîte (plan médian/centerline) — puis on enregistre les
+    positions depuis min/max (kind ``position``), les écarts entre
+    coordonnées (kind ``spacing``) et les rayons. Sur test1 (UPE 140)
+    : 17 = centre des congés R12 le long de la largeur, 21/119 =
+    centre des congés le long de la hauteur, 12 = écart tangente/plan
+    intérieur (61-49), 70 = milieu de la hauteur — aucune de ces
+    valeurs n'est une origine de face plane (§102 ne les voyait pas)."""
     out = []
     vus = set()
 
@@ -142,34 +152,65 @@ def _valeurs_section102(planes, cylindres, local_of_model, min_mm, max_mm,
         out.append({"kind": kind, "axis": axis,
                     "value_mm": round(float(val), 4)})
 
-    for _f in planes or []:
-        if not _f.get("is_from_profile_feature"):
-            continue
-        _n = _f.get("normal") or []
-        _o = _f.get("origin_mm") or []
-        if len(_n) != 3 or len(_o) != 3:
-            continue
-        _k = max(range(3), key=lambda i: abs(float(_n[i])
-                 if isinstance(_n[i], (int, float)) else 0.0))
-        if abs(float(_n[_k]) or 0.0) < 0.9:
-            continue
+    def _num(v):
+        return float(v) if isinstance(v, (int, float)) else None
+
+    def _dom(vec):
+        if not isinstance(vec, (list, tuple)) or len(vec) != 3:
+            return None
+        _vals = [_num(vec[k]) for k in range(3)]
+        if any(v is None for v in _vals):
+            return None
+        _k = max(range(3), key=lambda i: abs(_vals[i]))
+        return _k if abs(_vals[_k]) >= 0.9 else None
+
+    _coords = {}   # indice modèle -> coordonnées caractéristiques (mm)
+    for _k in range(3):
         _axe = (local_of_model or {}).get(_k)
         if not _axe or _axe == axe_profil_local:
             continue
-        _ajoute("position", _axe, float(_o[_k]) - float(min_mm[_k]))
-        _ajoute("position", _axe, float(max_mm[_k]) - float(_o[_k]))
+        _mn, _mx = _num((min_mm or [])[_k] if min_mm and len(min_mm) > _k else None), \
+            _num((max_mm or [])[_k] if max_mm and len(max_mm) > _k else None)
+        if _mn is None or _mx is None:
+            continue
+        _coords[_k] = {_mn, _mx, round((_mn + _mx) / 2.0, 3)}
+    for _f in planes or []:
+        if not _f.get("is_from_profile_feature"):
+            continue
+        _k = _dom(_f.get("normal"))
+        _o = _f.get("origin_mm")
+        _c = _num(_o[_k]) if _k is not None and isinstance(_o, (list, tuple)) and len(_o) == 3 else None
+        if _k in _coords and _c is not None:
+            _coords[_k].add(round(_c, 3))
     for _f in cylindres or []:
         if not _f.get("is_from_profile_feature"):
             continue
-        _r = _f.get("radius_mm")
-        _ax = _f.get("axis") or []
-        _axe = axe_profil_local
-        if len(_ax) == 3:
-            _k = max(range(3), key=lambda i: abs(float(_ax[i])
-                     if isinstance(_ax[i], (int, float)) else 0.0))
-            _axe = (local_of_model or {}).get(_k, axe_profil_local)
-        if isinstance(_r, (int, float)):
-            _ajoute("radius", _axe, float(_r))
+        _r = _num(_f.get("radius_mm"))
+        if _r is None:
+            continue
+        _ak = _dom(_f.get("axis"))
+        _axe_r = (local_of_model or {}).get(_ak, axe_profil_local) if _ak is not None else axe_profil_local
+        _ajoute("radius", _axe_r, _r)
+        _o = _f.get("origin_mm")
+        if not isinstance(_o, (list, tuple)) or len(_o) != 3:
+            continue
+        for _k in _coords:
+            if _ak is not None and _k == _ak:
+                continue  # le long de l'axe du cylindre : origine arbitraire
+            _c = _num(_o[_k])
+            if _c is None:
+                continue
+            _coords[_k].update({round(_c - _r, 3), round(_c, 3), round(_c + _r, 3)})
+    for _k, _cs in _coords.items():
+        _axe = (local_of_model or {}).get(_k)
+        _mn, _mx = float(min_mm[_k]), float(max_mm[_k])
+        _tri = sorted(_cs)
+        for _c in _tri:
+            _ajoute("position", _axe, _c - _mn)
+            _ajoute("position", _axe, _mx - _c)
+        for _a in range(len(_tri)):
+            for _b in range(_a + 1, len(_tri)):
+                _ajoute("spacing", _axe, _tri[_b] - _tri[_a])
     return out
 
 
