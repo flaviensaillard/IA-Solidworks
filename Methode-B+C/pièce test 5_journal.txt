@@ -42,26 +42,27 @@ Calibrage « Vue de mise en plan4 » : contour=(32.1,90.8)-(121.2,188.0) mm ; pr
 [entités §85] Vue de mise en plan2: 41 arêtes, 35 sommets, 1 silhouettes
 [entités §85] Vue de mise en plan3: 55 arêtes, 42 sommets, 0 silhouettes
 [entités §85] Vue de mise en plan4: 24 arêtes, 18 sommets, 1 silhouettes
-[non posée] 128.736 (overall) : sélection impossible dans « Vue de mise en plan1 » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (138.7, 215.2) ; (203.0, 215.2) ; EDGE: False ; VERTEX: False ; entité §85: aucun candidat ; 3 échecs identiques — phase exacte abandonnée (§84 anti-broyage)) (13.2 s)
-[non posée] 127.827 (overall) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 126.42 mm != attendue 127.83 mm — cote supprimée) (9.4 s)
+[non posée] 128.736 (overall) : sélection impossible dans « Vue de mise en plan1 » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (138.7, 215.2) ; (203.0, 215.2) ; EDGE: False ; VERTEX: False ; entité §85: plus proche à 11.7 mm (seuil 2) ; 3 échecs identiques — phase exacte abandonnée (§84 anti-broyage)) (17.4 s)
+[non posée] 127.827 (overall) : budget temps par cote atteint (20 s, §84) dans « Vue de mise en plan2 » (budget temps par cote atteint (20 s, §84)) (7.5 s)
 [déjà présente] 50 — import Model Items §85 (lin 50.00 mm, non reposée)
 [déjà présente] Ø10 — import Model Items §85 (diam 10.00 mm, non reposée)
 [déjà présente] Ø10 — import Model Items §85 (diam 10.00 mm, non reposée)
 [déjà présente] R1 (×2) — import Model Items §85 (radius 1.00 mm, non reposée)
-[non posée] 7 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 10.00 mm != attendue 7.00 mm — cote supprimée) (7.9 s)
-[non posée] 3.736 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 38.73 mm != attendue 3.74 mm — cote supprimée) (8.7 s)
-[non posée] 22 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 25.00 mm != attendue 22.00 mm — cote supprimée) (8.4 s)
-[non posée] 15.152 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 44.40 mm != attendue 15.15 mm — cote supprimée) (8.5 s)
+[non posée] 7 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 10.00 mm != attendue 7.00 mm — cote supprimée [AddVerticalDimension2, 10.00 mm relue]) (7.2 s)
+[non posée] 3.736 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 38.73 mm != attendue 3.74 mm — cote supprimée [AddDimension2, 38.73 mm relue]) (7.4 s)
+[non posée] 22 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 25.00 mm != attendue 22.00 mm — cote supprimée [AddDimension2, 25.00 mm relue]) (7.3 s)
+[non posée] 15.152 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 44.40 mm != attendue 15.15 mm — cote supprimée [AddDimension2, 44.40 mm relue]) (7.3 s)
 [déjà présente] R3 (×6) — import Model Items §85 (radius 3.00 mm, non reposée)
 [déjà présente] R3 — import Model Items §85 (radius 3.00 mm, non reposée)
-[posée] R3 dans « Vue de mise en plan1 » [AddRadialDimension2, 3.00 mm relue ; sélection par entité de vue (§85B)] (1.4 s)
-[posée] R3 dans « Vue de mise en plan1 » [AddRadialDimension2, 3.00 mm relue ; sélection par entité de vue (§85B)] (1.4 s)
-[non posée] Longueur de bride 77.176 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan3 » (AddDimension2: retour vide) (9.6 s)
-[non posée] Longueur de bride 13.74 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan4 » (valeur relue 9.96 mm != attendue 13.74 mm — cote supprimée) (7.0 s)
+[posée] R3 dans « Vue de mise en plan1 » [AddRadialDimension2, 3.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
+[posée] R3 dans « Vue de mise en plan1 » [AddRadialDimension2, 3.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
+[non posée] Longueur de bride 77.176 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan3 » (AddHorizontalDimension2: dimension angulaire écartée (Type2=3, §87)) (8.0 s)
+[non posée] Longueur de bride 13.74 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan4 » (AddVerticalDimension2: dimension angulaire écartée (Type2=3, §87)) (6.5 s)
 [posée] Longueur de bride 42.908 dans « Vue de mise en plan1 » [AddHorizontalDimension2, 42.91 mm relue ; sélection par entité de vue (§85B)] (1.8 s)
-[non posée] Longueur de bride 63.415 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 66.00 mm != attendue 63.42 mm — cote supprimée) (5.8 s)
+[non posée] Longueur de bride 63.415 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan2 » (AddVerticalDimension2: dimension angulaire écartée (Type2=3, §87)) (6.5 s)
+[nettoyage notes §87] 5 note(s) énumérée(s) sur les vues, 0 au texte « Tôlerie ép. 3 — plis R3 à 90°/140° », 1 suppression(s)
 [nettoyées] 1 note(s) « Tôlerie ép. 3 — plis R3 à 90°/140° » en double ou orpheline(s) supprimée(s) avant pose (§83)
-[non posée] Tôlerie ép. 3 — plis R3 à 90°/140° (sheet_note) : note tôlerie impossible (note non créée)
+[posée] Note tôlerie « Tôlerie ép. 3 — plis R3 à 90°/140° » dans « Vue de mise en plan3 »
 [enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 5.SLDDRW
 [fermé par Alice] plan fermé après enregistrement.
 Analyse après pose : 0 manquant(s), 2 alerte(s) restant(s).

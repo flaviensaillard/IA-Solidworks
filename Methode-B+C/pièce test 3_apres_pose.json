@@ -2,8 +2,8 @@
   "drawing_file_name": "pièce test 3.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 26,
-    "linear_or_diametric_value_count": 26,
+    "dimension_count": 25,
+    "linear_or_diametric_value_count": 25,
     "diametric_value_count": 2,
     "note_count": 3,
     "iso2768_mentions": [],
@@ -14,11 +14,11 @@
       "Feuille1/Vue de mise en plan1/D2",
       "Feuille1/Vue de mise en plan3/D1",
       "Feuille1/Vue en coupe A-A/D1",
-      "Feuille1/Vue en coupe A-A/D2#22",
+      "Feuille1/Vue en coupe A-A/D2#21",
+      "Feuille1/Vue en coupe A-A/D1#22",
       "Feuille1/Vue en coupe A-A/D1#23",
       "Feuille1/Vue en coupe A-A/D1#24",
-      "Feuille1/Vue en coupe A-A/D1#25",
-      "Feuille1/Vue en coupe A-A/D1#26"
+      "Feuille1/Vue en coupe A-A/D1#25"
     ],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],

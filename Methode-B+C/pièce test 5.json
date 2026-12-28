@@ -443,7 +443,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.15115978175627798,
-          0.26415025708040496,
+          0.264150257080405,
           -0.012450000000000001
         ],
         "normalized_mm": [
@@ -1534,8 +1534,8 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.12365665651338911,
-          0.17823688602230014,
+          0.12365665651338903,
+          0.17823688602230017,
           -0.012450000000000001
         ],
         "normalized_mm": [
@@ -3775,7 +3775,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2915452891549065,
-          0.19372959435290163,
+          0.19372959435290166,
           0.032233893575490814
         ],
         "normalized_mm": [
@@ -4132,8 +4132,8 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.2898161224810378,
-          0.1782368860223002,
+          0.28981612248103783,
+          0.17823688602230023,
           0.032233893575490814
         ],
         "normalized_mm": [
@@ -4490,7 +4490,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.3440683269093716,
+          0.34406832690937167,
           0.26137213208487525,
           0.03223389357549063
         ],
@@ -4848,7 +4848,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.3605484143977957,
+          0.3605484143977958,
           0.18523688602230015,
           0.03223389357549057
         ],
@@ -5586,7 +5586,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.3087952891549067,
-          0.1692368860223002,
+          0.16923688602230025,
           0.03223389357549075
         ],
         "normalized_mm": [
@@ -7485,7 +7485,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.26954216391201746,
+          0.2695421639120176,
           0.17623688602229992,
           0.030733893575490886
         ],
@@ -8496,7 +8496,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.3228120040506337,
-          0.19883407530200212,
+          0.19883407530200214,
           0.008914143026562658
         ],
         "normalized_mm": [
@@ -8856,8 +8856,8 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.29788168376961716,
-          0.17802921413083098,
+          0.29788168376961704,
+          0.178029214130831,
           -0.0010858569734371276
         ],
         "normalized_mm": [
@@ -9182,8 +9182,8 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.13134635796574423,
-          0.18562788329448643,
+          0.13134635796574426,
+          0.1856278832944864,
           0.018009992105058513
         ],
         "normalized_mm": [
@@ -9834,8 +9834,8 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.02172533478660428,
-          0.10432964906674591,
+          0.02172533478660424,
+          0.10432964906674595,
           0.040259992105058484
         ],
         "normalized_mm": [
@@ -11732,8 +11732,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 13,
-      "extracted_annotation_count": 13,
+      "reported_annotation_count": 12,
+      "extracted_annotation_count": 12,
       "truncated": false,
       "annotations": [
         {
@@ -13187,62 +13187,6 @@
             ]
           },
           "status": "returned_text"
-        },
-        {
-          "index": 12,
-          "annotation_name": "Objet de détail784",
-          "annotation_type_code": 13,
-          "specific_annotation_read_status": "returned_object",
-          "text_reads": [
-            {
-              "source": "IAnnotation.GetText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            }
-          ],
-          "warnings": [],
-          "specific_annotation_type": "CDispatch",
-          "specific_annotation_dispatch_type_info": {
-            "status": "no_type_info",
-            "type_info_count": 0,
-            "name": null
-          },
-          "status": "returned"
         }
       ],
       "warnings": [],
@@ -13259,8 +13203,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 6,
-      "extracted_annotation_count": 6,
+      "reported_annotation_count": 5,
+      "extracted_annotation_count": 5,
       "truncated": false,
       "annotations": [
         {
@@ -13749,65 +13693,7 @@
         },
         {
           "index": 4,
-          "annotation_name": "Objet de détail780",
-          "annotation_type_code": 6,
-          "specific_annotation_read_status": "returned_object",
-          "text_reads": [
-            {
-              "source": "IAnnotation.GetText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetText",
-              "access_mode": "property_fallback",
-              "read_status": "returned",
-              "method_error": "TypeError: 'str' object is not callable",
-              "text": " "
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            }
-          ],
-          "warnings": [],
-          "specific_annotation_type": "CDispatch",
-          "specific_annotation_dispatch_type_info": {
-            "status": "no_type_info",
-            "type_info_count": 0,
-            "name": null
-          },
-          "status": "returned_text"
-        },
-        {
-          "index": 5,
-          "annotation_name": "Objet de détail785",
+          "annotation_name": "Objet de détail779",
           "annotation_type_code": 6,
           "specific_annotation_read_status": "returned_object",
           "text_reads": [
@@ -14410,20 +14296,7 @@
       "sheet": "Feuille1",
       "view": "Vue de mise en plan3",
       "view_kind": "model_view",
-      "name": "Objet de détail780",
-      "name_read_status": "returned",
-      "text": " ",
-      "text_read_status": "returned",
-      "source_method": "IView.GetNotes -> INote.GetText",
-      "warnings": [],
-      "status": "returned"
-    },
-    {
-      "note_id": "N00004",
-      "sheet": "Feuille1",
-      "view": "Vue de mise en plan3",
-      "view_kind": "model_view",
-      "name": "Objet de détail785",
+      "name": "Objet de détail779",
       "name_read_status": "returned",
       "text": "Tôlerie ép. 3 — plis R3 à 90°/140°",
       "text_read_status": "returned",
@@ -14485,8 +14358,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 2,
-      "extracted_note_count": 2,
+      "reported_note_count": 1,
+      "extracted_note_count": 1,
       "truncated": false,
       "warnings": []
     },
@@ -14843,7 +14716,7 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 5,
-    "annotations_scanned": 34,
+    "annotations_scanned": 32,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
@@ -14862,7 +14735,7 @@
       },
       {
         "view": "Vue de mise en plan3",
-        "annotation_name": "Objet de détail785",
+        "annotation_name": "Objet de détail779",
         "text": "Tôlerie ép. 3 — plis R3 à 90°/140°"
       }
     ],
@@ -16226,12 +16099,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 5.SLDDRW",
-    "file_size_bytes": 797627,
-    "sha256": "329cccbcabe459b771edd5b7d032edb039360fe4035ec79a56c084f991625fc9",
+    "file_size_bytes": 789890,
+    "sha256": "7dd8cd25f79b54c576183ebcaa92eb5c5421adeeaf0a80a136e933786754c523",
     "path_scope_sha256": "6538d0a479f2bab56e98995deea5ebdeeeb70bf56377e7a7d29f06834ba075f9",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "329cccbcabe459b771edd5b7d032edb039360fe4035ec79a56c084f991625fc9"
+    "sha256_after_extraction": "7dd8cd25f79b54c576183ebcaa92eb5c5421adeeaf0a80a136e933786754c523"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

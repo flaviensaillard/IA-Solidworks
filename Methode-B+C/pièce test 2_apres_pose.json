@@ -2,13 +2,13 @@
   "drawing_file_name": "pièce test 2.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 20,
-    "linear_or_diametric_value_count": 20,
+    "dimension_count": 21,
+    "linear_or_diametric_value_count": 21,
     "diametric_value_count": 5,
     "note_count": 2,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 0,
+    "cylindrical_face_comparison_count": 2,
     "unattached_dimension_ids": [
       "Feuille1/Vue de mise en plan2/D1",
       "Feuille1/Vue de mise en plan2/D2",
@@ -41,9 +41,7 @@
       10.0,
       15.0
     ],
-    "missing_cylinder_diameters_mm": [
-      4.4
-    ],
+    "missing_cylinder_diameters_mm": [],
     "planar_face_count": 5,
     "coplanar_plane_group_count": 5,
     "sketch_relation_summary": {
@@ -57,8 +55,8 @@
   "findings": [
     {
       "severity": "error",
-      "rule": "CYLINDER_DIAMETER_MISSING",
-      "message": "Il manque la cote du diamètre Ø4.40 mm sur le plan."
+      "rule": "REVOLUTION_AXIS_LINE_MISSING",
+      "message": "Sur la vue 'Vue en coupe A-A', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution."
     },
     {
       "severity": "info",

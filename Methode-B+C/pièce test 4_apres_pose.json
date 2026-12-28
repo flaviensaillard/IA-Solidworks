@@ -2,27 +2,27 @@
   "drawing_file_name": "pièce test 4.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 36,
-    "linear_or_diametric_value_count": 50,
-    "diametric_value_count": 31,
-    "note_count": 3,
+    "dimension_count": 31,
+    "linear_or_diametric_value_count": 35,
+    "diametric_value_count": 15,
+    "note_count": 4,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 36,
+    "cylindrical_face_comparison_count": 3,
     "unattached_dimension_ids": [
       "Feuille1/Vue de mise en plan1/D2#10",
       "Feuille1/Vue de mise en plan1/D2#11",
       "Feuille1/Vue de mise en plan1/D2#12",
       "Feuille1/Vue de mise en plan1/D2#13",
       "Feuille1/Vue de mise en plan3/D1",
+      "Feuille1/Vue de mise en plan3/D1#15",
       "Feuille1/Vue de mise en plan3/D1#16",
-      "Feuille1/Vue de mise en plan3/D1#17",
       "Feuille1/Vue de mise en plan3/D3",
-      "Feuille1/Vue de mise en plan3/D1#23",
+      "Feuille1/Vue de mise en plan3/D1#22",
       "Feuille1/Vue de mise en plan3/D2",
-      "Feuille1/Vue de mise en plan3/D1#25",
-      "Feuille1/Vue de mise en plan3/D2#26",
-      "Feuille1/Vue de mise en plan3/D1#27"
+      "Feuille1/Vue de mise en plan3/D1#24",
+      "Feuille1/Vue de mise en plan3/D2#25",
+      "Feuille1/Vue de mise en plan3/D1#26"
     ],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -63,8 +63,8 @@
   "findings": [
     {
       "severity": "warning",
-      "rule": "BBOX_POSSIBLE_SUM",
-      "message": "Cote hors-tout 50.00 mm absente en cote directe ; somme numérique indicative trouvée (10.00 + 40.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes."
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « M7x1.0, prof. 10 » répétée 2 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce)."
     },
     {
       "severity": "info",
@@ -80,6 +80,15 @@
       "severity": "error",
       "rule": "HOLE_POSITION_MISSING",
       "message": "Pour le taraudage il manque la position en X et en Y."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "Le diamètre 4.50 mm est coté en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (même cylindre, sans parenthèses de référence).",
+      "a_conserver": "Diamètre du perçage jusqu'au prochain",
+      "a_supprimer": [
+        "RD1"
+      ]
     }
   ],
   "gdt_summary": {
