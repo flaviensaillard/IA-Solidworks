@@ -107,4 +107,12 @@ assert "_start_cotation(3)" in _src_app and '"--llm-libre"' in _src_app
 assert "cotation3_btn" in _src_app
 print("branchements §92/§93 OK")
 
+# ---------- h) consignes lues dans le fichier (§96) ----------
+_txt96 = cp._consignes_llm93()
+assert "lister_cotes" in _txt96 and "terminer" in _txt96, _txt96[:200]
+assert "Doublons entre vues" in _txt96, _txt96[:300]
+assert _txt96 != cp._SYSTEME_LLM93  # le fichier fait foi quand il est présent
+assert cp._consignes_llm93("/chemin/inexistant-96.txt") == cp._SYSTEME_LLM93  # repli sûr
+print("consignes fichier §96 OK")
+
 print("test_pose93 OK")

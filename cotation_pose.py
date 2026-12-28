@@ -4371,6 +4371,26 @@ _SYSTEME_LLM93 = (
 )
 
 
+def _consignes_llm93(chemin=None) -> str:
+    """§96 : consignes du pilote lues dans consignes_cotation3.txt (à
+    côté de cotation_pose.py) — le fichier fait foi et peut être ajusté
+    sans toucher au code. Le LLM ne lit pas de fichier lui-même : Alice
+    charge le texte et l'envoie comme prompt système au démarrage.
+    Repli sur le prompt embarqué (§95) si le fichier est absent ou
+    illisible (exe figé sans le fichier joint)."""
+    if chemin is None:
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "consignes_cotation3.txt")
+    try:
+        with open(chemin, encoding="utf-8") as _f:
+            _txt = _f.read().strip()
+        if _txt:
+            return _txt[:8000]
+    except Exception:
+        pass
+    return _SYSTEME_LLM93
+
+
 def _outils_llm93():
     """Schémas d'outils Ollama (tool calling qwen2.5) du pilotage §93."""
     return [
@@ -4482,7 +4502,7 @@ def _pilote_llm93(model, vues, plan, journal, faces=None, bbox_min=None,
     _appel = appel or _appel_ollama93
     _modele = os.environ.get("ALICE_LLM_MODELE", "qwen2.5:7b")
     _messages = [
-        {"role": "system", "content": _SYSTEME_LLM93},
+        {"role": "system", "content": _consignes_llm93()},
         {"role": "user", "content": "Cote ce plan de façon complète et "
                                     "propre. Commence par lister_cotes."},
     ]

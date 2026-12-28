@@ -3983,3 +3983,33 @@ modèle qwen3:8b, Cotation 3 sur test1 (puis test4) : cible =
 suppression du doublon Ø30 par le LLM lui-même et/ou appel
 `cotation_complete`, `terminer` propre. La Cotation 2 §92
 corrigée reste à valider en parallèle (test4 prioritaire).
+
+---
+
+## §96 — Consignes du pilote IA dans un fichier dédié, lu au démarrage
+
+Question utilisateur : « pour l'IA il ne faut pas un fichier
+qu'elle doit lire afin de savoir exactement ce qu'elle doit
+faire ? » — oui, et c'était le manque : les consignes vivaient
+en dur dans le code (`_SYSTEME_LLM93`, §93 durci en §95),
+invisibles et non ajustables sans rebuilder.
+
+**Nouveau fichier `consignes_cotation3.txt`** (racine du
+repo, à côté de `cotation_pose.py`) : procédure complète du
+pilote Cotation 3 — outils et rôle de chacun, procédure pas
+à pas (lister → autodimension → relister → doublons
+inter-vues → redondances somme-de-tronçons → cotation_complete
+si doute → revérification → terminer), interdictions (aucune
+valeur inventée, suppressions sur noms exacts uniquement,
+jamais de trou dans la couverture) et exemple chiffré
+(Ø30 doublé test1).
+
+**Branchement** : `_consignes_llm93()` charge le fichier au
+démarrage du pilote (Alice lit le fichier et envoie le texte
+comme prompt système — le LLM ne lit pas de fichier
+lui-même) ; repli automatique sur le prompt embarqué §95 si
+le fichier est absent/illisible (exe figé). Le fichier peut
+être ajusté par l'utilisateur sans toucher au code.
+
+Tests : section h de `test_pose93` (fichier fait foi, repli
+sûr sur chemin absent) ; suites **23/23 vertes**.
