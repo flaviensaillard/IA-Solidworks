@@ -2797,3 +2797,39 @@ continue et enregistre le plan ; seul l'affichage est perdu.
 levant OSError 22 : append/affichage muets, journal mémoire
 intact ; stdout nominale : émission vérifiée ; garde-fou
 source sur les `print(` nus) ; suites 59-62/69-72 OK.
+
+## §74 — Bouton « PNG des plans » : export 3000 px sans rouvrir les plans
+
+Demande terrain : générer les PNG des plans du dossier
+sélectionné avec une bonne résolution, sans rouvrir chaque plan
+à la main (les PNG du lot faisaient ~10 Ko, textes illisibles).
+
+**Nouveau module `export_png.py`** (même patrons que la pose :
+liaison tardive via `cotation_pose`, journal streamé flushé,
+par-plan isolé jamais fatal) : pour chaque plan, document déjà
+ouvert réutilisé (jamais fermé ni enregistré) ou ouverture
+lecture seule silencieuse (`OpenDoc6` options Silent|ReadOnly,
+repli `_ouvre_plan`) refermée sans sauver ensuite ; zoom sur la
+feuille entière (`ViewZoomToFit`, `SaveBMP` exportant la vue
+courante) ; dimensions calculées depuis le contour de la vue de
+feuille (côté long 3000 px, hauteur proportionnelle — helper pur
+testé) ; `IModelDoc2.SaveBMP` (doc API Dassault) vers un BMP
+temporaire converti en PNG par PIL (déjà embarqué dans Alice),
+écrit à côté du plan (`<nom>.PNG`, écrasé si présent), BMP
+supprimé. Lignes `[export] <plan> -> <plan>.PNG (3000x2121)`.
+
+**App (`alice_app.py`)** : bouton « PNG des plans » dans
+l'en-tête (à gauche de Cotation 1, style par défaut), activé à
+la sélection fichier/dossier comme les boutons de cotation,
+désactivé pendant tout traitement (cotation ou export) ;
+dispatch exe `--alice-export-png` ajouté ; le runner suit le
+patron streamé §65/§68/§69 (Popen + lecteur + file, coupure à
+240 s sans sortie), bilan « Export PNG terminé : X/Y » dans le
+statut. Aucun impact sur Cotation 1/2.
+
+**Tests** : nouveau `tests/test_pose74.py` (AST : bouton,
+dispatch, activations ; `_dims_depuis_outline` paysage/portrait/
+repli ; export simulé de bout en bout avec faux SW/doc — PNG
+3000x2121 produit à côté du plan, BMP nettoyé, zoom appliqué,
+document refermé sans sauver ; `main` usage) ; suites
+59-62/69-73 OK ; py_compile OK.

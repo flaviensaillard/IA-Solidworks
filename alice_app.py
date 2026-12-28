@@ -25,7 +25,7 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-extract"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-extract", "--alice-export-png"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
@@ -38,6 +38,10 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-ext
         from cotation_pose import main as _pose_main
 
         raise SystemExit(_pose_main(sys.argv[2:]))
+    if sys.argv[1] == "--alice-export-png":
+        from export_png import main as _png_main
+
+        raise SystemExit(_png_main(sys.argv[2:]))
     from analyze_drawing import main as _analyze_main
 
     raise SystemExit(_analyze_main(sys.argv[2:]))
@@ -333,6 +337,15 @@ class AliceApp(ctk.CTk):
         )
         self.cotation_btn.pack(side="right", padx=(0, 4))
 
+        # §74 : export PNG des plans sélectionnés (fichier ou dossier) à
+        # côté des .SLDDRW, côté long 3000 px — évite de rouvrir chaque
+        # plan à la main pour les rapports de lot.
+        self.png_btn = ctk.CTkButton(
+            header, text="PNG des plans", width=120, state="disabled",
+            command=self._start_export_png,
+        )
+        self.png_btn.pack(side="right", padx=(0, 4))
+
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
@@ -415,6 +428,7 @@ class AliceApp(ctk.CTk):
         self.analyze_btn.configure(state="normal")
         self.cotation_btn.configure(state="normal")
         self.cotation2_btn.configure(state="normal")
+        self.png_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -434,6 +448,7 @@ class AliceApp(ctk.CTk):
         self.analyze_btn.configure(state="normal")
         self.cotation_btn.configure(state="normal")
         self.cotation2_btn.configure(state="normal")
+        self.png_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name}")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -598,9 +613,84 @@ class AliceApp(ctk.CTk):
         self.cotation_mode = 2 if mode == 2 else 1
         self.cotation_btn.configure(state="disabled")
         self.cotation2_btn.configure(state="disabled")
+        self.png_btn.configure(state="disabled")
         self._set_status(f"Cotation {self.cotation_mode} : extraction du plan…",
                          f"Cotation {self.cotation_mode}…", "#7c3aed")
         threading.Thread(target=self._run_cotation, daemon=True).start()
+
+    def _start_export_png(self) -> None:
+        # §74 : export PNG des plans sélectionnés (fichier ou dossier).
+        if not getattr(self, "selected_files", None):
+            return
+        self.cotation_btn.configure(state="disabled")
+        self.cotation2_btn.configure(state="disabled")
+        self.png_btn.configure(state="disabled")
+        self._set_status("Export PNG des plans…", "PNG…", "#7c3aed")
+        threading.Thread(target=self._run_export_png, daemon=True).start()
+
+    def _run_export_png(self) -> None:
+        drawings = list(getattr(self, "selected_files", []))
+        py_exe = sys.executable
+        _cmd74 = ([py_exe, "--alice-export-png"] if getattr(sys, "frozen", False)
+                  else [py_exe, str(APP_DIR / "export_png.py")])
+        _cmd74 += ["3000"] + [str(d) for d in drawings]
+        _lignes74: list[str] = []
+        try:
+            import queue as _q74
+            import time as _t74
+            _file74 = _q74.Queue()
+
+            def _reader74(proc, q):
+                try:
+                    while True:
+                        _l = proc.stdout.readline()
+                        if not _l:
+                            break
+                        q.put(_l)
+                except Exception:
+                    pass
+                q.put(None)
+
+            _proc74 = subprocess.Popen(
+                _cmd74, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace")
+            threading.Thread(target=_reader74, args=(_proc74, _file74), daemon=True).start()
+            _last74 = _t74.time()
+            while True:
+                try:
+                    _item74 = _file74.get(timeout=1.0)
+                except _q74.Empty:
+                    if _proc74.poll() is not None:
+                        break
+                    if _t74.time() - _last74 > 240:
+                        _proc74.kill()
+                        _lignes74.append(
+                            "Export PNG interrompu (240 s sans sortie) : "
+                            "SolidWorks semblait figé (dialogue resté ouvert ?).")
+                        break
+                    continue
+                if _item74 is None:
+                    break
+                _txt74 = _item74.strip()
+                if _txt74:
+                    _lignes74.append(_txt74)
+                    _last74 = _t74.time()
+                    self._set_status(_txt74[:110])
+            try:
+                _proc74.wait(timeout=10)
+            except Exception:
+                _proc74.kill()
+                _proc74.wait()
+        except Exception as _exc74:
+            _lignes74.append(f"Export PNG interrompu ({type(_exc74).__name__} : {_exc74}).")
+        finally:
+            _nb74 = sum(1 for _l in _lignes74 if _l.startswith("[export]") and "->" in _l)
+            self._set_status(
+                f"Export PNG terminé : {_nb74}/{len(drawings)} plan(s) exporté(s) (3000 px, à côté des .SLDDRW).",
+                "PNG ✓", "#16a34a")
+            self.after(0, lambda: (self.cotation_btn.configure(state="normal"),
+                                   self.cotation2_btn.configure(state="normal"),
+                                   self.png_btn.configure(state="normal")))
 
     def _run_cotation(self) -> None:
         sections: list[str] = []
@@ -877,7 +967,8 @@ class AliceApp(ctk.CTk):
             texte = "\n\n".join(sections) if sections else "Aucun plan traité."
             self.after(0, lambda: self._show_cotation_plan(texte))
             self.after(0, lambda: (self.cotation_btn.configure(state="normal"),
-                                   self.cotation2_btn.configure(state="normal")))
+                                   self.cotation2_btn.configure(state="normal"),
+                                   self.png_btn.configure(state="normal")))
 
     def _show_cotation_plan(self, texte: str) -> None:
         win = ctk.CTkToplevel(self)
