@@ -297,6 +297,8 @@ class AliceApp(ctk.CTk):
 
         self.selected_file: Path | None = None
         self.last_report_text: str = ""
+        # §71 : methode de cotation choisie par les boutons Cotation 1/2.
+        self.cotation_mode: int = 1
 
         # Header
         header = ctk.CTkFrame(self, fg_color="transparent")
@@ -311,9 +313,23 @@ class AliceApp(ctk.CTk):
             header, text="⚙ Paramètres", width=120, command=self._open_settings
         ).pack(side="right", padx=(0, 4))
 
+        # §71 : deux methodes de cotation distinctes, sans rien casser.
+        # Cotation 1 = methode historique (§65-§69) : extraction -> plan
+        # -> pose -> analyse, AUCUN nettoyage. Cotation 2 = meme chaine
+        # + passe de nettoyage des doublons designees par l'analyseur
+        # (§70) puis re-analyse. Le lot dossier (§69) fonctionne pareil
+        # dans les deux modes.
+        self.cotation2_btn = ctk.CTkButton(
+            header, text="Cotation 2", width=120, state="disabled",
+            command=lambda: self._start_cotation(2),
+            fg_color="#7c3aed", hover_color="#6d28d9",
+        )
+        self.cotation2_btn.pack(side="right", padx=(0, 4))
+
         self.cotation_btn = ctk.CTkButton(
-            header, text="Coter le plan", width=120, state="disabled",
-            command=self._start_cotation, fg_color="#7c3aed", hover_color="#6d28d9",
+            header, text="Cotation 1", width=120, state="disabled",
+            command=lambda: self._start_cotation(1),
+            fg_color="#7c3aed", hover_color="#6d28d9",
         )
         self.cotation_btn.pack(side="right", padx=(0, 4))
 
@@ -397,7 +413,8 @@ class AliceApp(ctk.CTk):
         self.selected_files = [self.selected_file]
         self.file_label.configure(text=self.selected_file.name)
         self.analyze_btn.configure(state="normal")
-        self.cotation_btn.configure(text="Coter le plan", state="normal")
+        self.cotation_btn.configure(state="normal")
+        self.cotation2_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -415,9 +432,8 @@ class AliceApp(ctk.CTk):
         self.selected_files = files
         self.file_label.configure(text=f"{folder.name} ({len(files)} plans)")
         self.analyze_btn.configure(state="normal")
-        self.cotation_btn.configure(
-            text=f"Coter le dossier ({len(files)})" if len(files) > 1 else "Coter le plan",
-            state="normal")
+        self.cotation_btn.configure(state="normal")
+        self.cotation2_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name}")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -573,17 +589,25 @@ class AliceApp(ctk.CTk):
     # Cotation automatique (fonctionnalité séparée de l'analyse)
     # ------------------------------------------------------------------
 
-    def _start_cotation(self) -> None:
+    def _start_cotation(self, mode: int = 1) -> None:
+        # §71 : mode 1 = historique (sans nettoyage), mode 2 = avec
+        # passe de nettoyage des doublons (§70). Defaut 1 : tout ancien
+        # appel sans argument garde le comportement d'avant.
         if not getattr(self, "selected_files", None):
             return
+        self.cotation_mode = 2 if mode == 2 else 1
         self.cotation_btn.configure(state="disabled")
-        self._set_status("Cotation : extraction du plan…", "Cotation…", "#7c3aed")
+        self.cotation2_btn.configure(state="disabled")
+        self._set_status(f"Cotation {self.cotation_mode} : extraction du plan…",
+                         f"Cotation {self.cotation_mode}…", "#7c3aed")
         threading.Thread(target=self._run_cotation, daemon=True).start()
 
     def _run_cotation(self) -> None:
         sections: list[str] = []
         try:
             drawings: list[Path] = list(getattr(self, "selected_files", []))
+            # §71 : methode choisie (1 = historique, 2 = + nettoyage).
+            mode_cotation = 2 if getattr(self, "cotation_mode", 1) == 2 else 1
             py_exe = sys.executable
             raw_dir = APP_DIR / "raw_json"
             raw_dir.mkdir(exist_ok=True)
@@ -769,7 +793,10 @@ class AliceApp(ctk.CTk):
                                     for _n70 in _f70.get("a_supprimer") or []:
                                         if _n70 and str(_n70) not in _cibles70:
                                             _cibles70.append(str(_n70))
-                                if _cibles70:
+                                # §71 : Cotation 1 ne nettoie JAMAIS (methode
+                                # historique intacte) ; Cotation 2 supprime
+                                # les doublons designees puis re-analyse.
+                                if _cibles70 and mode_cotation == 2:
                                     releve_txt += ("\nDoublons détectés ("
                                                    + ", ".join(_cibles70)
                                                    + ") : nettoyage en cours…")
@@ -835,7 +862,7 @@ class AliceApp(ctk.CTk):
                 _tot_non = sum(1 for _sec in sections for _l in _sec.splitlines()
                                 if _l.startswith("[non posée]"))
                 sections.append(
-                    f"Bilan : {len(drawings)} plan(s) traités, {_tot_posees} cote(s) "
+                    f"Bilan Cotation {mode_cotation} : {len(drawings)} plan(s) traités, {_tot_posees} cote(s) "
                     f"posée(s), {_tot_non} non posée(s).")
                 try:
                     (raw_dir / "bilan_dossier.txt").write_text(
@@ -849,7 +876,8 @@ class AliceApp(ctk.CTk):
         finally:
             texte = "\n\n".join(sections) if sections else "Aucun plan traité."
             self.after(0, lambda: self._show_cotation_plan(texte))
-            self.after(0, lambda: self.cotation_btn.configure(state="normal"))
+            self.after(0, lambda: (self.cotation_btn.configure(state="normal"),
+                                   self.cotation2_btn.configure(state="normal")))
 
     def _show_cotation_plan(self, texte: str) -> None:
         win = ctk.CTkToplevel(self)

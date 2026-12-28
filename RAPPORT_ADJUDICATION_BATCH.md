@@ -2676,3 +2676,33 @@ elles sont listées par le releve, pas inventées.
 sur doublon synthétique test3, suppression simulée + introuvable
 signalé, mode --nettoyage sans doublon) ; suites 59/60/61/62/69
 OK ; probes Alice-3 (5/5) et corpus Alice-1 analysés sans crash.
+
+
+## §71 — Deux boutons distincts : Cotation 1 (historique) / Cotation 2 (nettoyage)
+
+Terrain : « fais-moi deux boutons distincts, un premier Cotation 1
+avec la méthode utilisée jusque là, et un bouton Cotation 2 avec
+la deuxième méthode ; je ne veux pas casser ce qui existe déjà »
+(l'utilisateur n'a pas encore fait la mise à jour §70 — sa
+cotation de dossier en cours n'est pas affectée).
+
+**App (`alice_app.py`)** : l'ancien bouton unique devient
+**« Cotation 1 »** (attribut conservé `cotation_btn`) et un second
+bouton **« Cotation 2 »** (`cotation2_btn`) le jouxte dans
+l'en-tête, même style. `_start_cotation(mode=1)` mémorise
+`cotation_mode` (défaut 1 = historique) ; les deux boutons sont
+activés ensemble à la sélection (fichier ou dossier, lot §69
+inchangé dans les deux modes) et désactivés ensemble pendant le
+traitement. Dans `_run_cotation`, **une seule ligne de garde**
+différencie les modes : la passe de nettoyage §70 (suppression
+des doublons désignés + ré-analyse) ne se déclenche que si
+`mode_cotation == 2`. Cotation 1 = extraction → plan → pose →
+analyse après pose, exactement la chaîne d'avant §70 (les
+désignations `a_supprimer` de l'analyseur y sont simplement
+ignorées, les doublons restent listés dans le relevé). Le bilan
+de lot indique la méthode : « Bilan Cotation 1/2 : … ».
+
+**Tests** : nouveau `tests/test_pose71.py` (AST : présence des
+deux boutons et du mode passé, défaut mode=1, nettoyage réservé
+au mode 2, disparition de l'ancien libellé/appel) ; suites
+59/60/61/62/69/70 OK ; py_compile app/pose/analyseur OK.
