@@ -245,17 +245,25 @@ def build_cotation_plan(data: dict) -> dict:
             nominal = float(thr["diameter_mm"])
         prof = thr.get("blind_depth_mm")
         prof = float(prof) if isinstance(prof, (int, float)) and prof > 0 else None
+        # §77 (terrain, point 2) : usinage traversant (end_condition SW
+        # 1 = ThroughAll) -> on ne mentionne NI profondeur NI longueur,
+        # même si une blind_depth traîne dans l'extraction.
+        _travers77 = (thr.get("end_condition") == 1)
+        if _travers77:
+            prof = None
         g = groupe_du_thread(thr)
         entites = [f.get("face_id") for f in g["faces"]] if g else []
         info = {"designation": designation, "nominal_mm": nominal,
-                "depth_mm": prof, "parent_feature_name": thr.get("parent_feature_name"),
+                "depth_mm": prof, "traversant": bool(_travers77 or prof is None),
+                "parent_feature_name": thr.get("parent_feature_name"),
                 "parent_type": str(thr.get("parent_feature_type") or ""),
                 "groupe": g}
         threads_infos.append(info)
         _dim_f = {
             "kind": "thread", "axis": g["axe_local"] if g else None,
             "designation": designation, "nominal_mm": nominal,
-            "depth_mm": prof, "view": None, "entities": entites,
+            "depth_mm": prof, "traversant": bool(_travers77 or prof is None),
+            "view": None, "entities": entites,
             "label": designation + (f" (prof. {_fmt_cote(prof)})" if prof else ""),
         }
         if "holewzd" in str(thr.get("parent_feature_type") or "").lower():
@@ -492,21 +500,30 @@ def build_cotation_plan(data: dict) -> dict:
             "label": f"R{_fmt_cote(rval)}" + (f" (×{len(faces_r)})" if len(faces_r) > 1 else ""),
         })
 
-    # --- 6) Positions des centres (perçages d'axe local Z, v1) ---------------
-    groupes_z = [g for g in groupes if g["axe_local"] == "Z"
-                   and not all(_est_conge_cylindre(f) for f in g["faces"])
-                   and not any(g is _rg for _rg in _radial57)]
-    autres_groupes = [g for g in groupes if g["axe_local"] != "Z"
-                      and not any(g is _rg for _rg in _radial57)
-                      and not (_tourne57 and abs(_dot(g["axis"], _axe57)) > 0.999
-                               and _dist_pt_axe57(g["point"]) <= 0.05)]
-    if groupes_z:
-        for axe_local in ("X", "Y"):
+    # --- 6) Positions des centres (tous axes de groupe, §77) ----------------
+    # §77 (terrain test5) : la v1 ne générait les positions que pour les
+    # groupes d'axe local Z — les trous sur brides (axe X/Y) restaient
+    # sans position, inexploitables en fabrication. Chaînes position/
+    # espacement générées par (axe du groupe, axe de position) ; les
+    # groupes de plis sont filtrés plus bas (§77 tôlerie).
+    _pos77 = [g for g in groupes
+              if not all(_est_conge_cylindre(f) for f in g["faces"])
+              and not any(g is _rg for _rg in _radial57)]
+    for _axe_g77 in ("Z", "X", "Y"):
+        _gs77 = [g for g in _pos77 if g["axe_local"] == _axe_g77
+                 and not (_axe_g77 != "Z" and _tourne57
+                          and abs(_dot(g["axis"], _axe57)) > 0.999
+                          and _dist_pt_axe57(g["point"]) <= 0.05)]
+        if not _gs77:
+            continue
+        for axe_local in "XYZ":
+            if axe_local == _axe_g77:
+                continue
             idx_modele = order["XYZ".index(axe_local)]
             bord_min = float(min_mm[idx_modele] or 0.0)
             # positions des centres projetées, distances depuis le bord min
             par_pos: dict[float, list] = {}
-            for g in groupes_z:
+            for g in _gs77:
                 pos = round(g["point"][idx_modele] - bord_min, 3)
                 par_pos.setdefault(pos, []).append(g)
             precedent = 0.0
@@ -526,11 +543,6 @@ def build_cotation_plan(data: dict) -> dict:
                     })
                 precedent = pos
                 origine_txt = f"centre à {_fmt_cote(pos)} de {axe_local}"
-    if autres_groupes:
-        axes_autres = ", ".join(sorted({g["axe_local"] for g in autres_groupes}))
-        notes.append(
-            f"Positions des centres non générées en v1 pour les groupes d'axe "
-            f"{axes_autres} (v1 : perçages d'axe local Z uniquement).")
 
     # --- 7) Formes planaires : rainure, poche, chanfrein plat, épaulements --
     # Les faces planes ne portent pas de nom de feature dans l'extraction :
@@ -1149,6 +1161,8 @@ def build_cotation_plan(data: dict) -> dict:
         for _dim in list(dimensions):
             if _dim["kind"] != "thread":
                 continue
+            if _dim.get("traversant"):
+                continue  # §77 : filetage traversant — pas de longueur à coter
             _nom57 = _dim.get("nominal_mm")
             if not _nom57:
                 continue
@@ -1563,6 +1577,232 @@ def build_cotation_plan(data: dict) -> dict:
                 "Tôlerie (§72) : les faces de pli ne sont pas des alésages — "
                 "leurs « Ø » sont convertis en rayons intérieurs (R) par pli.")
 
+        # --- §77 : cotation tôlerie utilisable en fabrication -------------
+        # Conventions (revue des pratiques, §77) : épaisseur constante
+        # portée en NOTE (jamais cotée sur les vues), rayons intérieurs
+        # de pli, angles de pli donnés, longueurs de bride mesurées
+        # jusqu'à la TANGENTE du pli (référence atelier/première pression),
+        # et suppression des positions sur axes de plis + épaulements
+        # (références invisibles/illusoires sur une pièce pliée).
+        def _unitaire77(_v77):
+            _n77 = _vec3(_v77)
+            if _n77 is None:
+                return None
+            _l77 = math.sqrt(sum(_x * _x for _x in _n77))
+            return tuple(_x / _l77 for _x in _n77) if _l77 > 1e-12 else None
+
+        _plis77: dict[str, list] = {}
+        for _f77 in cylindres:
+            # §77 : vrais plis uniquement (le Coin-brisé/BreakCorner est
+            # un rayon de coin en plan, pas une bride — terrain test5).
+            _tp77 = str(_f77.get("source_feature_type") or "")
+            _np77 = str(_f77.get("source_feature_name") or "").lower()
+            if _tp77 in ("SketchBend", "OneBend") or (
+                    _tp77 != "BreakCorner" and "pli" in _np77):
+                _plis77.setdefault(str(_f77.get("source_feature_name") or ""), []).append(_f77)
+        _epaisseurs77 = []
+        _angles77: list[float] = []
+        _tangentes77: list[tuple] = []
+        _brides77: list[tuple] = []
+        _cles_bride77: set = set()
+        _coins77 = [(float(min_mm[0]) if _s77 == 0 else float(max_mm[0]),
+                     float(min_mm[1]) if _t77 == 0 else float(max_mm[1]),
+                     float(min_mm[2]) if _u77 == 0 else float(max_mm[2]))
+                    for _s77 in (0, 1) for _t77 in (0, 1) for _u77 in (0, 1)]
+        for _faces_p77 in _plis77.values():
+            _rs77 = [r for r in (_rayon_face72(_f) for _f in _faces_p77) if r]
+            if _rs77 and max(_rs77) - min(_rs77) > 0.05:
+                _epaisseurs77.append(max(_rs77) - min(_rs77))
+        for _feat77, _faces_p77 in sorted(_plis77.items()):
+            _fi77 = min(_faces_p77, key=lambda _f: (_rayon_face72(_f) or 1e18))
+            _ri77 = _rayon_face72(_fi77)
+            _a77 = _unitaire77(_fi77.get("axis"))
+            _o77 = _vec3(_fi77.get("origin_mm"))
+            if _ri77 is None or _a77 is None or _o77 is None:
+                continue
+            _box77 = _fi77.get("face_box_size_mm") or []
+            _ax77 = max(range(3), key=lambda _k: abs(_a77[_k])) if len(_box77) == 3 else None
+            _larg77 = float(_box77[_ax77] or 0.0) if _ax77 is not None else 0.0
+            _vus77: dict[float, tuple] = {}
+            for _pl77 in planaires:
+                _n77 = _unitaire77(_pl77.get("normal"))
+                _po77 = _vec3(_pl77.get("origin_mm"))
+                if _n77 is None or _po77 is None:
+                    continue
+                if abs(_dot(_n77, _a77)) > 0.02:
+                    continue
+                _off77 = _dot(_n77, _po77)
+                if abs(abs(_dot(_n77, _o77) - _off77) - _ri77) > max(0.05, 0.03 * _ri77):
+                    continue
+                _k77 = round(_off77, 2)
+                if _k77 not in _vus77 or float(_pl77.get("area_m2") or 0) > float(_vus77[_k77][0].get("area_m2") or 0):
+                    _vus77[_k77] = (_pl77, _n77, _off77)
+            _plans77 = sorted(_vus77.values(),
+                              key=lambda _t: -float(_t[0].get("area_m2") or 0))[:2]
+            if len(_plans77) == 2:
+                _ang77 = 180.0 - math.degrees(math.acos(min(1.0, abs(_dot(_plans77[0][1], _plans77[1][1])))))
+                if 5.0 < _ang77 < 179.0:
+                    _angles77.append(round(_ang77, 1))
+            for (_pl77, _n77, _off77) in _plans77:
+                _po77 = _vec3(_pl77.get("origin_mm"))
+                if _po77 is None:
+                    continue
+                _sgn77 = 1.0 if (_off77 - _dot(_n77, _o77)) >= 0 else -1.0
+                _np77 = tuple(_n77[_k] - _dot(_n77, _a77) * _a77[_k] for _k in range(3))
+                _lnp77 = math.sqrt(sum(_x * _x for _x in _np77))
+                if _lnp77 < 1e-9:
+                    continue
+                _np77 = tuple(_x / _lnp77 for _x in _np77)
+                _axt77 = _dot(_a77, tuple(_po77[_k] - _o77[_k] for _k in range(3)))
+                _O77 = tuple(_o77[_k] + _axt77 * _a77[_k] for _k in range(3))
+                _T77 = tuple(_O77[_k] + _sgn77 * _ri77 * _np77[_k] for _k in range(3))
+                # Sens de la bride : de la tangente vers l'intérieur de la
+                # face plane (son origine est un point de la face).
+                _v77 = tuple(_po77[_k] - _T77[_k] for _k in range(3))
+                _u77 = tuple(_v77[_k] - _dot(_v77, _a77) * _a77[_k] for _k in range(3))
+                _lu77 = math.sqrt(sum(_x * _x for _x in _u77))
+                if _lu77 < 1e-9:
+                    continue
+                _u77 = tuple(_x / _lu77 for _x in _u77)
+                _uf77 = _u77
+                _sgnc77 = 1.0
+                for _x77 in _n77:
+                    if abs(_x77) > 1e-9:
+                        _sgnc77 = 1.0 if _x77 > 0 else -1.0
+                        break
+                _cle_pl77 = (tuple(round(_sgnc77 * _x, 3) for _x in _n77),
+                             round(_sgnc77 * _off77, 2))
+                _tangentes77.append((_cle_pl77, _T77, _uf77, _fi77, _a77,
+                                     float(_pl77.get("area_m2") or 0) * 1e6,
+                                     _larg77, _po77))
+        if not _epaisseurs77:
+            # Repli : plus petite distance entre plans parallèles distincts.
+            _par72: dict[tuple, list] = {}
+            for _pl77 in planaires:
+                _n77 = _unitaire77(_pl77.get("normal"))
+                _po77 = _vec3(_pl77.get("origin_mm"))
+                if _n77 is None or _po77 is None:
+                    continue
+                _sgn72 = 1.0
+                for _x72 in _n77:
+                    if abs(_x72) > 1e-9:
+                        _sgn72 = 1.0 if _x72 > 0 else -1.0
+                        break
+                _nc77 = tuple(_sgn72 * _x for _x in _n77)
+                _par72.setdefault(tuple(round(_x, 3) for _x in _nc77), []).append(_dot(_nc77, _po77))
+            _gaps72 = []
+            for _offs72 in _par72.values():
+                _o72s = sorted(set(round(_o, 3) for _o in _offs72))
+                _gaps72 += [_o72s[_i + 1] - _o72s[_i] for _i in range(len(_o72s) - 1)
+                            if 0.1 < _o72s[_i + 1] - _o72s[_i] <= 8.0]
+            if _gaps72:
+                _epaisseurs77.append(min(_gaps72))
+        # Longueur de bride : les faces planes n'ont ni centroïde ni
+        # contour dans l'extraction (origin_mm = point de la surface
+        # infinie) — on utilise la surface de la bride tangentée :
+        # longueur = surface / étendue le long de l'axe du pli (boîte de
+        # la face de pli), exacte pour une bride rectangulaire, moyenne
+        # sinon. Direction = normale à la bride dans le plan du profil,
+        # signe validé par inclusion dans la bbox modèle (repli : signe
+        # vers le point de face). Le dézoom bbox (§77, 1re version :
+        # rayons depuis les coins de la bbox) donnait des longueurs
+        # fantômes hors pièce — abandonné.
+        for (_cle_pl77, _T77, _uf77, _fi77, _a77, _aire77, _extent77,
+             _vert77) in _tangentes77:
+            if _extent77 < 1.0 or _aire77 <= 0:
+                continue
+            _L77 = _aire77 / _extent77
+            if _L77 < 3.0:
+                continue
+            # _uf77 = direction tangent->point de face : on la projette
+            # perpendiculairement à l'axe du pli pour la direction de bride.
+            _u77 = tuple(_uf77[_k] - _dot(_uf77, _a77) * _a77[_k] for _k in range(3))
+            _u77 = _unitaire77(_u77)
+            if _u77 is None:
+                continue
+            _dans77 = []
+            for _sgn77 in (1.0, -1.0):
+                _E77 = tuple(_T77[_k] + _sgn77 * _L77 * _u77[_k] for _k in range(3))
+                if all(float(min_mm[_k]) - 1.0 <= _E77[_k] <= float(max_mm[_k]) + 1.0
+                       for _k in range(3)):
+                    _dans77.append((_sgn77, _E77))
+            if not _dans77:
+                continue
+            if len(_dans77) == 2:
+                _sgn77 = 1.0 if _dot(_u77, tuple(_vert77[_k] - _T77[_k]
+                                                  for _k in range(3))) >= 0 else -1.0
+                _E77 = tuple(_T77[_k] + _sgn77 * _L77 * _u77[_k] for _k in range(3))
+            else:
+                _sgn77, _E77 = _dans77[0]
+            _u77 = tuple(_sgn77 * _x for _x in _u77)
+            if _cle_pl77 in _cles_bride77:
+                continue
+            _cles_bride77.add(_cle_pl77)
+            _brides77.append((_L77, _T77, _E77, _u77, _fi77))
+        # §77 : une même bride vue par ses deux surfaces (intérieure
+        # tangentée à un pli, extérieure à l'autre) -> segments
+        # parallèles, même longueur, distants de l'épaisseur : garder
+        # un seul (la première occurrence).
+        _t_ded77 = (sorted(_epaisseurs77)[len(_epaisseurs77) // 2]
+                    if _epaisseurs77 else 0.0)
+        _ded77: list = []
+        for _b77 in _brides77:
+            _L77, _T77, _E77, _u77, _fi77 = _b77
+            _dup77 = False
+            for (_L2_77, _T2_77, _E2_77, _u2_77, _f2_77) in _ded77:
+                if abs(_L77 - _L2_77) > 0.6 or abs(abs(_dot(_u77, _u2_77)) - 1.0) > 0.01:
+                    continue
+                _w77 = tuple(_T77[_k] - _T2_77[_k] for _k in range(3))
+                _dist77 = math.sqrt(max(
+                    0.0, sum(_x * _x for _x in _w77) - _dot(_w77, _u2_77) ** 2))
+                if _dist77 <= _t_ded77 + 0.6:
+                    _dup77 = True
+                    break
+            if not _dup77:
+                _ded77.append(_b77)
+        _brides77 = _ded77
+        for (_L77, _T77, _E77, _u77, _fi77) in _brides77:
+            dimensions.append({
+                "kind": "sheet_flange", "axis": axe_local_dom(_u77),
+                "value_mm": round(_L77, 4),
+                "label": f"Longueur de bride {_fmt_cote(_L77)}",
+                "entities": [_fi77.get("face_id")],
+                "points_mm": [list(_T77), list(_E77)],
+                "points_variantes_mm": [[list(_T77), list(_E77)], [list(_E77), list(_T77)]],
+                "measure_dir_mm": list(_u77),
+            })
+
+        def _que_pli77(_d77):
+            _ids77 = _d77.get("entities") or []
+            return bool(_ids77) and all(
+                _face_pli72(_faces_map72.get(_e77)) for _e77 in _ids77)
+
+        dimensions = [d for d in dimensions if not (
+            (d.get("kind") in ("position", "spacing") and _que_pli77(d))
+            or d.get("kind") == "shoulder_pos")]
+        if _epaisseurs77:
+            _epaisseurs77.sort()
+            _ep77 = _epaisseurs77[len(_epaisseurs77) // 2]
+            _txt77 = f"Tôlerie ép. {_fmt(_ep77)}"
+            _ris77 = sorted({_rayon_face72(min(_fs77, key=lambda _f: (_rayon_face72(_f) or 1e18)))
+                             for _fs77 in _plis77.values()})
+            _ris77 = [_r for _r in _ris77 if _r]
+            if _ris77:
+                _txt77 += " — plis R" + "/R".join(_fmt(_r) for _r in _ris77)
+            _angs77 = sorted(set(_angles77))
+            if _angs77:
+                _txt77 += " à " + "°/".join(_fmt(_a) for _a in _angs77) + "°"
+            dimensions.append({
+                "kind": "sheet_note", "axis": "X", "value_mm": 0.0,
+                "view": None, "entities": [], "label": _txt77,
+                "profile_note_text": _txt77,
+            })
+        notes.append(
+            "Tôlerie (§77, conventions fabricant) : épaisseur + rayons/angles "
+            "de pli en note sur le plan, longueurs de bride jusqu'à la "
+            "tangente du pli ; positions sur axes de plis et épaulements "
+            "retirés (références inutilisables en atelier).")
+
     notes.append("Vue de pose de chaque cote : à déterminer en session "
                  "SolidWorks (matrices modèle→vue absentes des JSON d'extraction).")
 
@@ -1593,6 +1833,7 @@ def render_plan_text(plan: dict) -> str:
 
     section("Encombrements", "overall")
     section("Profilé (bulle)", "profile_note")
+    section("Note tôlerie", "sheet_note")
     _diams = [d for d in dims if d["kind"] in ("diameter", "diameter_profil")]
     if _diams:
         _vals: dict[str, tuple[float, int]] = {}
@@ -1606,6 +1847,7 @@ def render_plan_text(plan: dict) -> str:
     section("Chanfreins", "chamfer")
     section("Congés", "radius")
     _formes = [d for d in dims if d["kind"] in (
+        "sheet_flange",
         "slot_width", "pocket_depth", "pocket_size", "pocket_gap",
         "chamfer_flat", "shoulder_pos", "turned_segment", "thread_length",
         "radial_hole_pos", "radial_hole_depth", "flat_width", "flat_height")]

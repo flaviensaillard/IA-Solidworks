@@ -1347,10 +1347,32 @@ def _nettoie_appel(dim):
             return disp.GetText(i) or ""
         except Exception:
             return ""
+    mod = False
+    # §77 (point 2, demande utilisateur) : usinage traversant (perçage,
+    # taraudage, Ø, R...) — on ne mentionne JAMAIS « à travers tout »
+    # sur le plan (« Ø10 A TRAVERS TOUT » terrain test5 : texte d'appel
+    # natif SolidWorks). Nettoyage de TOUTES les parties, sans condition
+    # de désignation de filetage.
+    _pat_trav77 = re.compile(
+        r"\s*[-\u2013\u2014]?\s*(?:[\u00e0a]\s*travers\s*tout|traversant"
+        r"|thru\s*all|through\s*all)\b", re.IGNORECASE)
+    for _idx77 in (1, 2, 3, 4):
+        _t77 = _get(_idx77)
+        if not _t77:
+            continue
+        _tn77 = _pat_trav77.sub("", _t77)
+        _tn77 = re.sub(r" {2,}", " ", _tn77).strip()
+        if _tn77.endswith(("-", "\u2013", "\u2014")):
+            _tn77 = _tn77[:-1].strip()
+        if _tn77 != _t77:
+            try:
+                disp.SetText(_idx77, _tn77)
+                mod = True
+            except Exception:
+                pass
     p1 = _get(1)
     if not re.search(r"(^|\s)(M\d|G\d|Tr\d|B\d|R\d)", p1):
-        return False
-    mod = False
+        return mod
     p1n = re.sub(r"\s*-\s*6[HhGg]\b", "", p1)
     if p1n != p1:
         try:
@@ -1634,6 +1656,17 @@ def _note_texte(model, vue, point_mm, texte: str) -> bool:
         if norme > 1e-9:
             nx = float(f[0]) + dx / norme * 0.015
             ny = float(f[1]) + dy / norme * 0.015
+    # §77 (terrain test1, lot Cotation-2) : activer la vue CIBLE avant
+    # InsertNote. Sans cela la note naît dans la vue active du moment
+    # (la dernière traitée) ; SetPosition la laissait hors de sa vue
+    # hôte -> invisible sur la feuille exportée (PNG), alors que le
+    # journal disait « posée » et que l'analyseur retrouvait le texte.
+    _nom_vue77 = vue.get("nom") if isinstance(vue, dict) else None
+    if _nom_vue77:
+        try:
+            _active_vue(model, _nom_vue77, force=True)
+        except Exception:
+            pass
     model = _late(model)
     try:
         _clear(model)
@@ -1643,14 +1676,26 @@ def _note_texte(model, vue, point_mm, texte: str) -> bool:
         return False
     if note is None:
         return False
-    try:  # la note existe : la placer pres du trou si possible
+    try:  # la note existe : la placer pres du trou, puis RELIRE (§77)
         an = _late(note).GetAnnotation()
         if an is not None:
             an = _late(an)
-            _flag_members(an, "SetPosition")
+            _flag_members(an, "SetPosition", "GetPosition")
             an.SetPosition(float(nx), float(ny), 0.0)
+            # §77 : garde-fou position relue (même philosophie que la
+            # valeur relue des cotes) — si GetPosition diverge de la
+            # cible (>20 mm), la note est hors feuille : ÉCHEC propre
+            # pour essayer le candidat suivant, jamais de faux « posée ».
+            try:
+                _pr77 = an.GetPosition()
+                if _pr77 is not None and len(_pr77) >= 2:
+                    if (abs(float(_pr77[0]) - float(nx)) > 0.02
+                            or abs(float(_pr77[1]) - float(ny)) > 0.02):
+                        return False
+            except Exception:
+                pass
     except Exception:
-        pass
+        return False
     _pause(0.25)
     return True
 

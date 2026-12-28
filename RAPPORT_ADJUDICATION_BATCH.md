@@ -2889,3 +2889,108 @@ adapté (capture 5000 px, PNG final 3000 px) ; suites 59-62/69/71/
 du dépôt — `test_pose70/72` se sautent proprement (exit 0,
 message explicite) quand les données terrain sont absentes ;
 revérifiées vertes avec les données restaurées localement.
+
+## §77 — Lot Cotation-2 audité ; tôlerie fabricant, « traversant » jamais mentionné, bulle profilé vérifiée
+
+**Contexte.** Lot terrain méthode 2 poussé par l'utilisateur
+(`Cotation-2/`, 5 plans) : **56 cotes posées / 43 non posées**
+(test1 3/3, test2 10/8, test3 17/2, test4 17/21, test5 9/9).
+Audit complet (journaux + findings `_apres_pose.json` + PNG lus) :
+
+- **Nettoyage §70 exercé 0 fois** : aucun des 5 plans ne contient
+  de doublon désigné (`a_supprimer`) après pose — le nettoyage
+  n'a rien eu à supprimer sur ce lot (inoffensif, non démontré).
+- test3 : 0 finding après pose ; 2 non-posées = garde-fou valeur
+  relue (pocket Y 44 relue 42 ; pocket_gap 3 relue 8, cotes
+  supprimées — comportement voulu).
+- test1 : bulle « UPE 140 » déclarée posée, mais **absente du
+  PNG** (voir point 3) ; Ø30 + positions 30/50 en sélection
+  impossible (anti-grind §72 après 8 variantes) ; Ø parasite de
+  la rainure 8 non retiré.
+- test5 (tôlerie) : le grief utilisateur est confirmé visuellement
+  — seules cotes bleues : 66,23 / 9 / R3×2 / 50 / Ø10, mentions
+  « R5 A TRAVERS TOUT » et « Ø10 A TRAVERS TOUT » ; aucun angle
+  de pli, aucune longueur de bride, aucune position de trou.
+
+**Point 1 — tôlerie utilisable en fabrication** (conventions
+revues : vues formées directrices ; épaisseur en note unique,
+jamais cotée sur les vues ; par pli : rayon intérieur + angle +
+longueurs de bride jusqu'à la tangente ; positions de trous
+depuis les faces voisines sur le formé ; flat pattern en
+référence seulement — non généré ici). Dans `cotation_plan.py` :
+note `sheet_note` « Tôlerie ép. 3 — plis R3 à 90°/140° »
+(épaisseur = écart R extérieur/intérieur des plis, repli =
+plus petit écart entre plans parallèles ; angles lus entre les
+planes tangentées aux cylindres de pli) ; cotes `sheet_flange`
+« Longueur de bride » tangente → bord libre (longueur = surface
+de la bride / étendue le long de l'axe du pli — les faces planes
+n'ont ni centroïde ni contour dans l'extraction ; signe validé
+par inclusion dans la bbox modèle ; déduplication
+intérieur/extérieur de la même tôle) ; suppression des
+positions/espacements dont toutes les faces viennent d'un pli
+et des `shoulder_pos` en tôlerie. Les vrais plis seuls
+(`SketchBend`/`OneBend` — le Coin-brisé est un rayon de coin,
+pas une bride). Test5 : 4 brides (63,42 / 42,91 / 77,18 /
+13,74), note ép./R/angles, Ø10 ×2. En parallèle, les positions
+de centres sont désormais générées pour les groupes d'axe
+local X/Y (v1 : Z uniquement) — les trous Ø10 sur brides ont
+leurs positions ; test1 gagne les positions des trous Ø24 du
+profilé (6 → 12 cotes). Test3 inchangé (19, référence intacte),
+test2 inchangé (16). Analyseur : plus de
+`HOLE_POSITION_MISSING` ni de `DIM_VALUE_MISMATCH` pour les
+groupes de plis (« la position d'un pli n'est pas une cote de
+fabrication »).
+
+**Point 2 — traversant = rien à mentionner.** `end_condition`
+SW 1 (ThroughAll) force `depth_mm=None` et `traversant=True`
+dans le plan (plus de longueur de filetage ni `<HOLE-DEPTH>` —
+le littéral HoleWizard traversant ne garde que la
+désignation) ; l'analyseur ne réclame plus de longueur pour
+ces filetages. `_nettoie_appel` (pose) retire « à travers
+tout / traversant / thru all / through all » de TOUTES les
+parties de texte des appels natifs (le « Ø10 A TRAVERS TOUT »
+du terrain venait de l'appel SolidWorks, pas d'un littéral
+Alice — grep confirmé), sans condition de désignation ;
+le nettoyage « - 6H »/`<MOD-DIAM>` (§63) est inchangé.
+
+**Point 3 — bulle profilé posée ET vérifiée.** Cause terrain
+test1 : `_note_texte` créait la note dans la vue active du
+moment (jamais activée) et avalait tout échec de
+`SetPosition` — note hors feuille, journal « posée »,
+analyseur satisfait par le texte, PNG muet. Correctif :
+`_active_vue(..., force=True)` sur la vue cible avant
+`InsertNote`, puis **relecture** `GetPosition()` vs cible
+(tolérance 20 mm) — divergence = échec propre, candidat
+suivant essayé, plus de faux succès (même philosophie que la
+valeur relue des cotes).
+
+**Cotation 1 ou 2 à terme ?** Le lot tranche peu : builds
+différents entre les deux lots, et le nettoyage §70 n'a rien
+supprimé faute de doublon désigné. Le raisonnement borne le
+risque : le nettoyage ne supprime que des doublons EXACTS
+désignés par l'analyseur du plan réellement posé, par nom,
+avec ré-extraction — il ne peut pas retirer une cote unique
+correcte, et un échec de suppression laisse le plan intact
+(journalisé). Or les doublons exacts sont le défaut
+structurel des géométries répétitives (test4 : 8 rainures de
+8 identiques) et la surcotation est un motif de refus
+atelier. **Verdict : Cotation 2 à terme**, une fois §77
+revalidé terrain ; Cotation 1 reste le filet pour un plan
+sensible non reproductible. Le vrai risque de fiabilité reste
+la pose (sélections impossibles test1/test4, valeurs relues
+divergentes test3) — commun aux deux méthodes. Le bénéfice du
+nettoyage reste à démontrer sur un plan porteur d'un doublon
+exact après pose.
+
+**Vérification.** `tests/test_pose77.py` (nouveau, données
+`Cotation-2/`) : brides/note/positions test5, aucun label
+« travers », borgnes test2 inchangés, nettoyage
+« A TRAVERS TOUT/THRU ALL » sur faux appels, bulle (activation
+vue + relecture, cas SetPosition ignoré → False), analyseur
+test5 sans findings de plis. Suites 59-62/69/71/73/74/75/77
+vertes ; 70/72 sautées proprement (données hors dépôt).
+Restes connus : 2 refus valeur-relue test3 à investiguer
+terrain ; positions X du groupe Extru.1 et profondeur
+Coin-brisé1 Z encore signalées sur test5 (analyseur) ;
+sélection impossible Ø30/positions test1 et positions test4
+(pose, inchangé) ; diamètre parasite rainure test1.

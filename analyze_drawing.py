@@ -2448,6 +2448,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         _ctd = _thread_nominal_mm(_ct)
         if not _desig_ct or _ctd is None:
             continue
+        # §77 : filetage traversant (end_condition SW 1 = ThroughAll) —
+        # aucune longueur à coter, on ne réclame rien.
+        if _ct.get("end_condition") == 1:
+            continue
         _face = None
         for _c in cylinders:
             if (
@@ -3306,7 +3310,18 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if _d_key in checked_pos_diams:
                 continue
             checked_pos_diams.add(_d_key)
-            if _missing_axes:
+            # §77 (tôlerie) : la « position » d'un pli (son axe) n'est pas
+            # une cote de fabrication — ne rien réclamer pour les groupes
+            # dont toutes les faces viennent d'un pli (SketchBend/
+            # OneBend/BreakCorner ou nom pli/bend).
+            def _face_pli77(_f77):
+                _t77 = str(_f77.get("source_feature_type") or "")
+                _n77 = str(_f77.get("source_feature_name") or "").lower()
+                return (_t77 in ("SketchBend", "OneBend", "BreakCorner")
+                        or "pli" in _n77 or "bend" in _n77)
+            _pli_only77 = bool(_it["group"]) and all(
+                _face_pli77(_f77) for _f77 in _it["group"])
+            if _missing_axes and not _pli_only77:
                 # X/Y/Z reporting style (user ruling): label + local frame,
                 # never the missing cote values.
                 _fname_it = ""
@@ -3336,8 +3351,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     "_feature": _lbl,
                     "_pos": _pl,
                 })
-            else:
+            elif not _pli_only77:
                 # Incohérence (Q4): the values ARE the finding — keep them.
+                # (§77 : jamais pour un groupe de pli — le R coté au plan
+                # se compare au rayon, pas au Ø du cylindre de pli.)
                 # "usinage" only when we KNOW the feature is not HoleWzd;
                 # unknown type (old extraction) keeps the legacy "perçage".
                 _src_t = _it["src_t"]
