@@ -38,7 +38,7 @@ def charge_src(stem):
 if _SRC_OK:
     # ---------- 1) types de pièce + règles branchées ----------
     p1 = cplan.build_cotation_plan(charge_src("pièce test 1"))
-    assert p1["type_piece"] == "profilé", p1.get("type_piece")
+    assert p1["type_piece"] == "soudé", p1.get("type_piece")  # §80 : vocabulaire atelier
     ids_pos1 = {i for d in p1["dimensions"]
                 if d["kind"] in ("position", "spacing")
                 for i in (d.get("entities") or [])}
@@ -46,7 +46,7 @@ if _SRC_OK:
     assert "cyl_0004" in ids_pos1, "positions de rainure (usinage) perdues"
     assert any(d["kind"] == "profile_note" for d in p1["dimensions"])
     txt1 = cplan.render_plan_text(p1)
-    assert "Type de pièce : profilé" in txt1, txt1[:300]
+    assert "Type de pièce : soudé" in txt1, txt1[:300]  # §80
 
     p2 = cplan.build_cotation_plan(charge_src("pièce test 2"))
     assert p2["type_piece"] == "tournage", p2.get("type_piece")
@@ -55,7 +55,7 @@ if _SRC_OK:
     assert ov2["X"].get("texte_all") is None, "l'axial ne porte jamais le Ø"
 
     p3 = cplan.build_cotation_plan(charge_src("pièce test 3"))
-    assert p3["type_piece"] == "prismatique", p3.get("type_piece")
+    assert p3["type_piece"] == "fraisage", p3.get("type_piece")  # §80 (ex-prismatique)
     assert len(p3["dimensions"]) == 19, len(p3["dimensions"])  # référence intacte
 
     p5 = cplan.build_cotation_plan(charge_src("pièce test 5"))
@@ -102,6 +102,7 @@ _src_pose = open(os.path.join(_RAC, "cotation_pose.py"), encoding="utf-8").read(
 assert '"sheet_flange"' in _src_pose, "sheet_flange absent du dispatch"
 assert 'elif kind == "sheet_note":' in _src_pose, "branche sheet_note absente"
 assert "centre_vue=True" in _src_pose, "bulle centre_vue absente"
+assert "[pose] type de pièce" in _src_pose, "journal type de pièce absent (§80)"
 print("dispatch §79 : sheet_flange/sheet_note OK")
 
 

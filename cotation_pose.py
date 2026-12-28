@@ -1932,6 +1932,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     frame = plan.get("frame") or {}
     axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
     centre_bbox = [(bbox_min[i] + bbox_max[i]) / 2.0 for i in range(3)]
+    if plan.get("type_piece"):  # §80 : type détecté par le plan (§79)
+        journal.append(f"[pose] type de pièce : {plan['type_piece']}")
     rangs: dict[tuple, int] = {}
 
     def rang_suivant(nom_vue, kind):

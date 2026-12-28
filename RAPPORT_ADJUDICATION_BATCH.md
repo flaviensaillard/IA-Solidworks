@@ -3098,3 +3098,18 @@ lisibilité des textes superposés test4 (placement automatique
 SolidWorks, hors portée sandbox) ; profondeurs M6/M4 toujours
 dépendantes des thread_length en sélection impossible en
 coupe sur test2.
+
+## §80 — Types de pièce au vocabulaire atelier : soudé / tôlerie / tournage / fraisage
+
+Réponse à la question utilisateur (« Alice détecte le type de
+pièce ? soudé, tôlerie, tournage, fraisage… ») : oui depuis
+§79, libellés alignés §80 sur son vocabulaire — **tôlerie**
+(features de pli SketchBend/OneBend) > **soudé** (construction
+soudée `is_weldment`) > **tournage** (pièce de révolution §57)
+> **fraisage** (prismatique, par défaut). Le sous-cas « soudé
+à profilés standards » reste distingué en interne
+(`_profils79` : bulle §72, positions des trous de profilé
+retirées §79). Le type est exposé dans le résumé du plan
+(« Type de pièce : … ») et journalisé au démarrage de la pose
+(`[pose] type de pièce : …`). `test_pose79` mis à jour — vert
+avec et sans sources modèle.

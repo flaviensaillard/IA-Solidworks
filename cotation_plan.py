@@ -217,17 +217,19 @@ def build_cotation_plan(data: dict) -> dict:
                 _axe57 = _e57
                 _pt57 = _groupe57["point"]
 
-    # --- §79 : type de pièce (demande utilisateur) ------------------------
-    # tôlerie (features de pli) > profilé (mécano-soudé + profilés
-    # standards) > tournage (révolution §57) > prismatique (fraisage).
-    # Exposé dans le plan et le résumé ; les règles propres à chaque
-    # type y référencent (positions de profilé, Ø d'encombrement...).
+    # --- §79/§80 : type de pièce (demande utilisateur) --------------------
+    # Vocabulaire atelier : tôlerie (features de pli) > soudé
+    # (construction soudée) > tournage (révolution §57) > fraisage
+    # (prismatique, par défaut). _profils79 = sous-cas du soudé à
+    # profilés standards (bulle §72, positions retirées §79).
+    # Exposé dans le plan, le résumé et le journal de pose.
+    _profils79 = bool(mg.get("is_weldment") and mg.get("profile_names"))
     _type_piece79 = (
         "tôlerie" if any(str(f.get("source_feature_type") or "")
                          in ("SketchBend", "OneBend") for f in cylindres)
-        else "profilé" if (mg.get("is_weldment") and mg.get("profile_names"))
+        else "soudé" if mg.get("is_weldment")
         else "tournage" if _tourne57
-        else "prismatique")
+        else "fraisage")
 
     def _dist_pt_axe57(pt) -> float:
         if not _tourne57:
@@ -521,7 +523,7 @@ def build_cotation_plan(data: dict) -> dict:
     _pos77 = [g for g in groupes
               if not all(_est_conge_cylindre(f) for f in g["faces"])
               and not any(g is _rg for _rg in _radial57)]
-    if _type_piece79 == "profilé":
+    if _profils79:  # §80 : sous-cas profilé standard du type soudé
         # §79 : les trous venus du profilé standard (fournis percés par
         # le fournisseur) ne sont pas cotés — ni Ø (§72) ni positions
         # (terrain test1 : le « 17 » sur la coupe donnait l'impression
