@@ -61,12 +61,12 @@ _ex104 = [["lin", 30.0, "vue1", "X"], ["lin", 180.0, "vue1", "X"],
           ["lin", 75.0, "coupe", "Y"], ["lin", 105.0, "coupe", "Y"],
           ["lin", 21.0, "coupe", "Y"], ["lin", 35.0, "vue4", "Z"]]
 _c = cp._cibles_suppression92(_PLAN104, _ex104)
-assert _c == [2, 4, 6, 7, 8], _c
+assert _c == [1, 4, 6, 7, 8], _c  # §107 : 180 (datum opposé) part, 210 gardé
 # sans le 90 (centre non couvert) : 75/105 restent ; le reste suit
 _ex104b = [_e for _i, _e in enumerate(_ex104) if _i != 5]
 _c2 = cp._cibles_suppression92(_PLAN104, _ex104b)
-assert _c2 == [2, 4, 7], _c2  # indices décalés : 210, 140coupe, 21
-# sans le 180 : l'encombrement 210 reste (pas de paire complète)
+assert _c2 == [1, 4, 7], _c2  # indices décalés : 180, 140coupe, 21
+# sans le 180 : rien ne change pour le 210 (gardé dans tous les cas §107)
 _ex104c = [_e for _i, _e in enumerate(_ex104) if _i != 1]
 _c3 = cp._cibles_suppression92(_PLAN104, _ex104c)
 assert _c3 == [3, 5, 6, 7], _c3  # 210 (idx1) gardé ; 140coupe/75/105/21 ciblés

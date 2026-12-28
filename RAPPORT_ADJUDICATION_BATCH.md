@@ -4387,3 +4387,38 @@ dessous = 140 + 10 + 8 + 20, aucun retour du 210/R12.
 
 Tests : suites **27/27 vertes** (`test_pose105` verrouille
 `importer_model_items=False` sur l'appel mini-plan).
+
+---
+
+## §107 — Le 20 refusé (chaîne de centres non amorcée) et le 210 : garder l'encombrement, supprimer le datum opposé
+
+Run Cotation 1 test1 post-§106 : plan propre (face
+30/180/90/Ø30, coupe = 4, dessous = 140+10+8), plus aucun
+import. Deux restes :
+- le **20 refusé** : « dimension angulaire écartée » — en
+  mini-plan, la position Z35 d'origine n'est pas posée, donc
+  le spacing calcule depuis le bord de la boîte (55 mm) au
+  lieu du centre précédent : création refusée, la largeur 8
+  (branche dédiée) passe ;
+- le **210 réclamé en erreur** par l'analyseur (« longueur
+  de coupe du profilé absente ») : la règle §104 supprimait
+  l'encombrement quand 30+180 étaient présents. Mauvaise
+  cible : la pratique est encombrement + positions depuis
+  UN datum — c'est le 180 (datum opposé) qui est redondant.
+
+**Correctifs §107** :
+- Règle 5' : si l'encombrement O et la position p sont
+  présents nativement (axe lu), la copie O−p est supprimée.
+  Le 210 reste (avec 30 et 140), le 180 part.
+- Amorçage des centres : `poser_cotes(centres_init=...)` —
+  le mini-plan rainure calcule ses centres initiaux depuis
+  les positions du planner sur les cylindres de la rainure,
+  sans les poser ; le spacing 20 part alors du centre Z35.
+
+Tests : `test_pose104` mis à jour (180 ciblé, 210 gardé,
+variantes), `test_pose105` (seed centres) ; suites
+**27/27 vertes**.
+
+Reste connu (inchangé) : alerte analyseur « hors-tout 65 Z »
+(tension §72/analyseur sur l'épaisseur, à trancher) et bulle
+profilé absente en natif-seul (attendu §99).

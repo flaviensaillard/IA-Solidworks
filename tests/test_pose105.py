@@ -84,6 +84,16 @@ _mini105 = cp._plan_rainure99(_PLAN105c)
 assert [d["kind"] for d in _mini105["dimensions"]] == ["slot_width", "spacing"], _mini105
 assert _mini105["dimensions"][1]["value_mm"] == 20.0
 assert cp._plan_rainure99({"dimensions": [{"kind": "overall", "axis": "X", "value_mm": 1.0}]}) is None
+# §107 : amorçage centres depuis la position Z35 (cyl_0004), non posée
+_faces105 = {"cyl_0004": {"origin_mm": [35, 35, -31.88], "axis": [0, 0, 1]},
+             "cyl_0005": {"origin_mm": [35, 55, -31.88], "axis": [0, 0, 1]}}
+_PLAN105d = {"dimensions": [
+    {"kind": "position", "axis": "Z", "value_mm": 35.0, "entities": ["cyl_0004"]},
+    {"kind": "slot_width", "axis": "X", "value_mm": 8.0, "entities": ["cyl_0004", "cyl_0005"]},
+    {"kind": "spacing", "axis": "Z", "value_mm": 20.0, "entities": ["cyl_0005"]},
+]}
+_seed105 = cp._centres_rainure99(_PLAN105d, _faces105)
+assert _seed105["Z"][0] == (35.0, 35.0, -31.88) and _seed105["Z"][1] is _faces105["cyl_0004"], _seed105
 
 _posecall105 = []
 _orig105 = (cp._spike_autodim88, cp._supprime_redondantes92, cp.poser_cotes)
@@ -99,6 +109,7 @@ try:
     assert len(_posecall105) == 1
     _a105, _k105 = _posecall105[0]
     assert _k105.get("spike_autodim") is False and _k105.get("importer_model_items") is False  # §106
+    assert _k105.get("centres_init") == {}  # §107 : faces vides au test wrapper -> seed vide
     assert [d["kind"] for d in _a105[2]["dimensions"]] == ["slot_width", "spacing"]
 finally:
     cp._spike_autodim88, cp._supprime_redondantes92, cp.poser_cotes = _orig105

@@ -3148,9 +3148,12 @@ def _cibles_suppression92(plan, existantes):
     1. encombrement d'un axe dont TOUS les segments sont présents ;
     2. somme de tronçons consécutifs dont tous les tronçons sont présents ;
     3. copie excédentaire d'un segment déjà couvert (doublon inter-vues) ;
-    5. (§104) encombrement couvert par une paire de datums opposés
-       (position p et overall-p présents, axe lu) — terrain : 210
-       avec 30 et 180 (« surcotation » signalée par l'utilisateur).
+    5'. (§107, corrige §104) datum opposé redondant : si
+       l'encombrement O et la position p sont présents, la copie
+       O-p (même point coté depuis l'autre bord) part — on garde
+       encombrement + positions depuis UN datum (terrain : 210
+       gardé avec 30, 180 supprimé ; §104 supprimait le 210, que
+       l'analyseur réclame ensuite en erreur).
     Jamais : une valeur autonome du planner (protégée), une valeur
     gardée du même axe, ni l'encombrement d'un axe incomplet (sauf
     règle 5, qui exige la couverture des deux bords). Tolérances :
@@ -3306,17 +3309,21 @@ def _cibles_suppression92(plan, existantes):
                     break
             if _sup:
                 break
-            if _ch["overall"] is not None and abs(_v - _ch["overall"]) <= _tol_somme:
-                # 5. paire de datums opposés : p et overall-p présents
+            if _ch["overall"] is not None:
+                # 5'. datum opposé : candidat ≈ overall - p alors que
+                # l'encombrement et p sont présents -> le candidat part
                 # (axe lu sur au moins une des trois cotes — sinon le
                 # repli valeur seule confondrait les axes, §101).
                 for _p in _ch.get("positions") or []:
-                    if _p <= _tol_seg or _ch["overall"] - _p <= _tol_seg:
+                    _opp = _ch["overall"] - _p
+                    if _p <= _tol_seg or _opp <= _tol_seg:
                         continue
+                    if abs(_v - _opp) > _tol_somme or _valeur_dans(_v, _garde):
+                        continue
+                    _jo, _ao = _present(_ch["overall"], _axe, _j)
                     _j1, _a1 = _present(_p, _axe, _j)
-                    _j2, _a2 = _present(_ch["overall"] - _p, _axe, _j)
-                    _connu = (_ax_c == _axe) or (_a1 == _axe) or (_a2 == _axe)
-                    if _connu and _j1 is not None and _j2 is not None and _j1 != _j2:
+                    _connu = (_ax_c == _axe) or (_ao == _axe) or (_a1 == _axe)
+                    if _connu and _jo is not None and _j1 is not None and _j1 != _jo:
                         _sup = True
                         break
                 if _sup:
@@ -3574,7 +3581,7 @@ def _spike_autodim88(model, vues, journal) -> int:
     return _ok88
 
 
-def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None, spike_autodim: bool = False, importer_model_items: bool = True) -> None:
+def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None, spike_autodim: bool = False, importer_model_items: bool = True, centres_init: dict = None) -> None:
     frame = plan.get("frame") or {}
     axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
     centre_bbox = [(bbox_min[i] + bbox_max[i]) / 2.0 for i in range(3)]
@@ -3731,7 +3738,10 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             echec(cote, raison)
         return False, detail
 
-    centres_precedents: dict[str, tuple] = {}  # axe local -> dernier centre (positions)
+    # axe local -> dernier centre (positions) ; §107 : amorçable
+    # (mini-plan rainure : le spacing part du centre de la position
+    # d'origine NON posée, sinon il calcule depuis le bord -> refus)
+    centres_precedents: dict[str, tuple] = dict(centres_init or {})
     for cote in plan.get("dimensions") or []:
         kind = cote.get("kind")
         _dl_holder84[0] = time.monotonic() + _BUDGET_COTE_S  # §84 : budget par cote, toutes vues/tentatives confondues
@@ -4717,6 +4727,37 @@ def _plan_rainure99(plan):
     return {"frame": (plan or {}).get("frame") or {}, "dimensions": _sel}
 
 
+def _centres_rainure99(plan, faces):
+    """§107 : centres initiaux (axe -> (centre, face)) pour les
+    spacings du mini-plan rainure, lus depuis les positions du
+    planner sur les cylindres de la rainure — positions NON posées
+    (amorçage de la chaîne des centres de la pose, cf. spacing §58).
+    """
+    _dims = [c for c in (plan or {}).get("dimensions") or [] if isinstance(c, dict)]
+    _slot_ent = set()
+    for _c in _dims:
+        if str(_c.get("kind") or "") == "slot_width":
+            _slot_ent |= set(_c.get("entities") or [])
+    _seed = {}
+    if not _slot_ent:
+        return _seed
+    for _c in _dims:
+        if str(_c.get("kind") or "") != "position":
+            continue
+        for _eid in _c.get("entities") or []:
+            if _eid not in _slot_ent:
+                continue
+            _f = (faces or {}).get(_eid)
+            if _f is not None and _f.get("origin_mm"):
+                try:
+                    _seed[str(_c.get("axis") or "")] = (
+                        tuple(float(x) for x in _f["origin_mm"]), _f)
+                except Exception:
+                    pass
+                break
+    return _seed
+
+
 def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
                   bbox_max=None, sauvegarde=None) -> int:
     """§99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
@@ -4739,7 +4780,8 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
         journal.append("[rainure §105] remplacement des rayons de bout de rainure par la largeur du planner (et sa longueur entre centres)")
         poser_cotes(model, vues, _mini99, faces, bbox_min, bbox_max, journal,
                     sauvegarde=sauvegarde, spike_autodim=False,
-                    importer_model_items=False)  # §106 : AUCUN import Model Items en natif-seul
+                    importer_model_items=False,  # §106 : AUCUN import Model Items en natif-seul
+                    centres_init=_centres_rainure99(plan, faces))  # §107 : spacing depuis le centre d'origine
     return _n
 
 
