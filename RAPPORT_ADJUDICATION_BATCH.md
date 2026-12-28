@@ -3738,3 +3738,38 @@ angulaire écartée §87 — deux échecs de sélection nouveaux au
 run spike, à suivre), temps de pose effondré, et plan final
 comparé au PNG §87 : le brut natif + manques posés vaut-il
 la cotation propre mais fragile actuelle ?
+
+---
+
+## §90 — Bilan terrain du spike+registre (§88/§89) sur test2/test3 ; décision par défaut après test1/4/5
+
+**test3** (spike + registre) : 33 cotes natives (15+9+9),
+15 consommées par le registre §89 sans reposage, import
+5 gardées / 12 doublons écartés, **2 poses restantes**
+(appel G1/8, côté poche 44), 1 non-posée (chanfrein plat —
+mais 0 manquant à l'analyse : le natif a créé le 10×45°),
+durées annotées ~12 s. Analyse finale : **0 manquant,
+0 alerte** (« aucune erreur détectée »).
+
+**test2** : spike +5 (vue de face) / +21 (coupe) = 26,
+registre consommé ×3, pool ×4 ; poses restantes : M6, M4,
+3 tronçons intérieurs, Ø4.4 diameter_profil (le registre
+lisait le Ø4,4 natif en classe linéaire — le croisement
+lin↔diam ne vaut que pour les `overall`, donc reposage sans
+dommage). Non-posées : longueurs de filetage (inchangées),
+chanfrein Ø4.4 (le planner rejoue sa voie bord/paire — kind
+non consommable — et échoue proprement ; le Ø4,4 natif est
+sur le plan, vérifié au PNG). Analyse : 1 manquant
+(**trait d'axe absent en coupe** — ni AutoDimension ni le
+planner ne créent de centerline aujourd'hui ; l'analyseur
+l'exige sur les vues longitudinales tournées), 1 alerte
+(Ø6 doublé entre vues, RD désigné par l'avis).
+
+**Reste à décider** (après spike test1/test4/test5, même
+protocole) : passer le natif+registre en pipeline par défaut
+ou rester opt-in. Candidats §91 : traits d'axe natifs pour
+les pièces tournées (création centerline en coupe/profil) ;
+consommation chanfrein quand le Ø natif existe (évite de
+rejouer les voies bord/paire perdantes) ; suppression des
+chaînes baseline redondantes si l'utilisateur les juge
+illisibles sur les pièces complexes.
