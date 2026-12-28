@@ -2,23 +2,21 @@
   "drawing_file_name": "pièce test 5.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 29,
-    "linear_or_diametric_value_count": 29,
+    "dimension_count": 93,
+    "linear_or_diametric_value_count": 93,
     "diametric_value_count": 2,
     "note_count": 3,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 5,
+    "cylindrical_face_comparison_count": 1121,
     "unattached_dimension_ids": [
-      "Feuille1/Vue de mise en plan1/D1#5",
-      "Feuille1/Vue de mise en plan1/D4#6",
+      "Feuille1/Vue de mise en plan1/D1#16",
+      "Feuille1/Vue de mise en plan1/D4#17",
       "Feuille1/Vue de mise en plan2/D0",
-      "Feuille1/Vue de mise en plan2/D1#21",
-      "Feuille1/Vue de mise en plan3/D2",
-      "Feuille1/Vue de mise en plan3/D1#25",
-      "Feuille1/Vue de mise en plan4/Epaisseur",
-      "Feuille1/Vue de mise en plan4/D7",
-      "Feuille1/Vue de mise en plan4/D1",
+      "Feuille1/Vue de mise en plan3/RD15",
+      "Feuille1/Vue de mise en plan3/RD17",
+      "Feuille1/Vue de mise en plan3/D2#76",
+      "Feuille1/Vue de mise en plan4/RD13",
       "Feuille1/Vue de mise en plan4/D2"
     ],
     "driven_dimension_ids": [],
@@ -35,10 +33,7 @@
       127.826742,
       50.0
     ],
-    "bounding_box_missing_mm": [
-      128.736,
-      127.827
-    ],
+    "bounding_box_missing_mm": [],
     "cylindrical_face_count": 16,
     "coaxial_axis_group_count": 13,
     "unique_cylinder_diameters_mm": [
@@ -71,13 +66,13 @@
     },
     {
       "severity": "warning",
-      "rule": "BBOX_DIM_MISSING",
-      "message": "Cote hors-tout 128.74 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein)."
+      "rule": "BBOX_POSSIBLE_SUM",
+      "message": "Cote hors-tout 128.74 mm absente en cote directe ; somme numérique indicative trouvée (4.00 + 124.72 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes."
     },
     {
-      "severity": "warning",
-      "rule": "BBOX_DIM_MISSING",
-      "message": "Cote hors-tout 127.83 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein)."
+      "severity": "info",
+      "rule": "BBOX_COVERED_BY_CHAIN",
+      "message": "Cote hors-tout 127.83 mm couverte par une chaîne topologique continue dans 'Feuille1/Vue de mise en plan2' (25.00 + 102.83 mm)."
     },
     {
       "severity": "info",
@@ -88,6 +83,29 @@
       "severity": "info",
       "rule": "COPLANAR_GROUPING_APPLIED",
       "message": "39 faces planes regroupées en 25 plans coplanaires (une seule cote de hauteur couvre le groupe)."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 35;10;10;15."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 50.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD8",
+      "a_supprimer": [
+        "RD4"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 0.70 mm est cotée en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD26",
+      "a_supprimer": [
+        "RD12"
+      ]
     }
   ],
   "gdt_summary": {

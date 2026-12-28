@@ -56,7 +56,7 @@ Calibrage « Vue en coupe A-A » : contour=(155.0,85.6)-(266.9,147.5) mm ; proje
 [déjà présente] Largeur rainure 10 — cote existante sur le plan (§89 registre : lin 10.00 mm en « Vue de mise en plan1 », non reposée)
 [déjà présente] Profondeur poche 5 — cote existante sur le plan (§89 registre : lin 5.00 mm en « Vue de mise en plan3 », non reposée)
 [déjà présente] Côté poche (Y) 44 — cote existante sur le plan (§89 registre : lin 44.00 mm en « Vue en coupe A-A », non reposée)
-[posée] Côté poche (Z) 44 dans « Vue de mise en plan3 » [AddHorizontalDimension2, 44.00 mm relue ; sélection par entité de vue (§85B)] (1.7 s)
+[posée] Côté poche (Z) 44 dans « Vue de mise en plan3 » [AddHorizontalDimension2, 44.00 mm relue ; sélection par entité de vue (§85B)] (1.8 s)
 [déjà présente] Position poche (Y) 3 — cote existante sur le plan (§89 registre : lin 3.00 mm en « Vue de mise en plan3 », non reposée)
 [déjà présente] Position poche (Z) 3 — cote existante sur le plan (§89 registre : lin 3.00 mm en « Vue en coupe A-A », non reposée)
 [non posée] Chanfrein d'angle 10 × 45° (chamfer_flat) : creation de la cote refusée dans « Vue en coupe A-A » (AddHorizontalDimension2: dimension angulaire écartée (Type2=3, §87)) (9.1 s)

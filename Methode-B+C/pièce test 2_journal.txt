@@ -37,21 +37,21 @@ Calibrage « Vue en coupe A-A » : contour=(258.0,127.3)-(344.9,239.2) mm ; proj
 [entités §85] Vue en coupe A-A: 27 arêtes, 25 sommets, 0 silhouettes
 [déjà présente] 20 — import Model Items §85 (lin 20.00 mm, non reposée)
 [déjà présente] Ø15 — import Model Items §85 (diam 15.00 mm, non reposée)
-[posée] M6x1.0 (prof. 3) dans « Vue en coupe A-A » [AddHorizontalDimension2, 6.00 mm relue ; texte de cote posé ; sélection par entité de vue (§85B)] (4.1 s)
-[posée] M4x0.7 prof. 8 dans « Vue en coupe A-A » [AddHorizontalDimension2, 3.30 mm relue ; sélection par entité de vue (§85B)] (3.7 s)
+[posée] M6x1.0 (prof. 3) dans « Vue en coupe A-A » [AddHorizontalDimension2, 6.00 mm relue ; texte de cote posé ; sélection par entité de vue (§85B)] (4.2 s)
+[posée] M4x0.7 prof. 8 dans « Vue en coupe A-A » [AddHorizontalDimension2, 3.30 mm relue ; sélection par entité de vue (§85B)] (3.8 s)
 [non posée] M4x0.7 prof. 8 (thread_length) : creation de la cote refusée dans « Vue en coupe A-A » (AddDimension2: retour vide) (13.6 s)
 [non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 8.80 mm != attendue 4.40 mm — cote supprimée [AddDiameterDimension2, 8.80 mm relue]) (6.2 s)
-[non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (AddDimension2: retour vide) (2.3 s)
+[non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (AddDimension2: retour vide) (2.4 s)
 [déjà présente] R1 — cote existante sur le plan (§89 registre : radius 1.00 mm en « Vue en coupe A-A », non reposée)
 [déjà présente] Tronçon Ø10 L5 — cote existante sur le plan (§89 registre : lin 5.00 mm en « Vue en coupe A-A », non reposée)
 [déjà présente] Tronçon Ø15 L5 — cote existante sur le plan (§89 registre : lin 5.00 mm en « Vue en coupe A-A », non reposée)
 [déjà présente] Tronçon Ø6 L2 — import Model Items §85 (lin 2.00 mm, non reposée)
 [posée] Tronçon intérieur Ø3.3 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
-[posée] Tronçon intérieur Ø6 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
+[posée] Tronçon intérieur Ø6 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
 [posée] Tronçon intérieur Ø4.4 L2 dans « Vue en coupe A-A » [AddVerticalDimension2, 2.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
-[posée] Ø4.4 dans « Vue en coupe A-A » [AddHorizontalDimension2, 4.40 mm relue ; texte de cote posé ; Ø normalisé en jeton <MOD-DIAM> (relu) — évite le ØØ à la reprise ; sélection par entité de vue (§85B)] (3.7 s)
+[posée] Ø4.4 dans « Vue en coupe A-A » [AddHorizontalDimension2, 4.40 mm relue ; texte de cote posé ; Ø normalisé en jeton <MOD-DIAM> (relu) — évite le ØØ à la reprise ; sélection par entité de vue (§85B)] (3.8 s)
 [déjà présente] Ø10 — import Model Items §85 (diam 10.00 mm, non reposée)
-[non posée] Longueur filetage M6x1.0 3 (thread_length) : budget temps par cote atteint (20 s, §84) dans « Vue en coupe A-A » (budget temps par cote atteint (20 s, §84)) (12.6 s)
+[non posée] Longueur filetage M6x1.0 3 (thread_length) : budget temps par cote atteint (20 s, §84) dans « Vue en coupe A-A » (budget temps par cote atteint (20 s, §84)) (12.5 s)
 [enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 2.SLDDRW
 [fermé par Alice] plan fermé après enregistrement.
 Analyse après pose : 1 manquant(s), 5 alerte(s) restant(s).

@@ -85,8 +85,8 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2231391851163883,
-          0.25326333367200204,
-          2.558239947514277e-32
+          0.2532633336720018,
+          2.558239947514283e-32
         ],
         "normalized_mm": [
           223.139185,
@@ -459,7 +459,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2231391851163883,
-          0.2672633336720019,
+          0.2672633336720017,
           0.0
         ],
         "normalized_mm": [
@@ -846,7 +846,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2231391851163883,
-          0.2752633336720019,
+          0.27526333367200173,
           0.0
         ],
         "normalized_mm": [
@@ -2700,20 +2700,20 @@
       "configuration": "De base",
       "position_mm": [
         149.253316,
-        253.313334,
+        204.313334,
         18.75
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.1492533155459302,
-          0.2533133336720017,
+          0.14925331554593016,
+          0.20431333367200175,
           0.018750000000000013
         ],
         "normalized_mm": [
           149.253316,
-          253.313334,
+          204.313334,
           18.75
         ],
         "transformation_applied": false,
@@ -3132,26 +3132,26 @@
       "configuration": "De base",
       "position_mm": [
         182.303316,
-        262.313334,
+        213.313334,
         18.75
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.18230331554593016,
-          0.26231333367200177,
+          0.18230331554593018,
+          0.21331333367200175,
           0.018750000000000013
         ],
         "normalized_mm": [
           182.303316,
-          262.313334,
+          213.313334,
           18.75
         ],
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.0025000000000000022,
+      "system_value": 0.0025000000000000005,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -3536,7 +3536,7 @@
       "configuration": "De base",
       "position_mm": [
         216.603316,
-        271.313334,
+        222.313334,
         18.75
       ],
       "position_evidence": {
@@ -3544,12 +3544,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2166033155459302,
-          0.2713133336720017,
+          0.22231333367200173,
           0.018750000000000013
         ],
         "normalized_mm": [
           216.603316,
-          271.313334,
+          222.313334,
           18.75
         ],
         "transformation_applied": false,
@@ -3940,7 +3940,7 @@
       "configuration": "De base",
       "position_mm": [
         247.903316,
-        280.313334,
+        231.313334,
         18.75
       ],
       "position_evidence": {
@@ -3948,12 +3948,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.24790331554593018,
-          0.28031333367200173,
+          0.23131333367200177,
           0.018750000000000013
         ],
         "normalized_mm": [
           247.903316,
-          280.313334,
+          231.313334,
           18.75
         ],
         "transformation_applied": false,
@@ -4344,26 +4344,26 @@
       "configuration": "De base",
       "position_mm": [
         288.203316,
-        298.313334,
+        303.313334,
         18.75
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.2882033155459302,
-          0.29831333367200186,
+          0.28820331554593015,
+          0.30331333367200186,
           0.018750000000000013
         ],
         "normalized_mm": [
           288.203316,
-          298.313334,
+          303.313334,
           18.75
         ],
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.009700000000000007,
+      "system_value": 0.009699999999999999,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -4748,7 +4748,7 @@
       "configuration": "De base",
       "position_mm": [
         290.203316,
-        307.313334,
+        312.313334,
         18.75
       ],
       "position_evidence": {
@@ -4756,12 +4756,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.29020331554593015,
-          0.3073133336720018,
+          0.31231333367200187,
           0.018750000000000013
         ],
         "normalized_mm": [
           290.203316,
-          307.313334,
+          312.313334,
           18.75
         ],
         "transformation_applied": false,
@@ -5152,7 +5152,7 @@
       "configuration": "De base",
       "position_mm": [
         295.203316,
-        316.313334,
+        321.313334,
         18.75
       ],
       "position_evidence": {
@@ -5160,12 +5160,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.29520331554593016,
-          0.31631333367200176,
+          0.3213133336720018,
           0.018750000000000013
         ],
         "normalized_mm": [
           295.203316,
-          316.313334,
+          321.313334,
           18.75
         ],
         "transformation_applied": false,
@@ -5556,20 +5556,20 @@
       "configuration": "De base",
       "position_mm": [
         298.953316,
-        325.313334,
+        330.313334,
         18.75
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.29895331554593013,
-          0.3253133336720018,
+          0.2989533155459302,
+          0.33031333367200183,
           0.018750000000000013
         ],
         "normalized_mm": [
           298.953316,
-          325.313334,
+          330.313334,
           18.75
         ],
         "transformation_applied": false,
@@ -5988,7 +5988,7 @@
       "configuration": "De base",
       "position_mm": [
         349.953316,
-        285.663334,
+        251.377619,
         18.75
       ],
       "position_evidence": {
@@ -5996,18 +5996,18 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.3499533155459301,
-          0.2856633336720018,
+          0.25137761938628755,
           0.018750000000000013
         ],
         "normalized_mm": [
           349.953316,
-          285.663334,
+          251.377619,
           18.75
         ],
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.0009999999999999992,
+      "system_value": 0.0009999999999999994,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -6325,16 +6325,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -6407,7 +6407,7 @@
       "configuration": "De base",
       "position_mm": [
         358.953316,
-        254.013334,
+        91.084762,
         18.75
       ],
       "position_evidence": {
@@ -6415,12 +6415,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.3589533155459302,
-          0.25401333367200174,
+          0.09108476224343034,
           0.018750000000000013
         ],
         "normalized_mm": [
           358.953316,
-          254.013334,
+          91.084762,
           18.75
         ],
         "transformation_applied": false,
@@ -6744,16 +6744,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -6762,11 +6762,11 @@
         },
         {
           "index": 1,
-          "type_code": 1,
-          "type_name": "edge",
-          "selection_enum_name": "swSelEDGES",
+          "type_code": 3,
+          "type_name": "vertex",
+          "selection_enum_name": "swSelVERTICES",
           "documented_interfaces": [
-            "IEdge"
+            "IVertex"
           ],
           "model_identity_id": "M0001",
           "model_scope": "925df647376e09f8672e",
@@ -6774,55 +6774,14 @@
           "is_null": false,
           "resolution_status": "entity_returned",
           "persistent_reference_available": true,
-          "adjacent_faces": [
-            {
-              "source_entity_index": 1,
-              "is_cylindrical": false,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "4a0d5d4e7214326ba0ac0ac69d3ffa976b317298a2ecb74d2484dd60ca53f8bb",
-              "adjacent_face_index": 0
-            },
-            {
-              "source_entity_index": 1,
-              "is_cylindrical": true,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "4a0d5d4e7214326ba0ac0ac69d3ffa976b317298a2ecb74d2484dd60ca53f8bb",
-              "parameters_available": true,
-              "axis_point_mm": [
-                0.0,
-                0.0,
-                0.0
-              ],
-              "axis_direction": [
-                -1.0,
-                -0.0,
-                -0.0
-              ],
-              "radius_mm": 7.5,
-              "candidate_id": "CF00012",
-              "adjacent_face_index": 1
-            }
-          ],
-          "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "8e30d951463f8b2062bde9c46ffb1b58e7260f6662a9b43e065611d3df5d4347",
-          "start_mm": [
-            -20.0,
-            7.5,
-            0.0
-          ],
-          "end_mm": [
-            -20.0,
-            -7.5,
-            0.0
-          ],
-          "endpoint_evidence": {
-            "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
-            "unit": "mm"
-          }
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "4a0d5d4e7214326ba0ac0ac69d3ffa976b317298a2ecb74d2484dd60ca53f8bb"
         }
       ],
       "attachment_status": "entities_returned",
-      "warnings": [],
+      "warnings": [
+        "Sommet attaché 1 non traité pour une comparaison de face."
+      ],
       "annotation_feature_link_ids": []
     },
     {
@@ -6839,26 +6798,26 @@
       "configuration": "De base",
       "position_mm": [
         367.953316,
-        84.163334,
+        209.506191,
         18.75
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.36795331554593014,
-          0.0841633336720018,
+          0.3679533155459302,
+          0.2095061908148589,
           0.018750000000000013
         ],
         "normalized_mm": [
           367.953316,
-          84.163334,
+          209.506191,
           18.75
         ],
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.005000000000000001,
+      "system_value": 0.004999999999999999,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -7176,16 +7135,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -7194,11 +7153,11 @@
         },
         {
           "index": 1,
-          "type_code": 3,
-          "type_name": "vertex",
-          "selection_enum_name": "swSelVERTICES",
+          "type_code": 1,
+          "type_name": "edge",
+          "selection_enum_name": "swSelEDGES",
           "documented_interfaces": [
-            "IVertex"
+            "IEdge"
           ],
           "model_identity_id": "M0001",
           "model_scope": "925df647376e09f8672e",
@@ -7206,14 +7165,55 @@
           "is_null": false,
           "resolution_status": "entity_returned",
           "persistent_reference_available": true,
-          "adjacent_faces": [],
-          "reference_fingerprint_sha256": "4a0d5d4e7214326ba0ac0ac69d3ffa976b317298a2ecb74d2484dd60ca53f8bb"
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "4a0d5d4e7214326ba0ac0ac69d3ffa976b317298a2ecb74d2484dd60ca53f8bb",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": true,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "4a0d5d4e7214326ba0ac0ac69d3ffa976b317298a2ecb74d2484dd60ca53f8bb",
+              "parameters_available": true,
+              "axis_point_mm": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "axis_direction": [
+                -1.0,
+                -0.0,
+                -0.0
+              ],
+              "radius_mm": 7.5,
+              "candidate_id": "CF00012",
+              "adjacent_face_index": 1
+            }
+          ],
+          "fingerprint_source": "edge_curve_params",
+          "reference_fingerprint_sha256": "8e30d951463f8b2062bde9c46ffb1b58e7260f6662a9b43e065611d3df5d4347",
+          "start_mm": [
+            -20.0,
+            7.5,
+            0.0
+          ],
+          "end_mm": [
+            -20.0,
+            -7.5,
+            0.0
+          ],
+          "endpoint_evidence": {
+            "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
+            "unit": "mm"
+          }
         }
       ],
       "attachment_status": "entities_returned",
-      "warnings": [
-        "Sommet attaché 1 non traité pour une comparaison de face."
-      ],
+      "warnings": [],
       "annotation_feature_link_ids": []
     },
     {
@@ -7230,20 +7230,20 @@
       "configuration": "De base",
       "position_mm": [
         376.953316,
-        109.563334,
+        126.706191,
         18.75
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.3769533155459302,
-          0.1095633336720018,
+          0.37695331554593015,
+          0.12670619081485893,
           0.018750000000000013
         ],
         "normalized_mm": [
           376.953316,
-          109.563334,
+          126.706191,
           18.75
         ],
         "transformation_applied": false,
@@ -7567,16 +7567,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -7662,7 +7662,7 @@
       "configuration": "De base",
       "position_mm": [
         385.953316,
-        132.463334,
+        143.891905,
         18.75
       ],
       "position_evidence": {
@@ -7670,18 +7670,18 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.38595331554593015,
-          0.13246333367200178,
+          0.14389190510057323,
           0.018750000000000013
         ],
         "normalized_mm": [
           385.953316,
-          132.463334,
+          143.891905,
           18.75
         ],
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.007,
+      "system_value": 0.006999999999999999,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -7999,16 +7999,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -8053,20 +8053,20 @@
       "configuration": "De base",
       "position_mm": [
         394.953316,
-        155.341884,
+        176.991884,
         18.75
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.3949533155459302,
-          0.15534188372549046,
+          0.39495331554593016,
+          0.17699188372549052,
           0.018750000000000013
         ],
         "normalized_mm": [
           394.953316,
-          155.341884,
+          176.991884,
           18.75
         ],
         "transformation_applied": false,
@@ -8390,16 +8390,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -8463,7 +8463,7 @@
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.014200000000000006,
+      "system_value": 0.014200000000000004,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -8781,16 +8781,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -8842,7 +8842,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.42195331554593024,
+          0.4219533155459302,
           0.19576333367200183,
           0.018750000000000013
         ],
@@ -9172,16 +9172,16 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "c3ad2ceda9ed9ea91f03853f49424b10ecf0b294776b542787afc35d330d40f3",
+          "reference_fingerprint_sha256": "24f714f01ddbb134e1525403ea85c8e0335e4f72e8c7cf663585a6111fe4fe38",
           "start_mm": [
             -15.0,
-            6.5,
+            -5.0,
             0.0
           ],
           "end_mm": [
             -15.0,
-            5.0,
-            0.0
+            -6.5,
+            -0.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -10897,7 +10897,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.27557762101547306,
+          0.27557762101547284,
           0.2470414586675317,
           0.01925000000000006
         ],
@@ -11605,7 +11605,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        225.953316,
+        207.953316,
         183.263334,
         19.25
       ],
@@ -11613,12 +11613,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.22595331554593012,
+          0.2079533155459301,
           0.18326333367200182,
           0.019249999999999847
         ],
         "normalized_mm": [
-          225.953316,
+          207.953316,
           183.263334,
           19.25
         ],
@@ -12675,7 +12675,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        234.953316,
+        225.953316,
         162.013334,
         26.5
       ],
@@ -12683,12 +12683,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.23495331554593013,
+          0.22595331554593012,
           0.16201333367200177,
           0.026499999999999767
         ],
         "normalized_mm": [
-          234.953316,
+          225.953316,
           162.013334,
           26.5
         ],
@@ -20253,7 +20253,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan2",
@@ -20421,7 +20421,7 @@
       "left_candidate_id": "CF00002",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan2",
@@ -20577,7 +20577,7 @@
       "left_candidate_id": "CF00003",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan2",
@@ -20721,7 +20721,7 @@
       "left_candidate_id": "CF00004",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD1",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -20853,7 +20853,7 @@
       "left_candidate_id": "CF00005",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD2",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -20973,7 +20973,7 @@
       "left_candidate_id": "CF00006",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD3",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -21081,7 +21081,7 @@
       "left_candidate_id": "CF00007",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD4",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -21177,7 +21177,7 @@
       "left_candidate_id": "CF00008",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD5",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -21261,7 +21261,7 @@
       "left_candidate_id": "CF00009",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD6",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -21333,7 +21333,7 @@
       "left_candidate_id": "CF00010",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD7",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -21393,7 +21393,7 @@
       "left_candidate_id": "CF00011",
       "right_candidate_id": "CF00012",
       "left_annotation_id": "Feuille1/Vue en coupe A-A/RD8",
-      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "right_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue en coupe A-A",
@@ -21452,7 +21452,7 @@
     {
       "left_candidate_id": "CF00012",
       "right_candidate_id": "CF00013",
-      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "right_annotation_id": "Feuille1/Vue en coupe A-A/RD12",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -21464,7 +21464,7 @@
     {
       "left_candidate_id": "CF00012",
       "right_candidate_id": "CF00014",
-      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "right_annotation_id": "Feuille1/Vue en coupe A-A/RD18",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -21476,7 +21476,7 @@
     {
       "left_candidate_id": "CF00012",
       "right_candidate_id": "CF00015",
-      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "right_annotation_id": "Feuille1/Vue en coupe A-A/RD21",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -21488,7 +21488,7 @@
     {
       "left_candidate_id": "CF00012",
       "right_candidate_id": "CF00016",
-      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD10",
+      "left_annotation_id": "Feuille1/Vue en coupe A-A/RD11",
       "right_annotation_id": "Feuille1/Vue en coupe A-A/RD24",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -22263,12 +22263,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 2.SLDDRW",
-    "file_size_bytes": 845818,
-    "sha256": "579a2ed7d22a6011ee3a31e9933903bb236391f744c34b16b3e51a59b0a6e63f",
+    "file_size_bytes": 847282,
+    "sha256": "f315729c350eb114f98223bfe823ebf3a1a23aa4f962e42e70d7114bd112e908",
     "path_scope_sha256": "a60b485026a0c0431985bb473b256c14e9e0dbe69303340feb040e8ccdc2b99f",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "579a2ed7d22a6011ee3a31e9933903bb236391f744c34b16b3e51a59b0a6e63f"
+    "sha256_after_extraction": "f315729c350eb114f98223bfe823ebf3a1a23aa4f962e42e70d7114bd112e908"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

@@ -2,15 +2,15 @@
   "drawing_file_name": "pièce test 1.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 15,
-    "linear_or_diametric_value_count": 15,
+    "dimension_count": 32,
+    "linear_or_diametric_value_count": 32,
     "diametric_value_count": 1,
     "note_count": 18,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 0,
+    "cylindrical_face_comparison_count": 134,
     "unattached_dimension_ids": [
-      "Feuille1/Vue en coupe A-A/D1#9"
+      "Feuille1/Vue en coupe A-A/D1"
     ],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],

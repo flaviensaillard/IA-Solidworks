@@ -1,3 +1,89 @@
+=== pièce test 1.SLDDRW ===
+Plan de cotation proposé — pièce test 1.SLDDRW
+(9 cotes)
+Type de pièce : soudé
+
+Encombrements : 210
+Profilé (bulle) : UPE 140
+Diamètres : Ø30
+Rainure / poche / chanfrein plat / épaulements : Largeur rainure 8
+Positions :
+  X : 30  (bord min X -> centre(s) cyl_0003)
+  Y : 50  (bord min Y -> centre(s) cyl_0003)
+  X : 140  (bord min X -> centre(s) cyl_0004, cyl_0005)
+  Z : 35  (bord min Z -> centre(s) cyl_0004)
+  Z : 20  (centre à 35 de Z -> centre(s) cyl_0005)
+
+Notes :
+  - Profilé standard « UPE 140 » (§72) : section non cotée (7 cote(s) du profilé retirée(s) anti-surcotation) — bulle Description ; seule la longueur (X) et les usinages sont cotés.
+  - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
+Plan de cotation enregistré : pièce test 1_cotation.json
+Pose des cotes :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 1.SLDDRW)...
+Document : pièce test 1 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue en coupe A-A (dir. vue OK), Vue de mise en plan4 (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(144.3, 218.7) mm ; origine GetXform=(144.3, 218.7) mm ; échelle=0.5
+Repère « Vue en coupe A-A » : Position=(348.2, 218.7) mm ; origine GetXform=(348.2, 218.7) mm ; échelle=0.5
+Repère « Vue de mise en plan4 » : Position=(144.3, 121.1) mm ; origine GetXform=(144.3, 121.1) mm ; échelle=0.5
+Extraction modèle : cylindrical_faces=5, conical_faces=0, toroidal_faces=0, planar_faces=13 ; types de cotes du plan : diameter, overall, position, profile_note, slot_width, spacing
+Calibrage « Vue de mise en plan1 » : contour=(85.8,177.7)-(202.7,259.6) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue en coupe A-A » : contour=(326.0,177.7)-(370.4,259.6) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan4 » : contour=(85.8,98.9)-(202.7,143.3) mm ; projection=actuel ; écart centre=0.0 mm
+[pose] type de pièce : soudé
+[spike autodim §88] « Vue de mise en plan1 » : statut=1 (0 = succès doc), cotes 0 -> 9 (+9)
+[spike autodim §88] « Vue en coupe A-A » : statut=1 (0 = succès doc), cotes 0 -> 12 (+12)
+[spike autodim §88] « Vue de mise en plan4 » : statut=1 (0 = succès doc), cotes 0 -> 6 (+6)
+[registre §89] 27 cote(s) existante(s) sur le plan (consommables sans reposage)
+[import §85] 5 cote(s) importée(s) du modèle (Model Items), 9 doublon(s) d'existant écarté(s)
+[entités §85] Vue de mise en plan1: 17 arêtes, 12 sommets, 0 silhouettes
+[entités §85] Vue en coupe A-A: 15 arêtes, 14 sommets, 0 silhouettes
+[entités §85] Vue de mise en plan4: 8 arêtes, 8 sommets, 0 silhouettes
+[déjà présente] 210 — cote existante sur le plan (§89 registre : lin 210.00 mm en « Vue de mise en plan4 », non reposée)
+[déjà présente] Ø30 — cote existante sur le plan (§89 registre : diam 30.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] 30 — cote existante sur le plan (§89 registre : lin 30.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] 50 — import Model Items §85 (lin 50.00 mm, non reposée)
+[déjà présente] 140 — cote existante sur le plan (§89 registre : lin 140.00 mm en « Vue de mise en plan1 », non reposée)
+[posée] 35 dans « Vue de mise en plan4 » [AddVerticalDimension2, 35.00 mm relue ; sélection par entité de vue (§85B)] (1.8 s)
+[déjà présente] 20 — import Model Items §85 (lin 20.00 mm, non reposée)
+[déjà présente] Largeur rainure 8 — import Model Items §85 (lin 8.00 mm, non reposée)
+[nettoyage notes §87] 2 note(s) énumérée(s) sur les vues, 0 au texte « UPE 140 », 0 suppression(s)
+[posée] Bulle profilé « UPE 140 » dans « Vue de mise en plan1 » (repli centre de vue §87)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 1.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après pose : 0 manquant(s), 4 alerte(s) restant(s).
+  - [warning] Note « UPE 140 » répétée 6 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Note « UPE 140 » répétée 5 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Le diamètre 30.00 mm est coté en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue en coupe A-A' (même cylindre, sans parenthèses de référence).
+Rapport complet : pièce test 1_apres_pose.json
+Doublons détectés (RD12) : nettoyage en cours…
+Nettoyage des doublons :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 1.SLDDRW)...
+Document : pièce test 1 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue en coupe A-A (dir. vue OK), Vue de mise en plan4 (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(144.3, 218.7) mm ; origine GetXform=(144.3, 218.7) mm ; échelle=0.5
+Repère « Vue en coupe A-A » : Position=(348.2, 218.7) mm ; origine GetXform=(348.2, 218.7) mm ; échelle=0.5
+Repère « Vue de mise en plan4 » : Position=(144.3, 121.1) mm ; origine GetXform=(144.3, 121.1) mm ; échelle=0.5
+Extraction modèle : cylindrical_faces=5, conical_faces=0, toroidal_faces=0, planar_faces=13 ; types de cotes du plan : diameter, overall, position, profile_note, slot_width, spacing
+Calibrage « Vue de mise en plan1 » : contour=(85.8,177.7)-(202.7,259.6) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue en coupe A-A » : contour=(326.0,177.7)-(370.4,259.6) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan4 » : contour=(85.8,98.9)-(202.7,143.3) mm ; projection=actuel ; écart centre=0.0 mm
+[nettoyage] suppression des doublons désignés par l'analyse : RD12
+[nettoyée] RD12 supprimée (doublon — cote conservée)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 1.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après nettoyage :
+Analyse après pose : 0 manquant(s), 3 alerte(s) restant(s).
+  - [warning] Note « UPE 140 » répétée 6 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Note « UPE 140 » répétée 5 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce).
+
 === pièce test 2.SLDDRW ===
 Plan de cotation proposé — pièce test 2.SLDDRW
 (15 cotes)
@@ -37,21 +123,21 @@ Calibrage « Vue en coupe A-A » : contour=(258.0,127.3)-(344.9,239.2) mm ; proj
 [entités §85] Vue en coupe A-A: 27 arêtes, 25 sommets, 0 silhouettes
 [déjà présente] 20 — import Model Items §85 (lin 20.00 mm, non reposée)
 [déjà présente] Ø15 — import Model Items §85 (diam 15.00 mm, non reposée)
-[posée] M6x1.0 (prof. 3) dans « Vue en coupe A-A » [AddHorizontalDimension2, 6.00 mm relue ; texte de cote posé ; sélection par entité de vue (§85B)] (4.1 s)
-[posée] M4x0.7 prof. 8 dans « Vue en coupe A-A » [AddHorizontalDimension2, 3.30 mm relue ; sélection par entité de vue (§85B)] (3.7 s)
+[posée] M6x1.0 (prof. 3) dans « Vue en coupe A-A » [AddHorizontalDimension2, 6.00 mm relue ; texte de cote posé ; sélection par entité de vue (§85B)] (4.2 s)
+[posée] M4x0.7 prof. 8 dans « Vue en coupe A-A » [AddHorizontalDimension2, 3.30 mm relue ; sélection par entité de vue (§85B)] (3.8 s)
 [non posée] M4x0.7 prof. 8 (thread_length) : creation de la cote refusée dans « Vue en coupe A-A » (AddDimension2: retour vide) (13.6 s)
 [non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 8.80 mm != attendue 4.40 mm — cote supprimée [AddDiameterDimension2, 8.80 mm relue]) (6.2 s)
-[non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (AddDimension2: retour vide) (2.3 s)
+[non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (AddDimension2: retour vide) (2.4 s)
 [déjà présente] R1 — cote existante sur le plan (§89 registre : radius 1.00 mm en « Vue en coupe A-A », non reposée)
 [déjà présente] Tronçon Ø10 L5 — cote existante sur le plan (§89 registre : lin 5.00 mm en « Vue en coupe A-A », non reposée)
 [déjà présente] Tronçon Ø15 L5 — cote existante sur le plan (§89 registre : lin 5.00 mm en « Vue en coupe A-A », non reposée)
 [déjà présente] Tronçon Ø6 L2 — import Model Items §85 (lin 2.00 mm, non reposée)
 [posée] Tronçon intérieur Ø3.3 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
-[posée] Tronçon intérieur Ø6 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
+[posée] Tronçon intérieur Ø6 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
 [posée] Tronçon intérieur Ø4.4 L2 dans « Vue en coupe A-A » [AddVerticalDimension2, 2.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
-[posée] Ø4.4 dans « Vue en coupe A-A » [AddHorizontalDimension2, 4.40 mm relue ; texte de cote posé ; Ø normalisé en jeton <MOD-DIAM> (relu) — évite le ØØ à la reprise ; sélection par entité de vue (§85B)] (3.7 s)
+[posée] Ø4.4 dans « Vue en coupe A-A » [AddHorizontalDimension2, 4.40 mm relue ; texte de cote posé ; Ø normalisé en jeton <MOD-DIAM> (relu) — évite le ØØ à la reprise ; sélection par entité de vue (§85B)] (3.8 s)
 [déjà présente] Ø10 — import Model Items §85 (diam 10.00 mm, non reposée)
-[non posée] Longueur filetage M6x1.0 3 (thread_length) : budget temps par cote atteint (20 s, §84) dans « Vue en coupe A-A » (budget temps par cote atteint (20 s, §84)) (12.6 s)
+[non posée] Longueur filetage M6x1.0 3 (thread_length) : budget temps par cote atteint (20 s, §84) dans « Vue en coupe A-A » (budget temps par cote atteint (20 s, §84)) (12.5 s)
 [enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 2.SLDDRW
 [fermé par Alice] plan fermé après enregistrement.
 Analyse après pose : 1 manquant(s), 5 alerte(s) restant(s).
@@ -90,4 +176,354 @@ Analyse après pose : 1 manquant(s), 1 alerte(s) restant(s).
   - [error] Sur la vue 'Vue en coupe A-A', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution.
   - [warning] Le diamètre 6.00 mm est coté en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue en coupe A-A' (même cylindre, sans parenthèses de référence).
 
-Bilan Cotation 2 : 1 plan(s) traités, 6 cote(s) posée(s), 4 non posée(s).
+=== pièce test 3.SLDDRW ===
+Plan de cotation proposé — pièce test 3.SLDDRW
+(19 cotes)
+Type de pièce : fraisage
+
+Encombrements : 100 · 100 · 50
+Filetages : G1/8 prof. 19.46
+Congés : R2 · R5 (×4)
+Rainure / poche / chanfrein plat / épaulements : Largeur rainure 10 · Profondeur poche 5 · Côté poche (Y) 44 · Côté poche (Z) 44 · Position poche (Y) 3 · Position poche (Z) 3 · Chanfrein d'angle 10 × 45° · Épaulement Y 50 · Épaulement X 50
+Positions :
+  X : 30  (bord min X -> centre(s) cyl_0001, cyl_0003, cyl_0004)
+  Y : 30  (bord min Y -> centre(s) cyl_0001)
+  Y : 39  (centre à 30 de Y -> centre(s) cyl_0004)
+  Y : 16  (centre à 69 de Y -> centre(s) cyl_0003)
+
+Notes :
+  - Ø8.8 (cyl_0001) coaxial au filetage Trou taraudé G1/8 : couvert par la cote de filetage (perçage avant taraudage ou nominal), pas de Ø séparé.
+  - Cône con_0001 de 59° (Trou taraudé G1/81) : dépouille/pointe, pas de cote de chanfrein générée.
+  - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
+Plan de cotation enregistré : pièce test 3_cotation.json
+Pose des cotes :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 3.SLDDRW)...
+Document : pièce test 3 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue de mise en plan3 (dir. vue OK), Vue en coupe A-A (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(211.0, 208.9) mm ; origine GetXform=(211.0, 208.9) mm ; échelle=1.0
+Repère « Vue de mise en plan3 » : Position=(67.8, 208.9) mm ; origine GetXform=(67.8, 208.9) mm ; échelle=1.0
+Repère « Vue en coupe A-A » : Position=(211.0, 116.6) mm ; origine GetXform=(211.0, 116.6) mm ; échelle=1.0
+Extraction modèle : cylindrical_faces=8, conical_faces=1, toroidal_faces=0, planar_faces=16 ; types de cotes du plan : chamfer_flat, overall, pocket_depth, pocket_gap, pocket_size, position, radius, shoulder_pos, slot_width, spacing, thread
+Calibrage « Vue de mise en plan1 » : contour=(155.0,153.0)-(266.9,264.8) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan3 » : contour=(36.9,153.0)-(98.8,264.8) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue en coupe A-A » : contour=(155.0,85.6)-(266.9,147.5) mm ; projection=actuel ; écart centre=0.0 mm
+[pose] type de pièce : fraisage
+[spike autodim §88] « Vue de mise en plan1 » : statut=1 (0 = succès doc), cotes 0 -> 15 (+15)
+[spike autodim §88] « Vue de mise en plan3 » : statut=1 (0 = succès doc), cotes 0 -> 9 (+9)
+[spike autodim §88] « Vue en coupe A-A » : statut=1 (0 = succès doc), cotes 0 -> 9 (+9)
+[registre §89] 33 cote(s) existante(s) sur le plan (consommables sans reposage)
+[import §85] 5 cote(s) importée(s) du modèle (Model Items), 12 doublon(s) d'existant écarté(s)
+[entités §85] Vue de mise en plan1: 13 arêtes, 12 sommets, 0 silhouettes
+[entités §85] Vue de mise en plan3: 18 arêtes, 18 sommets, 0 silhouettes
+[entités §85] Vue en coupe A-A: 20 arêtes, 17 sommets, 0 silhouettes
+[déjà présente] 100 — cote existante sur le plan (§89 registre : lin 100.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] 100 — cote existante sur le plan (§89 registre : lin 100.00 mm en « Vue en coupe A-A », non reposée)
+[déjà présente] 50 — cote existante sur le plan (§89 registre : lin 50.00 mm en « Vue de mise en plan1 », non reposée)
+[appel] dialogue d'appel de perçage ouvert : clique OK dans SolidWorks…
+[posée] G1/8 prof. 19.46 dans « Vue de mise en plan1 » [AddHoleCallout2, 8.80 mm relue ; appel de perçage natif posé ; convention maison (sans classe ni ligne foret) ; texte nettoyé vérifié (§79)] (1.5 s)
+(note filetage « Trou taraudé G1/8, prof. 19,46 » non ajoutée : à écrire à la main)
+[déjà présente] R2 — cote existante sur le plan (§89 registre : radius 2.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] R5 (×4) — cote existante sur le plan (§89 registre : radius 5.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] 30 — cote existante sur le plan (§89 registre : lin 30.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] 30 — cote existante sur le plan (§89 registre : lin 30.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] 39 — cote existante sur le plan (§89 registre : lin 39.00 mm en « Vue de mise en plan3 », non reposée)
+[déjà présente] 16 — import Model Items §85 (lin 16.00 mm, non reposée)
+[déjà présente] Largeur rainure 10 — cote existante sur le plan (§89 registre : lin 10.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] Profondeur poche 5 — cote existante sur le plan (§89 registre : lin 5.00 mm en « Vue de mise en plan3 », non reposée)
+[déjà présente] Côté poche (Y) 44 — cote existante sur le plan (§89 registre : lin 44.00 mm en « Vue en coupe A-A », non reposée)
+[posée] Côté poche (Z) 44 dans « Vue de mise en plan3 » [AddHorizontalDimension2, 44.00 mm relue ; sélection par entité de vue (§85B)] (1.8 s)
+[déjà présente] Position poche (Y) 3 — cote existante sur le plan (§89 registre : lin 3.00 mm en « Vue de mise en plan3 », non reposée)
+[déjà présente] Position poche (Z) 3 — cote existante sur le plan (§89 registre : lin 3.00 mm en « Vue en coupe A-A », non reposée)
+[non posée] Chanfrein d'angle 10 × 45° (chamfer_flat) : creation de la cote refusée dans « Vue en coupe A-A » (AddHorizontalDimension2: dimension angulaire écartée (Type2=3, §87)) (9.1 s)
+[déjà présente] Épaulement Y 50 — cote existante sur le plan (§89 registre : lin 50.00 mm en « Vue de mise en plan1 », non reposée)
+[déjà présente] Épaulement X 50 — cote existante sur le plan (§89 registre : lin 50.00 mm en « Vue de mise en plan3 », non reposée)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 3.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après pose : 0 manquant(s), 2 alerte(s) restant(s).
+  - [warning] La cote 8.80 mm est cotée en double sur la vue 'Feuille1/Vue de mise en plan1' (mêmes références, sans parenthèses de référence).
+  - [warning] Le diamètre 8.80 mm est coté en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue en coupe A-A' (même cylindre, sans parenthèses de référence).
+Rapport complet : pièce test 3_apres_pose.json
+Doublons détectés (RD16, RD13) : nettoyage en cours…
+Nettoyage des doublons :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 3.SLDDRW)...
+Document : pièce test 3 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue de mise en plan3 (dir. vue OK), Vue en coupe A-A (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(211.0, 208.9) mm ; origine GetXform=(211.0, 208.9) mm ; échelle=1.0
+Repère « Vue de mise en plan3 » : Position=(67.8, 208.9) mm ; origine GetXform=(67.8, 208.9) mm ; échelle=1.0
+Repère « Vue en coupe A-A » : Position=(211.0, 116.6) mm ; origine GetXform=(211.0, 116.6) mm ; échelle=1.0
+Extraction modèle : cylindrical_faces=8, conical_faces=1, toroidal_faces=0, planar_faces=16 ; types de cotes du plan : chamfer_flat, overall, pocket_depth, pocket_gap, pocket_size, position, radius, shoulder_pos, slot_width, spacing, thread
+Calibrage « Vue de mise en plan1 » : contour=(155.0,153.0)-(266.9,264.8) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan3 » : contour=(36.9,153.0)-(98.8,264.8) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue en coupe A-A » : contour=(155.0,85.6)-(266.9,147.5) mm ; projection=actuel ; écart centre=0.0 mm
+[nettoyage] suppression des doublons désignés par l'analyse : RD16, RD13
+[nettoyée] RD16 supprimée (doublon — cote conservée)
+[nettoyée] RD13 supprimée (doublon — cote conservée)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 3.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après nettoyage :
+Analyse après pose : 0 manquant(s), 0 alerte(s) restant(s).
+
+=== pièce test 4.SLDDRW ===
+Plan de cotation proposé — pièce test 4.SLDDRW
+(22 cotes)
+Type de pièce : tournage
+
+Encombrements : 100 · 50
+Diamètres : Ø4.5 · Ø8 · Ø30
+Filetages : M7x1.0 prof. 10
+Chanfreins : Ø26 × 45° · Ø98 × 45°
+Congés : R3
+Rainure / poche / chanfrein plat / épaulements : Largeur rainure 8 (×8) · Épaulement Z 10 · Épaulement X 44 · Tronçon Ø30 L30 · Profondeur perçage radial 9
+Positions :
+  X : 15  (bord min X -> centre(s) cyl_0014, cyl_0019)
+  X : 10 (×2)  (centre à 15 de X -> centre(s) cyl_0015, cyl_0020)
+  X : 12.749 (×2)  (centre à 25.251 de X -> centre(s) cyl_0021, cyl_0022)
+  X : 12 (×2)  (centre à 38 de X -> centre(s) cyl_0001, cyl_0002, cyl_0005, cyl_0006, cyl_0012, cyl_0013)
+  Y : 15  (bord min Y -> centre(s) cyl_0012, cyl_0021)
+  Y : 10 (×2)  (centre à 15 de Y -> centre(s) cyl_0013, cyl_0022)
+  Y : 12.749 (×2)  (centre à 25.251 de Y -> centre(s) cyl_0023, cyl_0024)
+  Y : 12 (×2)  (centre à 38 de Y -> centre(s) cyl_0001, cyl_0002, cyl_0010, cyl_0011, cyl_0014, cyl_0015)
+
+Notes :
+  - 1 diamètre(s) coaxial(aux) sans tronçon apparié dans le profil : non cotés en profil (§57).
+  - Perçages radiaux (§57) : position axiale, Ø/taraudage et profondeur borgne cotés ; positions angulaires non cotées (à placer en coupe ou au rapporteur).
+  - Encombrement radial Y 100 retiré (§81) : même diamètre que l'encombrement X en tournage (anti-redondance).
+  - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
+Plan de cotation enregistré : pièce test 4_cotation.json
+Pose des cotes :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 4.SLDDRW)...
+Document : pièce test 4 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue de mise en plan3 (dir. vue OK), Vue de mise en plan4 (dir. vue OK), Vue de mise en plan5 (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(175.6, 217.9) mm ; origine GetXform=(175.6, 217.9) mm ; échelle=1.0
+Repère « Vue de mise en plan3 » : Position=(175.6, 114.6) mm ; origine GetXform=(175.6, 114.6) mm ; échelle=1.0
+Repère « Vue de mise en plan4 » : Position=(48.4, 217.9) mm ; origine GetXform=(48.4, 217.9) mm ; échelle=1.0
+Repère « Vue de mise en plan5 » : Position=(301.9, 217.9) mm ; origine GetXform=(301.9, 217.9) mm ; échelle=1.0
+Extraction modèle : cylindrical_faces=24, conical_faces=2, toroidal_faces=1, planar_faces=26 ; types de cotes du plan : chamfer, diameter, diameter_profil, overall, position, radial_hole_depth, radius, shoulder_pos, slot_width, spacing, thread, turned_segment
+Calibrage « Vue de mise en plan1 » : contour=(119.6,161.9)-(231.5,273.8) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan3 » : contour=(119.6,83.7)-(231.5,145.6) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan4 » : contour=(17.4,161.9)-(79.3,273.8) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan5 » : contour=(270.9,161.9)-(332.8,273.8) mm ; projection=transpose ; écart centre=0.0 mm
+[pose] type de pièce : tournage
+[spike autodim §88] « Vue de mise en plan1 » : statut=1 (0 = succès doc), cotes 0 -> 24 (+24)
+[spike autodim §88] « Vue de mise en plan3 » : statut=1 (0 = succès doc), cotes 0 -> 11 (+11)
+[spike autodim §88] « Vue de mise en plan4 » : statut=1 (0 = succès doc), cotes 0 -> 16 (+16)
+[spike autodim §88] « Vue de mise en plan5 » : statut=1 (0 = succès doc), cotes 0 -> 15 (+15)
+[registre §89] 66 cote(s) existante(s) sur le plan (consommables sans reposage)
+[import §85] 14 cote(s) importée(s) du modèle (Model Items), 11 doublon(s) d'existant écarté(s)
+[entités §85] Vue de mise en plan1: 40 arêtes, 32 sommets, 0 silhouettes
+[entités §85] Vue de mise en plan3: 11 arêtes, 4 sommets, 9 silhouettes
+[entités §85] Vue de mise en plan4: 11 arêtes, 4 sommets, 9 silhouettes
+[entités §85] Vue de mise en plan5: 10 arêtes, 4 sommets, 8 silhouettes
+[déjà présente] 100 — cote existante sur le plan (§89 registre : lin 100.00 mm en « Vue de mise en plan3 », non reposée)
+[déjà présente] 50 — cote existante sur le plan (§89 registre : lin 50.00 mm en « Vue de mise en plan3 », non reposée)
+[appel] dialogue d'appel de perçage ouvert : clique OK dans SolidWorks…
+[posée] M7x1.0 prof. 10 dans « Vue de mise en plan1 » [AddHoleCallout2, 6.00 mm relue ; appel de perçage natif posé ; convention maison (sans classe ni ligne foret) ; texte nettoyé vérifié (§79)] (1.6 s)
+(note filetage « M7x1.0, prof. 10 » non ajoutée : à écrire à la main)
+[déjà présente] Ø4.5 — cote existante sur le plan (§89 registre : diam 4.50 mm en « Vue de mise en plan5 », non reposée)
+[déjà présente] Ø8 — cote existante sur le plan (§89 registre : diam 8.00 mm en « Vue de mise en plan4 », non reposée)
+[non posée] Ø26 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan3 » (valeur relue 52.00 mm != attendue 26.00 mm — cote supprimée [AddDiameterDimension2, 52.00 mm relue]) (8.2 s)
+[non posée] Ø26 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan3 » (valeur relue 2.00 mm != attendue 26.00 mm — cote supprimée [AddHorizontalDimension2, 2.00 mm relue]) (2.9 s)
+[non posée] Ø98 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan3 » (valeur relue 196.00 mm != attendue 98.00 mm — cote supprimée [AddDiameterDimension2, 196.00 mm relue]) (4.4 s)
+[non posée] Ø98 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan3 » (valeur relue 1.00 mm != attendue 98.00 mm — cote supprimée [AddHorizontalDimension2, 1.00 mm relue]) (2.7 s)
+[déjà présente] R3 — import Model Items §85 (radius 3.00 mm, non reposée)
+[non posée] 15 (position) : creation de la cote refusée dans « Vue de mise en plan1 » (valeur relue 35.00 mm != attendue 15.00 mm — cote supprimée [AddHorizontalDimension2, 35.00 mm relue]) (8.2 s)
+[déjà présente] 10 (×2) — cote existante sur le plan (§89 registre : lin 10.00 mm en « Vue de mise en plan3 », non reposée)
+[non posée] 12.749 (×2) (spacing) : creation de la cote refusée dans « Vue de mise en plan1 » (valeur relue 9.00 mm != attendue 12.75 mm — cote supprimée [AddDimension2, 9.00 mm relue]) (6.4 s)
+[déjà présente] 12 (×2) — import Model Items §85 (lin 12.00 mm, non reposée)
+[non posée] 15 (position) : creation de la cote refusée dans « Vue de mise en plan1 » (valeur relue 4.00 mm != attendue 15.00 mm — cote supprimée [AddDimension2, 4.00 mm relue]) (6.5 s)
+[déjà présente] 10 (×2) — cote existante sur le plan (§89 registre : lin 10.00 mm en « Vue de mise en plan4 », non reposée)
+[non posée] 12.749 (×2) (spacing) : creation de la cote refusée dans « Vue de mise en plan1 » (valeur relue 9.00 mm != attendue 12.75 mm — cote supprimée [AddDimension2, 9.00 mm relue]) (6.5 s)
+[non posée] 12 (×2) (spacing) : creation de la cote refusée dans « Vue de mise en plan1 » (valeur relue 8.00 mm != attendue 12.00 mm — cote supprimée [AddDimension2, 8.00 mm relue]) (6.5 s)
+[déjà présente] Largeur rainure 8 (×8) — import Model Items §85 (lin 8.00 mm, non reposée)
+[déjà présente] Épaulement Z 10 — cote existante sur le plan (§89 registre : lin 10.00 mm en « Vue de mise en plan4 », non reposée)
+[non posée] Épaulement X 44 (shoulder_pos) : sélection impossible dans « Vue de mise en plan3 » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (125.6, 114.6) ; (169.6, 114.6) ; VERTEX: False ; EDGE: False ; entité §85: plus proche à 35.1 mm (seuil 2) ; 3 échecs identiques — phase exacte abandonnée (§84 anti-broyage)) (7.6 s)
+[déjà présente] Tronçon Ø30 L30 — cote existante sur le plan (§89 registre : lin 30.00 mm en « Vue de mise en plan3 », non reposée)
+[déjà présente] Ø30 — cote existante sur le plan (§89 registre : diam 30.00 mm en « Vue de mise en plan1 », non reposée)
+[non posée] Profondeur perçage radial 9 (radial_hole_depth) : creation de la cote refusée dans « Vue de mise en plan3 » (AddDimension2: retour vide) (3.2 s)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 4.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après pose : 14 manquant(s), 18 alerte(s) restant(s).
+  - [error] La pièce est surcotée, cotes en trop : 40.7487;16;16;8.74874.
+  - [error] La pièce est surcotée, cotes en trop : 51;19;28;4.
+  - [error] La pièce est surcotée, cotes en trop : 51;19;4;28.
+  - [error] La pièce est surcotée, cotes en trop : 40;30;10.
+  - [error] La pièce est surcotée, cotes en trop : 41;30;11.
+  - [error] La pièce est surcotée sur Z, cotes en trop : 50;30;20.
+  - [error] La pièce est surcotée, cotes en trop : 30;2;28.
+  - [error] La pièce est surcotée, cotes en trop : 40;30;10.
+  - [error] La pièce est surcotée, cotes en trop : 41;30;11.
+  - [error] La pièce est surcotée sur Z, cotes en trop : 50;30;20.
+  - [error] La pièce est surcotée, cotes en trop : 30;2;28.
+  - [error] La pièce est surcotée, cotes en trop : 40.7487;16;16;8.74874.
+  - [error] La pièce est surcotée, cotes en trop : 30;10;10;10.
+  - [error] Pour le taraudage il manque la position en X et en Y.
+  - [warning] La cote 26.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+  - ... (détail dans le rapport complet)
+Rapport complet : pièce test 4_apres_pose.json
+Doublons détectés (RD7, RD10, RD11, RD1, RD2, RD4, RD5, RD6, RD9, RD12, RD13) : nettoyage en cours…
+Nettoyage des doublons :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 4.SLDDRW)...
+Document : pièce test 4 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue de mise en plan3 (dir. vue OK), Vue de mise en plan4 (dir. vue OK), Vue de mise en plan5 (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(175.6, 217.9) mm ; origine GetXform=(175.6, 217.9) mm ; échelle=1.0
+Repère « Vue de mise en plan3 » : Position=(175.6, 114.6) mm ; origine GetXform=(175.6, 114.6) mm ; échelle=1.0
+Repère « Vue de mise en plan4 » : Position=(48.4, 217.9) mm ; origine GetXform=(48.4, 217.9) mm ; échelle=1.0
+Repère « Vue de mise en plan5 » : Position=(301.9, 217.9) mm ; origine GetXform=(301.9, 217.9) mm ; échelle=1.0
+Extraction modèle : cylindrical_faces=24, conical_faces=2, toroidal_faces=1, planar_faces=26 ; types de cotes du plan : chamfer, diameter, diameter_profil, overall, position, radial_hole_depth, radius, shoulder_pos, slot_width, spacing, thread, turned_segment
+Calibrage « Vue de mise en plan1 » : contour=(119.6,161.9)-(231.5,273.8) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan3 » : contour=(119.6,83.7)-(231.5,145.6) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan4 » : contour=(17.4,161.9)-(79.3,273.8) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan5 » : contour=(270.9,161.9)-(332.8,273.8) mm ; projection=transpose ; écart centre=0.0 mm
+[nettoyage] suppression des doublons désignés par l'analyse : RD7, RD10, RD11, RD1, RD2, RD4, RD5, RD6, RD9, RD12, RD13
+[nettoyée] RD7 supprimée (doublon — cote conservée)
+[nettoyée] RD10 supprimée (doublon — cote conservée)
+[nettoyée] RD11 supprimée (doublon — cote conservée)
+[nettoyée] RD1 supprimée (doublon — cote conservée)
+[nettoyée] RD2 supprimée (doublon — cote conservée)
+[nettoyée] RD4 supprimée (doublon — cote conservée)
+[nettoyée] RD5 supprimée (doublon — cote conservée)
+[nettoyée] RD6 supprimée (doublon — cote conservée)
+[nettoyée] RD9 supprimée (doublon — cote conservée)
+[nettoyée] RD12 supprimée (doublon — cote conservée)
+[nettoyée] RD13 supprimée (doublon — cote conservée)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 4.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après nettoyage :
+Analyse après pose : 10 manquant(s), 18 alerte(s) restant(s).
+  - [error] La pièce est surcotée, cotes en trop : 40;30;10.
+  - [error] La pièce est surcotée, cotes en trop : 41;30;11.
+  - [error] La pièce est surcotée sur Z, cotes en trop : 50;30;20.
+  - [error] La pièce est surcotée, cotes en trop : 30;2;28.
+  - [error] La pièce est surcotée, cotes en trop : 40;30;10.
+  - [error] La pièce est surcotée, cotes en trop : 41;30;11.
+  - [error] La pièce est surcotée sur Z, cotes en trop : 50;30;20.
+  - [error] La pièce est surcotée, cotes en trop : 30;2;28.
+  - [error] La pièce est surcotée, cotes en trop : 30;10;10;10.
+  - [error] Pour le taraudage il manque la position en X et en Y.
+  - [warning] La cote 26.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+  - [warning] La cote 98.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+  - [warning] La cote 100.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+  - [warning] La cote 2.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+  - [warning] La cote 10.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+  - ... (détail dans le rapport complet)
+
+=== pièce test 5.SLDDRW ===
+Plan de cotation proposé — pièce test 5.SLDDRW
+(19 cotes)
+Type de pièce : tôlerie
+
+Encombrements : 128.736 · 127.827 · 50
+Note tôlerie : Tôlerie ép. 3 — plis R3 à 90°/140°
+Diamètres : Ø10 (×2)
+Congés : R1 (×2) · R3 (×6) · R3 · R3 · R3
+Rainure / poche / chanfrein plat / épaulements : Longueur de bride 77.176 · Longueur de bride 13.74 · Longueur de bride 42.908 · Longueur de bride 63.415
+Positions :
+  Y : 7  (centre à 3 de Y -> centre(s) cyl_0008)
+  Y : 3.736  (centre à 48 de Y -> centre(s) cyl_0007)
+  Z : 22  (centre à 3 de Z -> centre(s) cyl_0008)
+  Z : 15.152  (centre à 25 de Z -> centre(s) cyl_0007)
+
+Notes :
+  - Tôlerie détectée (§72) : cotes de « poche » non générées sur les plis (positions de plis au relevé manuel) ; encombrements, perçages et découpes cotés normalement.
+  - Tôlerie (§72) : les faces de pli ne sont pas des alésages — leurs « Ø » sont convertis en rayons intérieurs (R) par pli.
+  - Tôlerie (§77, conventions fabricant) : épaisseur + rayons/angles de pli en note sur le plan, longueurs de bride jusqu'à la tangente du pli ; positions sur axes de plis et épaulements retirés (références inutilisables en atelier).
+  - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
+Plan de cotation enregistré : pièce test 5_cotation.json
+Pose des cotes :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 5.SLDDRW)...
+Document : pièce test 5 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue de mise en plan2 (dir. vue OK), Vue de mise en plan3 (dir. vue OK), Vue de mise en plan4 (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(170.8, 218.4) mm ; origine GetXform=(170.8, 218.4) mm ; échelle=0.5
+Repère « Vue de mise en plan2 » : Position=(315.0, 218.4) mm ; origine GetXform=(315.0, 218.4) mm ; échelle=0.5
+Repère « Vue de mise en plan3 » : Position=(246.4, 128.4) mm ; origine GetXform=(246.4, 128.4) mm ; échelle=0.5
+Repère « Vue de mise en plan4 » : Position=(76.7, 139.4) mm ; origine GetXform=(76.7, 139.4) mm ; échelle=0.5
+Extraction modèle : cylindrical_faces=16, conical_faces=0, toroidal_faces=0, planar_faces=39 ; types de cotes du plan : diameter, overall, radius, sheet_flange, sheet_note, spacing
+Calibrage « Vue de mise en plan1 » : contour=(132.7,180.5)-(209.0,256.3) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan2 » : contour=(296.6,180.5)-(333.5,256.3) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan3 » : contour=(197.8,83.8)-(295.0,173.0) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan4 » : contour=(32.1,90.8)-(121.2,188.0) mm ; projection=transpose ; écart centre=0.0 mm
+[pose] type de pièce : tôlerie
+[spike autodim §88] « Vue de mise en plan1 » : statut=1 (0 = succès doc), cotes 0 -> 14 (+14)
+[spike autodim §88] « Vue de mise en plan2 » : statut=1 (0 = succès doc), cotes 0 -> 28 (+28)
+[spike autodim §88] « Vue de mise en plan3 » : statut=1 (0 = succès doc), cotes 0 -> 21 (+21)
+[spike autodim §88] « Vue de mise en plan4 » : statut=1 (0 = succès doc), cotes 0 -> 15 (+15)
+[registre §89] 78 cote(s) existante(s) sur le plan (consommables sans reposage)
+[import §85] 10 cote(s) importée(s) du modèle (Model Items), 12 doublon(s) d'existant écarté(s)
+[entités §85] Vue de mise en plan1: 42 arêtes, 28 sommets, 1 silhouettes
+[entités §85] Vue de mise en plan2: 41 arêtes, 35 sommets, 1 silhouettes
+[entités §85] Vue de mise en plan3: 55 arêtes, 42 sommets, 0 silhouettes
+[entités §85] Vue de mise en plan4: 24 arêtes, 18 sommets, 1 silhouettes
+[non posée] 128.736 (overall) : sélection impossible dans « Vue de mise en plan1 » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (138.7, 215.2) ; (203.0, 215.2) ; EDGE: False ; VERTEX: False ; entité §85: plus proche à 42.4 mm (seuil 2) ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (17.3 s)
+[non posée] 127.827 (overall) : budget temps par cote atteint (20 s, §84) dans « Vue de mise en plan2 » (budget temps par cote atteint (20 s, §84)) (5.2 s)
+[déjà présente] 50 — import Model Items §85 (lin 50.00 mm, non reposée)
+[déjà présente] Ø10 — cote existante sur le plan (§89 registre : diam 10.00 mm en « Vue de mise en plan2 », non reposée)
+[déjà présente] Ø10 — cote existante sur le plan (§89 registre : diam 10.00 mm en « Vue de mise en plan3 », non reposée)
+[déjà présente] R1 (×2) — cote existante sur le plan (§89 registre : radius 1.00 mm en « Vue de mise en plan2 », non reposée)
+[non posée] 7 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 10.00 mm != attendue 7.00 mm — cote supprimée [AddVerticalDimension2, 10.00 mm relue]) (6.4 s)
+[non posée] 3.736 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 38.73 mm != attendue 3.74 mm — cote supprimée [AddDimension2, 38.73 mm relue]) (6.5 s)
+[non posée] 22 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 25.00 mm != attendue 22.00 mm — cote supprimée [AddDimension2, 25.00 mm relue]) (6.5 s)
+[non posée] 15.152 (spacing) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 44.40 mm != attendue 15.15 mm — cote supprimée [AddDimension2, 44.40 mm relue]) (6.5 s)
+[déjà présente] R3 (×6) — import Model Items §85 (radius 3.00 mm, non reposée)
+[déjà présente] R3 — import Model Items §85 (radius 3.00 mm, non reposée)
+[posée] R3 dans « Vue de mise en plan1 » [AddRadialDimension2, 3.00 mm relue ; sélection par entité de vue (§85B)] (1.4 s)
+[posée] R3 dans « Vue de mise en plan1 » [AddRadialDimension2, 3.00 mm relue ; sélection par entité de vue (§85B)] (1.4 s)
+[non posée] Longueur de bride 77.176 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan3 » (AddHorizontalDimension2: dimension angulaire écartée (Type2=3, §87)) (6.4 s)
+[non posée] Longueur de bride 13.74 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan4 » (AddVerticalDimension2: dimension angulaire écartée (Type2=3, §87)) (5.3 s)
+[posée] Longueur de bride 42.908 dans « Vue de mise en plan1 » [AddHorizontalDimension2, 42.91 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
+[non posée] Longueur de bride 63.415 (sheet_flange) : creation de la cote refusée dans « Vue de mise en plan2 » (AddVerticalDimension2: dimension angulaire écartée (Type2=3, §87)) (5.3 s)
+[nettoyage notes §87] 2 note(s) énumérée(s) sur les vues, 0 au texte « Tôlerie ép. 3 — plis R3 à 90°/140° », 0 suppression(s)
+[posée] Note tôlerie « Tôlerie ép. 3 — plis R3 à 90°/140° » dans « Vue de mise en plan3 »
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 5.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après pose : 2 manquant(s), 3 alerte(s) restant(s).
+  - [error] La pièce est surcotée, cotes en trop : 109.14;66.2322;42.9081.
+  - [error] La pièce est surcotée, cotes en trop : 35;10;10;15.
+  - [warning] Cote hors-tout 128.74 mm absente en cote directe ; somme numérique indicative trouvée (4.00 + 124.72 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+  - [warning] La cote 50.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+  - [warning] La cote 0.70 mm est cotée en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+Rapport complet : pièce test 5_apres_pose.json
+Doublons détectés (RD4, RD12) : nettoyage en cours…
+Nettoyage des doublons :
+[pose] démarrage — connexion à SolidWorks…
+Plan pas encore ouvert : Alice l'ouvre elle-même (pièce test 5.SLDDRW)...
+Document : pièce test 5 - Feuille1
+Activation du plan : deja actif (aucun appel d'activation)
+Document actif après activation : oui
+Vues détectées : Vue de mise en plan1 (dir. vue OK), Vue de mise en plan2 (dir. vue OK), Vue de mise en plan3 (dir. vue OK), Vue de mise en plan4 (dir. vue OK)
+Repère « Vue de mise en plan1 » : Position=(170.8, 218.4) mm ; origine GetXform=(170.8, 218.4) mm ; échelle=0.5
+Repère « Vue de mise en plan2 » : Position=(315.0, 218.4) mm ; origine GetXform=(315.0, 218.4) mm ; échelle=0.5
+Repère « Vue de mise en plan3 » : Position=(246.4, 128.4) mm ; origine GetXform=(246.4, 128.4) mm ; échelle=0.5
+Repère « Vue de mise en plan4 » : Position=(76.7, 139.4) mm ; origine GetXform=(76.7, 139.4) mm ; échelle=0.5
+Extraction modèle : cylindrical_faces=16, conical_faces=0, toroidal_faces=0, planar_faces=39 ; types de cotes du plan : diameter, overall, radius, sheet_flange, sheet_note, spacing
+Calibrage « Vue de mise en plan1 » : contour=(132.7,180.5)-(209.0,256.3) mm ; projection=actuel ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan2 » : contour=(296.6,180.5)-(333.5,256.3) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan3 » : contour=(197.8,83.8)-(295.0,173.0) mm ; projection=transpose ; écart centre=0.0 mm
+Calibrage « Vue de mise en plan4 » : contour=(32.1,90.8)-(121.2,188.0) mm ; projection=transpose ; écart centre=0.0 mm
+[nettoyage] suppression des doublons désignés par l'analyse : RD4, RD12
+[nettoyée] RD4 supprimée (doublon — cote conservée)
+[nettoyée] RD12 supprimée (doublon — cote conservée)
+[enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 5.SLDDRW
+[fermé par Alice] plan fermé après enregistrement.
+Analyse après nettoyage :
+Analyse après pose : 1 manquant(s), 3 alerte(s) restant(s).
+  - [error] La pièce est surcotée, cotes en trop : 35;10;10;15.
+  - [warning] Cote hors-tout 128.74 mm absente en cote directe ; somme numérique indicative trouvée (4.00 + 124.72 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+  - [warning] La cote 50.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+  - [warning] La cote 0.70 mm est cotée en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+
+Bilan Cotation 2 : 5 plan(s) traités, 15 cote(s) posée(s), 25 non posée(s).
