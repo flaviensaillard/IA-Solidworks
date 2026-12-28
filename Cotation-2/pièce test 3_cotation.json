@@ -45,6 +45,7 @@
       "designation": "Trou taraudé G1/8",
       "nominal_mm": 9.728,
       "depth_mm": 19.46,
+      "traversant": false,
       "view": null,
       "entities": [
         "cyl_0001"
@@ -801,7 +802,6 @@
   "notes": [
     "Ø8.8 (cyl_0001) coaxial au filetage Trou taraudé G1/8 : couvert par la cote de filetage (perçage avant taraudage ou nominal), pas de Ø séparé.",
     "Cône con_0001 de 59° (Trou taraudé G1/81) : dépouille/pointe, pas de cote de chanfrein générée.",
-    "Positions des centres non générées en v1 pour les groupes d'axe X (v1 : perçages d'axe local Z uniquement).",
     "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
   ]
 }

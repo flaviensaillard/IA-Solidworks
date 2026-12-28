@@ -6734,12 +6734,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 2.SLDDRW",
-    "file_size_bytes": 823281,
-    "sha256": "a222e80a7e8436b12d9c2cfb312eb87f252caaa85c687ac6e023b0bfc394b17c",
+    "file_size_bytes": 823240,
+    "sha256": "e141c5e3e4c633f61c4dd303baf5554df334f1f64d49180d9fa1aea5f6716de0",
     "path_scope_sha256": "a60b485026a0c0431985bb473b256c14e9e0dbe69303340feb040e8ccdc2b99f",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "a222e80a7e8436b12d9c2cfb312eb87f252caaa85c687ac6e023b0bfc394b17c"
+    "sha256_after_extraction": "e141c5e3e4c633f61c4dd303baf5554df334f1f64d49180d9fa1aea5f6716de0"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

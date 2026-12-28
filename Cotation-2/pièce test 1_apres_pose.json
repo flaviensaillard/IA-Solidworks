@@ -2,13 +2,13 @@
   "drawing_file_name": "pièce test 1.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 2,
-    "linear_or_diametric_value_count": 2,
+    "dimension_count": 7,
+    "linear_or_diametric_value_count": 7,
     "diametric_value_count": 0,
-    "note_count": 3,
+    "note_count": 18,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 0,
+    "cylindrical_face_comparison_count": 14,
     "unattached_dimension_ids": [],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -25,7 +25,6 @@
       65.0
     ],
     "bounding_box_missing_mm": [
-      140.0,
       65.0
     ],
     "cylindrical_face_count": 5,
@@ -70,16 +69,6 @@
       "severity": "error",
       "rule": "HOLE_POSITION_MISSING",
       "message": "Pour l'usinage de la forme \"Enlèv. mat.-Extru.1\" il manque la profondeur Z et la position en X et en Y."
-    },
-    {
-      "severity": "error",
-      "rule": "HOLE_POSITION_MISSING",
-      "message": "Pour l'usinage de la forme \"Enlèv. mat.-Extru.2\" il manque la position en X et en Y."
-    },
-    {
-      "severity": "error",
-      "rule": "SLOT_LENGTH_MISSING",
-      "message": "Il manque la longueur de l'usinage (20.00 mm entraxe ou 28.00 mm hors-tout)."
     }
   ],
   "gdt_summary": {

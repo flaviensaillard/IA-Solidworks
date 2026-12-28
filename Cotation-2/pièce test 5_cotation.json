@@ -75,234 +75,52 @@
       "label": "R1 (×2)"
     },
     {
-      "kind": "position",
-      "axis": "X",
-      "value_mm": 6.0,
-      "from": "bord min X",
-      "to": "centre(s) cyl_0002, cyl_0003",
-      "view": null,
-      "entities": [
-        "cyl_0002",
-        "cyl_0003"
-      ],
-      "label": "6"
-    },
-    {
       "kind": "spacing",
-      "axis": "X",
-      "value_mm": 42.908,
-      "from": "centre à 6 de X",
-      "to": "centre(s) cyl_0001, cyl_0004",
-      "view": null,
-      "entities": [
-        "cyl_0001",
-        "cyl_0004"
-      ],
-      "label": "42.908"
-    },
-    {
-      "kind": "spacing",
-      "axis": "X",
-      "value_mm": 66.232,
-      "from": "centre à 48.908 de X",
-      "to": "centre(s) cyl_0005, cyl_0006",
-      "view": null,
-      "entities": [
-        "cyl_0005",
-        "cyl_0006"
-      ],
-      "label": "66.232"
-    },
-    {
-      "kind": "position",
       "axis": "Y",
-      "value_mm": 69.0,
-      "from": "bord min Y",
-      "to": "centre(s) cyl_0002, cyl_0003",
+      "value_mm": 7.0,
+      "from": "centre à 3 de Y",
+      "to": "centre(s) cyl_0008",
       "view": null,
       "entities": [
-        "cyl_0002",
-        "cyl_0003"
+        "cyl_0008"
       ],
-      "label": "69"
+      "label": "7"
     },
     {
       "kind": "spacing",
       "axis": "Y",
-      "value_mm": 9.0,
-      "from": "centre à 69 de Y",
-      "to": "centre(s) cyl_0001, cyl_0004",
+      "value_mm": 3.736,
+      "from": "centre à 48 de Y",
+      "to": "centre(s) cyl_0007",
       "view": null,
       "entities": [
-        "cyl_0001",
-        "cyl_0004"
+        "cyl_0007"
       ],
-      "label": "9"
+      "label": "3.736"
     },
     {
       "kind": "spacing",
-      "axis": "Y",
-      "value_mm": 43.827,
-      "from": "centre à 78 de Y",
-      "to": "centre(s) cyl_0005, cyl_0006",
+      "axis": "Z",
+      "value_mm": 22.0,
+      "from": "centre à 3 de Z",
+      "to": "centre(s) cyl_0008",
       "view": null,
       "entities": [
-        "cyl_0005",
-        "cyl_0006"
+        "cyl_0008"
       ],
-      "label": "43.827"
+      "label": "22"
     },
     {
-      "kind": "shoulder_pos",
-      "axis": "Y",
-      "value_mm": 75.0,
-      "label": "Épaulement Y 75",
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 15.152,
+      "from": "centre à 25 de Z",
+      "to": "centre(s) cyl_0007",
+      "view": null,
       "entities": [
-        "pln_0016"
+        "cyl_0007"
       ],
-      "points_mm": [
-        [
-          128.7356,
-          0.0,
-          50.0
-        ],
-        [
-          128.7356,
-          75.0,
-          50.0
-        ]
-      ],
-      "points_variantes_mm": [
-        [
-          [
-            128.7356,
-            0.0,
-            50.0
-          ],
-          [
-            128.7356,
-            75.0,
-            50.0
-          ]
-        ],
-        [
-          [
-            128.7356,
-            0.0,
-            25.0
-          ],
-          [
-            128.7356,
-            75.0,
-            25.0
-          ]
-        ],
-        [
-          [
-            64.3678,
-            0.0,
-            50.0
-          ],
-          [
-            64.3678,
-            75.0,
-            50.0
-          ]
-        ],
-        [
-          [
-            64.3678,
-            0.0,
-            25.0
-          ],
-          [
-            64.3678,
-            75.0,
-            25.0
-          ]
-        ]
-      ],
-      "measure_dir_mm": [
-        0.0,
-        1.0,
-        0.0
-      ]
-    },
-    {
-      "kind": "shoulder_pos",
-      "axis": "Y",
-      "value_mm": 72.0,
-      "label": "Épaulement Y 72",
-      "entities": [
-        "pln_0018"
-      ],
-      "points_mm": [
-        [
-          128.7356,
-          0.0,
-          50.0
-        ],
-        [
-          128.7356,
-          72.0,
-          50.0
-        ]
-      ],
-      "points_variantes_mm": [
-        [
-          [
-            128.7356,
-            0.0,
-            50.0
-          ],
-          [
-            128.7356,
-            72.0,
-            50.0
-          ]
-        ],
-        [
-          [
-            128.7356,
-            0.0,
-            25.0
-          ],
-          [
-            128.7356,
-            72.0,
-            25.0
-          ]
-        ],
-        [
-          [
-            64.3678,
-            0.0,
-            50.0
-          ],
-          [
-            64.3678,
-            72.0,
-            50.0
-          ]
-        ],
-        [
-          [
-            64.3678,
-            0.0,
-            25.0
-          ],
-          [
-            64.3678,
-            72.0,
-            25.0
-          ]
-        ]
-      ],
-      "measure_dir_mm": [
-        0.0,
-        1.0,
-        0.0
-      ]
+      "label": "15.152"
     },
     {
       "kind": "radius",
@@ -356,12 +174,229 @@
         "cyl_0003"
       ],
       "label": "R3"
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "X",
+      "value_mm": 77.176,
+      "label": "Longueur de bride 77.176",
+      "entities": [
+        "cyl_0006"
+      ],
+      "points_mm": [
+        [
+          113.21191816578116,
+          124.12487532502783,
+          50.0
+        ],
+        [
+          54.091641481237936,
+          74.51707316826365,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            113.21191816578116,
+            124.12487532502783,
+            50.0
+          ],
+          [
+            54.091641481237936,
+            74.51707316826365,
+            50.0
+          ]
+        ],
+        [
+          [
+            54.091641481237936,
+            74.51707316826365,
+            50.0
+          ],
+          [
+            113.21191816578116,
+            124.12487532502783,
+            50.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        -0.7660444444226889,
+        -0.6427876081328373,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "Y",
+      "value_mm": 13.74,
+      "label": "Longueur de bride 13.74",
+      "entities": [
+        "cyl_0006"
+      ],
+      "points_mm": [
+        [
+          117.43841432502782,
+          123.75510483421884,
+          0.0
+        ],
+        [
+          126.27031626678331,
+          113.22965434071428,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            117.43841432502782,
+            123.75510483421884,
+            0.0
+          ],
+          [
+            126.27031626678331,
+            113.22965434071428,
+            0.0
+          ]
+        ],
+        [
+          [
+            126.27031626678331,
+            113.22965434071428,
+            0.0
+          ],
+          [
+            117.43841432502782,
+            123.75510483421884,
+            0.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.6427876231263098,
+        -0.7660444318416714,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "X",
+      "value_mm": 42.9081,
+      "label": "Longueur de bride 42.908",
+      "entities": [
+        "cyl_0001"
+      ],
+      "points_mm": [
+        [
+          48.908089,
+          75.0,
+          50.0
+        ],
+        [
+          6.000008999999999,
+          75.0,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            48.908089,
+            75.0,
+            50.0
+          ],
+          [
+            6.000008999999999,
+            75.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            6.000008999999999,
+            75.0,
+            50.0
+          ],
+          [
+            48.908089,
+            75.0,
+            50.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "Y",
+      "value_mm": 63.4151,
+      "label": "Longueur de bride 63.415",
+      "entities": [
+        "cyl_0003"
+      ],
+      "points_mm": [
+        [
+          3.0,
+          69.0,
+          50.0
+        ],
+        [
+          3.0,
+          5.584939999999996,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            3.0,
+            69.0,
+            50.0
+          ],
+          [
+            3.0,
+            5.584939999999996,
+            50.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            5.584939999999996,
+            50.0
+          ],
+          [
+            3.0,
+            69.0,
+            50.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        -1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_note",
+      "axis": "X",
+      "value_mm": 0.0,
+      "view": null,
+      "entities": [],
+      "label": "Tôlerie ép. 3 — plis R3 à 90°/140°",
+      "profile_note_text": "Tôlerie ép. 3 — plis R3 à 90°/140°"
     }
   ],
   "notes": [
-    "Positions des centres non générées en v1 pour les groupes d'axe X (v1 : perçages d'axe local Z uniquement).",
     "Tôlerie détectée (§72) : cotes de « poche » non générées sur les plis (positions de plis au relevé manuel) ; encombrements, perçages et découpes cotés normalement.",
     "Tôlerie (§72) : les faces de pli ne sont pas des alésages — leurs « Ø » sont convertis en rayons intérieurs (R) par pli.",
+    "Tôlerie (§77, conventions fabricant) : épaisseur + rayons/angles de pli en note sur le plan, longueurs de bride jusqu'à la tangente du pli ; positions sur axes de plis et épaulements retirés (références inutilisables en atelier).",
     "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
   ]
 }

@@ -1317,21 +1317,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        206.709712,
-        270.285194,
+        208.471462,
+        270.889934,
         0.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.20670971188181714,
-          0.27028519431381726,
+          0.20847146200175065,
+          0.27088993378667797,
           0.0
         ],
         "normalized_mm": [
-          206.709712,
-          270.285194,
+          208.471462,
+          270.889934,
           0.0
         ],
         "transformation_applied": false,
@@ -5234,21 +5234,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        88.913484,
-        150.615008,
+        93.300658,
+        152.424938,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.08891348401256818,
-          0.1506150075730104,
+          0.09330065820618402,
+          0.15242493837766927,
           -0.05
         ],
         "normalized_mm": [
-          88.913484,
-          150.615008,
+          93.300658,
+          152.424938,
           -50.0
         ],
         "transformation_applied": false,
@@ -5619,27 +5619,27 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        67.831851,
-        140.959522,
+        28.891851,
+        183.899522,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.06783185103271494,
-          0.1409595222820165,
+          0.028891851032714945,
+          0.18389952228201648,
           -0.05
         ],
         "normalized_mm": [
-          67.831851,
-          140.959522,
+          28.891851,
+          183.899522,
           -50.0
         ],
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.044000000000000004,
+      "system_value": 0.044,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -5981,6 +5981,730 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
+        67.831851,
+        140.959522,
+        -50.0
+      ],
+      "position_evidence": {
+        "method": "IAnnotation.GetPosition",
+        "read_status": "returned",
+        "raw_system_values_m": [
+          0.06783185103271494,
+          0.14095952228201647,
+          -0.05
+        ],
+        "normalized_mm": [
+          67.831851,
+          140.959522,
+          -50.0
+        ],
+        "transformation_applied": false,
+        "coordinate_frame_status": "not_determined_by_probe"
+      },
+      "system_value": 0.044000000000000004,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "show_parenthesis": false,
+      "driven_state": 1,
+      "dimension_tolerance_evidence": {
+        "status": "returned",
+        "type_code": 0,
+        "type_names": [
+          "swTolNONE"
+        ],
+        "type_name_mapping_status": "matched",
+        "minimum": {
+          "method": "IDimensionTolerance.GetMinValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "maximum": {
+          "method": "IDimensionTolerance.GetMaxValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "bounds_value_semantics": "signed_deviation_from_nominal",
+        "bounds_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+        "source_methods": [
+          "IDimension.Tolerance",
+          "IDimensionTolerance.Type",
+          "IDimensionTolerance.GetMinValue2",
+          "IDimensionTolerance.GetMaxValue2"
+        ],
+        "type_read_status": "returned"
+      },
+      "reference_dimension_evidence": {
+        "status": "returned",
+        "display_dimension_is_reference": {
+          "method": "IDisplayDimension.IsReferenceDim",
+          "read_status": "returned",
+          "value": true
+        },
+        "dimension_is_reference": {
+          "method": "IDimension.IsReference",
+          "read_status": "returned",
+          "value": true
+        },
+        "show_parenthesis": {
+          "method": "IDisplayDimension.ShowParenthesis getter",
+          "read_status": "returned",
+          "value": false
+        }
+      },
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "display_text_part_evidence": {
+        "prefix": {
+          "part_code": 1,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        },
+        "suffix": {
+          "part_code": 2,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        },
+        "callout_above": {
+          "part_code": 3,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        },
+        "callout_below": {
+          "part_code": 4,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        }
+      },
+      "callout_text_evidence": {
+        "api_evidence": {
+          "status": "text_returned",
+          "sources": [
+            {
+              "source": "IDisplayDimension.GetHoleCallout",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation",
+              "read_status": "returned_text",
+              "returned_type": "CDispatch",
+              "text_reads": [
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+                  "access_mode": "method",
+                  "read_status": "method_unavailable"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+                  "access_mode": "method",
+                  "read_status": "method_unavailable"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.GetText",
+                  "access_mode": "method",
+                  "read_status": "requires_arguments",
+                  "error": "com_error: (-2147352561, 'Paramètre non facultatif.', None, None)"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+                  "access_mode": "property",
+                  "read_status": "method_unavailable"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+                  "access_mode": "property",
+                  "read_status": "method_unavailable"
+                }
+              ],
+              "specific_annotation_text_evidence": {
+                "annotation_type_code": 4,
+                "interface": "IDisplayDimension",
+                "interface_read_status": "returned",
+                "status": "returned",
+                "get_text_parts": [
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 1,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 2,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 3,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 4,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelow"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 5,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 6,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 7,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 8,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "text_characterization": {
+          "status": "returned_empty",
+          "text_sources": [
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "prefix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "suffix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "callout_above",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "callout_below",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextSuffix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAbove",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutBelow",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextSuffixDefinition",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition",
+              "read_status": "returned",
+              "text": ""
+            }
+          ],
+          "thread_designation_matches": [],
+          "h7_designation_matches": [],
+          "fit_text_matches": [],
+          "depth_marker_matches": [],
+          "multiplicity_marker_matches": [],
+          "hole_markup_matches": [],
+          "tolerance_type_code": 0,
+          "fit_tolerance_type_code": null,
+          "fit_tolerance_type_names": [],
+          "numeric_limits_inferred": false
+        }
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 3,
+          "type_name": "vertex",
+          "selection_enum_name": "swSelVERTICES",
+          "documented_interfaces": [
+            "IVertex"
+          ],
+          "model_identity_id": "M0001",
+          "model_scope": "6ceaeb03146f51a60f92",
+          "configuration": "De base",
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "c5c84a2317bfa802146644d35afc4b0395dd3af0ecb962b2f75bb7c7b2b63d1f"
+        },
+        {
+          "index": 1,
+          "type_code": 3,
+          "type_name": "vertex",
+          "selection_enum_name": "swSelVERTICES",
+          "documented_interfaces": [
+            "IVertex"
+          ],
+          "model_identity_id": "M0001",
+          "model_scope": "6ceaeb03146f51a60f92",
+          "configuration": "De base",
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "c5c84a2317bfa802146644d35afc4b0395dd3af0ecb962b2f75bb7c7b2b63d1f"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Sommet attaché 0 non traité pour une comparaison de face.",
+        "Sommet attaché 1 non traité pour une comparaison de face."
+      ],
+      "annotation_feature_link_ids": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD5",
+      "annotation_name": "RD5",
+      "model_dimension_name": "RD5@Vue de mise en plan3@pièce test 3.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "view_context_id": "S001/V002",
+      "model_file_name": "pièce test 3.SLDPRT",
+      "model_scope": "6ceaeb03146f51a60f92",
+      "model_identity_id": "M0001",
+      "configuration": "De base",
+      "position_mm": [
+        28.891851,
+        160.399522,
+        -50.0
+      ],
+      "position_evidence": {
+        "method": "IAnnotation.GetPosition",
+        "read_status": "returned",
+        "raw_system_values_m": [
+          0.028891851032714945,
+          0.16039952228201648,
+          -0.05
+        ],
+        "normalized_mm": [
+          28.891851,
+          160.399522,
+          -50.0
+        ],
+        "transformation_applied": false,
+        "coordinate_frame_status": "not_determined_by_probe"
+      },
+      "system_value": 0.003,
+      "dimension_type_code": 2,
+      "model_dimension_type_code": 0,
+      "diametric": false,
+      "show_parenthesis": false,
+      "driven_state": 1,
+      "dimension_tolerance_evidence": {
+        "status": "returned",
+        "type_code": 0,
+        "type_names": [
+          "swTolNONE"
+        ],
+        "type_name_mapping_status": "matched",
+        "minimum": {
+          "method": "IDimensionTolerance.GetMinValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "maximum": {
+          "method": "IDimensionTolerance.GetMaxValue2",
+          "read_status": "returned",
+          "validity_code": 1,
+          "system_value": 0.0,
+          "value_semantics": "signed_deviation_from_nominal",
+          "valid": false,
+          "validity_status": "invalid"
+        },
+        "bounds_value_semantics": "signed_deviation_from_nominal",
+        "bounds_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
+        "source_methods": [
+          "IDimension.Tolerance",
+          "IDimensionTolerance.Type",
+          "IDimensionTolerance.GetMinValue2",
+          "IDimensionTolerance.GetMaxValue2"
+        ],
+        "type_read_status": "returned"
+      },
+      "reference_dimension_evidence": {
+        "status": "returned",
+        "display_dimension_is_reference": {
+          "method": "IDisplayDimension.IsReferenceDim",
+          "read_status": "returned",
+          "value": true
+        },
+        "dimension_is_reference": {
+          "method": "IDimension.IsReference",
+          "read_status": "returned",
+          "value": true
+        },
+        "show_parenthesis": {
+          "method": "IDisplayDimension.ShowParenthesis getter",
+          "read_status": "returned",
+          "value": false
+        }
+      },
+      "display_text_parts": {
+        "prefix": null,
+        "suffix": null,
+        "callout_above": null,
+        "callout_below": null
+      },
+      "display_text_part_evidence": {
+        "prefix": {
+          "part_code": 1,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        },
+        "suffix": {
+          "part_code": 2,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        },
+        "callout_above": {
+          "part_code": 3,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        },
+        "callout_below": {
+          "part_code": 4,
+          "method": "IDisplayDimension.GetText",
+          "text": "",
+          "read_status": "returned"
+        }
+      },
+      "callout_text_evidence": {
+        "api_evidence": {
+          "status": "text_returned",
+          "sources": [
+            {
+              "source": "IDisplayDimension.GetHoleCallout",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation",
+              "read_status": "returned_text",
+              "returned_type": "CDispatch",
+              "text_reads": [
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+                  "access_mode": "method",
+                  "read_status": "method_unavailable"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+                  "access_mode": "method",
+                  "read_status": "method_unavailable"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.GetText",
+                  "access_mode": "method",
+                  "read_status": "requires_arguments",
+                  "error": "com_error: (-2147352561, 'Paramètre non facultatif.', None, None)"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+                  "access_mode": "property",
+                  "read_status": "method_unavailable"
+                },
+                {
+                  "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+                  "access_mode": "property",
+                  "read_status": "method_unavailable"
+                }
+              ],
+              "specific_annotation_text_evidence": {
+                "annotation_type_code": 4,
+                "interface": "IDisplayDimension",
+                "interface_read_status": "returned",
+                "status": "returned",
+                "get_text_parts": [
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 1,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 2,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 3,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 4,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelow"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 5,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 6,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 7,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
+                  },
+                  {
+                    "method": "GetText",
+                    "read_status": "returned",
+                    "text": "",
+                    "enum_value": 8,
+                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "text_characterization": {
+          "status": "returned_empty",
+          "text_sources": [
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "prefix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "suffix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "callout_above",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "callout_below",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextSuffix",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAbove",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutBelow",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextSuffixDefinition",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition",
+              "read_status": "returned",
+              "text": ""
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition",
+              "read_status": "returned",
+              "text": ""
+            }
+          ],
+          "thread_designation_matches": [],
+          "h7_designation_matches": [],
+          "fit_text_matches": [],
+          "depth_marker_matches": [],
+          "multiplicity_marker_matches": [],
+          "hole_markup_matches": [],
+          "tolerance_type_code": 0,
+          "fit_tolerance_type_code": null,
+          "fit_tolerance_type_names": [],
+          "numeric_limits_inferred": false
+        }
+      },
+      "attached_entities": [
+        {
+          "index": 0,
+          "type_code": 3,
+          "type_name": "vertex",
+          "selection_enum_name": "swSelVERTICES",
+          "documented_interfaces": [
+            "IVertex"
+          ],
+          "model_identity_id": "M0001",
+          "model_scope": "6ceaeb03146f51a60f92",
+          "configuration": "De base",
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "c5c84a2317bfa802146644d35afc4b0395dd3af0ecb962b2f75bb7c7b2b63d1f"
+        },
+        {
+          "index": 1,
+          "type_code": 3,
+          "type_name": "vertex",
+          "selection_enum_name": "swSelVERTICES",
+          "documented_interfaces": [
+            "IVertex"
+          ],
+          "model_identity_id": "M0001",
+          "model_scope": "6ceaeb03146f51a60f92",
+          "configuration": "De base",
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": true,
+          "adjacent_faces": [],
+          "reference_fingerprint_sha256": "c5c84a2317bfa802146644d35afc4b0395dd3af0ecb962b2f75bb7c7b2b63d1f"
+        }
+      ],
+      "attachment_status": "entities_returned",
+      "warnings": [
+        "Sommet attaché 0 non traité pour une comparaison de face.",
+        "Sommet attaché 1 non traité pour une comparaison de face."
+      ],
+      "annotation_feature_link_ids": []
+    },
+    {
+      "annotation_id": "Feuille1/Vue de mise en plan3/RD6",
+      "annotation_name": "RD6",
+      "model_dimension_name": "RD6@Vue de mise en plan3@pièce test 3.Drawing",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "view_context_id": "S001/V002",
+      "model_file_name": "pièce test 3.SLDPRT",
+      "model_scope": "6ceaeb03146f51a60f92",
+      "model_identity_id": "M0001",
+      "configuration": "De base",
+      "position_mm": [
         44.331851,
         140.959522,
         -50.0
@@ -5990,7 +6714,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.04433185103271493,
-          0.1409595222820165,
+          0.14095952228201647,
           -0.05
         ],
         "normalized_mm": [
@@ -6839,8 +7563,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 15,
-      "extracted_annotation_count": 15,
+      "reported_annotation_count": 16,
+      "extracted_annotation_count": 16,
       "truncated": false,
       "annotations": [
         {
@@ -8466,6 +9190,64 @@
             "name": null
           },
           "status": "returned_text"
+        },
+        {
+          "index": 15,
+          "annotation_name": "Objet de détail778",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "Trou taraudé G1/8, prof. 19,46"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
         }
       ],
       "warnings": [],
@@ -8482,8 +9264,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 5,
-      "extracted_annotation_count": 5,
+      "reported_annotation_count": 7,
+      "extracted_annotation_count": 7,
       "truncated": false,
       "annotations": [
         {
@@ -9025,6 +9807,248 @@
             ]
           },
           "status": "returned_text"
+        },
+        {
+          "index": 5,
+          "annotation_name": "RD5",
+          "annotation_type_code": 4,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "requires_arguments",
+              "error": "com_error: (-2147352561, 'Paramètre non facultatif.', None, None)"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "specific_annotation_text_evidence": {
+            "annotation_type_code": 4,
+            "interface": "IDisplayDimension",
+            "interface_read_status": "returned",
+            "status": "returned",
+            "get_text_parts": [
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 1,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 2,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 3,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 4,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelow"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 5,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 6,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 7,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 8,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition"
+              }
+            ]
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 6,
+          "annotation_name": "RD6",
+          "annotation_type_code": 4,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "requires_arguments",
+              "error": "com_error: (-2147352561, 'Paramètre non facultatif.', None, None)"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "specific_annotation_text_evidence": {
+            "annotation_type_code": 4,
+            "interface": "IDisplayDimension",
+            "interface_read_status": "returned",
+            "status": "returned",
+            "get_text_parts": [
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 1,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 2,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 3,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 4,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelow"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 5,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 6,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 7,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
+              },
+              {
+                "method": "GetText",
+                "read_status": "returned",
+                "text": "",
+                "enum_value": 8,
+                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition"
+              }
+            ]
+          },
+          "status": "returned_text"
         }
       ],
       "warnings": [],
@@ -9286,6 +10310,19 @@
       "source_method": "IView.GetNotes -> INote.GetText",
       "warnings": [],
       "status": "returned"
+    },
+    {
+      "note_id": "N00005",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "name": "Objet de détail778",
+      "name_read_status": "returned",
+      "text": "Trou taraudé G1/8, prof. 19,46",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
     }
   ],
   "note_view_evidence": [
@@ -9319,8 +10356,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 2,
-      "extracted_note_count": 2,
+      "reported_note_count": 3,
+      "extracted_note_count": 3,
       "truncated": false,
       "warnings": []
     },
@@ -9982,12 +11019,12 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 4,
-    "annotations_scanned": 24,
+    "annotations_scanned": 27,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
     "gtols": [],
-    "sheet_format_note_count": 4,
+    "sheet_format_note_count": 5,
     "sheet_format_notes": [
       {
         "view": "Feuille1",
@@ -10007,6 +11044,11 @@
       {
         "view": "Vue de mise en plan1",
         "annotation_name": "Objet de détail777",
+        "text": "Trou taraudé G1/8, prof. 19,46"
+      },
+      {
+        "view": "Vue de mise en plan1",
+        "annotation_name": "Objet de détail778",
         "text": "Trou taraudé G1/8, prof. 19,46"
       }
     ],
@@ -10790,12 +11832,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 3.SLDDRW",
-    "file_size_bytes": 805754,
-    "sha256": "134b9ccf4ec889d463d9660fa1f9db7534dd7fdfdb2e5c69d337a94c86fe4adf",
+    "file_size_bytes": 807058,
+    "sha256": "44f6b049889e03c421d8aa321b4898ab16332d8a35775915a12bcbcd204cefa5",
     "path_scope_sha256": "bcb92e2540e9ffbafa9c2a5f50560e54269cb01475c97b8a4dc27031309bef92",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "134b9ccf4ec889d463d9660fa1f9db7534dd7fdfdb2e5c69d337a94c86fe4adf"
+    "sha256_after_extraction": "44f6b049889e03c421d8aa321b4898ab16332d8a35775915a12bcbcd204cefa5"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

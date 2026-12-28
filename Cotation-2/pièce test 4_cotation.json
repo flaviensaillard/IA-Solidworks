@@ -45,6 +45,7 @@
       "designation": "M7x1.0",
       "nominal_mm": 7.0,
       "depth_mm": 10.0,
+      "traversant": false,
       "view": null,
       "entities": [
         "cyl_0007"

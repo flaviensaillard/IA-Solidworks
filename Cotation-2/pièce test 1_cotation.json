@@ -59,6 +59,80 @@
       "label": "50"
     },
     {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 21.0,
+      "from": "bord min Y",
+      "to": "centre(s) cyl_0001",
+      "view": null,
+      "entities": [
+        "cyl_0001"
+      ],
+      "label": "21"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 98.0,
+      "from": "centre à 21 de Y",
+      "to": "centre(s) cyl_0002",
+      "view": null,
+      "entities": [
+        "cyl_0002"
+      ],
+      "label": "98"
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 17.0,
+      "from": "bord min Z",
+      "to": "centre(s) cyl_0001, cyl_0002",
+      "view": null,
+      "entities": [
+        "cyl_0001",
+        "cyl_0002"
+      ],
+      "label": "17"
+    },
+    {
+      "kind": "position",
+      "axis": "X",
+      "value_mm": 140.0,
+      "from": "bord min X",
+      "to": "centre(s) cyl_0004, cyl_0005",
+      "view": null,
+      "entities": [
+        "cyl_0004",
+        "cyl_0005"
+      ],
+      "label": "140"
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 35.0,
+      "from": "bord min Z",
+      "to": "centre(s) cyl_0004",
+      "view": null,
+      "entities": [
+        "cyl_0004"
+      ],
+      "label": "35"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 20.0,
+      "from": "centre à 35 de Z",
+      "to": "centre(s) cyl_0005",
+      "view": null,
+      "entities": [
+        "cyl_0005"
+      ],
+      "label": "20"
+    },
+    {
       "kind": "slot_width",
       "axis": "X",
       "value_mm": 8.0,
@@ -123,7 +197,6 @@
     }
   ],
   "notes": [
-    "Positions des centres non générées en v1 pour les groupes d'axe X, Y (v1 : perçages d'axe local Z uniquement).",
     "Profilé standard « UPE 140 » (§72) : section non cotée (7 cote(s) du profilé retirée(s) anti-surcotation) — bulle Description ; seule la longueur (X) et les usinages sont cotés.",
     "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
   ]

@@ -45,6 +45,7 @@
       "designation": "M6x1.0",
       "nominal_mm": 6.0,
       "depth_mm": 3.0,
+      "traversant": false,
       "view": null,
       "entities": [
         "cyl_0001",
@@ -153,6 +154,7 @@
       "designation": "M4x0.7",
       "nominal_mm": 4.0,
       "depth_mm": 8.0,
+      "traversant": false,
       "view": null,
       "entities": [
         "cyl_0001",

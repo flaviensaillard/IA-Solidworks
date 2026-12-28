@@ -2,13 +2,13 @@
   "drawing_file_name": "pièce test 5.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 10,
-    "linear_or_diametric_value_count": 10,
+    "dimension_count": 8,
+    "linear_or_diametric_value_count": 8,
     "diametric_value_count": 2,
     "note_count": 4,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 21,
+    "cylindrical_face_comparison_count": 15,
     "unattached_dimension_ids": [],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -37,7 +37,7 @@
       12.0
     ],
     "missing_cylinder_diameters_mm": [
-      2.0
+      12.0
     ],
     "planar_face_count": 39,
     "coplanar_plane_group_count": 25,
@@ -73,7 +73,7 @@
     {
       "severity": "warning",
       "rule": "CYLINDER_DIAMETER_MISSING",
-      "message": "Il manque la cote du rayon R1.00 mm sur le plan."
+      "message": "Il manque la cote du diamètre Ø12.00 mm sur le plan."
     },
     {
       "severity": "info",
@@ -84,16 +84,6 @@
       "severity": "info",
       "rule": "COPLANAR_GROUPING_APPLIED",
       "message": "39 faces planes regroupées en 25 plans coplanaires (une seule cote de hauteur couvre le groupe)."
-    },
-    {
-      "severity": "error",
-      "rule": "HOLE_POSITION_MISSING",
-      "message": "Pour l'usinage de la forme \"Pli de base1\" il manque la position en X."
-    },
-    {
-      "severity": "error",
-      "rule": "HOLE_POSITION_MISSING",
-      "message": "Pour l'usinage de la forme \"Pli de base2\" il manque la position en Y."
     },
     {
       "severity": "error",
