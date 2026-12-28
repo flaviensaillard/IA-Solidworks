@@ -3773,3 +3773,41 @@ consommation chanfrein quand le Ø natif existe (évite de
 rejouer les voies bord/paire perdantes) ; suppression des
 chaînes baseline redondantes si l'utilisateur les juge
 illisibles sur les pièces complexes.
+
+---
+
+## §91 — Spike+registre sur les 5 pièces : gains test1/test3, régression test4 — arbitrage défaut en attente
+
+**Run complet spike+registre** (plans à zéro, 5 pièces) :
+
+| pièce | natives | registre consommé | poses Alice | non-posées | analyse finale |
+|---|---|---|---|---|---|
+| test1 | +27 | ×4 (+pool ×3) | 2 | 0 | 0 manquant, 3 alertes |
+| test2 | +26 | ×3 (+pool ×4) | 6 | 4 | 1 manquant (trait d'axe), 1 alerte |
+| test3 | +33 | ×15 (+pool ×1) | 2 | 1 | **0 manquant, 0 alerte** |
+| test4 | +66 | ×9 (+pool ×3) | 1 | 11 | **10 manquants, 18 alertes** |
+| test5 | +78 | ×3 (+pool ×3) | 4 | 9 | 1 manquant, 3 alertes |
+
+**test4 régresse** par rapport au run §87 sans spike
+(1 manquant / 1 alerte) : les 66 cotes baseline inondent
+4 vues (débordements hors feuille visibles au PNG), créent
+13 erreurs de surcotation (chaînes redondantes 69=39+30,
+51=19+28+4… répétées par vue) et ne couvrent pas les cotes
+du planner (positions/spacings tournés, chanfreins Ø26/Ø98,
+taraudage) — les 11 non-posées sont identiques au run §87,
+le natif n'y apporte que du bruit. **test5** neutre à
+légèrement pire (1 manquant/3 alertes contre 0/2 sans spike :
+overalls toujours impossibles côté planner, les natives ne
+les couvrent pas — valeurs 128,736/127,827 absentes des
+baseline relevées). **test1/test3** : plans valides et rapides
+(2 poses restantes) ; **test2** : Ø4,4 chanfrein résolu par
+le natif, trait d'axe toujours manquant.
+
+**Conclusion provisoire** : spike+registre = accélérateur
+net sur prismatique (test1/test3) et appoint sur tourné
+simple (test2), NON un défaut universel en l'état (test4).
+Arbitrage utilisateur (§91) : (A) opt-in seul conservé +
+traits d'axe/consommation chanfrein côté pose classique ;
+(B) défaut routé par type de pièce (spike prismatique,
+pose classique tourné/tôlerie) ; (C) spike partout +
+chantier suppression des chaînes baseline redondantes.
