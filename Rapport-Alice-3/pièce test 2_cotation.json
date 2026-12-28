@@ -1521,107 +1521,6 @@
       ]
     },
     {
-      "kind": "diameter_profil",
-      "axis": "X",
-      "value_mm": 15.0,
-      "designation": "Ø15",
-      "entities": [
-        "cyl_0004"
-      ],
-      "label": "Ø15.00",
-      "points_mm": [
-        [
-          -15.0,
-          -7.5,
-          0.0
-        ],
-        [
-          -15.0,
-          7.5,
-          0.0
-        ]
-      ],
-      "points_variantes_mm": [
-        [
-          [
-            -15.0,
-            -7.5,
-            0.0
-          ],
-          [
-            -15.0,
-            7.5,
-            0.0
-          ]
-        ],
-        [
-          [
-            -15.0,
-            0.0,
-            -7.5
-          ],
-          [
-            -15.0,
-            0.0,
-            7.5
-          ]
-        ],
-        [
-          [
-            -10.0,
-            -7.5,
-            0.0
-          ],
-          [
-            -10.0,
-            7.5,
-            0.0
-          ]
-        ],
-        [
-          [
-            -10.0,
-            0.0,
-            -7.5
-          ],
-          [
-            -10.0,
-            0.0,
-            7.5
-          ]
-        ],
-        [
-          [
-            -12.5,
-            -7.5,
-            0.0
-          ],
-          [
-            -12.5,
-            7.5,
-            0.0
-          ]
-        ],
-        [
-          [
-            -12.5,
-            0.0,
-            -7.5
-          ],
-          [
-            -12.5,
-            0.0,
-            7.5
-          ]
-        ]
-      ],
-      "measure_dir_mm": [
-        0.0,
-        1.0,
-        0.0
-      ]
-    },
-    {
       "kind": "thread_length",
       "axis": "X",
       "value_mm": 3.0,
@@ -1800,6 +1699,7 @@
   ],
   "notes": [
     "Cône con_0002 de 59° (Trou taraudé M4x0.71) : dépouille/pointe, pas de cote de chanfrein générée.",
+    "Ø15.00 couvert par l'encombrement perpendiculaire (anti-surcotation §64) : pas de Ø séparé.",
     "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
   ]
 }

@@ -994,16 +994,16 @@
         }
       },
       "display_text_parts": {
-        "prefix": "G1/8 - 6H <HOLE-DEPTH> 19.46",
+        "prefix": "G1/8 <HOLE-DEPTH> 19.46",
         "suffix": null,
-        "callout_above": "<MOD-DIAM> 8.8 <HOLE-DEPTH> 22.18",
+        "callout_above": null,
         "callout_below": null
       },
       "display_text_part_evidence": {
         "prefix": {
           "part_code": 1,
           "method": "IDisplayDimension.GetText",
-          "text": "G1/8 - 6H <HOLE-DEPTH> 19.46",
+          "text": "G1/8 <HOLE-DEPTH> 19.46",
           "read_status": "returned"
         },
         "suffix": {
@@ -1015,7 +1015,7 @@
         "callout_above": {
           "part_code": 3,
           "method": "IDisplayDimension.GetText",
-          "text": "<MOD-DIAM> 8.8 <HOLE-DEPTH> 22.18",
+          "text": "",
           "read_status": "returned"
         },
         "callout_below": {
@@ -1074,7 +1074,7 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "G1/8 - 6H <HOLE-DEPTH> 19.46",
+                    "text": "G1/8 <HOLE-DEPTH> 19.46",
                     "enum_value": 1,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
                   },
@@ -1088,7 +1088,7 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "<MOD-DIAM> 8.8 <HOLE-DEPTH> 22.18",
+                    "text": "",
                     "enum_value": 3,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
                   },
@@ -1102,7 +1102,7 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "<hw-threaddesc> - 6H <HOLE-DEPTH> <hw-threaddepth>",
+                    "text": "G1/8 <HOLE-DEPTH> 19.46",
                     "enum_value": 5,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
                   },
@@ -1116,7 +1116,7 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "<MOD-DIAM> <hw-tapdrldia> <HOLE-DEPTH> <hw-tapdrldepth>",
+                    "text": "",
                     "enum_value": 7,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
                   },
@@ -1139,7 +1139,7 @@
               "source": "IDisplayDimension.GetText",
               "fragment": "prefix",
               "read_status": "returned",
-              "text": "G1/8 - 6H <HOLE-DEPTH> 19.46"
+              "text": "G1/8 <HOLE-DEPTH> 19.46"
             },
             {
               "source": "IDisplayDimension.GetText",
@@ -1151,7 +1151,7 @@
               "source": "IDisplayDimension.GetText",
               "fragment": "callout_above",
               "read_status": "returned",
-              "text": "<MOD-DIAM> 8.8 <HOLE-DEPTH> 22.18"
+              "text": ""
             },
             {
               "source": "IDisplayDimension.GetText",
@@ -1163,7 +1163,7 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
               "read_status": "returned",
-              "text": "G1/8 - 6H <HOLE-DEPTH> 19.46"
+              "text": "G1/8 <HOLE-DEPTH> 19.46"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -1175,7 +1175,7 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAbove",
               "read_status": "returned",
-              "text": "<MOD-DIAM> 8.8 <HOLE-DEPTH> 22.18"
+              "text": ""
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -1187,7 +1187,7 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
               "read_status": "returned",
-              "text": "<hw-threaddesc> - 6H <HOLE-DEPTH> <hw-threaddepth>"
+              "text": "G1/8 <HOLE-DEPTH> 19.46"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -1199,7 +1199,7 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition",
               "read_status": "returned",
-              "text": "<MOD-DIAM> <hw-tapdrldia> <HOLE-DEPTH> <hw-tapdrldepth>"
+              "text": ""
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -1218,28 +1218,13 @@
               "text": "<HOLE-DEPTH>"
             },
             {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "callout_above",
-              "text": "<HOLE-DEPTH>"
-            },
-            {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
               "text": "<HOLE-DEPTH>"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAbove",
-              "text": "<HOLE-DEPTH>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
-              "text": "<HOLE-DEPTH>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition",
               "text": "<HOLE-DEPTH>"
             }
           ],
@@ -1251,43 +1236,13 @@
               "text": "<HOLE-DEPTH>"
             },
             {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "callout_above",
-              "text": "<MOD-DIAM>"
-            },
-            {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "callout_above",
-              "text": "<HOLE-DEPTH>"
-            },
-            {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
               "text": "<HOLE-DEPTH>"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAbove",
-              "text": "<MOD-DIAM>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAbove",
-              "text": "<HOLE-DEPTH>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
-              "text": "<HOLE-DEPTH>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition",
-              "text": "<MOD-DIAM>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition",
               "text": "<HOLE-DEPTH>"
             }
           ],
@@ -1362,21 +1317,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        206.709712,
-        270.285194,
+        208.471462,
+        270.889934,
         0.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.20670971188181714,
-          0.27028519431381726,
+          0.20847146200175065,
+          0.27088993378667797,
           0.0
         ],
         "normalized_mm": [
-          206.709712,
-          270.285194,
+          208.471462,
+          270.889934,
           0.0
         ],
         "transformation_applied": false,
@@ -3539,7 +3494,7 @@
         }
       },
       "display_text_parts": {
-        "prefix": "<MOD-DIAM>",
+        "prefix": "10,00",
         "suffix": null,
         "callout_above": null,
         "callout_below": null
@@ -3548,7 +3503,7 @@
         "prefix": {
           "part_code": 1,
           "method": "IDisplayDimension.GetText",
-          "text": "<MOD-DIAM>",
+          "text": "10,00",
           "read_status": "returned"
         },
         "suffix": {
@@ -3619,7 +3574,7 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "<MOD-DIAM>",
+                    "text": "10,00",
                     "enum_value": 1,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
                   },
@@ -3647,7 +3602,7 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "<MOD-DIAM>",
+                    "text": "10,00",
                     "enum_value": 5,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
                   },
@@ -3684,7 +3639,7 @@
               "source": "IDisplayDimension.GetText",
               "fragment": "prefix",
               "read_status": "returned",
-              "text": "<MOD-DIAM>"
+              "text": "10,00"
             },
             {
               "source": "IDisplayDimension.GetText",
@@ -3708,7 +3663,7 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
               "read_status": "returned",
-              "text": "<MOD-DIAM>"
+              "text": "10,00"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -3732,7 +3687,7 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
               "read_status": "returned",
-              "text": "<MOD-DIAM>"
+              "text": "10,00"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -3758,23 +3713,7 @@
           "fit_text_matches": [],
           "depth_marker_matches": [],
           "multiplicity_marker_matches": [],
-          "hole_markup_matches": [
-            {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "prefix",
-              "text": "<MOD-DIAM>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
-              "text": "<MOD-DIAM>"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
-              "text": "<MOD-DIAM>"
-            }
-          ],
+          "hole_markup_matches": [],
           "tolerance_type_code": 0,
           "fit_tolerance_type_code": null,
           "fit_tolerance_type_names": [],
@@ -7671,8 +7610,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 14,
-      "extracted_annotation_count": 14,
+      "reported_annotation_count": 15,
+      "extracted_annotation_count": 15,
       "truncated": false,
       "annotations": [
         {
@@ -8037,7 +7976,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "G1/8 - 6H <HOLE-DEPTH> 19.46",
+                "text": "G1/8 <HOLE-DEPTH> 19.46",
                 "enum_value": 1,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
               },
@@ -8051,7 +7990,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "<MOD-DIAM> 8.8 <HOLE-DEPTH> 22.18",
+                "text": "",
                 "enum_value": 3,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
               },
@@ -8065,7 +8004,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "<hw-threaddesc> - 6H <HOLE-DEPTH> <hw-threaddepth>",
+                "text": "G1/8 <HOLE-DEPTH> 19.46",
                 "enum_value": 5,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
               },
@@ -8079,7 +8018,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "<MOD-DIAM> <hw-tapdrldia> <HOLE-DEPTH> <hw-tapdrldepth>",
+                "text": "",
                 "enum_value": 7,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
               },
@@ -8763,7 +8702,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "<MOD-DIAM>",
+                "text": "10,00",
                 "enum_value": 1,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
               },
@@ -8791,7 +8730,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "<MOD-DIAM>",
+                "text": "10,00",
                 "enum_value": 5,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
               },
@@ -9186,6 +9125,64 @@
         {
           "index": 13,
           "annotation_name": "Objet de détail776",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "Trou taraudé G1/8, prof. 19,46"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 14,
+          "annotation_name": "Objet de détail777",
           "annotation_type_code": 6,
           "specific_annotation_read_status": "returned_object",
           "text_reads": [
@@ -10289,6 +10286,19 @@
       "source_method": "IView.GetNotes -> INote.GetText",
       "warnings": [],
       "status": "returned"
+    },
+    {
+      "note_id": "N00004",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "name": "Objet de détail777",
+      "name_read_status": "returned",
+      "text": "Trou taraudé G1/8, prof. 19,46",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
     }
   ],
   "note_view_evidence": [
@@ -10322,8 +10332,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 1,
-      "extracted_note_count": 1,
+      "reported_note_count": 2,
+      "extracted_note_count": 2,
       "truncated": false,
       "warnings": []
     },
@@ -10985,12 +10995,12 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 4,
-    "annotations_scanned": 25,
+    "annotations_scanned": 26,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
     "gtols": [],
-    "sheet_format_note_count": 3,
+    "sheet_format_note_count": 4,
     "sheet_format_notes": [
       {
         "view": "Feuille1",
@@ -11005,6 +11015,11 @@
       {
         "view": "Vue de mise en plan1",
         "annotation_name": "Objet de détail776",
+        "text": "Trou taraudé G1/8, prof. 19,46"
+      },
+      {
+        "view": "Vue de mise en plan1",
+        "annotation_name": "Objet de détail777",
         "text": "Trou taraudé G1/8, prof. 19,46"
       }
     ],
@@ -11788,12 +11803,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 3.SLDDRW",
-    "file_size_bytes": 808485,
-    "sha256": "f9e4535a189a4da4a9dc99fa9314e1be70979e1972d43376036e311a8594c483",
+    "file_size_bytes": 807539,
+    "sha256": "e3ef7145fba4e985b6c4c2411a1c2e4e2aade3ae4301ea86626195a73d2f6883",
     "path_scope_sha256": "bcb92e2540e9ffbafa9c2a5f50560e54269cb01475c97b8a4dc27031309bef92",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "f9e4535a189a4da4a9dc99fa9314e1be70979e1972d43376036e311a8594c483"
+    "sha256_after_extraction": "e3ef7145fba4e985b6c4c2411a1c2e4e2aade3ae4301ea86626195a73d2f6883"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

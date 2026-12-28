@@ -329,19 +329,6 @@
     {
       "kind": "spacing",
       "axis": "X",
-      "value_mm": 0.251,
-      "from": "centre à 25.00 de X",
-      "to": "centre(s) cyl_0016, cyl_0017",
-      "view": null,
-      "entities": [
-        "cyl_0016",
-        "cyl_0017"
-      ],
-      "label": "0.25"
-    },
-    {
-      "kind": "spacing",
-      "axis": "X",
       "value_mm": 12.749,
       "from": "centre à 25.25 de X",
       "to": "centre(s) cyl_0021, cyl_0022",
@@ -398,19 +385,6 @@
     {
       "kind": "spacing",
       "axis": "X",
-      "value_mm": 0.251,
-      "from": "centre à 74.75 de X",
-      "to": "centre(s) cyl_0011, cyl_0024",
-      "view": null,
-      "entities": [
-        "cyl_0011",
-        "cyl_0024"
-      ],
-      "label": "0.25"
-    },
-    {
-      "kind": "spacing",
-      "axis": "X",
       "value_mm": 10.0,
       "from": "centre à 75.00 de X",
       "to": "centre(s) cyl_0010, cyl_0023",
@@ -446,19 +420,6 @@
         "cyl_0022"
       ],
       "label": "10.00"
-    },
-    {
-      "kind": "spacing",
-      "axis": "Y",
-      "value_mm": 0.251,
-      "from": "centre à 25.00 de Y",
-      "to": "centre(s) cyl_0017, cyl_0018",
-      "view": null,
-      "entities": [
-        "cyl_0017",
-        "cyl_0018"
-      ],
-      "label": "0.25"
     },
     {
       "kind": "spacing",
@@ -515,19 +476,6 @@
         "cyl_0016"
       ],
       "label": "12.75"
-    },
-    {
-      "kind": "spacing",
-      "axis": "Y",
-      "value_mm": 0.251,
-      "from": "centre à 74.75 de Y",
-      "to": "centre(s) cyl_0006, cyl_0009",
-      "view": null,
-      "entities": [
-        "cyl_0006",
-        "cyl_0009"
-      ],
-      "label": "0.25"
     },
     {
       "kind": "spacing",

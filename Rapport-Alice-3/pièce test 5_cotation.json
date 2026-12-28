@@ -1,0 +1,862 @@
+{
+  "schema": "alice_cotation_plan/1",
+  "source_drawing": "pièce test 5.SLDDRW",
+  "model_file_name": "pièce test 5",
+  "frame": {
+    "sizes_local_mm": {
+      "X": 128.7356,
+      "Y": 127.8267,
+      "Z": 50.0
+    },
+    "model_axes_for_local": {
+      "X": 0,
+      "Y": 1,
+      "Z": 2
+    }
+  },
+  "dimensions": [
+    {
+      "kind": "overall",
+      "axis": "X",
+      "value_mm": 128.7356,
+      "view": null,
+      "entities": [],
+      "label": "128.74"
+    },
+    {
+      "kind": "overall",
+      "axis": "Y",
+      "value_mm": 127.8267,
+      "view": null,
+      "entities": [],
+      "label": "127.83"
+    },
+    {
+      "kind": "overall",
+      "axis": "Z",
+      "value_mm": 50.0,
+      "view": null,
+      "entities": [],
+      "label": "50.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0001"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 12.0,
+      "designation": "Ø12",
+      "view": null,
+      "entities": [
+        "cyl_0004"
+      ],
+      "label": "Ø12.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 12.0,
+      "designation": "Ø12",
+      "view": null,
+      "entities": [
+        "cyl_0002"
+      ],
+      "label": "Ø12.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0006"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 12.0,
+      "designation": "Ø12",
+      "view": null,
+      "entities": [
+        "cyl_0005"
+      ],
+      "label": "Ø12.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0009"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0010"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0011"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0012"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0013"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 6.0,
+      "designation": "Ø6",
+      "view": null,
+      "entities": [
+        "cyl_0014"
+      ],
+      "label": "Ø6.00"
+    },
+    {
+      "kind": "radius",
+      "axis": "X",
+      "value_mm": 1.0,
+      "count": 2,
+      "designation": "R1",
+      "view": null,
+      "entities": [
+        "cyl_0015",
+        "cyl_0016"
+      ],
+      "label": "R1.00 (×2)"
+    },
+    {
+      "kind": "position",
+      "axis": "X",
+      "value_mm": 6.0,
+      "from": "bord min X",
+      "to": "centre(s) cyl_0002, cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0002",
+        "cyl_0003"
+      ],
+      "label": "6.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 42.908,
+      "from": "centre à 6.00 de X",
+      "to": "centre(s) cyl_0001, cyl_0004",
+      "view": null,
+      "entities": [
+        "cyl_0001",
+        "cyl_0004"
+      ],
+      "label": "42.91"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 66.232,
+      "from": "centre à 48.91 de X",
+      "to": "centre(s) cyl_0005, cyl_0006",
+      "view": null,
+      "entities": [
+        "cyl_0005",
+        "cyl_0006"
+      ],
+      "label": "66.23"
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 69.0,
+      "from": "bord min Y",
+      "to": "centre(s) cyl_0002, cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0002",
+        "cyl_0003"
+      ],
+      "label": "69.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 9.0,
+      "from": "centre à 69.00 de Y",
+      "to": "centre(s) cyl_0001, cyl_0004",
+      "view": null,
+      "entities": [
+        "cyl_0001",
+        "cyl_0004"
+      ],
+      "label": "9.00"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 43.827,
+      "from": "centre à 78.00 de Y",
+      "to": "centre(s) cyl_0005, cyl_0006",
+      "view": null,
+      "entities": [
+        "cyl_0005",
+        "cyl_0006"
+      ],
+      "label": "43.83"
+    },
+    {
+      "kind": "slot_width",
+      "axis": "Y",
+      "value_mm": 10.0,
+      "label": "Largeur rainure 10.00",
+      "entities": [
+        "cyl_0007",
+        "cyl_0008"
+      ],
+      "points_mm": [
+        [
+          3.0,
+          46.7365,
+          40.1519
+        ],
+        [
+          3.0,
+          56.7365,
+          40.1519
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            3.0,
+            46.7365,
+            40.1519
+          ],
+          [
+            3.0,
+            56.7365,
+            40.1519
+          ]
+        ],
+        [
+          [
+            6.0,
+            46.7365,
+            40.1519
+          ],
+          [
+            6.0,
+            56.7365,
+            40.1519
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "pocket_depth",
+      "axis": "X",
+      "value_mm": 3.0,
+      "label": "Profondeur poche 3.00",
+      "entities": [
+        "cyl_0015",
+        "cyl_0016",
+        "pln_0004"
+      ],
+      "points_mm": [
+        [
+          -0.0,
+          45.0,
+          4.0
+        ],
+        [
+          3.0,
+          45.0,
+          4.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -0.0,
+            45.0,
+            4.0
+          ],
+          [
+            3.0,
+            45.0,
+            4.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            45.0,
+            3.0
+          ],
+          [
+            3.0,
+            45.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            45.0,
+            5.0
+          ],
+          [
+            3.0,
+            45.0,
+            5.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            35.0,
+            4.0
+          ],
+          [
+            3.0,
+            35.0,
+            4.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            35.0,
+            3.0
+          ],
+          [
+            3.0,
+            35.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            35.0,
+            5.0
+          ],
+          [
+            3.0,
+            35.0,
+            5.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "face_dir_mm": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "pocket_size",
+      "axis": "Y",
+      "value_mm": 10.0,
+      "label": "Côté poche (Y) 10.00",
+      "entities": [
+        "cyl_0015",
+        "cyl_0016"
+      ],
+      "points_mm": [
+        [
+          3.0,
+          35.0,
+          4.0
+        ],
+        [
+          3.0,
+          45.0,
+          4.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            3.0,
+            35.0,
+            4.0
+          ],
+          [
+            3.0,
+            45.0,
+            4.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            35.0,
+            3.0
+          ],
+          [
+            3.0,
+            45.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            35.0,
+            5.0
+          ],
+          [
+            3.0,
+            45.0,
+            5.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "face_dir_mm": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "pocket_size",
+      "axis": "Z",
+      "value_mm": 2.0,
+      "label": "Côté poche (Z) 2.00",
+      "entities": [
+        "cyl_0015",
+        "cyl_0016"
+      ],
+      "points_mm": [
+        [
+          3.0,
+          40.0,
+          3.0
+        ],
+        [
+          3.0,
+          40.0,
+          5.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            3.0,
+            40.0,
+            3.0
+          ],
+          [
+            3.0,
+            40.0,
+            5.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            35.0,
+            3.0
+          ],
+          [
+            3.0,
+            35.0,
+            5.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            45.0,
+            3.0
+          ],
+          [
+            3.0,
+            45.0,
+            5.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "face_dir_mm": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "pocket_gap",
+      "axis": "Y",
+      "value_mm": 35.0,
+      "label": "Position poche (Y) 35.00",
+      "entities": [
+        "cyl_0015",
+        "cyl_0016"
+      ],
+      "points_mm": [
+        [
+          -0.0,
+          0.0,
+          4.0
+        ],
+        [
+          -0.0,
+          35.0,
+          4.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -0.0,
+            0.0,
+            4.0
+          ],
+          [
+            -0.0,
+            35.0,
+            4.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            0.0,
+            3.0
+          ],
+          [
+            -0.0,
+            35.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            0.0,
+            5.0
+          ],
+          [
+            -0.0,
+            35.0,
+            5.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "face_dir_mm": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "pocket_gap",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "label": "Position poche (Z) 3.00",
+      "entities": [
+        "cyl_0015",
+        "cyl_0016"
+      ],
+      "points_mm": [
+        [
+          -0.0,
+          40.0,
+          0.0
+        ],
+        [
+          -0.0,
+          40.0,
+          3.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            -0.0,
+            40.0,
+            0.0
+          ],
+          [
+            -0.0,
+            40.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            35.0,
+            0.0
+          ],
+          [
+            -0.0,
+            35.0,
+            3.0
+          ]
+        ],
+        [
+          [
+            -0.0,
+            45.0,
+            0.0
+          ],
+          [
+            -0.0,
+            45.0,
+            3.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "face_dir_mm": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Y",
+      "value_mm": 75.0,
+      "label": "Épaulement Y 75.00",
+      "entities": [
+        "pln_0016"
+      ],
+      "points_mm": [
+        [
+          128.7356,
+          0.0,
+          50.0
+        ],
+        [
+          128.7356,
+          75.0,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            128.7356,
+            0.0,
+            50.0
+          ],
+          [
+            128.7356,
+            75.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            128.7356,
+            0.0,
+            25.0
+          ],
+          [
+            128.7356,
+            75.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            50.0
+          ],
+          [
+            64.3678,
+            75.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            25.0
+          ],
+          [
+            64.3678,
+            75.0,
+            25.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Y",
+      "value_mm": 72.0,
+      "label": "Épaulement Y 72.00",
+      "entities": [
+        "pln_0018"
+      ],
+      "points_mm": [
+        [
+          128.7356,
+          0.0,
+          50.0
+        ],
+        [
+          128.7356,
+          72.0,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            128.7356,
+            0.0,
+            50.0
+          ],
+          [
+            128.7356,
+            72.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            128.7356,
+            0.0,
+            25.0
+          ],
+          [
+            128.7356,
+            72.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            50.0
+          ],
+          [
+            64.3678,
+            72.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            25.0
+          ],
+          [
+            64.3678,
+            72.0,
+            25.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    }
+  ],
+  "notes": [
+    "Positions des centres non générées en v1 pour les groupes d'axe X (v1 : perçages d'axe local Z uniquement).",
+    "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
+  ]
+}

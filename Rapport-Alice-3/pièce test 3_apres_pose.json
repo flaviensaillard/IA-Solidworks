@@ -3,9 +3,9 @@
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
     "dimension_count": 19,
-    "linear_or_diametric_value_count": 20,
-    "diametric_value_count": 2,
-    "note_count": 3,
+    "linear_or_diametric_value_count": 19,
+    "diametric_value_count": 1,
+    "note_count": 4,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
     "cylindrical_face_comparison_count": 34,
