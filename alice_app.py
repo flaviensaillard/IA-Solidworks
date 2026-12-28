@@ -762,6 +762,45 @@ class AliceApp(ctk.CTk):
                                 rapport = json.loads(rapport_path.read_text(encoding="utf-8"))
                                 releve_txt = "\n".join(_resume_apres_pose(rapport))
                                 releve_txt += f"\nRapport complet : {rapport_path.name}"
+                                # §70 : passe de nettoyage — l'analyseur designe les doublons
+                                # exacts (a_supprimer) ; la pose les retire, puis on re-analyse.
+                                _cibles70 = []
+                                for _f70 in rapport.get("findings") or []:
+                                    for _n70 in _f70.get("a_supprimer") or []:
+                                        if _n70 and str(_n70) not in _cibles70:
+                                            _cibles70.append(str(_n70))
+                                if _cibles70:
+                                    releve_txt += ("\nDoublons détectés ("
+                                                   + ", ".join(_cibles70)
+                                                   + ") : nettoyage en cours…")
+                                    try:
+                                        _pn70 = subprocess.run(
+                                            _pose_cmd + [str(raw_json), str(plan_path), str(drawing),
+                                                        "--nettoyage", str(rapport_path)],
+                                            capture_output=True, text=True, timeout=600)
+                                        _sortie_net70 = ((_pn70.stdout or "") + (_pn70.stderr or "")).strip()
+                                    except Exception as _exc70:
+                                        _sortie_net70 = f"nettoyage interrompu ({_exc70})"
+                                    releve_txt += "\nNettoyage des doublons :\n" + (_sortie_net70 or "(aucune sortie)")
+                                    try:
+                                        if raw_analyse.exists():
+                                            raw_analyse.unlink()
+                                        _pn71 = subprocess.run(
+                                            _extract_cmd2 + [str(drawing), "--include-model-geometry",
+                                                           "--out", str(raw_analyse)],
+                                            capture_output=True, text=True, timeout=600)
+                                        if _pn71.returncode == 0:
+                                            if rapport_path.exists():
+                                                rapport_path.unlink()
+                                            _pn72 = subprocess.run(
+                                                _analyze_cmd2 + [str(raw_analyse), "--out", str(rapport_path)],
+                                                capture_output=True, text=True, timeout=300)
+                                            if _pn72.returncode == 0:
+                                                rapport = json.loads(rapport_path.read_text(encoding="utf-8"))
+                                                releve_txt += ("\nAnalyse après nettoyage :\n"
+                                                             + "\n".join(_resume_apres_pose(rapport)))
+                                    except Exception:
+                                        pass
                     except Exception as exc:
                         releve_txt = f"Analyse après pose impossible ({exc})."
                     sections.append(

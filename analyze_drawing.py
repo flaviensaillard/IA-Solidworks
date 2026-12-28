@@ -361,7 +361,14 @@ def _thread_designation_from_entry(entry: dict[str, Any], fallback_mm: Any = Non
             if _k.endswith("_D1"):
                 continue
             _nom_k = _norm_thread_nominal(_k)
-            if _nom_k and abs(float(_nom_k[1:]) - float(d_mm)) <= 0.05:
+            # §70 : les cles « M6X0.75 » (avec pas) ne donnent pas un
+            # nominal numerique par [1:] — terrain test4 : ValueError,
+            # analyse impossible. On saute ces cles au lieu de planter.
+            try:
+                _val_k = float(_nom_k[1:]) if _nom_k else None
+            except ValueError:
+                continue
+            if _val_k is not None and abs(_val_k - float(d_mm)) <= 0.05:
                 return _nom_k
         for _gname, _maj in _G_MAJOR_DIAMETER_MM.items():
             if abs(_maj - float(d_mm)) <= 0.05:
@@ -3647,6 +3654,11 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     seen_dim_objs: dict[tuple[str, str], dict[str, Any]] = {}
     _dup_aids: set[str] = set()
 
+    def _nom_ann(_x: dict) -> str:
+        # §70 : nom d'annotation (GetName, ex. « RD7 ») pour la passe de
+        # nettoyage pose — vide si l'extraction ne le fournit pas.
+        return str(_x.get("annotation_name") or "")
+
     def _same_view_duplicate_confirmed(d1: dict, d2: dict) -> bool:
         """Strong physical identity between two same-key dimensions.
 
@@ -3775,6 +3787,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         f"La cote {v:.2f} mm est cotée en double entre '{other_view}' et '{vkey}' "
                         "(sans parenthèses de référence)."
                     ),
+                    # §70 : nettoyage automatique (doublon exact) — garder
+                    # la premiere occurrence, supprimer la suivante.
+                    "a_conserver": _nom_ann(_first_of_key) if _first_of_key else "",
+                    "a_supprimer": [_nom_ann(d)],
                 })
         elif key in seen_dim_pairs and seen_dim_pairs[key][0] == vkey:
             # Same-view exact duplicate: same attached entities, same value,
@@ -3802,6 +3818,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         f"La cote {v:.2f} mm est cotée en double sur la vue '{vkey}' "
                         "(mêmes références, sans parenthèses de référence)."
                     ),
+                    "a_conserver": _nom_ann(_first_dim) if _first_dim else "",
+                    "a_supprimer": [_nom_ann(d)],
                 })
         else:
             seen_dim_pairs[key] = (vkey, v)
@@ -3893,6 +3911,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if _pair is None:
             continue
         _va, _vb = _vkey_of(_pair[0]), _vkey_of(_pair[1])
+        # §70 : garder la premiere occurrence fraiche, supprimer les
+        # autres cotes du groupe (meme cylindre), dans l'ordre du releve.
+        _keeper70 = _fresh[0] if _fresh else _gdl[0]
+        _a_suppr70 = [_nom_ann(_x) for _x in _gdl if _x is not _keeper70]
         if _va != _vb:
             report["findings"].append({
                 "severity": "warning",
@@ -3901,6 +3923,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     f"Le diamètre {_gvv:.2f} mm est coté en double entre '{_va}' et '{_vb}' "
                     "(même cylindre, sans parenthèses de référence)."
                 ),
+                "a_conserver": _nom_ann(_keeper70),
+                "a_supprimer": _a_suppr70,
             })
         else:
             report["findings"].append({
@@ -3910,6 +3934,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     f"Le diamètre {_gvv:.2f} mm est coté en double sur la vue '{_va}' "
                     "(même cylindre, sans parenthèses de référence)."
                 ),
+                "a_conserver": _nom_ann(_keeper70),
+                "a_supprimer": _a_suppr70,
             })
         for _d in _gdl:
             _dup_aids.add(_aid_of(_d))

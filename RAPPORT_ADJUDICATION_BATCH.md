@@ -2630,3 +2630,49 @@ porte hors-contour = 0 appel COM, `lister_plans_dossier`
 récursif) ; suites 59/60/61/62 OK (test62 adapté : le probe
 test2 du nouveau lot est un plan vierge, la simulation §64 sur
 l'ancien RD7 est sans objet et ignorée explicitement).
+
+
+## §70 — Passe de nettoyage : l'analyseur désigne les doublons, la pose les retire
+
+Terrain : « Alice est capable de détecter la surcotation, la
+sous-cotation et les redondances — dans un deuxième temps, elle
+ne peut pas ajouter les manquantes, supprimer les redondantes
+et surcotations ? » Réponse : oui pour les doublons exacts
+(suppression sans ambiguïté), non en automatique aveugle pour
+les surcotations de chaîne — retirer le mauvais maillon d'une
+chaîne surcotée (A–C = A–B + B–C) créerait une sous-cotation ;
+le choix du maillon à retirer reste une décision de dessin
+signalée dans le releve. Le pipeline devient donc :
+**poser (cible modèle filtrée) → analyser → supprimer les
+doublons désignés → ré-analyser**.
+
+**Analyseur (`analyze_drawing.py`)** : les findings
+`DUPLICATE_DIM` / `DUPLICATE_DIM_ACROSS_VIEWS` portent désormais
+`a_conserver` (première occurrence, nom d'annotation type RD1)
+et `a_supprimer` (les suivantes) — règles et messages inchangés,
+corpus Alice-1 sans crash. Correctif annexe (bug préexistant
+terrain test4, « Analyse après pose impossible » du journal) :
+`_thread_designation_from_entry` plantait (`ValueError: '6X0.75'`)
+sur les clés de filetage avec pas (« M6X0.75 ») lors de la
+conversion du nominal ; ces clés sont sautées proprement — les
+5 probes du lot terrain s'analysent désormais tous.
+
+**Pose (`cotation_pose.py`)** : mode `--nettoyage <rapport.json>`
+— retrouve chaque annotation à supprimer par son nom dans les
+vues (`GetAnnotations`/`GetName`, suppression Select2 +
+DeleteSelection2, repli chaîne §47), journalise `[nettoyée] RDx`
+ou `[nettoyage impossible] RDx` (jamais fatal). Aucun doublon
+dans le rapport = retour immédiat sans COM.
+
+**App (`alice_app.py`)** : après l'analyse après-pose, si des
+doublons sont désignés, Alice lance le nettoyage puis
+**ré-extrait et ré-analyse** (releve « Analyse après
+nettoyage ») ; le journal complet (pose + nettoyage + relevés)
+reste dans le rapport du lot. Les cotes manquantes restantes
+restent celles que la pose n'a pas réussi à placer (sélection) —
+elles sont listées par le releve, pas inventées.
+
+**Tests** : nouveau `tests/test_pose70.py` (désignation RD1/RD99
+sur doublon synthétique test3, suppression simulée + introuvable
+signalé, mode --nettoyage sans doublon) ; suites 59/60/61/62/69
+OK ; probes Alice-3 (5/5) et corpus Alice-1 analysés sans crash.

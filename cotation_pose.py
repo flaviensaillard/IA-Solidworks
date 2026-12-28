@@ -1072,6 +1072,72 @@ def _supprime_dimension(model, display) -> bool:
             pass
     return False
 
+def nettoyage_cotes(model, noms, journal) -> None:
+    """Supprime les cotes doublons designees par l'analyseur (§70).
+
+    Passe 2 de la strategie terrain « poser, analyser, nettoyer » :
+    l'analyseur designe les doublons EXACTS (meme valeur, memes
+    references — meme cylindre entre vues inclus) avec
+    a_conserver/a_supprimer ; ici on retrouve l'annotation par son
+    nom (IView.GetAnnotations -> GetName) dans chaque vue et on la
+    supprime (Select2 puis DeleteSelection2, repli chaine
+    _supprime_dimension). Les surcotations de chaine
+    (OVERDIMENSIONED_CHAIN) ne sont PAS supprimees automatiquement :
+    retirer le mauvais maillon creerait une sous-cotation — elles
+    restent signalees au journal d'analyse pour relecture manuelle.
+    """
+    vues_net, _err_net = _vues_plan(model)
+    index = {}
+    for _v in vues_net:
+        brut, _e = _com_get(_v.get("objet"), "GetAnnotations")
+        for _an in _items(brut):
+            _nm, _e2 = _com_get(_an, "GetName")
+            if _nm and str(_nm) not in index:
+                index[str(_nm)] = _an
+    model_l = _late(model)
+    ext_net, _e_ext = _com_get(model_l, "Extension")
+    ext_net = _late(ext_net) if ext_net is not None else None
+    if ext_net is not None:
+        _flag_members(ext_net, "DeleteSelection2")
+    for nom in noms:
+        nom = str(nom or "").strip()
+        if not nom:
+            continue
+        an = index.get(nom)
+        if an is None:
+            journal.append(f"[nettoyage impossible] {nom} : annotation introuvable dans les vues")
+            continue
+        supprimee = False
+        # Voie directe : Select2 sur l'annotation PUIS DeleteSelection2.
+        try:
+            _clear(model)
+            _pause(0.25)
+            an_l = _late(an)
+            _flag_members(an_l, "Select2")
+            if an_l.Select2(False, 0) and (_nb_selectionnes(model) or 0) >= 1:
+                _pause(0.25)
+                supprimee = bool(ext_net.DeleteSelection2(0)) if ext_net is not None else False
+                _clear(model)
+                _pause(0.25)
+        except Exception:
+            supprimee = False
+        if not supprimee:
+            # Repli : chaine historique sur l'objet specifique (§47).
+            try:
+                spec, _e_spec = _com_get(an, "GetSpecificAnnotation")
+            except Exception:
+                spec = None
+            _clear(model)
+            _pause(0.25)
+            supprimee = _supprime_dimension(model, spec if spec is not None else an)
+        if supprimee:
+            journal.append(f"[nettoyée] {nom} supprimée (doublon — cote conservée)")
+        else:
+            journal.append(
+                f"[nettoyage impossible] {nom} : suppression refusée "
+                "(à retirer à la main dans SolidWorks)")
+
+
 def _place_texte(vue, pts, rang):
     """Position du texte de cote (metres feuille), hors de la vue si possible.
 
@@ -2436,6 +2502,30 @@ def main(argv=None) -> int:
 
     journal = _Journal()
     journal._imprime_en_direct = True  # type: ignore[attr-defined]
+    # §70 : passe de nettoyage — "--nettoyage <rapport.json>" retire les
+    # doublons designes par l'analyseur (a_supprimer) au lieu de poser.
+    _cibles_nettoyage = None
+    if "--nettoyage" in argv:
+        _i70 = argv.index("--nettoyage")
+        if _i70 + 1 >= len(argv):
+            print("Usage : cotation_pose.py <extraction> <plan> <plan.sldrw> "
+                  "--nettoyage <rapport_analyse.json>", flush=True)
+            return 2
+        _chemin_rapport70 = argv[_i70 + 1]
+        argv = argv[:_i70] + argv[_i70 + 2:]
+        try:
+            _rapport70 = json.loads(Path(_chemin_rapport70).read_text(encoding="utf-8"))
+        except Exception as exc:
+            print(f"Rapport d'analyse illisible : {exc}", flush=True)
+            return 1
+        _cibles_nettoyage = []
+        for _f70 in _rapport70.get("findings") or []:
+            for _n70 in _f70.get("a_supprimer") or []:
+                if _n70 and str(_n70) not in _cibles_nettoyage:
+                    _cibles_nettoyage.append(str(_n70))
+        if not _cibles_nettoyage:
+            print("[nettoyage] aucun doublon à supprimer dans le rapport.", flush=True)
+            return 0
     if len(argv) < 3:
         print("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>", flush=True)
         return 2
@@ -2513,7 +2603,7 @@ def main(argv=None) -> int:
                 f"Repère « {v['nom']} » : Position=({v['pos_mm'][0]:.1f}, {v['pos_mm'][1]:.1f}) mm ; "
                 f"origine GetXform=({v['vue_xform'][0] * 1000:.1f}, {v['vue_xform'][1] * 1000:.1f}) mm ; "
                 f"échelle={v.get('echelle')}")
-    if not vues_ok:
+    if not vues_ok and _cibles_nettoyage is None:
         journal.append("[arrêt] aucune vue avec matrice exploitable : pose impossible.")
         try:
             sw.SetUserPreferenceToggle(10, True if pref_avant is None else pref_avant)
@@ -2547,8 +2637,15 @@ def main(argv=None) -> int:
             return False
 
     try:
-        poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal,
-                    sauvegarde=_checkpoint)
+        if _cibles_nettoyage is not None:
+            # §70 : nettoyage des doublons seulement (pas de pose).
+            journal.append(
+                "[nettoyage] suppression des doublons désignés par l'analyse : "
+                + ", ".join(_cibles_nettoyage))
+            nettoyage_cotes(doc, _cibles_nettoyage, journal)
+        else:
+            poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal,
+                        sauvegarde=_checkpoint)
     except _ComMort as exc:
         journal.append(
             f"[arrêt pose] SolidWorks ne répond plus ({exc}) : les cotes restant "
