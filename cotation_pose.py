@@ -832,11 +832,11 @@ def _active_vue(model, nom_vue, force: bool = False) -> None:
     reutilisation d'un id() libere.
     """
     if not nom_vue:
-        return
+        return False
     courant = _VUE_ACTIVE69[0]
     if (not force and courant is not None and courant[0] == id(model)
             and courant[1] == str(nom_vue)):
-        return
+        return False  # §72 : vue déjà active — l'appelant saute la pause
     try:
         drawing = _late(model)
         _flag_members(drawing, "ActivateView")
@@ -847,8 +847,10 @@ def _active_vue(model, nom_vue, force: bool = False) -> None:
             # REACTIVER (sinon selections dans la mauvaise vue, test59).
             _VUE_ACTIVE69[0] = (id(model), str(nom_vue), model)
             _pause(0.25)
+            return True  # §72 : l'appelant peut temporiser (contexte changé)
     except Exception:
         pass
+    return False
 
 
 def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
@@ -952,6 +954,20 @@ def _nb_selectionnes(model):
             except Exception:
                 pass
     return None
+
+
+def _fmt_val(v: float) -> str:
+    """Nombre court (§72) : 3 decimales max, zeros retires — meme regle
+    que cotation_plan._fmt, pour les textes litteraux poses sur les
+    cotes (repli texte entier, suffixe « prof. » des filetages)."""
+    try:
+        v = float(v)
+    except Exception:
+        return str(v)
+    if abs(v - round(v)) <= 1e-9:
+        return str(int(round(v)))
+    s = f"{v:.3f}".rstrip("0").rstrip(".")
+    return s if s else "0"
 
 
 def _texte_cote(cree, prefixe=None, suffixe=None, tout=None) -> bool:
@@ -1388,6 +1404,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
     if len(toutes) > 18:
         toutes = toutes[:18]
     dernier_statut, dernier_detail, dernier_nb = "selection", "", None
+    _zero72 = 0  # §72 : variantes consécutives à zéro sélection (anti-grind)
     for points in toutes:
         pts = []
         projection_ok = True
@@ -1410,8 +1427,8 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             continue
         _clear(model)
         _pause(0.25)
-        _active_vue(model, vue.get("nom"))
-        _pause(0.5)
+        if _active_vue(model, vue.get("nom")):
+            _pause(0.5)  # §72 : pause seulement si la vue a vraiment changé
         echec_sel = None
         try:
             if appel_percage and len(pts) == 1:
@@ -1471,11 +1488,23 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             dernier_statut = "selection"
             dernier_detail = echec_sel
             dernier_nb = _nb_selectionnes(model)
+            if dernier_nb == 0:
+                # §72 anti-grind : 8 variantes d'affilée sans AUCUNE
+                # entité sélectionnée = points systématiquement hors
+                # arêtes ; les variantes suivantes de la même famille
+                # n'y changent rien (terrain test4 : 13-44 s/cote).
+                _zero72 += 1
+                if _zero72 >= 8:
+                    dernier_detail = (echec_sel + " ; abandon après 8 variantes à zéro sélection (§72 anti-grind)")
+                    break
+            else:
+                _zero72 = 0
             continue
         nb = _nb_selectionnes(model)
         if nb is not None and nb < len(pts):
             _clear(model)
             dernier_statut, dernier_detail, dernier_nb = "selection", "", nb
+            _zero72 = 0  # sélection partielle : pas un zéro systématique
             continue
         cx, cy = _place_texte(vue, pts, rang)
         ok_crea, detail_crea, valeur, cree = _cree_dimension(model, kind, pts, cx, cy, methode_forcee=methode_forcee)
@@ -1541,7 +1570,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             if _pfx0 and attendu_mm is not None:
                 # Repli texte entier littéral — revendiqué seulement
                 # si la relecture le confirme (§63, journal honnête).
-                _lit = f"{float(attendu_mm):.2f}".replace(".", ",")
+                _lit = _fmt_val(attendu_mm).replace(".", ",")
                 _ok_lit = False
                 try:
                     _disp.SetText(0, _lit)
@@ -1553,6 +1582,31 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             elif _pfx0:
                 detail_crea += " ; Ø parasite NON retiré (à corriger à la main)"
             # sinon préfixe déjà propre : rien à faire ni à journaliser
+        elif kind == "radius":
+            # §72 (terrain : « certains rayons cotés avec des Ø ») : un
+            # rayon ne s'affiche jamais en Ø. Si SW a rendu un préfixe Ø
+            # malgré AddRadialDimension2, on force « R » et on RELIT —
+            # revendiqué seulement si la relecture le confirme (§63).
+            _disp72 = _cast(cree, "IDisplayDimension")
+            if _disp72 is None:
+                _disp72 = _late(cree)
+            _pfx72 = ""
+            try:
+                _pfx72 = _disp72.GetText(1) or ""
+            except Exception:
+                _pfx72 = ""
+            if "Ø" in _pfx72:
+                try:
+                    _disp72.SetText(1, "R")
+                except Exception:
+                    pass
+                _pfx72b = "?"
+                try:
+                    _pfx72b = _disp72.GetText(1) or ""
+                except Exception:
+                    _pfx72b = "?"
+                detail_crea += (" ; préfixe R forcé (était Ø)" if "Ø" not in _pfx72b
+                                else " ; préfixe Ø NON retiré d'un rayon (à corriger à la main)")
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
     pts_r = []
@@ -1722,6 +1776,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     def echec(cote, raison):
         journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
 
+    _last_save72 = [0.0]  # §72 : throttle des sauvegardes intermédiaires
+
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
              texte_prefix=None, texte_suffix=None, texte_all=None,
              vertex_dabord=False, methode_forcee=None, journaliser=True,
@@ -1743,7 +1799,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 extra += f" [{detail}]"
             extra += f" ({time.monotonic() - _t0_69:.1f} s)"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
-            if sauvegarde is not None:
+            if sauvegarde is not None and time.monotonic() - _last_save72[0] >= 4.0:
+                # §72 : au plus une sauvegarde toutes les 4 s (le save
+                # final reste dans main) — une mort COM ultérieure ne
+                # perd que les cotes des 4 dernières secondes.
+                _last_save72[0] = time.monotonic()
                 try:  # sauvegarde intermediaire : une mort COM ulterieure ne perd rien
                     sauvegarde()
                 except Exception:
@@ -1941,7 +2001,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 appel_hw = cote.get("thread_callout_literal") or None
                 suffixe = ""
                 if cote.get("depth_mm"):
-                    prof_txt = f"{float(cote['depth_mm']):.2f}".replace(".", ",")
+                    prof_txt = _fmt_val(cote["depth_mm"]).replace(".", ",")
                     suffixe = f" prof. {prof_txt}"
                 # Secours profil (§57 : plans tournés sans vue de face) :
                 # points du plan (génératrices du trou/filetage) si fournis.
@@ -2002,7 +2062,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                     _cote_long = dict(cote)
                                     _cote_long["kind"] = "thread_length"
                                     _cote_long["label"] = (
-                                        f"{_court_p} prof. {float(cote['depth_mm']):.2f}")
+                                        f"{_court_p} prof. {_fmt_val(cote['depth_mm'])}")
                                     pose(_cote_long, _vue_p, _pts_long[0],
                                          variantes=_pts_long,
                                          attendu=float(cote["depth_mm"]),
@@ -2371,6 +2431,28 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         journaliser=(_i_v == len(cands) - 1))
                     if ok_v:
                         break
+
+            elif kind == "profile_note":
+                # §72 : bulle du profilé standard — note portant la
+                # désignation (propriété « Description » du modèle quand
+                # le plan l'a résolue, sinon le nom du profilé). Lignée
+                # terrain test1 : l'analyseur retrouve le jeton dans les
+                # textes de notes (PROFILE_NAME_MISSING satisfait).
+                _des72 = str(cote.get("profile_note_text")
+                             or cote.get("profile_designation")
+                             or cote.get("label") or "").strip()
+                _fait72 = False
+                for _pt72 in (tuple(bbox_max), tuple(centre_bbox)):
+                    for _vue72 in vues:
+                        if _note_texte(model, _vue72, _pt72, _des72):
+                            journal.append(
+                                f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
+                            _fait72 = True
+                            break
+                    if _fait72:
+                        break
+                if not _fait72:
+                    echec(cote, "bulle profilé impossible (note non créée)")
 
             else:
                 echec(cote, "type de cote inconnu")

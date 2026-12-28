@@ -9,7 +9,7 @@ cp._pause = lambda s=0.25: None
 # ---------- A) Plan : littéral sans 6H + jeton HOLE-DEPTH, flag interne ----------
 for f_src, desig, lit, interne in (
         ('pièce test 3_cotation_src-4.json', 'G1/8', 'G1/8 <HOLE-DEPTH> 19,46', True),
-        ('pièce test 2_cotation_src.json', 'M4x0.7', 'M4x0.7 <HOLE-DEPTH> 8,00', True),
+        ('pièce test 2_cotation_src.json', 'M4x0.7', 'M4x0.7 <HOLE-DEPTH> 8', True),  # §72 : « 8,00 » -> « 8 »
         ('pièce test 2_cotation_src.json', 'M6x1.0', None, False)):
     d = json.load(open('/tmp/arena-coding-uploads/' + f_src, encoding='utf-8'))
     plan = cplan.build_cotation_plan(d)

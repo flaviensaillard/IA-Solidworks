@@ -79,8 +79,10 @@ def _fmt(v: float) -> str:
 
 
 def _fmt_cote(v: float) -> str:
-    """Valeur de cote lue par un humain : 20.00, 7.60…"""
-    return f"{v:.2f}"
+    """Valeur de cote affichee (§72, demande terrain) : jusqu'a 3 decimales,
+    zeros superflus retires — 10.00 -> « 10 », 123.360 -> « 123.36 »,
+    235.6986 -> « 235.699 ». Meme format que _fmt (designations)."""
+    return _fmt(v)
 
 
 # ----------------------------------------------------------------------
@@ -317,14 +319,22 @@ def build_cotation_plan(data: dict) -> dict:
                 if abs(abs(sum(aa[k] * ab[k] for k in range(3))) - 1.0) > 0.01:
                     continue
                 boxa = fa.get("face_box_size_mm") or []
-                if len(boxa) != 3:
+                boxb = fb.get("face_box_size_mm") or []
+                if len(boxa) != 3 or len(boxb) != 3:
                     continue
                 ax_idx = max(range(3), key=lambda k: abs(aa[k]))
                 trans = [k for k in range(3) if k != ax_idx]
                 r = float(fa["radius_mm"]) if isinstance(fa.get("radius_mm"), (int, float)) \
                     else float(fa["diameter_mm"]) / 2.0
-                if r <= 0 or max(float(boxa[trans[0]]), float(boxa[trans[1]])) < 1.5 * r \
-                        or min(float(boxa[trans[0]]), float(boxa[trans[1]])) > 1.3 * r:
+
+                def _demi72(_box72):
+                    return (max(float(_box72[trans[0]]), float(_box72[trans[1]])) >= 1.5 * r
+                            and min(float(_box72[trans[0]]), float(_box72[trans[1]])) <= 1.3 * r)
+
+                # §72 : les DEUX extrémités doivent paraître demi-cylindres.
+                # Terrain test5 : un trou plein Ø10 apparié à un trou
+                # tronqué au pli -> « rainure » fantôme et Ø10 perdu.
+                if r <= 0 or not (_demi72(boxa) and _demi72(boxb)):
                     continue
                 w_idx = trans[0] if float(boxa[trans[0]]) >= float(boxa[trans[1]]) else trans[1]
                 slots.append({"faces": [fa, fb], "r": r, "w_idx": w_idx, "ax_idx": ax_idx})
@@ -1410,6 +1420,149 @@ def build_cotation_plan(data: dict) -> dict:
                          "(surface opposée au méplat) cotées ; longueur axiale du "
                          "méplat non cotée (extrémités fraisées non extraites).")
 
+    # --- 7b) Profilé standard (§72) et tôlerie ----------------------------
+    # Profilé standard (UPN/IPN/IPE/Bosch/Tube...) d'une pièce
+    # mécano-soudée : on ne cote PAS la section du profilé — seulement
+    # sa longueur (axe du profilé) et les usinages. La designation va
+    # dans une bulle (propriete « Description ») posee par cotation_pose.
+    _profil72 = None
+    _desig_re72 = re.compile(
+        r"(ipn|ipe|hea|heb|upe|upn|uap|bosch|tube|corni[èe]re|profil[ée]?)"
+        r"\s*[\d][\dx×X./-]*", re.IGNORECASE)
+    _sources72 = ([str(x) for x in (mg.get("profile_names") or [])]
+                  + [str(x) for x in (mg.get("weldment_features") or [])])
+    for _src72 in _sources72:
+        _net72 = re.sub(r"^\s*(CutListFolder|WeldMemberFeat|WeldmentFeature)\s*:\s*", "", _src72)
+        _net72 = re.sub(r"<[^>]+>\s*$", "", _net72).strip()
+        _m72 = _desig_re72.search(_net72)
+        if _m72 and mg.get("is_weldment"):
+            _profil72 = re.sub(r"\s+", " ", _m72.group(0)).strip().upper()
+            break
+    _faces_map72 = {f.get("face_id"): f for f in (cylindres + planaires)}
+    if _profil72:
+        _axes72 = [_vec3(f.get("axis")) for f in cylindres
+                   if f.get("is_from_profile_feature")]
+        _axe_loc72 = (axe_local_dom(_axes72[0])
+                      if _axes72 and _vec3(_axes72[0]) is not None else "X")
+
+        def _du_profile72(d72):
+            _ids72 = d72.get("entities") or []
+            return bool(_ids72) and all(
+                (_faces_map72.get(e72) or {}).get("is_from_profile_feature")
+                for e72 in _ids72)
+
+        _avant72 = len(dimensions)
+        dimensions = [d for d in dimensions if not (
+            (d.get("kind") == "overall" and d.get("axis") != _axe_loc72)
+            or (d.get("kind") in ("diameter", "diameter_profil", "radius")
+                and _du_profile72(d))
+            or (d.get("kind") == "shoulder_pos" and d.get("axis") != _axe_loc72))]
+        _retirees72 = _avant72 - len(dimensions)
+        # Texte de la bulle (§72) : propriété « Description » du modèle
+        # si elle contient la désignation (workflow mécano-soudé), sinon
+        # la désignation elle-même — l'analyseur retrouve le jeton dans
+        # les deux cas (PROFILE_NAME_MISSING, notes normalisées).
+        _texte_bulle72 = _profil72
+        _cands_desc72: list[str] = []
+        _props72 = ((mg.get("custom_properties") or {}).get("properties") or {})
+        _dv72 = _props72.get("Description")
+        if isinstance(_dv72, dict):
+            _cands_desc72.append(str(_dv72.get("resolved") or _dv72.get("raw") or ""))
+        elif isinstance(_dv72, str):
+            _cands_desc72.append(_dv72)
+        for _cfg72 in (mg.get("config_custom_properties") or {}).values():
+            if not isinstance(_cfg72, dict):
+                continue
+            _pp72 = _cfg72.get("properties") if isinstance(_cfg72.get("properties"), dict) else _cfg72
+            _dv72 = _pp72.get("Description") if isinstance(_pp72, dict) else None
+            if isinstance(_dv72, dict):
+                _cands_desc72.append(str(_dv72.get("resolved") or _dv72.get("raw") or ""))
+            elif isinstance(_dv72, str):
+                _cands_desc72.append(_dv72)
+        for _cand72 in _cands_desc72:
+            if _cand72 and _desig_re72.search(_cand72):
+                _texte_bulle72 = re.sub(r"\s+", " ", _cand72).strip()
+                break
+        dimensions.append({
+            "kind": "profile_note", "axis": _axe_loc72, "value_mm": 0.0,
+            "view": None, "entities": [], "label": _profil72,
+            "profile_designation": _profil72,
+            "profile_note_text": _texte_bulle72,
+        })
+        notes.append(
+            f"Profilé standard « {_profil72} » (§72) : section non cotée "
+            f"({_retirees72} cote(s) du profilé retirée(s) anti-surcotation) — "
+            f"bulle Description ; seule la longueur ({_axe_loc72}) et les "
+            "usinages sont cotés.")
+    # Tôlerie : les plis ne sont pas des poches — pas de cotes pocket_*.
+    # Le reste (encombrements, perçages, découpes) suit le chemin normal.
+    _noms_feat72 = " ".join(
+        str(f.get("source_feature_name") or "") for f in (cylindres + planaires)).lower()
+    _wf72 = " ".join(str(x) for x in (mg.get("weldment_features") or [])).lower()
+    if "pli" in _noms_feat72 or "sheet" in _wf72:
+        _avant72 = len(dimensions)
+        dimensions = [d for d in dimensions
+                      if d.get("kind") not in ("pocket_depth", "pocket_size", "pocket_gap")]
+        if len(dimensions) < _avant72:
+            notes.append(
+                "Tôlerie détectée (§72) : cotes de « poche » non générées sur "
+                "les plis (positions de plis au relevé manuel) ; "
+                "encombrements, perçages et découpes cotés normalement.")
+        # Faces de pli (SketchBend/OneBend) et coins brisés (BreakCorner) :
+        # ce ne sont pas des alésages — leurs groupes Ø deviennent des
+        # rayons intérieurs (min par fonction). Terrain test5 (§72) :
+        # « Ø12/Ø6 » posés sur les plis au lieu de R3.
+        def _face_pli72(_f72):
+            _t72 = str((_f72 or {}).get("source_feature_type") or "")
+            return (_t72 in ("SketchBend", "OneBend", "BreakCorner")
+                    or "pli" in str((_f72 or {}).get("source_feature_name") or "").lower())
+
+        def _rayon_face72(_f72):
+            if isinstance((_f72 or {}).get("radius_mm"), (int, float)):
+                return float(_f72["radius_mm"])
+            if isinstance((_f72 or {}).get("diameter_mm"), (int, float)):
+                return float(_f72["diameter_mm"]) / 2.0
+            return None
+
+        _rayons_pli72: dict[str, list] = {}
+        _gardees72 = []
+        for _d72 in dimensions:
+            if _d72.get("kind") in ("diameter", "diameter_profil"):
+                _ids72 = _d72.get("entities") or []
+                _pli72 = [_e72 for _e72 in _ids72
+                          if _face_pli72(_faces_map72.get(_e72))]
+                if _pli72 and len(_pli72) == len(_ids72):
+                    for _e72 in _pli72:
+                        _f72 = _faces_map72.get(_e72) or {}
+                        _rayons_pli72.setdefault(
+                            str(_f72.get("source_feature_name") or ""), []).append(_f72)
+                    continue
+                if _pli72:
+                    _d72 = dict(_d72)
+                    _d72["entities"] = [_e72 for _e72 in _ids72 if _e72 not in _pli72]
+            _gardees72.append(_d72)
+        dimensions = _gardees72
+        for _feat72, _faces72 in sorted(_rayons_pli72.items()):
+            _rs72 = [r for r in (_rayon_face72(_f72) for _f72 in _faces72) if r]
+            if not _rs72:
+                continue
+            _rmin72 = min(_rs72)
+            _ids_min72 = [_f72.get("face_id") for _f72 in _faces72
+                          if _rayon_face72(_f72) is not None
+                          and abs(_rayon_face72(_f72) - _rmin72) <= 1e-6]
+            dimensions.append({
+                "kind": "radius",
+                "axis": axe_local_dom(_vec3(_faces72[0].get("axis")) or (0, 0, 1)),
+                "value_mm": round(_rmin72, 4), "count": len(_ids_min72),
+                "designation": f"R{_fmt(_rmin72)}",
+                "view": None, "entities": _ids_min72,
+                "label": f"R{_fmt_cote(_rmin72)}" + (f" (×{len(_ids_min72)})" if len(_ids_min72) > 1 else ""),
+            })
+        if _rayons_pli72:
+            notes.append(
+                "Tôlerie (§72) : les faces de pli ne sont pas des alésages — "
+                "leurs « Ø » sont convertis en rayons intérieurs (R) par pli.")
+
     notes.append("Vue de pose de chaque cote : à déterminer en session "
                  "SolidWorks (matrices modèle→vue absentes des JSON d'extraction).")
 
@@ -1439,6 +1592,7 @@ def render_plan_text(plan: dict) -> str:
             lignes.append(titre + " : " + " · ".join(d["label"] for d in sel))
 
     section("Encombrements", "overall")
+    section("Profilé (bulle)", "profile_note")
     _diams = [d for d in dims if d["kind"] in ("diameter", "diameter_profil")]
     if _diams:
         _vals: dict[str, tuple[float, int]] = {}

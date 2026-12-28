@@ -2706,3 +2706,68 @@ de lot indique la méthode : « Bilan Cotation 1/2 : … ».
 deux boutons et du mode passé, défaut mode=1, nettoyage réservé
 au mode 2, disparition de l'ancien libellé/appel) ; suites
 59/60/61/62/69/70 OK ; py_compile app/pose/analyseur OK.
+
+## §72 — Lot terrain méthode 1 : profilés, format 3 décimales, tôlerie, R vs Ø, vitesse
+
+Bilan du lot terrain (Cotation 1, `Rapport-Alice-3/`) : 5 plans,
+64 cotes posées / 53 non posées. Cinq demandes utilisateur,
+toutes traitées (l'utilisateur lance en parallèle le lot
+méthode 2 §70/§71, inchangé par ce lot) :
+
+1. **Profilés standard (UPN/IPN/IPE/Bosch…)** — le planificateur
+   retire les cotes du profilé lui-même (encombrements de section
+   des deux axes hors longueur, diamètres/rayons dont toutes les
+   faces viennent de la fonction profilé `is_from_profile_feature`,
+   épaulements hors axe de longueur) et ajoute une cote
+   `profile_note` : la pose insère une note/bulle portant la
+   désignation (propriété « Description » du modèle quand elle
+   contient la désignation, sinon le nom du profilé — test1 :
+   « UPE 140 », 7 cotes de profilé retirées, reste la longueur
+   210 + les usinages). Correctif analyseur associé :
+   `_extract_texts_from_annotation` ne lisait que la forme
+   dictionnaire de `text_reads` alors que le probe rend une
+   liste — la bulle n'aurait jamais satisfait
+   `PROFILE_NAME_MISSING` après ré-extraction ; findings des
+   5 probes vierges inchangés avant/après (vérifié par diff).
+2. **Format des valeurs** — `_fmt_cote` (29 étiquettes du plan)
+   passe de `:.2f` au format `_fmt` : 3 décimales max, zéros
+   retirés (10,00→10 ; 123,360→123.36 ; 187,698→187.698 ;
+   235,6986→235.699). Même règle côté pose (`_fmt_val`) pour les
+   textes littéraux (repli texte entier, suffixe « prof. » :
+   « 8,00 »→« 8 », vérifié accepté par l'analyseur en entier).
+   Limite connue : la partie numérique native d'une cote reste
+   rendue par la précision du document de mise en plan — seuls
+   les textes produits par Alice (étiquettes, littéraux,
+   préfixes/suffixes) sont trimés.
+3. **Tôlerie (test5)** — détection tôlerie (fonction « Pli » /
+   `CutListFolder:Sheet`) : plus de cotes `pocket_*` sur les plis ;
+   les faces de pli (SketchBend/OneBend) et coins brisés entrent
+   en rayons intérieurs (min par fonction) au lieu de groupes Ø ;
+   et la détection de rainure exige désormais les DEUX
+   extrémités en demi-cylindres (un trou plein Ø10 tronqué au pli
+   ne forme plus une « rainure » fantôme) — le Ø10 réapparaît au
+   plan. Plan test5 : 18 cotes, Ø10×2, R3 par pli, R1, zéro poche.
+4. **Rayons en Ø** — cause racine = les points 1 et 3 (faces de
+   profilé/pli cotées en diamètres Ø24/Ø12/Ø6). Défense en pose :
+   si une cote `radius` rendue porte encore un préfixe Ø, la pose
+   force « R » via SetText et ne le revendique que si la
+   relecture le confirme (même discipline §63).
+5. **Vitesse** — trois coupes du grind observé (échecs 13-44 s) :
+   la pause de 0,5 s après activation de vue n'a plus lieu que si
+   la vue a réellement changé (`_active_vue` retourne le
+   changement) ; abandon après 8 variantes consécutives à zéro
+   sélection dans une même vue (détail journalisé, succès à
+   sélection partielle = compteur remis à zéro) ; sauvegardes
+   intermédiaires throttlées à une toutes les 4 s (save final
+   inchangé). Le timeout d'analyse test4 (300 s terrain) n'est
+   pas reproductible en sandbox (analyse du probe test4 :
+   ~0,0 s) — non reproduit, probablement l'extraction COM sous
+   dialogue, à requalifier au prochain lot avec le journal.
+
+**Tests** : nouveau `tests/test_pose72.py` (formats, plan test1
+sans section + bulle posée simulée, plan test5 tôlerie, garde
+test3 19 cotes/rainure, préfixe R forcé + relu, cache de vue,
+anti-grind à 8 variantes, littéral entier analyseur, note bulle
+liste satisfaisant PROFILE_NAME_MISSING) ; suites
+59/60/61/62/69/70/71 OK (attentes de libellés 59/61 au nouveau
+format) ; py_compile OK ; `git diff --check` OK.

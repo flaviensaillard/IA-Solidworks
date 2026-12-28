@@ -138,15 +138,15 @@ par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
 
-assert par['15.00'][0][1] == "Vue de mise en plan2" or par['15.00'][1][1] == "Vue de mise en plan2", par['15.00']
-assert any(v == "Vue en coupe A-A" for (_mt, v) in par['15.00']), par['15.00']
-assert par['M6x1.0 (prof. 3.00)'][0][1] == "Vue de mise en plan2", par
-assert par['M4x0.7 prof. 8.00'][0][1] == "Vue en coupe A-A", par
-assert par['M4x0.7 prof. 8.00'][1][1] == "Vue en coupe A-A", par  # longueur §61
-assert par['Ø7.60 × 45.00°'][0][1] == "Vue de mise en plan2", par
-assert par['R1.00'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)
-assert par['Ø10.00'][0][1] == "Vue de mise en plan2", par
-assert par['Tronçon intérieur Ø3.30 L5.00'][0][1] == "Vue en coupe A-A", par
+assert par['15'][0][1] == "Vue de mise en plan2" or par['15'][1][1] == "Vue de mise en plan2", par['15']
+assert any(v == "Vue en coupe A-A" for (_mt, v) in par['15']), par['15']
+assert par['M6x1.0 (prof. 3)'][0][1] == "Vue de mise en plan2", par  # §72 : format 3 déc. tronquées
+assert par['M4x0.7 prof. 8'][0][1] == "Vue en coupe A-A", par
+assert par['M4x0.7 prof. 8'][1][1] == "Vue en coupe A-A", par  # longueur §61
+assert par['Ø7.6 × 45°'][0][1] == "Vue de mise en plan2", par
+assert par['R1'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)
+assert par['Ø10'][0][1] == "Vue de mise en plan2", par
+assert par['Tronçon intérieur Ø3.3 L5'][0][1] == "Vue en coupe A-A", par
 print("vues §59/§61 OK ; textes:", m.textes)
 assert m.textes.get(0) == 'M4x0.7', m.textes
 assert m.textes.get(1) == 'Ø' and m.textes.get(2) == ' × 45°', m.textes

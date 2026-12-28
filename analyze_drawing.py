@@ -1320,6 +1320,20 @@ def _extract_texts_from_annotation(ann: dict[str, Any]) -> list[str]:
     """Collect non-empty text strings from an annotation's ``text_reads`` evidence."""
     texts: list[str] = []
     tr = ann.get("text_reads")
+    if isinstance(tr, list):
+        # §72 : le probe actuel rend text_reads en LISTE d'entrées
+        # {'source': ..., 'text': ...} — la forme dictionnaire seule
+        # perdait les textes de notes (bulle profilé jamais vue par
+        # PROFILE_NAME_MISSING après re-extraction terrain test1).
+        for item in tr:
+            if isinstance(item, dict):
+                for key in ("text", "value", "raw_text"):
+                    sv = item.get(key)
+                    if isinstance(sv, str) and sv.strip():
+                        texts.append(sv.strip())
+            elif isinstance(item, str) and item.strip():
+                texts.append(item.strip())
+        return texts
     if isinstance(tr, dict):
         for v in tr.values():
             if isinstance(v, dict):
