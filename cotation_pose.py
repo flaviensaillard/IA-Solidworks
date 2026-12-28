@@ -3000,6 +3000,20 @@ def _callout88():
         return None
 
 
+def _consomme_existant89(registre, cote):
+    """§89 : consomme une cote du planner contre le registre des
+    cotes DÉJÀ sur le plan (classes/valeurs lues par
+    _dims_existantes85) — créé par AutoDimension (§88) ou posé
+    avant la session. Même sémantique que le pool §85/§86
+    (multi-ensemble ±0,05 mm, croisement overall lin↔diam) ;
+    None si le kind n'est pas consommable ou rien ne correspond."""
+    _cl89 = _classe_cote85(cote)
+    _v89 = cote.get("value_mm") if isinstance(cote, dict) else None
+    if not _cl89 or not isinstance(_v89, (int, float)) or not registre:
+        return None
+    return _pool_pour_cote85(registre, cote, _cl89, float(_v89))
+
+
 def _spike_autodim88(model, vues, journal) -> int:
     """§88 SPIKE (opt-in, env ALICE_SPIKE_AUTODIM=1) : cotation native
     AutoDimension par vue — proposition terrain « SW cotationne
@@ -3047,11 +3061,11 @@ def _spike_autodim88(model, vues, journal) -> int:
                 journal.append(f"[spike autodim §88] « {_nom88} » : AutoDimension en erreur ({type(_exa88).__name__}: {_exa88}) — ignorée")
                 continue
             _apres88 = len(_dims_existantes85([_vue88]))
-            if _ret88 == 0:
-                _ok88 += 1
+            if _ret88 == 0 or _apres88 > _avant88:
+                _ok88 += 1  # §89 terrain : statut=1 observé AVEC cotes créées — le comptage tranche
             journal.append(
                 f"[spike autodim §88] « {_nom88} » : statut={_ret88} "
-                f"(0 = succès, swAutodimStatus_e), cotes {_avant88} -> {_apres88} "
+                f"(0 = succès doc), cotes {_avant88} -> {_apres88} "
                 f"({_apres88 - _avant88:+d})")
             _clear(model)
             _pause(0.25)
@@ -3134,6 +3148,14 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     _REBUILD85[0] = False  # §85 : ForceRebuild3 unique par plan (premier cache d'entités)
     if spike_autodim:  # §88 SPIKE opt-in : AutoDimension natif AVANT l'import (les cotes créées seront lues comme existantes)
         _spike_autodim88(model, vues, journal)
+    # §89 : registre des cotes déjà sur le plan (AutoDimension §88 ou
+    # préexistantes) — consommé par la boucle comme le pool, pour ne
+    # poser QUE les manques. Snapshot AVANT l'import : les cotes
+    # importées ensuite ne sont pas dans ce registre (dédup §85 les
+    # écarte si elles doublent celles-ci) -> ensembles disjoints.
+    _pool_existant89 = _dims_existantes85(vues)
+    if spike_autodim:
+        journal.append(f"[registre §89] {len(_pool_existant89)} cote(s) existante(s) sur le plan (consommables sans reposage)")
     _pool85 = _importe_model_items85(model, vues, journal)  # §85 C : socle Model Items, consommé par la boucle
     # §86 : énumération des entités par vue AVANT la boucle (le coût
     # ForceRebuild/énumération ne tombe plus dans le budget d'une cote)
@@ -3232,6 +3254,22 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             centres_precedents[cote.get("axis")] = (
                                 tuple(float(x) for x in (_f85.get("origin_mm") or (0, 0, 0))),
                                 _f85)
+                    except Exception:
+                        pass
+                continue
+            # §89 : cote du planner déjà couverte par une cote sur le
+            # plan (AutoDimension ou préexistante) -> ne pas reposer.
+            _e89 = _consomme_existant89(_pool_existant89, cote)
+            if _e89 is not None:
+                _src89 = f" en « {_e89[2]} »" if len(_e89) > 2 and _e89[2] else ""
+                journal.append(f"[déjà présente] {cote.get('label')} — cote existante sur le plan (§89 registre : {_e89[0]} {_e89[1]:.2f} mm{_src89}, non reposée)")
+                if kind in ("position", "spacing"):
+                    try:
+                        _f89 = face_de(cote)
+                        if _f89 is not None:
+                            centres_precedents[cote.get("axis")] = (
+                                tuple(float(x) for x in (_f89.get("origin_mm") or (0, 0, 0))),
+                                _f89)
                     except Exception:
                         pass
                 continue

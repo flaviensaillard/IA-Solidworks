@@ -3686,3 +3686,55 @@ AutoDimension) au journal. La pipeline normale a poursuivi sans
 rayure (plan test3 complet, 0 manquant — comportement voulu du
 spike en échec). Reste à confirmer au prochain run que la
 sélection passe et qu'`AutoDimension` crée ses cotes.
+
+---
+
+## §89 — Spike AutoDimension concluant sur test3 (+33 cotes) ; registre §89 des cotes existantes pour ne poser que les manques
+
+**Run du spike §88b (test3, plans à zéro)** : sélection de vue
+OK sur les 3 vues (VARIANT Callout §88b), `AutoDimension`
+retourne statut=1 sur chacune — mais crée bien les cotes :
+**+15 / +9 / +9 = 33 cotes** au comptage avant/après
+(`swAutodimStatusBadOptionValue` sans doute partiel : un des
+schémas/placements refusé, création réelle néanmoins —
+le comptage tranche, §89 compte le succès à la création).
+Le brut natif est illisible (chaînes baseline superposées,
+cotes dans les vues) mais complet. Conséquence immédiate
+observée : l'import Model Items a écarté **12 doublons**
+d'existant — la dédup §85 reconnaît déjà les cotes natives.
+En revanche le pool ne lisait que l'import : Alice a REPOSÉ
+100/100/50/30/39/R2/R5… par-dessus les baseline natives
+(avis final : « surcotée : 69 ; 30 ; 39 », doublon 5,00
+désigné RD9 puis nettoyé par le mécanisme RD existant ;
+1 manquant résiduel côté analyse avant nettoyage).
+
+**Correctif §89** : registre `_pool_existant89` = snapshot
+`_dims_existantes85(vues)` pris APRÈS le spike et AVANT
+l'import (ensembles disjoints : l'import dédoublonne contre
+ces cotes, le registre ne contient que du préexistant/natif).
+La boucle le consomme comme le pool (`_consomme_existant89`,
+même sémantique multiset ±0,05 mm et croisement overall
+lin↔diam, journal `[déjà présente] … (§89 registre …)`,
+livres de centres alimentés pour position/spacing) — Alice
+ne pose alors que les manques (chanfreins, appels, angles…).
+Hors mode spike, le registre couvre aussi les cotes déjà sur
+le plan avant la session (contrainte « ne jamais reposer une
+cote existante » généralisée au-delà des importées).
+La suppression généralisée du « trop » (chaînes baseline
+redondantes type 69=39+30) n'est PAS encore faite : seuls
+la dédup d'import et le nettoyage RD désigné suppriment —
+décision au vu du plan après registre (lisibilité jugée par
+l'utilisateur sur pièce).
+
+**Vérification** : `tests/test_pose89.py` (nouveau : consommation
+croisée overall, stricte hors overall, kinds non consommables,
+tolérance, épuisement ; spike compté OK si création réelle
+malgré statut=1, échec si rien créé) ; suites 59–89 vertes.
+
+**Attendu terrain** (même protocole spike, test3 puis test2) :
+ligne `[registre §89] N cote(s) existante(s)`, poses restantes
+limitées aux manques réels (chanfrein plat, épaules en
+angulaire écartée §87 — deux échecs de sélection nouveaux au
+run spike, à suivre), temps de pose effondré, et plan final
+comparé au PNG §87 : le brut natif + manques posés vaut-il
+la cotation propre mais fragile actuelle ?
