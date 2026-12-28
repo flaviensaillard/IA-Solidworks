@@ -3673,3 +3673,16 @@ Critères de décision : temps total, lisibilité du plan brut,
 et faisabilité de la suppression du trop (étape suivante si
 concluant : registre des cotes AutoDimension → suppression des
 doublons/redondantes désignées → pose des manques seulement).
+
+**§88b — Premier run du spike (test3)** : le spike a bien démarré
+(lignes `[spike autodim §88]` présentes) mais `AutoDimension`
+échouait sur les 3 vues : `(-2147352571, 'Le type ne correspond
+pas.')` = DISP_E_TYPEMISMATCH, très probablement le paramètre
+`Callout=None` de `SelectByID2` (l'exemple officiel passe
+`Nothing`). Correctif : `_callout88()` construit un VARIANT
+VT_DISPATCH None quand pythoncom est disponible, et les erreurs
+sont désormais distinguées par étape (sélection de vue vs appel
+AutoDimension) au journal. La pipeline normale a poursuivi sans
+rayure (plan test3 complet, 0 manquant — comportement voulu du
+spike en échec). Reste à confirmer au prochain run que la
+sélection passe et qu'`AutoDimension` crée ses cotes.

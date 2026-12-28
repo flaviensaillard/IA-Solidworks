@@ -78,6 +78,52 @@ finally:
     cp._dims_existantes85, cp._cast = _orig
 print("spike autodim §88 OK")
 
+# ---------- §88b : sélection vue en erreur distinguée, AutoDimension non appelé ----------
+cp._dims_existantes85 = lambda vues: [None] * next(_comptages88)
+cp._cast = lambda m, t: None
+class _ExtKO88:
+    def SelectByID2(self, *a):
+        raise TypeError("type mismatch (terrain réel)")
+
+
+class _ModeleKO88(_Modele88):
+    def __init__(self):
+        super().__init__(ret=0)
+        self.Extension = _ExtKO88()
+
+
+_comptages88 = iter([1])
+_m88e = _ModeleKO88()
+_j88e = []
+assert cp._spike_autodim88(_m88e, [{"nom": "V1"}], _j88e) == 0
+assert _m88e.autodim_calls == [] and any("non sélectionnable" in l and "TypeError" in l for l in _j88e), _j88e
+
+# §88b succès : Callout en VARIANT (patché) -> AutoDimension appelé
+class _ExtStrict88:
+    def SelectByID2(self, nom, typ, x, y, z, app, mark, callout, opt):
+        if callout is None:
+            raise TypeError("DISP_E_TYPEMISMATCH si Callout=None brut")
+        return True
+
+
+class _ModeleStrict88(_Modele88):
+    def __init__(self):
+        super().__init__(ret=0)
+        self.Extension = _ExtStrict88()
+
+
+_orig_co = cp._callout88
+cp._callout88 = lambda: object()  # simule le VARIANT VT_DISPATCH du poste réel
+try:
+    _comptages88 = iter([0, 7])
+    _m88f = _ModeleStrict88()
+    _j88f = []
+    assert cp._spike_autodim88(_m88f, [{"nom": "V1"}], _j88f) == 1
+    assert _m88f.autodim_calls == [(1, 1, 1, 1, 1)] and any("0 -> 7" in l for l in _j88f), _j88f
+finally:
+    cp._callout88 = _orig_co
+print("spike §88b (sélection distinguée + Callout VARIANT) OK")
+
 # défaut sûr : poser_cotes sans le flag n'appelle jamais le spike
 import inspect
 assert inspect.signature(cp.poser_cotes).parameters["spike_autodim"].default is False

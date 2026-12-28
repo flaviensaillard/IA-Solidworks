@@ -2988,6 +2988,18 @@ def _rayon_face(face):
     return float(d) / 2.0 if isinstance(d, (int, float)) else None
 
 
+def _callout88():
+    """§88b : paramètre Callout de SelectByID2 en VARIANT VT_DISPATCH
+    None — un None Python brut y provoque DISP_E_TYPEMISMATCH
+    (terrain test3 : spike en erreur sur les 3 vues). Repli None."""
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+        return VARIANT(pythoncom.VT_DISPATCH, None)
+    except Exception:
+        return None
+
+
 def _spike_autodim88(model, vues, journal) -> int:
     """§88 SPIKE (opt-in, env ALICE_SPIKE_AUTODIM=1) : cotation native
     AutoDimension par vue — proposition terrain « SW cotationne
@@ -3017,14 +3029,23 @@ def _spike_autodim88(model, vues, journal) -> int:
             _active_vue(model, _nom88, force=True)
             _ext88, _e88 = _com_get(model_l88, "Extension")
             _sel88 = False
+            _err_sel88 = ""
             if _ext88 is not None and _nom88:
-                _flag_members(_late(_ext88), "SelectByID2")
-                _sel88 = bool(_late(_ext88).SelectByID2(
-                    str(_nom88), "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0, None, 0))
+                try:
+                    _flag_members(_late(_ext88), "SelectByID2")
+                    _sel88 = bool(_late(_ext88).SelectByID2(
+                        str(_nom88), "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0,
+                        _callout88(), 0))
+                except Exception as _exs88:
+                    _err_sel88 = f"{type(_exs88).__name__}: {_exs88}"
             if not _sel88:
-                journal.append(f"[spike autodim §88] « {_nom88} » : vue non sélectionnable (DRAWINGVIEW) — ignorée")
+                journal.append(f"[spike autodim §88] « {_nom88} » : vue non sélectionnable (DRAWINGVIEW{_err_sel88 and ' — ' + _err_sel88}) — ignorée")
                 continue
-            _ret88 = _drawing88.AutoDimension(1, 1, 1, 1, 1)
+            try:
+                _ret88 = _drawing88.AutoDimension(1, 1, 1, 1, 1)
+            except Exception as _exa88:
+                journal.append(f"[spike autodim §88] « {_nom88} » : AutoDimension en erreur ({type(_exa88).__name__}: {_exa88}) — ignorée")
+                continue
             _apres88 = len(_dims_existantes85([_vue88]))
             if _ret88 == 0:
                 _ok88 += 1
