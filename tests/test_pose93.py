@@ -92,6 +92,7 @@ finally:
     if _ancien_modele is not None:
         os.environ["ALICE_LLM_MODELE"] = _ancien_modele
 assert _vus and _vus[0]["model"] == "qwen2.5:7b", _vus[:1]
+assert _vus[0].get("think") is False, _vus[0].keys()  # §98 : thinking off sur les tours d'outils
 _noms = [t["function"]["name"] for t in _vus[0]["tools"]]
 assert _noms == ["lister_cotes", "autodimension", "supprimer_cote",
                  "cotation_complete", "terminer"], _noms
@@ -117,7 +118,7 @@ print("consignes fichier §96 OK")
 
 # ---------- i) modèle dérivé Modelfile (§97) ----------
 _mf = open(os.path.join(_rac, "Modelfile.cotation3"), encoding="utf-8").read()
-assert "FROM qwen3:8b" in _mf
+assert "FROM qwen3.5:4b" in _mf
 assert "PARAMETER temperature 0.2" in _mf and "PARAMETER num_ctx" in _mf
 assert "SYSTEM" in _mf and "Doublons entre vues" in _mf
 assert "alice-cotation" in _src_app

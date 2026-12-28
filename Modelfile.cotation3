@@ -2,12 +2,14 @@
 # Création :  ollama create alice-cotation -f Modelfile.cotation3
 # Usage :     choisir « alice-cotation » dans Paramètres → Modèle IA,
 #             ou ALICE_LLM_MODELE=alice-cotation.
-# Base qwen3:8b (tool calling fiable, ~5 Go) — alternatives :
-# qwen3:14b (meilleur local) ou qwen2.5:14b, en changeant le FROM.
+# Base qwen3.5:4b (3,3 Go dans Ollama — plus léger que qwen2.5:7b
+# et classé n°1 des petits modèles en tool calling, tests
+# indépendants 2026) — alternatives : qwen3:8b si la carte suit,
+# qwen2.5:14b, en changeant le FROM.
 # Les consignes SYSTEM ci-dessous sont une COPIE de
 # consignes_cotation3.txt figée à la création du modèle : si ce
 # fichier change, régénérer ce Modelfile puis recréer le modèle.
-FROM qwen3:8b
+FROM qwen3.5:4b
 PARAMETER temperature 0.2
 PARAMETER num_ctx 8192
 SYSTEM """

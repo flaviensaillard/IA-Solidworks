@@ -4514,6 +4514,9 @@ def _pilote_llm93(model, vues, plan, journal, faces=None, bbox_min=None,
         _tours += 1
         _payload = {"model": _modele, "messages": _messages,
                     "tools": _outils_llm93(), "stream": False,
+                    # §98 : pas de thinking sur les tours d'outils (plus rapide,
+                    # appels plus propres ; ignoré par un Ollama ancien)
+                    "think": False,
                     "options": {"temperature": 0.2}}
         try:
             _rep = _appel(_payload)

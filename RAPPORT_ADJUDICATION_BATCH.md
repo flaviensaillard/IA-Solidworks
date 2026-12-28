@@ -4048,3 +4048,46 @@ journal) restent la ceinture de sécurité.
 
 Tests : section i de `test_pose93` (Modelfile présent,
 cohérent, modèle proposé dans l'UI) ; suites **23/23**.
+
+---
+
+## §98 — Modèle léger adapté : qwen3.5:4b recommandé (plus petit que le 7B, meilleur en tool calling)
+
+Contrainte utilisateur : qwen3:8b trop lourd pour son PC ;
+pas d'attachement à Qwen — garder qwen2.5:7b seulement s'il
+est réellement le plus adapté. Recherche croisée (tests
+indépendants 2026, tool calling via Ollama/LM Studio) :
+
+- **qwen3.5:4b** : 3,3 Go dans la bibliothèque Ollama
+  (Q4_K_M + projecteur vision) — **plus léger que
+  qwen2.5:7b (~4,7 Go)**. Éval Hodges (mars 2026, 13 modèles,
+  40 cas) : n°1 à 97,5 % de réussite, devant des modèles
+  5× plus gros (GLM-4.7-Flash 18 Go, Nemotron 3 Nano 25 Go,
+  Mistral Small 15 Go). Second test indépendant via Ollama
+  natif (25 cas, RTX 5060 Ti) : 25/25, devant qwen3.6:27b.
+  Roundups cartes 6 Go : « best-equipped model that fits ».
+  Scores constructeur (TAU2 79,9, BFCL-V4 50,3) à prendre
+  avec prudence. Réserve des auteurs eux-mêmes : petits
+  échantillons — valider sur sa propre stack.
+- qwen3:4b (2,5 Go) : correct mais un cran derrière
+  (TinyToolBench v4 : 17/30 vs 20 pour le 8b).
+- phi4-mini (2,5 Go) : raisonnement fort, mais dérive en
+  multi-tours agent et français moins sûr que Qwen.
+
+**Verdict honnête** : qwen2.5:7b n'est plus le mieux adapté
+au pilotage — qwen3.5:4b le bat des deux côtés (taille et
+fiabilité d'appels d'outils). Il reste dans la liste pour
+les avis résumés (rapide, suffisant).
+
+**Changements §98** : Modelfile.cotation3 rebasé sur
+`qwen3.5:4b` ; `qwen3.5:4b` ajouté aux Paramètres ;
+`"think": False` dans le payload du pilote (pas de
+thinking sur les tours d'outils : plus rapide, appels plus
+propres ; ignoré sans risque par un Ollama ancien).
+Tests : `test_pose93` vert (FROM + think vérifiés) ;
+suites **23/23**.
+
+**Terrain** : `ollama pull qwen3.5:4b`, puis soit
+`ollama create alice-cotation -f Modelfile.cotation3`
+(re-créer, la base a changé), soit qwen3.5:4b directement dans les
+Paramètres ; Cotation 3 sur test1/test4.
