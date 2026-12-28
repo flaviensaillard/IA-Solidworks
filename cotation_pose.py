@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -2987,7 +2988,62 @@ def _rayon_face(face):
     return float(d) / 2.0 if isinstance(d, (int, float)) else None
 
 
-def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None) -> None:
+def _spike_autodim88(model, vues, journal) -> int:
+    """§88 SPIKE (opt-in, env ALICE_SPIKE_AUTODIM=1) : cotation native
+    AutoDimension par vue — proposition terrain « SW cotationne
+    d'abord, Alice supprime le trop et pose les manques ». Enums
+    vérifiés doc Dassault 2024 : entités All=1, schéma Baseline=1,
+    placement H Above=1 / V Right=1, statut succès=0 (même appel que
+    l'exemple officiel « Autodimension Selected Drawing View »).
+    Datums par défaut (gauche/bas) : aucun mark nécessaire. Le spike
+    journalise statut + comptage avant/après par vue, puis laisse
+    la pipeline normale (import Model Items + pool + pose des
+    manques) se poursuivre — les cotes AutoDimension présentes
+    sont lues comme existantes par la dédup §85. Jamais d'exception
+    propagée : un échec se journalise et la pose continue."""
+    _ok88 = 0
+    try:
+        _drawing88 = _cast(model, "IDrawingDoc") or _late(model)
+        _drawing88 = _late(_drawing88)
+        _flag_members(_drawing88, "AutoDimension")
+    except Exception as _ex88:
+        journal.append(f"[spike autodim §88] document illisible ({_ex88}) — pipeline normale")
+        return 0
+    model_l88 = _late(model)
+    for _vue88 in vues or []:
+        _nom88 = _vue88.get("nom") if isinstance(_vue88, dict) else None
+        try:
+            _avant88 = len(_dims_existantes85([_vue88]))
+            _active_vue(model, _nom88, force=True)
+            _ext88, _e88 = _com_get(model_l88, "Extension")
+            _sel88 = False
+            if _ext88 is not None and _nom88:
+                _flag_members(_late(_ext88), "SelectByID2")
+                _sel88 = bool(_late(_ext88).SelectByID2(
+                    str(_nom88), "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0, None, 0))
+            if not _sel88:
+                journal.append(f"[spike autodim §88] « {_nom88} » : vue non sélectionnable (DRAWINGVIEW) — ignorée")
+                continue
+            _ret88 = _drawing88.AutoDimension(1, 1, 1, 1, 1)
+            _apres88 = len(_dims_existantes85([_vue88]))
+            if _ret88 == 0:
+                _ok88 += 1
+            journal.append(
+                f"[spike autodim §88] « {_nom88} » : statut={_ret88} "
+                f"(0 = succès, swAutodimStatus_e), cotes {_avant88} -> {_apres88} "
+                f"({_apres88 - _avant88:+d})")
+            _clear(model)
+            _pause(0.25)
+        except Exception as _ex88:
+            journal.append(f"[spike autodim §88] « {_nom88} » en erreur : {_ex88} — vue ignorée, pipeline normale")
+            try:
+                _clear(model)
+            except Exception:
+                pass
+    return _ok88
+
+
+def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None, spike_autodim: bool = False) -> None:
     frame = plan.get("frame") or {}
     axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
     centre_bbox = [(bbox_min[i] + bbox_max[i]) / 2.0 for i in range(3)]
@@ -3055,6 +3111,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     _last_save72 = [time.monotonic()]  # §72/§84 : throttle des sauvegardes (15 s)
     _dl_holder84 = [None]  # §84 : échéance budget de la cote en cours (remise à chaque cote)
     _REBUILD85[0] = False  # §85 : ForceRebuild3 unique par plan (premier cache d'entités)
+    if spike_autodim:  # §88 SPIKE opt-in : AutoDimension natif AVANT l'import (les cotes créées seront lues comme existantes)
+        _spike_autodim88(model, vues, journal)
     _pool85 = _importe_model_items85(model, vues, journal)  # §85 C : socle Model Items, consommé par la boucle
     # §86 : énumération des entités par vue AVANT la boucle (le coût
     # ForceRebuild/énumération ne tombe plus dans le budget d'une cote)
@@ -4214,7 +4272,8 @@ def main(argv=None) -> int:
             nettoyage_cotes(doc, _cibles_nettoyage, journal)
         else:
             poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal,
-                        sauvegarde=_checkpoint)
+                        sauvegarde=_checkpoint,
+                        spike_autodim=(os.environ.get("ALICE_SPIKE_AUTODIM") == "1"))  # §88 spike opt-in
     except _ComMort as exc:
         journal.append(
             f"[arrêt pose] SolidWorks ne répond plus ({exc}) : les cotes restant "

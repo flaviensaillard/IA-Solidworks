@@ -3598,3 +3598,78 @@ test5 via ligne/tessellation, Ø4.5 test4 sans rafale de
 dialogues, bulle test1 créée (repli centre de vue), et le détail
 `[AddDiameterDimension2/…]` sur les insertions chanfrein refusées
 pour clore le ×2.
+
+---
+
+## §88 — Run terrain §87 : test1 complet, threads test2 posés ; spike AutoDimension (inversion proposée par l'utilisateur)
+
+**Bilan du run sous §87** (plans repartis de zéro) :
+- **test1 : 0 non-posée** — position 35 posée par §85B
+  (AddVerticalDimension2), bulle « UPE 140 » créée en repli
+  centre de vue (§87f), nettoyage effectif : bilan §87
+  « 19 énumérées, 15 suppressions » (le compteur a aussi montré
+  que les passes précédentes trouvaient bien les notes — le
+  « 0 au texte » final est l'état après la dernière passe).
+  Analyse après pose : 0 manquant, 3 alertes résiduelles
+  (notes restantes comptées par l'analyseur — énumération COM
+  du nettoyage et text_reads de l'extracteur ne voient pas les
+  mêmes objets ; diagnostic §87 conservé pour trancher).
+- **test2 : M6 et M4 posés en §85B** (le filtre anti-collapse
+  §87a a débloqué les paires de filetage) ; restent les
+  longueurs de filetage (M4 : `AddDimension2` retour vide ;
+  M6 : 7,20 relue vs 3,00 attendue — la longueur cosmétique
+  complète vs la longueur utile du planner) et le chanfrein
+  Ø4.4, dont la voie bord brûle le budget en 8 variantes
+  toutes relues 8,80 avant les échecs instantanés de la paire.
+- **test3 : 7 posées, 1 non-posée** — régression mineure :
+  le chanfrein plat échoue désormais sur la garde angulaire
+  (§87f) parce que le matcher ligne relâché sélectionne la
+  paire d'arêtes perpendiculaires (création angulaire écartée
+  proprement, plus de cote fautive laissée).
+- **test4 : 4 posées, 11 non-posées** — Ø4.5 ne meurt plus en
+  0,0 s (3 dialogues sur toute la pièce, plafond par cote §87e
+  effectif). Chanfreins : le détail §87h est concluant —
+  voie bord `[AddDiameterDimension2, 52.00/196.00 mm relue]`
+  (exactement 2×, 3 cas terrain), voie paire désormais
+  sélectionnée (anti-bascule §87b) mais relisant la JAMBE
+  (2,00 / 1,00) : la paire mélange cercle d'embouchure et
+  génératrice. Aucune géométrie n'explique le 2× de la voie
+  bord ; la voie paire propre exigerait deux génératrices
+  (matcher sans cercles) — non implémenté en §88, le spike
+  ci-dessous peut rendre la question caduque.
+- **test5 : 4 posées, note tôlerie créée** (centre de vue
+  §87f). Overall 128,736 : le diagnostic §87d parle enfin —
+  « plus proche à 11,7 mm (seuil 2) » : les points du planner
+  (extrêmes de faces) sont loin de toute arête cachée ; motif
+  côté génération de points (bbox de face), pas côté matcher.
+
+**Proposition utilisateur (adoptée) : inverser le pipeline.**
+« Laisser la cotation automatique de SolidWorks se faire, puis
+Alice supprime les cotes en trop et ajoute uniquement celles
+qui manquent. » C'est une généralisation du nettoyage RD déjà
+en place entre analyse et pose. **Spike §88**
+(`_spike_autodim88`) : opt-in par variable d'environnement
+`ALICE_SPIKE_AUTODIM=1`, aucun changement par défaut. Pour
+chaque vue : sélection DRAWINGVIEW (exemple officiel Dassault),
+`AutoDimension(1, 1, 1, 1, 1)` — entités All, schéma Baseline
+H/V, placements Above/Right (enums vérifiés doc 2024 :
+swAutodimEntities_e All=1, swAutodimScheme_e Baseline=1,
+placements ±1, statut 0=succès) — puis journalisation du statut
+et du comptage de cotes avant/après ; la pipeline normale
+(import Model Items + pool §85 + pose) se poursuit ensuite, les
+cotes créées étant lues comme existantes par la dédup. Échec du
+spike = journal, jamais d'exception propagée.
+
+**Vérification** : `tests/test_pose88.py` (nouveau : args exacts
+de l'appel, sélection DRAWINGVIEW, comptes journalisés, statuts
+17 et exception COM absorbés, vue non sélectionnable ignorée,
+défaut `spike_autodim=False`) ; suites 59–88 vertes.
+
+**Attendu terrain du spike** (test3 d'abord, plans AVANT
+cotes supprimées comme d'habitude) : lignes
+`[spike autodim §88]` par vue — statut, nombre de cotes créées,
+et surtout ce que le pool/pose fait ensuite des manques.
+Critères de décision : temps total, lisibilité du plan brut,
+et faisabilité de la suppression du trop (étape suivante si
+concluant : registre des cotes AutoDimension → suppression des
+doublons/redondantes désignées → pose des manques seulement).
