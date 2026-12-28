@@ -3047,9 +3047,15 @@ def _spike_defaut92() -> bool:
 
 
 def _chaines_plan92(plan):
-    """Chaînes linéaires du planner : {axe: {'segments': [...], 'overall':
-    valeur|None}} + valeurs protégées (cotes autonomes du planner —
-    épaulements, poches, largeurs : jamais supprimées)."""
+    """Chaînes linéaires du planner : {axe: {'segments': [...],
+    'positions': [...], 'overall': valeur|None}} + valeurs protégées
+    (cotes autonomes du planner — épaulements, poches, largeurs :
+    jamais supprimées) + section de profilé écartée (§100) PAR AXE
+    (§104 : ``lin_axes`` = [(axe, valeur)]) et bords d'usinage §104
+    (``bords`` = [(axe, bord, centre, overall|None)] : positions
+    centre±rayon des Ø du planner, depuis les deux datums — un Ø
+    est défini par son centre et son Ø, pas par ses bords).
+    """
     chaines = {}
     protegees = []
     for _c in (plan or {}).get("dimensions") or []:
@@ -3062,23 +3068,57 @@ def _chaines_plan92(plan):
             continue
         _val = float(_val)
         if _kind in _SEGMENTS92:
-            chaines.setdefault(_axe, {"segments": [], "overall": None})["segments"].append(_val)
+            _ch = chaines.setdefault(_axe, {"segments": [], "positions": [], "overall": None})
+            _ch["segments"].append(_val)
+            if _kind == "position":
+                _ch["positions"].append(_val)
         elif _kind == "overall" and _classe_cote85(_c) == "lin":
-            chaines.setdefault(_axe, {"segments": [], "overall": None})["overall"] = _val
+            chaines.setdefault(_axe, {"segments": [], "positions": [], "overall": None})["overall"] = _val
         elif _kind in _PROTEGEES92:
             protegees.append(_val)
-    profil100 = {"lin": [], "radius": []}  # §100 : section de profilé écartée (§72)
+    profil100 = {"lin": [], "radius": [], "lin_axes": [], "bords": []}  # §100/§104 : section de profilé écartée (§72)
     for _c in (plan or {}).get("profile_section_dims") or []:
         if not isinstance(_c, dict):
             continue
         _k100 = str(_c.get("kind") or "")
         _v100 = _c.get("value_mm")
+        _a100 = str(_c.get("axis") or "")
         if not isinstance(_v100, (int, float)):
             continue
         if _k100 == "radius":
             profil100["radius"].append(float(_v100))
         elif _k100 in ("overall", "shoulder_pos", "position", "spacing"):  # §102/§103 : positions et écarts de section
             profil100["lin"].append(float(_v100))
+            profil100["lin_axes"].append((_a100, float(_v100)))
+    # §104 : bords centre±rayon des diamètres du planner (même entité
+    # qu'une position de centre) — positions natives des bords du trou
+    # depuis les deux datums (terrain test1 : 75/105 depuis le haut,
+    # centre couvert par le 90 natif).
+    _sizes104 = (((plan or {}).get("frame") or {}).get("sizes_local_mm") or {})
+    _dims104 = [_c104 for _c104 in (plan or {}).get("dimensions") or [] if isinstance(_c104, dict)]
+    for _d104 in _dims104:
+        if str(_d104.get("kind") or "") not in ("diameter", "diameter_profil"):
+            continue
+        _vd104 = _d104.get("value_mm")
+        _ent104 = set(_d104.get("entities") or [])
+        if not isinstance(_vd104, (int, float)) or not _ent104:
+            continue
+        _r104 = abs(float(_vd104)) / 2.0
+        for _p104 in _dims104:
+            if str(_p104.get("kind") or "") != "position":
+                continue
+            if not (_ent104 & set(_p104.get("entities") or [])):
+                continue
+            _vp104, _ap104 = _p104.get("value_mm"), str(_p104.get("axis") or "")
+            if not isinstance(_vp104, (int, float)) or not _ap104:
+                continue
+            _O104 = _sizes104.get(_ap104)
+            _O104 = float(_O104) if isinstance(_O104, (int, float)) else None
+            for _bord104 in (float(_vp104) - _r104, float(_vp104) + _r104):
+                if _bord104 > 0.05:
+                    profil100["bords"].append((_ap104, _bord104, float(_vp104), _O104))
+                if _O104 is not None and _O104 - _bord104 > 0.05:
+                    profil100["bords"].append((_ap104, _O104 - _bord104, float(_vp104), _O104))
     rayons100 = [float(_c.get("value_mm"))
                  for _c in (plan or {}).get("dimensions") or []
                  if isinstance(_c, dict) and _c.get("kind") == "radius"
@@ -3086,59 +3126,114 @@ def _chaines_plan92(plan):
     return chaines, protegees, profil100, rayons100
 
 
+
 def _cibles_suppression92(plan, existantes):
-    """Indices (dans `existantes` [[classe, valeur, vue], ...]) des cotes
-    linéaires redondantes — règles §92, toutes vues confondues :
-    0. (§100) cote de section de profilé écartée par le planner (§72) —
-       jamais si sa valeur égale un segment/encombrement gardé ;
+    """Indices (dans `existantes`) des cotes linéaires redondantes —
+    règles §92, toutes vues confondues. `existantes` =
+    [[classe, valeur, vue, axe_local|None], ...] (axe §104, None =
+    illisible -> repli valeur seule historique) :
+    0. (§100/§104) cote de section de profilé écartée par le planner,
+       PAR AXE quand l'axe natif est lu (terrain test1 : le 140 de la
+       coupe = hauteur de section, le 140 de dessous = position
+       légitime d'axe X — même valeur, axes différents) ;
+    0b. (§104) bord centre±rayon d'un Ø du planner, seulement si le
+       centre est couvert nativement (terrain : 75/105, centre par 90) ;
     1. encombrement d'un axe dont TOUS les segments sont présents ;
-    2. somme de tronçons consécutifs (cumulée baseline AutoDimension)
-       dont tous les tronçons sont présents ;
-    3. copie excédentaire d'un segment déjà couvert (doublon inter-vues).
-    Jamais : une valeur autonome du planner (protégée), ni l'encombrement
-    d'un axe incomplet (il porte la couverture). Tolérances : segment
-    ±0,05 mm (pool §85), somme ±0,1 mm. Pure — testable hors COM."""
+    2. somme de tronçons consécutifs dont tous les tronçons sont présents ;
+    3. copie excédentaire d'un segment déjà couvert (doublon inter-vues) ;
+    5. (§104) encombrement couvert par une paire de datums opposés
+       (position p et overall-p présents, axe lu) — terrain : 210
+       avec 30 et 180 (« surcotation » signalée par l'utilisateur).
+    Jamais : une valeur autonome du planner (protégée), une valeur
+    gardée du même axe, ni l'encombrement d'un axe incomplet (sauf
+    règle 5, qui exige la couverture des deux bords). Tolérances :
+    segment ±0,05 mm, somme ±0,1 mm. Pure — testable hors COM."""
     _chaines, _protegees, _profil100, _rayons100 = _chaines_plan92(plan)
-    if not _chaines and not _profil100["lin"] and not _profil100["radius"]:
+    if not _chaines and not _profil100["lin"] and not _profil100["radius"] \
+            and not _profil100.get("bords"):
         return []
     _tol_seg, _tol_somme = 0.05, 0.1
-    # Affectation gloutonne des segments attendus aux cotes existantes.
+
+    def _axe_de(_e):
+        try:
+            return _e[3] if _e is not None and len(_e) > 3 else None
+        except Exception:
+            return None
+
+    def _valeur_dans(_v, _vals):
+        return any(abs(_v - _p) <= _tol_seg for _p in _vals)
+
+    # Affectation gloutonne des segments attendus aux cotes existantes :
+    # même axe d'abord (§104), puis axe inconnu, puis repli tout axe.
     _assign = {}   # (axe, idx_segment) -> indice dans existantes
     _pris = set()
     for _axe, _ch in _chaines.items():
         for _i, _v in enumerate(_ch["segments"]):
-            for _j, _e in enumerate(existantes):
-                if _j in _pris or not _e or _e[0] != "lin":
-                    continue
-                if abs(float(_e[1]) - _v) <= _tol_seg:
-                    _assign[(_axe, _i)] = _j
-                    _pris.add(_j)
+            _trouve = None
+            for _passe in (0, 1, 2):
+                for _j, _e in enumerate(existantes):
+                    if _j in _pris or not _e or _e[0] != "lin":
+                        continue
+                    _ax = _axe_de(_e)
+                    if _passe == 0 and _ax != _axe:
+                        continue
+                    if _passe == 1 and _ax is not None and _ax != _axe:
+                        continue
+                    if abs(float(_e[1]) - _v) <= _tol_seg:
+                        _trouve = _j
+                        break
+                if _trouve is not None:
                     break
+            if _trouve is not None:
+                _assign[(_axe, _i)] = _trouve
+                _pris.add(_trouve)
 
     def _couvert(_axe):
-        # Chaîne complète = au moins un segment attendu, tous présents.
         _segs = _chaines[_axe]["segments"]
         return bool(_segs) and all((_axe, _i) in _assign for _i in range(len(_segs)))
 
     _valeurs_segments = [_v for _ch in _chaines.values() for _v in _ch["segments"]]
 
     def _protegee(_v):
-        return any(abs(_v - _p) <= _tol_seg for _p in _protegees)
+        return _valeur_dans(_v, _protegees)
 
-    def _overall_porteur(_v):
-        # Valeur = encombrement d'un axe INCOMPLET : elle porte la couverture.
+    def _overall_porteur(_v, _ax_c=None):
         for _axe, _ch in _chaines.items():
+            if _ax_c and _axe != _ax_c:
+                continue
             if _ch["overall"] is not None and not _couvert(_axe) \
                     and abs(_v - _ch["overall"]) <= _tol_somme:
                 return True
         return False
 
-    _valeurs_garde = list(_valeurs_segments) + list(_protegees) + [
-        _ch["overall"] for _ch in _chaines.values() if _ch["overall"] is not None]
+    def _garde_pour(_ax_c):
+        if _ax_c:
+            _vals = list(_protegees)
+            _ch = _chaines.get(_ax_c)
+            if _ch:
+                _vals += _ch["segments"]
+                if _ch["overall"] is not None:
+                    _vals.append(_ch["overall"])
+            return _vals
+        return list(_valeurs_segments) + list(_protegees) + [
+            _ch["overall"] for _ch in _chaines.values() if _ch["overall"] is not None]
 
-    def _valeur_dans(_v, _vals):
-        return any(abs(_v - _p) <= _tol_seg for _p in _vals)
+    def _present(_v, _axe, _excl):
+        """(indice, axe) d'une cote lin existante ≈ _v, hors _excl :
+        même axe ou axe inconnu d'abord, repli tout axe. (None, None)
+        si absente."""
+        for _passe in (0, 1):
+            for _j, _e in enumerate(existantes):
+                if _j == _excl or not _e or _e[0] != "lin":
+                    continue
+                _ax = _axe_de(_e)
+                if _passe == 0 and _ax is not None and _axe is not None and _ax != _axe:
+                    continue
+                if abs(float(_e[1]) - _v) <= _tol_seg:
+                    return (_j, _ax)
+        return (None, None)
 
+    _lin_axes = _profil100.get("lin_axes") or []
     _cibles = []
     for _j, _e in enumerate(existantes):
         if _j in _pris or not _e:
@@ -3152,18 +3247,43 @@ def _cibles_suppression92(plan, existantes):
         if _e[0] != "lin":
             continue
         _v = float(_e[1])
-        if _protegee(_v) or _overall_porteur(_v):
+        _ax_c = _axe_de(_e)
+        if _protegee(_v):
             continue
-        if _valeur_dans(_v, _profil100["lin"]) \
-                and not _valeur_dans(_v, _valeurs_garde):
-            _cibles.append(_j)  # §100 : cote un profilé (section non cotée)
-            continue
+        _porteur = _overall_porteur(_v, _ax_c)
+        _garde = _garde_pour(_ax_c)
+        if not _porteur:
+            if _ax_c:
+                _pvals = [_vv for (_aa, _vv) in _lin_axes if _aa == _ax_c]
+            else:
+                _pvals = list(_profil100["lin"])
+            if _valeur_dans(_v, _pvals) and not _valeur_dans(_v, _garde):
+                _cibles.append(_j)  # 0. section de profilé (par axe si lu)
+                continue
+            _bord_sup = False  # 0b. bords centre±rayon (centre couvert requis)
+            for (_ba, _bord, _centre, _O) in _profil100.get("bords") or []:
+                if _ax_c and _ba != _ax_c:
+                    continue
+                if not _valeur_dans(_v, [_bord]) or _valeur_dans(_v, _garde):
+                    continue
+                _j1, _a1 = _present(_centre, _ba, _j)
+                _j2, _a2 = (None, None)
+                if _j1 is None and _O is not None:
+                    _j2, _a2 = _present(_O - _centre, _ba, _j)
+                if _j1 is not None or _j2 is not None:
+                    _bord_sup = True
+                    break
+            if _bord_sup:
+                _cibles.append(_j)
+                continue
         _sup = False
         for _axe, _ch in _chaines.items():
+            if _ax_c and _axe != _ax_c:
+                continue
             _segs = _ch["segments"]
             if _ch["overall"] is not None and _couvert(_axe) \
                     and abs(sum(_segs) - _ch["overall"]) <= _tol_somme \
-                    and abs(_v - _ch["overall"]) <= _tol_somme:  # §101 : somme exigée (terrain test1 : 210 supprimé à tort, segments = positions cumulées)
+                    and abs(_v - _ch["overall"]) <= _tol_somme:  # §101 : somme exigée
                 _sup = True  # 1. encombrement redondant (chaîne complète)
                 break
             for _d in range(len(_segs)):  # 2. cumulées de tronçons consécutifs
@@ -3178,17 +3298,79 @@ def _cibles_suppression92(plan, existantes):
                     break
             if _sup:
                 break
-        if not _sup and not _valeur_dans(_v, _profil100["lin"]) \
-                and any(abs(_v - _s) <= _tol_seg for _s in _valeurs_segments):
-            _sup = True  # 3. copie excédentaire d'un segment couvert (§101 : jamais si la valeur est aussi une section de profilé — collision ambiguë, terrain test1 : les 140)
+            if _ch["overall"] is not None and abs(_v - _ch["overall"]) <= _tol_somme:
+                # 5. paire de datums opposés : p et overall-p présents
+                # (axe lu sur au moins une des trois cotes — sinon le
+                # repli valeur seule confondrait les axes, §101).
+                for _p in _ch.get("positions") or []:
+                    if _p <= _tol_seg or _ch["overall"] - _p <= _tol_seg:
+                        continue
+                    _j1, _a1 = _present(_p, _axe, _j)
+                    _j2, _a2 = _present(_ch["overall"] - _p, _axe, _j)
+                    _connu = (_ax_c == _axe) or (_a1 == _axe) or (_a2 == _axe)
+                    if _connu and _j1 is not None and _j2 is not None and _j1 != _j2:
+                        _sup = True
+                        break
+                if _sup:
+                    break
+        if not _sup and not _valeur_dans(_v, _profil100["lin"]):
+            if _ax_c:
+                _segs_c = [_s for _a2, _ch2 in _chaines.items() if _a2 == _ax_c
+                           for _s in _ch2["segments"]]
+            else:
+                _segs_c = _valeurs_segments
+            if any(abs(_v - _s) <= _tol_seg for _s in _segs_c):
+                _sup = True  # 3. copie excédentaire (§101/§104 : jamais si section de profilé)
         if _sup:
             _cibles.append(_j)
     return _cibles
 
 
-def _dims_objets92(vues):
+
+def _axe_local_cote92(type2, vue, inv_axes):
+    """§104 : axe local (X/Y/Z du planner) d'une cote native depuis
+    son type feuille (11 = horizontale, 12 = verticale) et la
+    matrice de la vue (direction modèle de l'axe feuille mesuré,
+    lecture lignes ou colonnes selon le mode de projection calibré
+    §69). None si illisible (Type2 autre, matrice absente) : la
+    suppression retombe alors sur le matching par valeur (§92-§103).
+    """
+    try:
+        _t = int(type2)
+    except Exception:
+        return None
+    if _t == 11:
+        _rang = 0
+    elif _t == 12:
+        _rang = 1
+    else:
+        return None
+    _mtv = (vue or {}).get("mtv") or []
+    if len(_mtv) < 9:
+        return None
+    try:
+        if "transpose" in str((vue or {}).get("mode_projection") or ""):
+            _vec = [float(_mtv[_rang]), float(_mtv[_rang + 3]), float(_mtv[_rang + 6])]
+        else:
+            _vec = [float(_mtv[3 * _rang]), float(_mtv[3 * _rang + 1]), float(_mtv[3 * _rang + 2])]
+    except Exception:
+        return None
+    _k = max(range(3), key=lambda i: abs(_vec[i]))
+    if abs(_vec[_k]) < 0.5:
+        return None
+    return (inv_axes or {}).get(_k)
+
+
+def _dims_objets92(vues, plan=None):
     """Comme _dims_existantes85 mais garde l'objet IDisplayDimension
-    (suppression §92) : [[classe, valeur, vue, disp], ...]."""
+    (suppression §92) + axe local lu (§104) :
+    [[classe, valeur, vue, disp, axe|None], ...]."""
+    _inv = {}
+    for _loc, _idx in (((plan or {}).get("frame") or {}).get("model_axes_for_local") or {}).items():
+        try:
+            _inv[int(_idx)] = _loc
+        except Exception:
+            pass
     out = []
     for vue in vues or []:
         if not isinstance(vue, dict):
@@ -3205,8 +3387,11 @@ def _dims_objets92(vues):
             _disp = _cast(_dd, "IDisplayDimension") or _dd
             _tv = _type_valeur_dim85(_disp)
             if _tv is not None:
-                out.append([_tv[0], _tv[1], nom, _disp])
+                _t2, _e2 = _com_get(_disp, "Type2")
+                _axe = _axe_local_cote92(_t2, vue, _inv) if _e2 is None else None
+                out.append([_tv[0], _tv[1], nom, _disp, _axe])
     return out
+
 
 
 def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
@@ -3216,8 +3401,8 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
     la pose continue."""
     _n = 0
     try:
-        _objs = _dims_objets92(vues)
-        _plaines = [[_o[0], _o[1], _o[2]] for _o in _objs]
+        _objs = _dims_objets92(vues, plan)
+        _plaines = [[_o[0], _o[1], _o[2], _o[4] if len(_o) > 4 else None] for _o in _objs]
         # §103 : diagnostic terrain (« aucun changement » après §102) —
         # le journal montre ce que le planner a écarté comme section de
         # profilé et comment les cotes natives ont été classées.
@@ -3225,8 +3410,10 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
         _nb103 = {}
         for _o in _plaines:
             _nb103[_o[0]] = _nb103.get(_o[0], 0) + 1
+        _naxes103 = sum(1 for _o in _plaines if _o[3])
         journal.append(
-            f"[suppression §92/{phase}] cotes natives lues : {_nb103 or 'aucune'} ; "
+            f"[suppression §92/{phase}] cotes natives lues : {_nb103 or 'aucune'} "
+            f"(axes locaux lus : {_naxes103}/{len(_plaines)}) ; "
             f"section de profilé écartée par le planner : "
             f"lin={sorted({round(float(_v), 3) for _v in _pf103['lin']})} mm, "
             f"rayons={sorted({round(float(_v), 3) for _v in _pf103['radius']})} mm")

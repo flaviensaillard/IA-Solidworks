@@ -4283,3 +4283,42 @@ les deux 140 restent gardés (collision §101 avec la position
 Tests : `test_pose103` (géométrie test1 synthétique : toutes
 les valeurs de la liste présentes, suppression ciblée avec
 gardes, Diametric Ø/R) ; suites **25/25 vertes**.
+
+---
+
+## §104 — Restent après §103 : le 140 de coupe (section), les 75/105 (bords du Ø30), la surcotation 210=180+30
+
+Run Cotation 1 test1 post-§103 : 14 suppressions, le
+diagnostic journalise bien classes lues (lin 24, diam 1,
+radius 2) et section écartée. Restent sur le plan, signalés
+par l'utilisateur :
+- le **140 de la coupe A-A** = hauteur de section du profilé
+  (la garde §101 le confond avec la position X140 légitime,
+  même valeur, autre axe) ;
+- les **75/105 de la coupe** = distances du bord haut aux
+  BORDS du Ø30 (centre 90 depuis le haut, ±15) — le trou est
+  défini par centre+Ø, pas par ses bords ;
+- la **surcotation 210 = 180+30** : l'encombrement est porté
+  par les deux cotes de datum opposées bord→trou.
+
+**Correctifs §104** :
+- Lecture de l'AXE LOCAL de chaque cote native : type feuille
+  (Type2 11=horizontale / 12=verticale) × matrice de vue
+  (direction modèle de l'axe mesuré, mode de projection §69).
+  Illisible -> repli valeur seule (§92-§103 inchangé).
+- Suppression du profilé PAR AXE quand l'axe est lu : le 140
+  d'axe Y (local) part, le 140 d'axe X (segment gardé) reste ;
+  affectation des segments même-axe d'abord.
+- Bords d'usinage : positions centre±rayon des Ø du planner
+  (appariés par entité partagée avec une position de centre),
+  depuis les deux datums — supprimées seulement si le centre
+  est couvert nativement et si la valeur n'est pas gardée.
+- Encombrement couvert par une paire de datums opposés
+  (p et overall-p présents, axe lu sur au moins une cote) :
+  le 210 part quand 30 et 180 sont là.
+
+Tests : `test_pose104` (axe local lignes/colonnes, bords
+35/65/75/105, scénario terrain complet + variantes centre
+absent / 180 absent) ; suites **26/26 vertes**. Le journal
+affiche « axes locaux lus : n/total » pour valider la lecture
+terrain du Type2.

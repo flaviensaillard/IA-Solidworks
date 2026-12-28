@@ -105,7 +105,7 @@ _objs92 = [["lin", 30.0, "V1", _Disp92("a")], ["lin", 39.0, "V1", _Disp92("b")],
            ["lin", 31.0, "V1", _Disp92("c")], ["lin", 100.0, "V1", _Disp92("d")]]
 _supprimees92 = []
 _orig92 = (cp._dims_objets92, cp._supprime_dimension)
-cp._dims_objets92 = lambda vues: list(_objs92)
+cp._dims_objets92 = lambda vues, plan=None: list(_objs92)
 cp._supprime_dimension = lambda m, d: (_supprimees92.append(d.tag), True)[1]
 try:
     _j92 = []
