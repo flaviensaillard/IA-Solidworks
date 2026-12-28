@@ -4013,3 +4013,38 @@ le fichier est absent/illisible (exe figé). Le fichier peut
 
 Tests : section h de `test_pose93` (fichier fait foi, repli
 sûr sur chemin absent) ; suites **23/23 vertes**.
+
+---
+
+## §97 — Modelfile Ollama : un modèle dérivé « alice-cotation » qui embarque les consignes
+
+Question utilisateur : existe-t-il un fichier spécial pour
+Qwen, même illisible pour lui, qui dise exactement quoi
+faire pour ne pas sortir du chemin ? Oui : le **Modelfile**
+d'Ollama (`ollama create <nom> -f <fichier>`), format
+dédié qui fabrique un modèle dérivé local à partir d'un
+modèle de base + consignes SYSTEM + paramètres.
+
+**Livré** : `Modelfile.cotation3` à la racine — FROM
+`qwen3:8b`, `temperature 0.2`, `num_ctx 8192` (évite la
+troncature des longues listes d'outils), SYSTEM = copie des
+consignes de `consignes_cotation3.txt` (§96). Création
+terrain : `ollama create alice-cotation -f
+Modelfile.cotation3` ; le modèle apparaît alors dans les
+Paramètres d'Alice (ajouté à la liste) et se choisit comme
+`qwen3:8b` (§95). C'est une copie figée : si les consignes
+évoluent, régénérer le Modelfile puis recréer le modèle.
+
+**Échelle des verrous** (du plus souple au plus dur) :
+prompt système injecté à l'exécution (§96, modifiable sans
+rien recréer) → **Modelfile** (consignes dans le modèle) →
+format de sortie contraint par schéma (le modèle ne peut
+physiquement pas répondre en texte libre) → gabarit de chat
+sur mesure → fine-tuning/LoRA (comportement dans les poids,
+fichier vraiment illisible, disproportionné ici). Aucun
+verrou n'est absolu : les garde-fous applicatifs (relance
+bornée §95, tours max, outils limités aux objets réels,
+journal) restent la ceinture de sécurité.
+
+Tests : section i de `test_pose93` (Modelfile présent,
+cohérent, modèle proposé dans l'UI) ; suites **23/23**.

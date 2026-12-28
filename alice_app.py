@@ -1060,7 +1060,7 @@ class AliceApp(ctk.CTk):
             win, text="Modèle IA (Ollama local)", font=ctk.CTkFont(size=15, weight="bold")
         ).pack(anchor="w", padx=20, pady=(16, 4))
         ctk.CTkOptionMenu(
-            win, variable=self.model_var, values=["qwen2.5:7b", "qwen3:8b", "qwen2.5:14b", "qwen3:14b", "qwen2.5:3b"], width=200
+            win, variable=self.model_var, values=["alice-cotation", "qwen2.5:7b", "qwen3:8b", "qwen2.5:14b", "qwen3:14b", "qwen2.5:3b"], width=200
         ).pack(anchor="w", padx=20, pady=(0, 4))
         ctk.CTkLabel(
             win,

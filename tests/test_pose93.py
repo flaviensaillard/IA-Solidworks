@@ -115,4 +115,12 @@ assert _txt96 != cp._SYSTEME_LLM93  # le fichier fait foi quand il est présent
 assert cp._consignes_llm93("/chemin/inexistant-96.txt") == cp._SYSTEME_LLM93  # repli sûr
 print("consignes fichier §96 OK")
 
+# ---------- i) modèle dérivé Modelfile (§97) ----------
+_mf = open(os.path.join(_rac, "Modelfile.cotation3"), encoding="utf-8").read()
+assert "FROM qwen3:8b" in _mf
+assert "PARAMETER temperature 0.2" in _mf and "PARAMETER num_ctx" in _mf
+assert "SYSTEM" in _mf and "Doublons entre vues" in _mf
+assert "alice-cotation" in _src_app
+print("modelfile §97 OK")
+
 print("test_pose93 OK")
