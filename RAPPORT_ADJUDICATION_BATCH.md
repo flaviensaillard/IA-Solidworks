@@ -2833,3 +2833,31 @@ repli ; export simulé de bout en bout avec faux SW/doc — PNG
 3000x2121 produit à côté du plan, BMP nettoyé, zoom appliqué,
 document refermé sans sauver ; `main` usage) ; suites
 59-62/69-73 OK ; py_compile OK.
+
+## §75 — PNG §74 : cadrage feuille (ViewZoomToSheet) + bulle ancrée dans la feuille
+
+Retour terrain sur le premier PNG du bouton §74 (pièce test 1,
+3000×2121 px effectifs mais feuille reléguée à droite : contenu
+bdans 43 % de la largeur × 67 % de la hauteur, ~1300 px utiles) et
+bulle « UPE 140 » posée sous le cadre de la feuille. Le reste est
+conforme §72 (sections 140/65/Ø24 absentes, 210 + 8 seuls).
+
+**Export (`export_png.py`)** : le zoom précédent
+(`ViewZoomtofit2`) ne cadre que la vue active ; en mise en plan,
+`IModelDocExtension.ViewZoomToSheet` (doc API) cadre la feuille.
+`_zoom_feuille` force désormais l'extension d'abord, replis zoom
+de vue ensuite, puis `GraphicsRedraw2` + pause pour laisser la
+fenêtre se repeindre avant `SaveBMP`.
+
+**Bulle (`cotation_pose.py`, branche `profile_note`)** : l'ancre
+n'est plus `bbox_max` projeté à tout prix. Candidats = 8 coins +
+centre de la bbox ; garde : projection dans le contour de la vue
+ET à ≥18 mm du bord de la zone des vues (la note est décalée de
+15 mm par `_note_texte`, elle reste donc sur la feuille). Repli
+historique inchangé si aucun candidat ne passe (feuilles minuscules).
+
+**Tests** : nouveau `tests/test_pose75.py` (ordre d'appels
+ViewZoomToSheet → GraphicsRedraw2 → SaveBMP sur faux document ;
+bulle : position enregistrée dans le contour alors que bbox_max
+projette dehors — l'ancien code l'y aurait ancrée ; repli sur
+contour minuscule) ; suites 59-62/69-74 OK ; py_compile OK.

@@ -2438,12 +2438,53 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # le plan l'a résolue, sinon le nom du profilé). Lignée
                 # terrain test1 : l'analyseur retrouve le jeton dans les
                 # textes de notes (PROFILE_NAME_MISSING satisfait).
+                # §75 : ancrage DANS la feuille — terrain test1, la note
+                # partait sous le cadre (bbox_max projeté hors vue).
+                # Candidats = coins/centre de la bbox ; garde : projection
+                # dans le contour de la vue ET à >=18 mm du bord de la
+                # zone des vues (la note est décalée de 15 mm par
+                # _note_texte). Repli historique si rien ne passe.
                 _des72 = str(cote.get("profile_note_text")
                              or cote.get("profile_designation")
                              or cote.get("label") or "").strip()
+                _bornes75 = None
+                for _v75 in vues:
+                    _o75 = _v75.get("outline_mm") if isinstance(_v75, dict) else None
+                    if _o75 and len(_o75) >= 4:
+                        _b75 = [float(_o75[0]), float(_o75[1]), float(_o75[2]), float(_o75[3])]
+                        _bornes75 = _b75 if _bornes75 is None else [
+                            min(_bornes75[0], _b75[0]), min(_bornes75[1], _b75[1]),
+                            max(_bornes75[2], _b75[2]), max(_bornes75[3], _b75[3])]
+
+                def _point_ok75(_vue75, _pt75):
+                    _f75 = vers_feuille(_vue75, _pt75)
+                    if _f75 is None:
+                        return False
+                    _x75, _y75 = float(_f75[0]) * 1000.0, float(_f75[1]) * 1000.0
+                    _o75 = _vue75.get("outline_mm") if isinstance(_vue75, dict) else None
+                    if _o75 and len(_o75) >= 4:
+                        if not (float(_o75[0]) - 2.0 <= _x75 <= float(_o75[2]) + 2.0
+                                and float(_o75[1]) - 2.0 <= _y75 <= float(_o75[3]) + 2.0):
+                            return False
+                    if _bornes75 is not None:
+                        if not (_bornes75[0] + 18.0 <= _x75 <= _bornes75[2] - 18.0
+                                and _bornes75[1] + 18.0 <= _y75 <= _bornes75[3] - 18.0):
+                            return False
+                    return True
+
+                _cands75 = []
+                for _sx75 in (0, 1):
+                    for _sy75 in (0, 1):
+                        for _sz75 in (0, 1):
+                            _cands75.append(tuple(
+                                bbox_max[_k75] if (_sx75, _sy75, _sz75)[_k75] else bbox_min[_k75]
+                                for _k75 in range(3)))
+                _cands75.append(tuple(centre_bbox))
                 _fait72 = False
-                for _pt72 in (tuple(bbox_max), tuple(centre_bbox)):
-                    for _vue72 in vues:
+                for _vue72 in vues:
+                    for _pt72 in _cands75:
+                        if not _point_ok75(_vue72, _pt72):
+                            continue
                         if _note_texte(model, _vue72, _pt72, _des72):
                             journal.append(
                                 f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
@@ -2451,6 +2492,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             break
                     if _fait72:
                         break
+                if not _fait72:
+                    for _pt72 in (tuple(bbox_max), tuple(centre_bbox)):
+                        for _vue72 in vues:
+                            if _note_texte(model, _vue72, _pt72, _des72):
+                                journal.append(
+                                    f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
+                                _fait72 = True
+                                break
+                        if _fait72:
+                            break
                 if not _fait72:
                     echec(cote, "bulle profilé impossible (note non créée)")
 

@@ -61,17 +61,43 @@ def _outline_feuille(doc):
 
 
 def _zoom_feuille(doc) -> bool:
-    """Cadre la feuille entière avant export (SaveBMP = vue courante)."""
+    """Cadre la feuille entière avant export (SaveBMP = vue courante).
+
+    §75 (terrain test1 : feuille reléguée à droite à 43 % de l'image) :
+    ViewZoomtofit2 ne cadre que la VUE ACTIVE — en mise en plan, il
+    faut IModelDocExtension.ViewZoomToSheet. On force l'extension
+    d'abord, replis sur le zoom de vue, puis GraphicsRedraw2 +
+    pause pour laisser la fenêtre se repeindre avant la capture.
+    """
     doc = cp._late(doc)
-    for nom in ("ViewZoomToFit", "ViewZoomtofit", "ViewZoomToFit2", "ViewZoomtofit2"):
-        fn = getattr(doc, nom, None)
+    fait = False
+    ext, _err = cp._com_get(doc, "Extension")
+    if ext is not None:
+        ext = cp._late(ext)
+        fn = getattr(ext, "ViewZoomToSheet", None)
         if callable(fn):
             try:
                 fn()
-                return True
+                fait = True
             except Exception:
-                continue
-    return False
+                pass
+    if not fait:
+        for nom in ("ViewZoomtofit2", "ViewZoomtofit", "ViewZoomToFit2", "ViewZoomToFit"):
+            fn = getattr(doc, nom, None)
+            if callable(fn):
+                try:
+                    fn()
+                    fait = True
+                    break
+                except Exception:
+                    continue
+    try:
+        cp._flag_members(doc, "GraphicsRedraw2")
+        doc.GraphicsRedraw2()
+    except Exception:
+        pass
+    cp._pause(0.5)
+    return fait
 
 
 def _ouvre_ro(sw, chemin: Path):
