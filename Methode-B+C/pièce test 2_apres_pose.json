@@ -2,20 +2,18 @@
   "drawing_file_name": "pièce test 2.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 21,
-    "linear_or_diametric_value_count": 21,
-    "diametric_value_count": 5,
+    "dimension_count": 38,
+    "linear_or_diametric_value_count": 38,
+    "diametric_value_count": 2,
     "note_count": 2,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 2,
+    "cylindrical_face_comparison_count": 120,
     "unattached_dimension_ids": [
-      "Feuille1/Vue de mise en plan2/D1",
       "Feuille1/Vue de mise en plan2/D2",
-      "Feuille1/Vue de mise en plan2/D1#3",
-      "Feuille1/Vue en coupe A-A/D1#14",
-      "Feuille1/Vue en coupe A-A/D2#16",
-      "Feuille1/Vue en coupe A-A/D1#17"
+      "Feuille1/Vue en coupe A-A/D1#32",
+      "Feuille1/Vue en coupe A-A/D2#34",
+      "Feuille1/Vue en coupe A-A/D1#35"
     ],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -62,6 +60,15 @@
       "severity": "info",
       "rule": "COAXIAL_GROUPING_APPLIED",
       "message": "5 faces cylindriques regroupées en 1 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux)."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "Le diamètre 6.00 mm est coté en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue en coupe A-A' (même cylindre, sans parenthèses de référence).",
+      "a_conserver": "RD2",
+      "a_supprimer": [
+        "D1"
+      ]
     }
   ],
   "gdt_summary": {
