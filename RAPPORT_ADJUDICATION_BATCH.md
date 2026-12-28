@@ -4091,3 +4091,34 @@ suites **23/23**.
 `ollama create alice-cotation -f Modelfile.cotation3`
 (re-créer, la base a changé), soit qwen3.5:4b directement dans les
 Paramètres ; Cotation 3 sur test1/test4.
+
+---
+
+## §99 — Cotation 1 rebranchée : natif + suppression du trop seulement (aucune autre pose)
+
+Proposition utilisateur : « Alice appelle la fonction native
+qui met les cotes, puis derrière elle supprime juste les
+redondances et surcotations, elle n'en place aucune autre —
+on essaye en branchant ça sur Cotation 1 ? »
+
+**Cotation 1 devient ce mode expérimental** (`--natif-seul`
+dans `main()`, fonction `_natif_seul99`) :
+1. AutoDimension natif sur toutes les vues (§88).
+2. Suppression des redondances/surcotations (§92, toutes
+   vues, mêmes garde-fous de couverture).
+3. Rien d'autre : ni import Model Items, ni pose des manques,
+   ni nettoyage RD après analyse (réservé Cotation 2).
+L'analyse après pose affiche alors exactement ce que le
+natif seul ne couvre pas (notes de filetage/chanfrein,
+espacements tournés, bulle profilé, doublons Ø inter-vues).
+
+C'est un changement de comportement du bouton Cotation 1
+(anciennement pose planner complète sans nettoyage, §71 —
+filet manuel sans validation §78) ; **Cotation 2 reste la
+méthode de référence complète** (§92 corrigée). Comparaison
+terrain attendue, même plan à zéro : Cotation 1 (natif seul
+nettoyé) vs Cotation 2 (natif + manques posés) — l'écart
+mesure la valeur ajoutée d'Alice au-delà du natif.
+
+Tests : section j de `test_pose93` (ordre spike→suppression,
+branchements pose+GUI) ; suites **23/23 vertes**.

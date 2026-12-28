@@ -124,4 +124,18 @@ assert "SYSTEM" in _mf and "Doublons entre vues" in _mf
 assert "alice-cotation" in _src_app
 print("modelfile §97 OK")
 
+# ---------- j) natif seul Cotation 1 (§99) ----------
+_ordre99 = []
+_orig99 = (cp._spike_autodim88, cp._supprime_redondantes92)
+cp._spike_autodim88 = lambda m, v, j: (_ordre99.append("spike"), 3)[1]
+cp._supprime_redondantes92 = lambda m, v, p, j, phase: (_ordre99.append(f"suppr:{phase}"), 2)[1]
+try:
+    _n99 = cp._natif_seul99(object(), [], {}, [])
+finally:
+    cp._spike_autodim88, cp._supprime_redondantes92 = _orig99
+assert _n99 == 2 and _ordre99 == ["spike", "suppr:natif seul"], (_n99, _ordre99)
+assert "--natif-seul" in _src and "_natif_seul99(doc, vues_ok, plan, journal)" in _src
+assert '"--natif-seul"' in _src_app
+print("natif seul §99 OK")
+
 print("test_pose93 OK")

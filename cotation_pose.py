@@ -4371,6 +4371,18 @@ _SYSTEME_LLM93 = (
 )
 
 
+def _natif_seul99(model, vues, plan, journal) -> int:
+    """§99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
+    Alice appelle la fonction native qui met les cotes (AutoDimension
+    sur toutes les vues), puis supprime UNIQUEMENT les cotes
+    redondantes et les surcotations (règles §92, toutes vues). Elle
+    n'en place AUCUNE autre : ni import Model Items, ni pose des
+    manques du planner. L'analyse après pose montre ce que le natif
+    seul ne couvre pas (notes, espacements tournés, bulle...)."""
+    _spike_autodim88(model, vues, journal)
+    return _supprime_redondantes92(model, vues, plan, journal, "natif seul")
+
+
 def _consignes_llm93(chemin=None) -> str:
     """§96 : consignes du pilote lues dans consignes_cotation3.txt (à
     côté de cotation_pose.py) — le fichier fait foi et peut être ajusté
@@ -4629,6 +4641,11 @@ def main(argv=None) -> int:
     _mode_llm93 = "--llm-libre" in argv
     if _mode_llm93:
         argv = [a for a in argv if a != "--llm-libre"]
+    # §99 EXPÉRIMENTAL : "--natif-seul" (bouton Cotation 1) — natif +
+    # suppression du trop seulement, AUCUNE autre pose.
+    _mode_natif99 = "--natif-seul" in argv
+    if _mode_natif99:
+        argv = [a for a in argv if a != "--natif-seul"]
     if len(argv) < 3:
         _print_sur("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>", flush=True)
         return 2
@@ -4746,6 +4763,8 @@ def main(argv=None) -> int:
                 "[nettoyage] suppression des doublons désignés par l'analyse : "
                 + ", ".join(_cibles_nettoyage))
             nettoyage_cotes(doc, _cibles_nettoyage, journal)
+        elif _mode_natif99:  # §99 expérimental : natif + suppression du trop seulement
+            _natif_seul99(doc, vues_ok, plan, journal)
         elif _mode_llm93:  # §93 expérimental : Qwen pilote librement les outils natifs
             _pilote_llm93(doc, vues_ok, plan, journal, faces=faces,
                           bbox_min=bbox_min, bbox_max=bbox_max,
