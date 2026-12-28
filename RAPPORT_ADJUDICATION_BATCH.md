@@ -3944,3 +3944,42 @@ référence demeure **Cotation 2 (§92 corrigé en §93)** :
 natif + registre + suppression du trop + manques + RD.
 Reste à valider terrain le §92 corrigé (défaut natif
 désormais branché) — test1/test4 en Cotation 2.
+
+---
+
+## §95 — Modèle Ollama adapté au pilotage (choix utilisateur) + relance bornée anti-réponse-texte
+
+Suite au §94 (qwen2.5:7b s'arrête au tour 5 sur un texte),
+l'utilisateur suggère « une IA d'Ollama adaptée à ce que je
+veux faire ». Littérature tool calling local (benchmark
+Docker, juin 2025, 3 570 cas) : F1 sélection d'outil
+qwen2.5:7b = 0,753, qwen3:8b ≈ 0,92-0,93, qwen3:14b = 0,971
+(proche GPT-4) ; qwen3:8b (~5 Go) est le défaut recommandé
+pour cartes 8 Go, qwen3:14b (~9 Go) le meilleur local. Le
+mode de défaillance « répond en texte au lieu d'appeler »
+se traite côté application : consigne explicite + re-prompt
+borné.
+
+**Changements §95** :
+- **Modèle au choix** : la liste des Paramètres d'Alice
+  gagne `qwen3:8b`, `qwen2.5:14b`, `qwen3:14b` ; en mode
+  Cotation 3, le modèle sélectionné est passé au subprocess
+  de pose (`ALICE_LLM_MODELE`). `ollama pull qwen3:8b`
+  conseillé en premier essai.
+- **Prompt durci** : obligation d'agir par les outils,
+  règle doublons inter-vues explicite (même valeur dans
+  deux vues → supprimer une copie, vérifier par re-listage),
+  recours `cotation_complete` si doute, fin uniquement via
+  l'outil `terminer` après vérification.
+- **Relance bornée** : réponse sans outil → jusqu'à 2
+  relances (« agis par les outils… puis appelle terminer »)
+  avant arrêt propre ; journal `[llm §93] relance n/2`.
+
+Tests : `test_pose93` vert (relances comptées : arrêt au
+tour 3 après 2 relances) ; suites **23/23 vertes**.
+
+**Terrain attendu** : `ollama pull qwen3:8b`, Paramètres →
+modèle qwen3:8b, Cotation 3 sur test1 (puis test4) : cible =
+suppression du doublon Ø30 par le LLM lui-même et/ou appel
+`cotation_complete`, `terminer` propre. La Cotation 2 §92
+corrigée reste à valider en parallèle (test4 prioritaire).

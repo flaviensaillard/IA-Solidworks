@@ -4356,12 +4356,18 @@ def _affiche_journal(journal) -> None:
 _SYSTEME_LLM93 = (
     "Tu es Alice en mode EXPÉRIMENTAL Cotation 3. Tu pilotes LIBREMENT "
     "les outils natifs SolidWorks pour coter le plan ouvert : objectif, "
-    "un plan complet et sans redondances entre vues. Commence par "
-    "lister_cotes. Tu peux lancer autodimension (AutoDimension natif), "
-    "supprimer_cote par nom exact d'annotation, ou cotation_complete "
-    "(pipeline déterministe complet). Tu ne connais une cote que si "
-    "lister_cotes te l'a montrée. Réponds en français. Quand tu estimes "
-    "le plan terminé, appelle terminer avec un résumé court."
+    "un plan complet et sans redondances entre vues. Tu DOIS agir par "
+    "les outils, jamais par un simple texte. Commence par lister_cotes. "
+    "Tu peux lancer autodimension (AutoDimension natif), supprimer_cote "
+    "par nom exact d'annotation, ou cotation_complete (pipeline "
+    "déterministe complet). Tu ne connais une cote que si lister_cotes "
+    "te l'a montrée. Après autodimension, compare les VALEURS entre les "
+    "vues : la même valeur cotée dans deux vues est un doublon — "
+    "supprime une copie avec supprimer_cote (garde la première vue). "
+    "Après chaque suppression, reliste pour vérifier. Si tu hésites "
+    "sur la propreté du résultat, lance cotation_complete. Termine "
+    "UNIQUEMENT via l'outil terminer, après vérification, avec un "
+    "résumé court en français."
 )
 
 
@@ -4483,6 +4489,7 @@ def _pilote_llm93(model, vues, plan, journal, faces=None, bbox_min=None,
     journal.append(f"[llm §93] pilotage libre démarré (modèle {_modele}, "
                    f"max {tours_max} tours) — expérimental, outils natifs")
     _tours = 0
+    _nudges = 0  # §95 : relances bornées si le modèle répond en texte au lieu d'appeler un outil
     while _tours < tours_max:
         _tours += 1
         _payload = {"model": _modele, "messages": _messages,
@@ -4500,6 +4507,16 @@ def _pilote_llm93(model, vues, plan, journal, faces=None, bbox_min=None,
         if not _appels:
             journal.append(f"[llm §93] réponse sans outil (tour {_tours}) : "
                            f"{str(_msg.get('content') or '')[:200]}")
+            if _nudges < 2 and _tours < tours_max:  # §95 : forçage applicatif borné
+                _nudges += 1
+                _messages.append({"role": "assistant",
+                                  "content": _msg.get("content") or ""})
+                _messages.append({"role": "user", "content":
+                    "Tu dois agir par les outils, pas par un texte : "
+                    "vérifie les doublons entre vues, nettoie si besoin, "
+                    "puis appelle terminer."})
+                journal.append(f"[llm §93] relance {_nudges}/2 : outil exigé")
+                continue
             break
         _messages.append({"role": "assistant",
                           "content": _msg.get("content") or "",

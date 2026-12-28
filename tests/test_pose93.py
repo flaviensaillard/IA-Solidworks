@@ -43,11 +43,13 @@ assert any("tour 3 : supprimer_cote" in l and "D1" in l for l in _j), _j
 assert any("terminé par le modèle" in l and "plan propre" in l for l in _j), _j
 print("séquence pilotée §93 OK")
 
-# ---------- b) réponse sans outil : arrêt propre ----------
+# ---------- b) réponse sans outil : relances bornées (§95) puis arrêt ----------
 _j = []
-cp._pilote_llm93(object(), [], {}, _j,
-                 appel=lambda p: {"message": {"content": "je ne sais pas"}})
-assert any("réponse sans outil" in l for l in _j), _j
+_t = cp._pilote_llm93(object(), [], {}, _j,
+                      appel=lambda p: {"message": {"content": "je ne sais pas"}})
+assert _t == 3, _t  # 2 relances (_nudges) puis arrêt au 3e tour sans outil
+assert sum("réponse sans outil" in l for l in _j) == 3, _j
+assert sum("relance " in l and "/2" in l for l in _j) == 2, _j
 
 # ---------- c) Ollama injoignable : journal + retour 0, pas d'exception ----------
 def _ko(p):

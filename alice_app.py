@@ -814,10 +814,14 @@ class AliceApp(ctk.CTk):
                         _args_pose65 = [str(raw_json), str(plan_path), str(drawing)]
                         if mode_cotation == 3:  # §93 : Qwen pilote librement (Ollama local requis)
                             _args_pose65.append("--llm-libre")
+                        _env65 = None
+                        if mode_cotation == 3:  # §95 : modèle IA choisi dans Paramètres
+                            _env65 = dict(os.environ)
+                            _env65["ALICE_LLM_MODELE"] = self.model_var.get()
                         _proc65 = subprocess.Popen(
                             _pose_cmd + _args_pose65,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, errors="replace",
+                            text=True, errors="replace", env=_env65,
                         )
                         threading.Thread(target=_reader65, args=(_proc65, _file65),
                                          daemon=True).start()
@@ -1056,7 +1060,7 @@ class AliceApp(ctk.CTk):
             win, text="Modèle IA (Ollama local)", font=ctk.CTkFont(size=15, weight="bold")
         ).pack(anchor="w", padx=20, pady=(16, 4))
         ctk.CTkOptionMenu(
-            win, variable=self.model_var, values=["qwen2.5:7b", "qwen2.5:3b"], width=200
+            win, variable=self.model_var, values=["qwen2.5:7b", "qwen3:8b", "qwen2.5:14b", "qwen3:14b", "qwen2.5:3b"], width=200
         ).pack(anchor="w", padx=20, pady=(0, 4))
         ctk.CTkLabel(
             win,
