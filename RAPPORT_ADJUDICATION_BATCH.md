@@ -3811,3 +3811,58 @@ traits d'axe/consommation chanfrein côté pose classique ;
 (B) défaut routé par type de pièce (spike prismatique,
 pose classique tourné/tôlerie) ; (C) spike partout +
 chantier suppression des chaînes baseline redondantes.
+
+---
+
+## §92 — Pipeline natif par défaut + suppression des redondances toutes vues (décision utilisateur)
+
+Décision terrain : « méthode native, analyse d'Alice, suppression
+des redondances et surcotations (toutes les vues), réanalyse,
+ajout des manquantes dans les chaînes sans surcotation ni
+redondance (y compris entre vues) ». Le spike devient le
+pipeline par défaut ; la suppression du trop (§91, laissée
+ouverte) est programmée.
+
+**Pipeline §92** (dans `poser_cotes`, quand le spike est actif) :
+1. AutoDimension natif sur toutes les vues (§88).
+2. Registre §89 + import Model Items §85 (inchangés).
+3. **Passe de suppression « avant pose »** : meilleures chaînes
+   du planner (segments consécutifs `position`/`spacing`/
+   `turned_segment` par axe local + encombrement) contre les
+   cotes linéaires réellement sur le plan (toutes vues) :
+   - **encombrement** d'un axe supprimé si TOUS ses segments
+     sont présents sur le plan ;
+   - **cumulée baseline** (somme de tronçons consécutifs ≥ 2)
+     supprimée si tous ses tronçons sont présents ;
+   - **copie excédentaire** d'un segment couvert (doublon
+     inter-vues) supprimée.
+   Garde-fous : jamais une valeur autonome du planner
+   (`shoulder_pos`, poches, largeurs — protégées), jamais
+   l'encombrement d'un axe incomplet (il porte la couverture),
+   jamais un axe sans segment, classes non linéaires intactes.
+   La suppression ne crée donc jamais de sous-cotation.
+4. Registre §89 **rafraîchi** après suppression (les cotes
+   supprimées ne sont plus consommables — sinon le planner
+   croirait une valeur couverte par une cote disparue).
+5. Boucle de pose inchangée : manques seuls (pool + registre).
+6. **Passe de suppression « après pose »** : les segments posés
+   par la boucle rendent à leur tour les encombrements et
+   cumulées natives redondants — même règles, plan propre final.
+7. Nettoyage RD existant (alice_app) inchangé en dernier filet.
+
+**Défaut inversé** : `_spike_defaut92()` — natif actif sauf
+`ALICE_SPIKE_AUTODIM=0` explicite. Plus de PowerShell requis
+sur le terrain (la variable « 1 » reste sans effet néfaste).
+
+Tests : `tests/test_pose92.py` vert (règles pures : overall
+complet/incomplet, cumulées, tronçons tournés 150=50+40+7+53,
+doublon inter-vues, protections, tolérances, axe sans segment ;
+wrapper COM simulé ; défaut env). Suites chantier **22/22
+vertes** (test_pose59–92 + analyse).
+
+**Terrain attendu** : test4 sans spike (pose classique
+§87 : 1 manquant/1 alerte) vs §92 natif+suppression — cible :
+≤ l'équivalent classique, plan lisible. test2 : trait d'axe
+toujours manquant (chantier §93 : création de centerline sur
+les vues longitudinales tournées). Repli inchangé :
+`ALICE_SPIKE_AUTODIM=0`.

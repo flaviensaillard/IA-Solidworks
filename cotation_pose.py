@@ -3014,8 +3014,181 @@ def _consomme_existant89(registre, cote):
     return _pool_pour_cote85(registre, cote, _cl89, float(_v89))
 
 
+# ---------------------------------------------------------------------------
+# §92 : pipeline natif par défaut (décision utilisateur après le bilan
+# spike 5 pièces §91) — AutoDimension d'abord, suppression des
+# redondances/surcotations TOUTES VUES (chaînes du planner : segments
+# consécutifs + encombrement), réanalyse implicite (registre rafraîchi),
+# puis pose des seuls manques. Une cote existante n'est supprimée que si
+# la couverture de sa chaîne reste complète sans elle (tous ses
+# tronçons présents sur le plan, toutes vues confondues) : la
+# suppression ne crée jamais de sous-cotation.
+# ---------------------------------------------------------------------------
+
+_SEGMENTS92 = ("position", "spacing", "turned_segment")
+_PROTEGEES92 = ("shoulder_pos", "pocket_depth", "pocket_size",
+                "pocket_gap", "slot_width")
+
+
+def _spike_defaut92() -> bool:
+    """§92 : AutoDimension natif actif PAR DÉFAUT ; ALICE_SPIKE_AUTODIM=0
+    pour revenir à la pose classique seule (ancien défaut §88)."""
+    return os.environ.get("ALICE_SPIKE_AUTODIM", "1") != "0"
+
+
+def _chaines_plan92(plan):
+    """Chaînes linéaires du planner : {axe: {'segments': [...], 'overall':
+    valeur|None}} + valeurs protégées (cotes autonomes du planner —
+    épaulements, poches, largeurs : jamais supprimées)."""
+    chaines = {}
+    protegees = []
+    for _c in (plan or {}).get("dimensions") or []:
+        if not isinstance(_c, dict):
+            continue
+        _kind = str(_c.get("kind") or "")
+        _val = _c.get("value_mm")
+        _axe = str(_c.get("axis") or "")
+        if not isinstance(_val, (int, float)) or not _axe:
+            continue
+        _val = float(_val)
+        if _kind in _SEGMENTS92:
+            chaines.setdefault(_axe, {"segments": [], "overall": None})["segments"].append(_val)
+        elif _kind == "overall" and _classe_cote85(_c) == "lin":
+            chaines.setdefault(_axe, {"segments": [], "overall": None})["overall"] = _val
+        elif _kind in _PROTEGEES92:
+            protegees.append(_val)
+    return chaines, protegees
+
+
+def _cibles_suppression92(plan, existantes):
+    """Indices (dans `existantes` [[classe, valeur, vue], ...]) des cotes
+    linéaires redondantes — règles §92, toutes vues confondues :
+    1. encombrement d'un axe dont TOUS les segments sont présents ;
+    2. somme de tronçons consécutifs (cumulée baseline AutoDimension)
+       dont tous les tronçons sont présents ;
+    3. copie excédentaire d'un segment déjà couvert (doublon inter-vues).
+    Jamais : une valeur autonome du planner (protégée), ni l'encombrement
+    d'un axe incomplet (il porte la couverture). Tolérances : segment
+    ±0,05 mm (pool §85), somme ±0,1 mm. Pure — testable hors COM."""
+    _chaines, _protegees = _chaines_plan92(plan)
+    if not _chaines:
+        return []
+    _tol_seg, _tol_somme = 0.05, 0.1
+    # Affectation gloutonne des segments attendus aux cotes existantes.
+    _assign = {}   # (axe, idx_segment) -> indice dans existantes
+    _pris = set()
+    for _axe, _ch in _chaines.items():
+        for _i, _v in enumerate(_ch["segments"]):
+            for _j, _e in enumerate(existantes):
+                if _j in _pris or not _e or _e[0] != "lin":
+                    continue
+                if abs(float(_e[1]) - _v) <= _tol_seg:
+                    _assign[(_axe, _i)] = _j
+                    _pris.add(_j)
+                    break
+
+    def _couvert(_axe):
+        # Chaîne complète = au moins un segment attendu, tous présents.
+        _segs = _chaines[_axe]["segments"]
+        return bool(_segs) and all((_axe, _i) in _assign for _i in range(len(_segs)))
+
+    _valeurs_segments = [_v for _ch in _chaines.values() for _v in _ch["segments"]]
+
+    def _protegee(_v):
+        return any(abs(_v - _p) <= _tol_seg for _p in _protegees)
+
+    def _overall_porteur(_v):
+        # Valeur = encombrement d'un axe INCOMPLET : elle porte la couverture.
+        for _axe, _ch in _chaines.items():
+            if _ch["overall"] is not None and not _couvert(_axe) \
+                    and abs(_v - _ch["overall"]) <= _tol_somme:
+                return True
+        return False
+
+    _cibles = []
+    for _j, _e in enumerate(existantes):
+        if _j in _pris or not _e or _e[0] != "lin":
+            continue
+        _v = float(_e[1])
+        if _protegee(_v) or _overall_porteur(_v):
+            continue
+        _sup = False
+        for _axe, _ch in _chaines.items():
+            _segs = _ch["segments"]
+            if _ch["overall"] is not None and _couvert(_axe) \
+                    and abs(_v - _ch["overall"]) <= _tol_somme:
+                _sup = True  # 1. encombrement redondant (chaîne complète)
+                break
+            for _d in range(len(_segs)):  # 2. cumulées de tronçons consécutifs
+                _s = 0.0
+                for _f in range(_d, len(_segs)):
+                    _s += _segs[_f]
+                    if _f > _d and abs(_v - _s) <= _tol_somme and \
+                            all((_axe, _k) in _assign for _k in range(_d, _f + 1)):
+                        _sup = True
+                        break
+                if _sup:
+                    break
+            if _sup:
+                break
+        if not _sup and any(abs(_v - _s) <= _tol_seg for _s in _valeurs_segments):
+            _sup = True  # 3. copie excédentaire d'un segment couvert
+        if _sup:
+            _cibles.append(_j)
+    return _cibles
+
+
+def _dims_objets92(vues):
+    """Comme _dims_existantes85 mais garde l'objet IDisplayDimension
+    (suppression §92) : [[classe, valeur, vue, disp], ...]."""
+    out = []
+    for vue in vues or []:
+        if not isinstance(vue, dict):
+            continue
+        obj = vue.get("objet")
+        if obj is None:
+            continue
+        nom = str(vue.get("nom") or "")
+        try:
+            _dims = _items(_com_get(obj, "GetDisplayDimensions")[0])
+        except Exception:
+            continue
+        for _dd in _dims:
+            _disp = _cast(_dd, "IDisplayDimension") or _dd
+            _tv = _type_valeur_dim85(_disp)
+            if _tv is not None:
+                out.append([_tv[0], _tv[1], nom, _disp])
+    return out
+
+
+def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
+    """§92 : supprime les cotes redondantes/surcotées du plan (chaînes du
+    planner, toutes vues) — voir _cibles_suppression92. Journalise chaque
+    suppression. Jamais d'exception propagée : un échec se journalise et
+    la pose continue."""
+    _n = 0
+    try:
+        _objs = _dims_objets92(vues)
+        _plaines = [[_o[0], _o[1], _o[2]] for _o in _objs]
+        for _j in _cibles_suppression92(plan, _plaines):
+            _o = _objs[_j]
+            _clear(model)
+            _pause(0.25)
+            if _supprime_dimension(model, _o[3]):
+                _n += 1
+                journal.append(f"[suppression §92/{phase}] cote redondante {_o[1]:g} mm (« {_o[2]} ») supprimée")
+            else:
+                journal.append(f"[suppression §92/{phase} impossible] cote redondante {_o[1]:g} mm (« {_o[2]} ») non supprimable")
+    except Exception as _ex:
+        journal.append(f"[suppression §92/{phase}] passe ignorée ({type(_ex).__name__}: {_ex})")
+    if _n:
+        journal.append(f"[suppression §92/{phase}] {_n} cote(s) redondante(s) supprimée(s)")
+    return _n
+
+
 def _spike_autodim88(model, vues, journal) -> int:
-    """§88 SPIKE (opt-in, env ALICE_SPIKE_AUTODIM=1) : cotation native
+    """§88 SPIKE (§92 : actif par défaut, ALICE_SPIKE_AUTODIM=0 pour
+    désactiver) : cotation native
     AutoDimension par vue — proposition terrain « SW cotationne
     d'abord, Alice supprime le trop et pose les manques ». Enums
     vérifiés doc Dassault 2024 : entités All=1, schéma Baseline=1,
@@ -3146,7 +3319,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     _last_save72 = [time.monotonic()]  # §72/§84 : throttle des sauvegardes (15 s)
     _dl_holder84 = [None]  # §84 : échéance budget de la cote en cours (remise à chaque cote)
     _REBUILD85[0] = False  # §85 : ForceRebuild3 unique par plan (premier cache d'entités)
-    if spike_autodim:  # §88 SPIKE opt-in : AutoDimension natif AVANT l'import (les cotes créées seront lues comme existantes)
+    if spike_autodim:  # §88/§92 : AutoDimension natif AVANT l'import (les cotes créées seront lues comme existantes)
         _spike_autodim88(model, vues, journal)
     # §89 : registre des cotes déjà sur le plan (AutoDimension §88 ou
     # préexistantes) — consommé par la boucle comme le pool, pour ne
@@ -4040,6 +4213,9 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             raise  # arret propre demande par pose() : ne pas marteler un COM mort
         except Exception as exc:  # jamais fatal : on journalise et on continue
             echec(cote, f"exception {type(exc).__name__} : {exc}")
+
+    if spike_autodim:  # §92 : les segments posés par la boucle rendent encombrements/cumulées natifs redondants → seconde passe
+        _supprime_redondantes92(model, vues, plan, journal, "après pose")
 
 
 def enregistrer(doc, chemin_plan: Path, journal: list[str]):
