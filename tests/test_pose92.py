@@ -168,4 +168,31 @@ _PLAN_R100 = {"dimensions": [
 assert cp._cibles_suppression92(_PLAN_R100, [["radius", 12.0, "V1"]]) == []
 print("profilé §100 OK")
 
+# ---------- §101 : régressions terrain test1 (210 et 140 supprimés à tort) ----------
+# Encombrement gardé si les segments ne somment PAS à l'encombrement
+# (positions cumulées du planner ≠ tronçons consécutifs).
+_PLAN_210 = _plan([
+    {"kind": "position", "axis": "X", "value_mm": 30.0},
+    {"kind": "position", "axis": "X", "value_mm": 140.0},
+    {"kind": "overall", "axis": "X", "value_mm": 210.0},
+])
+assert cp._cibles_suppression92(_PLAN_210, _lin(30, 140, 210)) == []
+# Vrai tronçons consécutifs qui somment : encombrement toujours supprimé.
+_PLAN_SEG101 = _plan([
+    {"kind": "position", "axis": "X", "value_mm": 30.0},
+    {"kind": "spacing", "axis": "X", "value_mm": 110.0},
+    {"kind": "overall", "axis": "X", "value_mm": 140.0},
+])
+assert cp._cibles_suppression92(_PLAN_SEG101, _lin(30, 110, 140)) == [2]
+# Collision segment/profilé : la copie excédentaire est GARDÉE (ambiguë).
+_PLAN_COL101 = _plan([
+    {"kind": "position", "axis": "X", "value_mm": 30.0},
+    {"kind": "position", "axis": "X", "value_mm": 140.0},
+    {"kind": "overall", "axis": "X", "value_mm": 170.0},
+])
+_PLAN_COL101["profile_section_dims"] = [{"kind": "overall", "axis": "Y", "value_mm": 140.0}]
+assert cp._cibles_suppression92(_PLAN_COL101, _lin(30, 140, 140)) == [], \
+    cp._cibles_suppression92(_PLAN_COL101, _lin(30, 140, 140))
+print("régressions §101 OK")
+
 print("test_pose92 OK")

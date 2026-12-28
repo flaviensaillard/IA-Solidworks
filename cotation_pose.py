@@ -3152,7 +3152,8 @@ def _cibles_suppression92(plan, existantes):
         for _axe, _ch in _chaines.items():
             _segs = _ch["segments"]
             if _ch["overall"] is not None and _couvert(_axe) \
-                    and abs(_v - _ch["overall"]) <= _tol_somme:
+                    and abs(sum(_segs) - _ch["overall"]) <= _tol_somme \
+                    and abs(_v - _ch["overall"]) <= _tol_somme:  # §101 : somme exigée (terrain test1 : 210 supprimé à tort, segments = positions cumulées)
                 _sup = True  # 1. encombrement redondant (chaîne complète)
                 break
             for _d in range(len(_segs)):  # 2. cumulées de tronçons consécutifs
@@ -3167,8 +3168,9 @@ def _cibles_suppression92(plan, existantes):
                     break
             if _sup:
                 break
-        if not _sup and any(abs(_v - _s) <= _tol_seg for _s in _valeurs_segments):
-            _sup = True  # 3. copie excédentaire d'un segment couvert
+        if not _sup and not _valeur_dans(_v, _profil100["lin"]) \
+                and any(abs(_v - _s) <= _tol_seg for _s in _valeurs_segments):
+            _sup = True  # 3. copie excédentaire d'un segment couvert (§101 : jamais si la valeur est aussi une section de profilé — collision ambiguë, terrain test1 : les 140)
         if _sup:
             _cibles.append(_j)
     return _cibles

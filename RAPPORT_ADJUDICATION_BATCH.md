@@ -4153,3 +4153,48 @@ Tests : section §100 de `test_pose92` (section lin+rayon
 supprimée, collisions lin/rayon gardées) ; suites **23/23**.
 Terrain : poutrelle (esquisse IPE 1201) en Cotation 1 —
 les cotes de section doivent disparaître du plan final.
+
+---
+
+## §101 — Terrain natif-seul test1 : verdict « mieux mais pas concluant » décomposé, 2 bugs de suppression corrigés
+
+Run Cotation 1 (§99+§100) sur test1, plan à zéro : spike
++9/+12/+6, **11 suppressions**, analyse finale
+**3 manquants / 1 alerte**. Décomposition des suppressions :
+
+- **Correctes (section §100)** : 9, 5, 131×2 (positions de
+  section), 65×2 (encombrement Z de section).
+- **Fautive — encombrement 210 supprimé** (« longueur de
+  coupe du profilé manquante » à l'analyse) : la règle 1
+  §92 supprimait l'overall dès que les segments étaient
+  « couverts », sans vérifier que leur somme égale
+  l'encombrement. Or les segments X du planner sont des
+  positions cumulées (30, 140) qui ne somment pas à 210.
+  **Fix** : suppression seulement si |somme − overall|
+  ≤ tolérance (les vraies chaînes consécutives somment
+  exactement).
+- **Fautive — les 140** : la copie « position 140 » (vue
+  de dessous) supprimée comme copie excédentaire alors
+  que la copie gardée est la hauteur de section (140)
+  d'une autre vue — collision de valeurs segment∩profilé
+  indistinguables en matching par valeur. **Fix** : la
+  règle 3 (copie excédentaire) ne s'applique plus quand
+  la valeur est aussi une valeur de section de profilé.
+- **Tension §72/analyseur (inchangée, à trancher)** :
+  l'encombrement Z 65 (épaisseur de la pièce assemblée)
+  est écarté par §72 comme section, mais l'analyseur le
+  réclame en warning (« cote hors-tout 65 sur Z absente »).
+- **Manquants attendus du natif seul** : bulle profilé et
+  profondeur Z de l'usinage — la Cotation 2 les pose.
+
+Reste limite connue du matching par valeur seule : une
+copie inter-vues de même valeur peut être la mauvaise
+(axe différent) ; la correction complète demanderait de
+lire l'orientation des cotes natives (chantier ultérieur
+éventuel). Les deux fixes ci-dessus ferment les cas vus
+au terrain sans changer la philosophie (jamais de trou :
+en cas de doute on garde, l'analyseur signale).
+
+Tests : régressions §101 dans `test_pose92` (overall non
+sommant gardé, vrais tronçons toujours purgés, collision
+140 gardée) ; suites **23/23 vertes**.
