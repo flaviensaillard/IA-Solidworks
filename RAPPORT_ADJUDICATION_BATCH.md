@@ -3906,3 +3906,41 @@ qwen2.5:7b` si absent) → bouton **Cotation 3 (IA libre)** sur
 un plan à zéro (test2 de préférence) → lire les lignes
 `[llm §93]`. Précaution : pilote libre = peut supprimer de
 travers ; travailler sur une copie du plan.
+
+---
+
+## §94 — Terrain Cotation 3 (IA libre) sur test1 : le tool calling marche, le pilotage libre s'arrête trop tôt
+
+Run terrain du bouton **Cotation 3** (Qwen 2.5 7B via Ollama,
+plan test1 à zéro) — premier essai réel du pilote §93 :
+
+- Tour 1-2 : `lister_cotes` ×2 (plan vide : seul « Objet de
+  détail777 » — énumération correcte).
+- Tour 3 : `autodimension` → **+9/+12/+6 = 27 cotes natives**
+  (comptages identiques au run §88b : AutoDimension est
+  déterministe sur ce plan).
+- Tour 4 : `lister_cotes` (D1 70 mm, RD1 30 mm, RD2 180 mm… —
+  les valeurs lues remontent bien au LLM).
+- Tour 5 : **réponse texte sans outil** — le modèle récite la
+  liste et considère le travail fini. Arrêt propre du pilote
+  (branche « réponse sans outil »), enregistrement normal.
+
+**Résultat = AutoDimension brut seul** : plan lisible sur
+test1 au PNG, mais analyse finale **1 manquant / 1 alerte** :
+- bulle profilé « UPE 140 » absente — **aucun outil note**
+  n'existe en Cotation 3 (la pose déterministe la crée en
+  repli centre de vue, §87) ;
+- Ø30 coté en double entre vues (RD12 à supprimer / RD8 à
+  garder selon l'avis) — le LLM ne l'a pas supprimé : il
+  n'a jamais appelé `supprimer_cote`, ni `cotation_complete`.
+
+**Verdict** : le branchement tool-calling Ollama/qwen2.5:7b
+fonctionne en conditions réelles (appels valides, séquence
+logique), mais un 7B en pilotage libre produit en pratique
+« AutoDimension seul » : pas de nettoyage, pas de notes,
+arrêt prématuré dès que la liste a l'air complète. La
+Cotation 3 reste donc un banc d'essai — la méthode de
+référence demeure **Cotation 2 (§92 corrigé en §93)** :
+natif + registre + suppression du trop + manques + RD.
+Reste à valider terrain le §92 corrigé (défaut natif
+désormais branché) — test1/test4 en Cotation 2.
