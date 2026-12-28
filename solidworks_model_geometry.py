@@ -241,12 +241,27 @@ def _extract_brep_faces(
                         if n_len > 0:
                             nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
                         offset_mm = (nx * ox + ny * oy + nz * oz) * 1000.0
+                        # §102 : même lecture de feature que les cylindres
+                        # (les faces planes du profilé n'étaient jamais
+                        # marquées is_from_profile_feature — terrain test1)
+                        src_feat_type = None
+                        src_feat_name = None
+                        try:
+                            f_obj = _cast(typed, _com_value(face, "GetFeature"), "IFeature")
+                            if f_obj is not None:
+                                src_feat_type = str(_com_value(f_obj, "GetTypeName2") or "")
+                                src_feat_name = str(_com_value(f_obj, "Name") or "")
+                        except Exception:
+                            pass
                         pln_idx += 1
                         planes.append({
                             "face_id": f"pln_{pln_idx:04d}",
                             "normal": [round(nx, 8), round(ny, 8), round(nz, 8)],
                             "origin_mm": [round(ox * 1000.0, 6), round(oy * 1000.0, 6), round(oz * 1000.0, 6)],
                             "signed_offset_mm": round(offset_mm, 6),
+                            "source_feature_type": src_feat_type,
+                            "source_feature_name": src_feat_name,
+                            "is_from_profile_feature": (src_feat_type == "WeldMemberFeat"),
                             "area_m2": round(area_m2, 9) if area_m2 is not None else None,
                         })
                 elif is_cone:
@@ -293,7 +308,7 @@ def _extract_brep_faces(
                         "area_m2": round(area_m2, 9) if area_m2 is not None else None,
                         "source_feature_type": src_feat_type,
                         "source_feature_name": src_feat_name,
-                        "is_from_profile_feature": False,
+                        "is_from_profile_feature": (src_feat_type == "WeldMemberFeat"),  # §102 : même règle que cylindres/planes
                         "face_box_size_mm": face_box_size_mm,
                     })
                 elif is_tor:
@@ -338,7 +353,7 @@ def _extract_brep_faces(
                         "area_m2": round(area_m2, 9) if area_m2 is not None else None,
                         "source_feature_type": src_feat_type,
                         "source_feature_name": src_feat_name,
-                        "is_from_profile_feature": False,
+                        "is_from_profile_feature": (src_feat_type == "WeldMemberFeat"),  # §102
                         "face_box_size_mm": face_box_size_mm,
                     })
                 else:

@@ -4198,3 +4198,45 @@ en cas de doute on garde, l'analyseur signale).
 Tests : régressions §101 dans `test_pose92` (overall non
 sommant gardé, vrais tronçons toujours purgés, collision
 140 gardée) ; suites **23/23 vertes**.
+
+---
+
+## §102 — Faces planes du profilé enfin identifiées : les cumulées natives de section (21, 119, R12...) deviennent supprimables
+
+Run Cotation 1 post-§101 sur test1 : les correctifs tiennent
+(210 et les 140 conservés, 8 suppressions légitimes, analyse
+2 manquants = bulle + profondeur Z attendus en natif seul,
+1 alerte = épaisseur 65). L'utilisateur liste les cotes
+encore présentes « supprimables » : 17, 119, 21, 140,
+2×R12, 140, 70, 12.
+
+**Cause racine** : dans `solidworks_model_geometry.py`, la
+branche faces planes ne lisait même pas la feature source —
+`is_from_profile_feature` n'était posé que sur les cylindres
+(les faces planes du profilé : âme, ailes, n'étaient jamais
+marquées). Le planner ne pouvait donc enregistrer que les
+encombrements de section (§100), pas les positions cumulées
+que le natif crée en baseline (21, 75, 105, 119...).
+
+**Correctifs §102** :
+- Extracteur : lecture de la feature source sur les faces
+  planes (et flag aligné sur cones/tores) — mêmes champs
+  que les cylindres (`source_feature_type/name`,
+  `is_from_profile_feature`).
+- Planner : `_valeurs_section102` enregistre les positions
+  des faces planes de section depuis les deux extrêmes
+  (le datum baseline dépend du sens de la vue) + les rayons
+  des congés cylindriques du profilé (R12 test1).
+- Suppression : les enregistrements de kind `position`
+  comptent comme valeurs de section linéaires.
+
+Attendu au prochain run test1 : 119, 21 (et 75/105) et les
+R12 supprimés ; les deux 140 restent gardés (collision avec
+la position 140 — indistinguables par la valeur seule,
+garde §101) ; 17/70/12 ne partiront que s'ils mesurent
+effectivement des faces de section (les positions de la
+tôle d'usinage, non marquées profilé, restent cotées).
+
+Tests : `test_pose102` (extracteur simulé face plane
+WeldMemberFeat marquée / Extrude non marquée, helper
+positions+rayons, suppression) ; suites **24/24 vertes**.

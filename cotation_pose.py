@@ -3067,7 +3067,7 @@ def _chaines_plan92(plan):
             continue
         if _k100 == "radius":
             profil100["radius"].append(float(_v100))
-        elif _k100 in ("overall", "shoulder_pos"):
+        elif _k100 in ("overall", "shoulder_pos", "position"):  # §102 : positions de faces de section
             profil100["lin"].append(float(_v100))
     rayons100 = [float(_c.get("value_mm"))
                  for _c in (plan or {}).get("dimensions") or []

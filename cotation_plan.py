@@ -122,6 +122,57 @@ def _est_conge_cylindre(face: dict) -> bool:
     return "fillet" in t or "round" in t
 
 
+def _valeurs_section102(planes, cylindres, local_of_model, min_mm, max_mm,
+                        axe_profil_local):
+    """§102 : valeurs de section d'un profilé standard issues des faces
+    marquées ``is_from_profile_feature`` — positions des faces planes le
+    long des axes de section (depuis les deux extrêmes : l'AutoDimension
+    baseline cote depuis un datum, gauche/bas selon le sens de la vue)
+    et rayons des congés cylindriques. Le planner §72 n'écartait que les
+    encombrements de section qu'il avait lui-même générés ; le natif crée
+    aussi ces cumulées (terrain test1 : 21, 75, 105, 119...)."""
+    out = []
+    vus = set()
+
+    def _ajoute(kind, axis, val):
+        _k = (kind, axis, round(float(val), 3))
+        if _k in vus or float(val) <= 0.05:
+            return
+        vus.add(_k)
+        out.append({"kind": kind, "axis": axis,
+                    "value_mm": round(float(val), 4)})
+
+    for _f in planes or []:
+        if not _f.get("is_from_profile_feature"):
+            continue
+        _n = _f.get("normal") or []
+        _o = _f.get("origin_mm") or []
+        if len(_n) != 3 or len(_o) != 3:
+            continue
+        _k = max(range(3), key=lambda i: abs(float(_n[i])
+                 if isinstance(_n[i], (int, float)) else 0.0))
+        if abs(float(_n[_k]) or 0.0) < 0.9:
+            continue
+        _axe = (local_of_model or {}).get(_k)
+        if not _axe or _axe == axe_profil_local:
+            continue
+        _ajoute("position", _axe, float(_o[_k]) - float(min_mm[_k]))
+        _ajoute("position", _axe, float(max_mm[_k]) - float(_o[_k]))
+    for _f in cylindres or []:
+        if not _f.get("is_from_profile_feature"):
+            continue
+        _r = _f.get("radius_mm")
+        _ax = _f.get("axis") or []
+        _axe = axe_profil_local
+        if len(_ax) == 3:
+            _k = max(range(3), key=lambda i: abs(float(_ax[i])
+                     if isinstance(_ax[i], (int, float)) else 0.0))
+            _axe = (local_of_model or {}).get(_k, axe_profil_local)
+        if isinstance(_r, (int, float)):
+            _ajoute("radius", _axe, float(_r))
+    return out
+
+
 def build_cotation_plan(data: dict) -> dict:
     mg = data.get("model_geometry_evidence") or {}
     bbox = mg.get("bounding_box") or {}
@@ -1547,6 +1598,9 @@ def build_cotation_plan(data: dict) -> dict:
             or (d.get("kind") in ("diameter", "diameter_profil", "radius")
                 and _du_profile72(d))
             or (d.get("kind") == "shoulder_pos" and d.get("axis") != _axe_loc72))]
+        # §102 : + positions des faces de section (cumulées natives)
+        _profile_section_dims100 += _valeurs_section102(
+            planaires, cylindres, local_of_model, min_mm, max_mm, _axe_loc72)
         dimensions = [d for d in dimensions if not (
             (d.get("kind") == "overall" and d.get("axis") != _axe_loc72)
             or (d.get("kind") in ("diameter", "diameter_profil", "radius")
