@@ -77,7 +77,7 @@
       "configuration": "De base",
       "position_mm": [
         210.951078,
-        272.839522,
+        284.920602,
         0.0
       ],
       "position_evidence": {
@@ -85,12 +85,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2109510784619371,
-          0.27283952228201647,
+          0.2849206023028919,
           0.0
         ],
         "normalized_mm": [
           210.951078,
-          272.839522,
+          284.920602,
           0.0
         ],
         "transformation_applied": false,
@@ -495,7 +495,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        143.011078,
+        131.951078,
         208.899522,
         0.0
       ],
@@ -503,12 +503,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.1430110784619371,
+          0.1319510784619371,
           0.20889952228201647,
           0.0
         ],
         "normalized_mm": [
-          143.011078,
+          131.951078,
           208.899522,
           0.0
         ],
@@ -914,21 +914,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        220.951078,
-        213.299522,
+        238.968353,
+        225.658845,
         0.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.22095107846193712,
-          0.21329952228201646,
+          0.23896835299576197,
+          0.22565884460106395,
           0.0
         ],
         "normalized_mm": [
-          220.951078,
-          213.299522,
+          238.968353,
+          225.658845,
           0.0
         ],
         "transformation_applied": false,
@@ -1317,21 +1317,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        208.471462,
-        270.889934,
+        223.679673,
+        268.815617,
         0.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.20847146200175065,
-          0.27088993378667797,
+          0.22367967330886535,
+          0.26881561688158556,
           0.0
         ],
         "normalized_mm": [
-          208.471462,
-          270.889934,
+          223.679673,
+          268.815617,
           0.0
         ],
         "transformation_applied": false,
@@ -2538,7 +2538,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        147.011078,
+        143.011078,
         208.399522,
         0.0
       ],
@@ -2546,12 +2546,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.14701107846193712,
+          0.1430110784619371,
           0.20839952228201647,
           0.0
         ],
         "normalized_mm": [
-          147.011078,
+          143.011078,
           208.399522,
           0.0
         ],
@@ -3415,7 +3415,7 @@
       "configuration": "De base",
       "position_mm": [
         190.951078,
-        272.839522,
+        266.037492,
         0.0
       ],
       "position_evidence": {
@@ -3423,12 +3423,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.19095107846193712,
-          0.27283952228201647,
+          0.2660374918860559,
           0.0
         ],
         "normalized_mm": [
           190.951078,
-          272.839522,
+          266.037492,
           0.0
         ],
         "transformation_applied": false,
@@ -5234,21 +5234,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        93.300658,
-        152.424938,
+        102.806474,
+        157.293649,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.09330065820618402,
-          0.15242493837766927,
+          0.10280647426912214,
+          0.15729364928402784,
           -0.05
         ],
         "normalized_mm": [
-          93.300658,
-          152.424938,
+          102.806474,
+          157.293649,
           -50.0
         ],
         "transformation_applied": false,
@@ -5982,7 +5982,7 @@
       "configuration": "De base",
       "position_mm": [
         67.831851,
-        140.959522,
+        145.886492,
         -50.0
       ],
       "position_evidence": {
@@ -5990,12 +5990,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.06783185103271494,
-          0.14095952228201647,
+          0.14588649185583552,
           -0.05
         ],
         "normalized_mm": [
           67.831851,
-          140.959522,
+          145.886492,
           -50.0
         ],
         "transformation_applied": false,
@@ -6343,21 +6343,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        28.891851,
-        160.399522,
+        24.320534,
+        152.602299,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.028891851032714945,
-          0.16039952228201648,
+          0.02432053386335093,
+          0.1526022993239852,
           -0.05
         ],
         "normalized_mm": [
-          28.891851,
-          160.399522,
+          24.320534,
+          152.602299,
           -50.0
         ],
         "transformation_applied": false,
@@ -6705,21 +6705,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        44.331851,
-        140.959522,
+        35.348777,
+        135.17318,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.04433185103271493,
-          0.14095952228201647,
+          0.03534877687326117,
+          0.13517317994235867,
           -0.05
         ],
         "normalized_mm": [
-          44.331851,
-          140.959522,
+          35.348777,
+          135.17318,
           -50.0
         ],
         "transformation_applied": false,
@@ -7563,8 +7563,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 16,
-      "extracted_annotation_count": 16,
+      "reported_annotation_count": 17,
+      "extracted_annotation_count": 17,
       "truncated": false,
       "annotations": [
         {
@@ -9248,6 +9248,64 @@
             "name": null
           },
           "status": "returned_text"
+        },
+        {
+          "index": 16,
+          "annotation_name": "Objet de détail779",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "Trou taraudé G1/8, prof. 19,46"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
         }
       ],
       "warnings": [],
@@ -10323,6 +10381,19 @@
       "source_method": "IView.GetNotes -> INote.GetText",
       "warnings": [],
       "status": "returned"
+    },
+    {
+      "note_id": "N00006",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "name": "Objet de détail779",
+      "name_read_status": "returned",
+      "text": "Trou taraudé G1/8, prof. 19,46",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
     }
   ],
   "note_view_evidence": [
@@ -10356,8 +10427,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 3,
-      "extracted_note_count": 3,
+      "reported_note_count": 4,
+      "extracted_note_count": 4,
       "truncated": false,
       "warnings": []
     },
@@ -11019,12 +11090,12 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 4,
-    "annotations_scanned": 27,
+    "annotations_scanned": 28,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
     "gtols": [],
-    "sheet_format_note_count": 5,
+    "sheet_format_note_count": 6,
     "sheet_format_notes": [
       {
         "view": "Feuille1",
@@ -11049,6 +11120,11 @@
       {
         "view": "Vue de mise en plan1",
         "annotation_name": "Objet de détail778",
+        "text": "Trou taraudé G1/8, prof. 19,46"
+      },
+      {
+        "view": "Vue de mise en plan1",
+        "annotation_name": "Objet de détail779",
         "text": "Trou taraudé G1/8, prof. 19,46"
       }
     ],
@@ -11832,12 +11908,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 3.SLDDRW",
-    "file_size_bytes": 807058,
-    "sha256": "44f6b049889e03c421d8aa321b4898ab16332d8a35775915a12bcbcd204cefa5",
+    "file_size_bytes": 810747,
+    "sha256": "5111546634c53c691c773ca3a8e61b31ae9b7c16aebbd0c36b6b2ac8bcf95051",
     "path_scope_sha256": "bcb92e2540e9ffbafa9c2a5f50560e54269cb01475c97b8a4dc27031309bef92",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "44f6b049889e03c421d8aa321b4898ab16332d8a35775915a12bcbcd204cefa5"
+    "sha256_after_extraction": "5111546634c53c691c773ca3a8e61b31ae9b7c16aebbd0c36b6b2ac8bcf95051"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

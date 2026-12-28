@@ -1,5 +1,6 @@
 {
   "schema": "alice_cotation_plan/1",
+  "type_piece": "prismatique",
   "source_drawing": "pièce test 3.SLDDRW",
   "model_file_name": "pièce test 3",
   "frame": {

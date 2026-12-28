@@ -2,13 +2,13 @@
   "drawing_file_name": "pièce test 4.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 19,
-    "linear_or_diametric_value_count": 27,
-    "diametric_value_count": 14,
-    "note_count": 5,
+    "dimension_count": 5,
+    "linear_or_diametric_value_count": 9,
+    "diametric_value_count": 7,
+    "note_count": 4,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 43,
+    "cylindrical_face_comparison_count": 9,
     "unattached_dimension_ids": [],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -25,7 +25,6 @@
       50.0
     ],
     "bounding_box_missing_mm": [
-      100.0,
       100.0
     ],
     "cylindrical_face_count": 24,
@@ -37,7 +36,9 @@
       30.0,
       100.0
     ],
-    "missing_cylinder_diameters_mm": [],
+    "missing_cylinder_diameters_mm": [
+      30.0
+    ],
     "planar_face_count": 26,
     "coplanar_plane_group_count": 20,
     "sketch_relation_summary": {
@@ -57,8 +58,8 @@
     },
     {
       "severity": "error",
-      "rule": "BBOX_DIM_MISSING",
-      "message": "Cote hors-tout 100.00 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan."
+      "rule": "CYLINDER_DIAMETER_MISSING",
+      "message": "Il manque la cote du diamètre Ø30.00 mm sur le plan."
     },
     {
       "severity": "error",
@@ -69,6 +70,11 @@
       "severity": "error",
       "rule": "CHAMFER_DIMENSION_MISSING",
       "message": "Il manque la cote du chanfrein C1 sur le plan."
+    },
+    {
+      "severity": "error",
+      "rule": "FILLET_DIMENSION_MISSING",
+      "message": "Il manque la cote du rayon R3 sur le plan."
     },
     {
       "severity": "info",
@@ -83,12 +89,22 @@
     {
       "severity": "error",
       "rule": "HOLE_POSITION_MISSING",
+      "message": "Pour le perçage Ø4.5 il manque la position en Y."
+    },
+    {
+      "severity": "error",
+      "rule": "HOLE_POSITION_MISSING",
       "message": "Pour l'usinage de la forme \"Enlèv. mat.-Extru.2\" il manque la position en Y."
     },
     {
       "severity": "error",
       "rule": "HOLE_POSITION_MISSING",
       "message": "Pour le taraudage il manque la position en X et en Y."
+    },
+    {
+      "severity": "error",
+      "rule": "SLOT_LENGTH_MISSING",
+      "message": "Il manque la longueur de l'usinage (10.00 mm entraxe ou 18.00 mm hors-tout)."
     },
     {
       "severity": "error",

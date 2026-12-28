@@ -1,5 +1,6 @@
 {
   "schema": "alice_cotation_plan/1",
+  "type_piece": "profilé",
   "source_drawing": "pièce test 1.SLDDRW",
   "model_file_name": "pièce test 1",
   "frame": {
@@ -57,43 +58,6 @@
         "cyl_0003"
       ],
       "label": "50"
-    },
-    {
-      "kind": "position",
-      "axis": "Y",
-      "value_mm": 21.0,
-      "from": "bord min Y",
-      "to": "centre(s) cyl_0001",
-      "view": null,
-      "entities": [
-        "cyl_0001"
-      ],
-      "label": "21"
-    },
-    {
-      "kind": "spacing",
-      "axis": "Y",
-      "value_mm": 98.0,
-      "from": "centre à 21 de Y",
-      "to": "centre(s) cyl_0002",
-      "view": null,
-      "entities": [
-        "cyl_0002"
-      ],
-      "label": "98"
-    },
-    {
-      "kind": "position",
-      "axis": "Z",
-      "value_mm": 17.0,
-      "from": "bord min Z",
-      "to": "centre(s) cyl_0001, cyl_0002",
-      "view": null,
-      "entities": [
-        "cyl_0001",
-        "cyl_0002"
-      ],
-      "label": "17"
     },
     {
       "kind": "position",

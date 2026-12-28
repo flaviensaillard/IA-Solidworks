@@ -1,5 +1,6 @@
 {
   "schema": "alice_cotation_plan/1",
+  "type_piece": "tournage",
   "source_drawing": "pièce test 2.SLDDRW",
   "model_file_name": "pièce test 2",
   "frame": {
@@ -29,7 +30,8 @@
       "value_mm": 15.0,
       "view": null,
       "entities": [],
-      "label": "15"
+      "label": "Ø15",
+      "texte_all": "Ø15"
     },
     {
       "kind": "overall",
@@ -37,7 +39,8 @@
       "value_mm": 15.0,
       "view": null,
       "entities": [],
-      "label": "15"
+      "label": "Ø15",
+      "texte_all": "Ø15"
     },
     {
       "kind": "thread",
@@ -1701,7 +1704,7 @@
   ],
   "notes": [
     "Cône con_0002 de 59° (Trou taraudé M4x0.71) : dépouille/pointe, pas de cote de chanfrein générée.",
-    "Ø15 couvert par l'encombrement perpendiculaire (anti-surcotation §64) : pas de Ø séparé.",
+    "Ø15 porté par l'encombrement radial coté Ø15 (§79 tournage, anti-surcotation §64 conservée).",
     "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
   ]
 }

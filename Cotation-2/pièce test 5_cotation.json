@@ -1,5 +1,6 @@
 {
   "schema": "alice_cotation_plan/1",
+  "type_piece": "tôlerie",
   "source_drawing": "pièce test 5.SLDDRW",
   "model_file_name": "pièce test 5",
   "frame": {
