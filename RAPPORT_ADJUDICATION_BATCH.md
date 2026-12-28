@@ -4322,3 +4322,42 @@ Tests : `test_pose104` (axe local lignes/colonnes, bords
 absent / 180 absent) ; suites **26/26 vertes**. Le journal
 affiche « axes locaux lus : n/total » pour valider la lecture
 terrain du Type2.
+
+---
+
+## §105 — « Pas bon » après §104 : Type2 muet sur SW2026 (axes 0/25) -> axe déduit des entités attachées ; rainure : R4 remplacés par la largeur 8, longueur 20 reposée
+
+Run Cotation 1 test1 post-§104 : les 75/105 ont disparu
+(repli bords valeur-seule), mais le journal affiche
+« axes locaux lus : 0/25 » — `Type2` rend 2 pour les
+horizontales comme les verticales sur SW2026, donc le 140
+de coupe et le 210 restent gardés par les gardes
+valeur-seule. Par ailleurs le journal prouve que le 20 de
+rainure n'a jamais été supprimé : il n'a jamais été CRÉÉ par
+le natif en Cotation 1 (aucune ligne « 20 »).
+
+Demande utilisateur : pour une rainure, supprimer les rayons
+de bout (2×R4) et les remplacer par une cote de largeur de 8.
+
+**Correctifs §105** :
+- Axe natif via les entités attachées : annotation
+  (`GetAnnotation` -> `GetAttachedEntities3`), point
+  représentatif par entité (extrémités d'arête via
+  IVertex.GetPoint, pattern du probe ; sommet direct), axe =
+  écart dominant des deux premiers représentants, exigé égal
+  à la valeur de la cote. Repli Type2 (§104) puis valeur seule.
+- Rainure : les rayons natifs égaux à la demi-largeur du
+  planner (`slot_width`/2) sont supprimés en §92 (tous modes,
+  garde rayon-planner conservée) ; en natif-seul, exception
+  bornée demandée par l'utilisateur : repose du mini-plan
+  rainure (largeur + longueur entre centres des mêmes
+  cylindres) par la pose §81 existante, valeur relue.
+
+Attendu test1 : axes lus > 0 au journal ; 140 de coupe et de
+face supprimés (axe hauteur), 140 de dessous et 210 — le 210
+part si la paire 30/180 est lue en axe X ; vue de dessous :
+largeur 8 + longueur 20 à la place des 2×R4.
+
+Tests : `test_pose105` (axe depuis points, points d'entités
+simulés, rayons rainure + garde, mini-plan et branchement
+natif-seul mocké) ; suites **27/27 vertes**.

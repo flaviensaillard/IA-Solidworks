@@ -3076,7 +3076,7 @@ def _chaines_plan92(plan):
             chaines.setdefault(_axe, {"segments": [], "positions": [], "overall": None})["overall"] = _val
         elif _kind in _PROTEGEES92:
             protegees.append(_val)
-    profil100 = {"lin": [], "radius": [], "lin_axes": [], "bords": []}  # §100/§104 : section de profilé écartée (§72)
+    profil100 = {"lin": [], "radius": [], "lin_axes": [], "bords": [], "slot_radii": []}  # §100/§104/§105 : section de profilé + rayons de rainure écartés
     for _c in (plan or {}).get("profile_section_dims") or []:
         if not isinstance(_c, dict):
             continue
@@ -3123,6 +3123,13 @@ def _chaines_plan92(plan):
                  for _c in (plan or {}).get("dimensions") or []
                  if isinstance(_c, dict) and _c.get("kind") == "radius"
                  and isinstance(_c.get("value_mm"), (int, float))]
+    # §105 : demi-largeurs de rainure du planner — les rayons natifs
+    # des bouts de rainure (2×R4 terrain) sont remplacés par la cote
+    # de largeur (demande utilisateur, test1).
+    profil100["slot_radii"] = [abs(float(_c.get("value_mm"))) / 2.0
+                               for _c in (plan or {}).get("dimensions") or []
+                               if isinstance(_c, dict) and _c.get("kind") == "slot_width"
+                               and isinstance(_c.get("value_mm"), (int, float))]
     return chaines, protegees, profil100, rayons100
 
 
@@ -3150,7 +3157,7 @@ def _cibles_suppression92(plan, existantes):
     segment ±0,05 mm, somme ±0,1 mm. Pure — testable hors COM."""
     _chaines, _protegees, _profil100, _rayons100 = _chaines_plan92(plan)
     if not _chaines and not _profil100["lin"] and not _profil100["radius"] \
-            and not _profil100.get("bords"):
+            and not _profil100.get("bords") and not _profil100.get("slot_radii"):
         return []
     _tol_seg, _tol_somme = 0.05, 0.1
 
@@ -3238,9 +3245,10 @@ def _cibles_suppression92(plan, existantes):
     for _j, _e in enumerate(existantes):
         if _j in _pris or not _e:
             continue
-        if _e[0] == "radius":  # §100 : rayon de section du profilé (congés)
+        if _e[0] == "radius":  # §100 : rayon de section du profilé (congés) ; §105 : bout de rainure (remplacé par la largeur)
             _v = float(_e[1])
-            if _valeur_dans(_v, _profil100["radius"]) \
+            if (_valeur_dans(_v, _profil100["radius"])
+                    or _valeur_dans(_v, _profil100.get("slot_radii") or [])) \
                     and not _valeur_dans(_v, _rayons100):
                 _cibles.append(_j)
             continue
@@ -3361,6 +3369,62 @@ def _axe_local_cote92(type2, vue, inv_axes):
     return (inv_axes or {}).get(_k)
 
 
+def _point_mm92(obj):
+    """Point modèle (mm) d'un sommet : IVertex.GetPoint (mètres)."""
+    if obj is None:
+        return None
+    _vals = _valeurs(_com_get(obj, "GetPoint")[0])
+    if _vals is None or len(_vals) < 3:
+        return None
+    try:
+        return [float(_vals[k]) * 1000.0 for k in range(3)]
+    except Exception:
+        return None
+
+
+def _point_entite92(ent):
+    """Point représentatif (mm) d'une entité attachée à une cote :
+    milieu des extrémités pour une arête (IEdge -> IVertex ->
+    GetPoint, pattern du probe), le point pour un sommet. None si
+    illisible (face, silhouette...)."""
+    if ent is None:
+        return None
+    _pts = []
+    for _nom in ("GetStartVertex", "GetEndVertex"):
+        _v, _e = _com_get(ent, _nom)
+        if _e is None and _v is not None:
+            _p = _point_mm92(_cast(_v, "IVertex") or _v)
+            if _p is not None:
+                _pts.append(_p)
+    if _pts:
+        return [sum(_p[k] for _p in _pts) / len(_pts) for k in range(3)]
+    return _point_mm92(_cast(ent, "IVertex") or ent)
+
+
+def _axe_depuis_points92(points, valeur_mm, inv_axes):
+    """§105 : axe local d'une cote linéaire déduit des points
+    représentatifs de ses deux premières entités attachées (datum,
+    mesurée) : l'écart dominant doit égaler la valeur de la cote
+    (sinon illisible -> None, repli valeur seule). Le type feuille
+    Type2 ne distingue pas H/V sur SW2026 (rend 2 partout, terrain
+    §104 : « axes locaux lus : 0/25 ») — les entités sont la source
+    fiable (l'analyseur les lit déjà)."""
+    if not points or len(points) < 2:
+        return None
+    try:
+        _p0, _p1 = points[0], points[1]
+        _d = [abs(float(_p1[k]) - float(_p0[k])) for k in range(3)]
+        _val = abs(float(valeur_mm))
+    except Exception:
+        return None
+    _k = max(range(3), key=lambda i: _d[i])
+    if _d[_k] <= 0.05:
+        return None
+    if abs(_d[_k] - _val) > max(0.5, 0.02 * _val):
+        return None
+    return (inv_axes or {}).get(_k)
+
+
 def _dims_objets92(vues, plan=None):
     """Comme _dims_existantes85 mais garde l'objet IDisplayDimension
     (suppression §92) + axe local lu (§104) :
@@ -3389,6 +3453,17 @@ def _dims_objets92(vues, plan=None):
             if _tv is not None:
                 _t2, _e2 = _com_get(_disp, "Type2")
                 _axe = _axe_local_cote92(_t2, vue, _inv) if _e2 is None else None
+                if _axe is None and _tv[0] == "lin":
+                    # §105 : Type2 muet (SW2026 rend 2 pour H et V) ->
+                    # axe déduit des entités attachées (annotation).
+                    _ann, _ea = _com_get(_disp, "GetAnnotation")
+                    if _ann is not None and _ea is None:
+                        _pts = []
+                        for _ent in _items(_com_get(_ann, "GetAttachedEntities3")[0]):
+                            _pt = _point_entite92(_ent)
+                            if _pt is not None:
+                                _pts.append(_pt)
+                        _axe = _axe_depuis_points92(_pts, float(_tv[1]), _inv)
                 out.append([_tv[0], _tv[1], nom, _disp, _axe])
     return out
 
@@ -3416,7 +3491,8 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
             f"(axes locaux lus : {_naxes103}/{len(_plaines)}) ; "
             f"section de profilé écartée par le planner : "
             f"lin={sorted({round(float(_v), 3) for _v in _pf103['lin']})} mm, "
-            f"rayons={sorted({round(float(_v), 3) for _v in _pf103['radius']})} mm")
+            f"rayons={sorted({round(float(_v), 3) for _v in _pf103['radius']})} mm, "
+            f"demi-largeurs de rainure={sorted({round(float(_v), 3) for _v in _pf103.get('slot_radii') or []})} mm")
         for _j in _cibles_suppression92(plan, _plaines):
             _o = _objs[_j]
             _clear(model)
@@ -4618,16 +4694,50 @@ _SYSTEME_LLM93 = (
 )
 
 
-def _natif_seul99(model, vues, plan, journal) -> int:
+def _plan_rainure99(plan):
+    """§105 : mini-plan rainure borné (largeur planner + longueur
+    entre centres des mêmes cylindres) — rien d'autre. None si le
+    plan n'a pas de rainure."""
+    _dims = [c for c in (plan or {}).get("dimensions") or [] if isinstance(c, dict)]
+    _slot_ent = set()
+    for _c in _dims:
+        if str(_c.get("kind") or "") == "slot_width":
+            _slot_ent |= set(_c.get("entities") or [])
+    if not _slot_ent:
+        return None
+    _sel = [c for c in _dims
+            if str(c.get("kind") or "") == "slot_width"
+            or (str(c.get("kind") or "") == "spacing"
+                and set(c.get("entities") or []) & _slot_ent)]
+    if not _sel:
+        return None
+    return {"frame": (plan or {}).get("frame") or {}, "dimensions": _sel}
+
+
+def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
+                  bbox_max=None, sauvegarde=None) -> int:
     """§99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
     Alice appelle la fonction native qui met les cotes (AutoDimension
     sur toutes les vues), puis supprime UNIQUEMENT les cotes
     redondantes et les surcotations (règles §92, toutes vues). Elle
     n'en place AUCUNE autre : ni import Model Items, ni pose des
     manques du planner. L'analyse après pose montre ce que le natif
-    seul ne couvre pas (notes, espacements tournés, bulle...)."""
+    seul ne couvre pas (notes, espacements tournés, bulle...).
+    §105 (demande utilisateur explicite, terrain test1) : exception
+    rainure bornée — les rayons natifs de bout de rainure (2×R4)
+    supprimés par la règle slot §105 sont REMPLACÉS par la cote de
+    largeur du planner (8) et sa longueur entre centres via le
+    mini-plan rainure (pose §81, valeur relue ou cote retirée).
+    """
     _spike_autodim88(model, vues, journal)
-    return _supprime_redondantes92(model, vues, plan, journal, "natif seul")
+    _n = _supprime_redondantes92(model, vues, plan, journal, "natif seul")
+    _mini99 = _plan_rainure99(plan)
+    if _mini99 and faces is not None and bbox_min is not None and bbox_max is not None:
+        journal.append("[rainure §105] remplacement des rayons de bout de rainure par la largeur du planner (et sa longueur entre centres)")
+        poser_cotes(model, vues, _mini99, faces, bbox_min, bbox_max, journal,
+                    sauvegarde=sauvegarde, spike_autodim=False)
+    return _n
+
 
 
 def _consignes_llm93(chemin=None) -> str:
@@ -5011,7 +5121,7 @@ def main(argv=None) -> int:
                 + ", ".join(_cibles_nettoyage))
             nettoyage_cotes(doc, _cibles_nettoyage, journal)
         elif _mode_natif99:  # §99 expérimental : natif + suppression du trop seulement
-            _natif_seul99(doc, vues_ok, plan, journal)
+            _natif_seul99(doc, vues_ok, plan, journal, faces=faces, bbox_min=bbox_min, bbox_max=bbox_max, sauvegarde=_checkpoint)
         elif _mode_llm93:  # §93 expérimental : Qwen pilote librement les outils natifs
             _pilote_llm93(doc, vues_ok, plan, journal, faces=faces,
                           bbox_min=bbox_min, bbox_max=bbox_max,

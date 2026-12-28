@@ -134,7 +134,7 @@ try:
 finally:
     cp._spike_autodim88, cp._supprime_redondantes92 = _orig99
 assert _n99 == 2 and _ordre99 == ["spike", "suppr:natif seul"], (_n99, _ordre99)
-assert "--natif-seul" in _src and "_natif_seul99(doc, vues_ok, plan, journal)" in _src
+assert "--natif-seul" in _src and "_natif_seul99(doc, vues_ok, plan, journal, faces=faces" in _src  # §105 : faces/bbox pour la rainure
 assert '"--natif-seul"' in _src_app
 print("natif seul §99 OK")
 
