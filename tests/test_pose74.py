@@ -104,11 +104,12 @@ if _pil:
         assert ok, journal
         assert png.exists(), list(Path(td).iterdir())
         with Image.open(png) as im:
-            assert im.size == (3000, 2121), im.size
+            assert im.size[0] == 3000 and im.size[1] in (2121, 2122), im.size
         assert not (Path(td) / "pièce test1.png.bmp").exists(), "bmp temporaire nettoyé"
-        assert doc.zoom == 1 and doc.saved[1:] == (3000, 2121), doc.saved
+        # §76 : capture surdimensionnée (5000x3536), PNG final recadré à 3000 px
+        assert doc.zoom == 1 and doc.saved[1:] == (5000, 3536), doc.saved
         assert sw.closed == ["pièce test1.SLDDRW"], sw.closed  # refermé, sans sauver
-        assert any("[export] pièce test1.SLDDRW -> pièce test1.PNG (3000x2121)" == j
+        assert any(j.startswith("[export] pièce test1.SLDDRW -> pièce test1.PNG (3000x212")
                    for j in journal), journal
         print("export simulé : PNG 3000x2121 à côté du plan, doc refermé OK")
 else:

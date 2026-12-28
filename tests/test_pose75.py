@@ -42,6 +42,9 @@ if _pil:
         def ViewZoomtofit2(self):
             self.appels.append("fit2")
 
+        def ViewZoomout(self):
+            self.appels.append("out")
+
         def GraphicsRedraw2(self):
             self.appels.append("redraw")
 
@@ -70,8 +73,9 @@ if _pil:
         doc = FakeDoc75()
         ok = ep._exporte_plan(FakeSW75(doc), plan, 3000, [])
         assert ok, doc.appels
-        assert doc.appels == ["sheet", "redraw", "bmp"], doc.appels
-        print("export : ViewZoomToSheet -> GraphicsRedraw2 -> SaveBMP OK")
+        # §76 : dézoom x2 après le cadrage feuille, puis redraw, puis capture
+        assert doc.appels == ["sheet", "out", "out", "redraw", "bmp"], doc.appels
+        print("export : ViewZoomToSheet -> ViewZoomout x2 -> GraphicsRedraw2 -> SaveBMP OK")
 else:
     print("PIL absent : zoom export sauté")
 
@@ -127,5 +131,20 @@ cp.poser_cotes(_m2, [_vue((0.0, 0.0, 50.0, 50.0))],
                {}, [0.0, 0.0, 0.0], [210.0, 65.0, 140.0], _j2)
 assert _m2.notes == ["UPE 140"], (_m2.notes, _j2)
 print("bulle repli historique OK")
+
+# ---------- recadrage PIL sur le cadre de feuille (§76) ----------
+if _pil:
+    from PIL import Image as _PImage
+    from PIL import ImageDraw as _PDraw
+    _im = _PImage.new("RGB", (400, 283), (255, 255, 255))
+    _PDraw.Draw(_im).rectangle([40, 30, 360, 253], outline=(0, 0, 0), width=2)
+    _boite = ep._cadre_contenu(_im)
+    assert _boite is not None and _boite[0] <= 41 and _boite[1] <= 31 and _boite[2] >= 360, _boite
+    _fin = ep._finalise_png(_im, 300)
+    assert _fin.size[0] == 300 and 205 <= _fin.size[1] <= 215, _fin.size
+    _blanc = _PImage.new("RGB", (200, 100), (255, 255, 255))
+    assert ep._cadre_contenu(_blanc) is None
+    assert ep._finalise_png(_blanc, 300).size == (300, 150)
+    print("recadrage cadre de feuille + côté long OK")
 
 print("OK")

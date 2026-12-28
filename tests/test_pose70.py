@@ -15,6 +15,11 @@ import cotation_pose as cp
 cp._pause = lambda s=0.25: None
 
 _RAC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if not os.path.isdir(os.path.join(_RAC, "Rapport-Alice-3")):
+    # Données terrain retirées du dépôt par l'utilisateur : suite sautée
+    # proprement plutôt qu'en erreur (revérifiée dès leur retour).
+    print("test_pose70 sauté : données terrain Rapport-Alice-3/ absentes du dépôt")
+    raise SystemExit(0)
 _probe3 = json.load(open(os.path.join(_RAC, "Rapport-Alice-3", "pièce test 3.json"), encoding="utf-8"))
 
 # --- 1) Analyseur : doublon exact designe (garder RD1, supprimer RD99) ---

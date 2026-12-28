@@ -2861,3 +2861,31 @@ ViewZoomToSheet → GraphicsRedraw2 → SaveBMP sur faux document ;
 bulle : position enregistrée dans le contour alors que bbox_max
 projette dehors — l'ancien code l'y aurait ancrée ; repli sur
 contour minuscule) ; suites 59-62/69-74 OK ; py_compile OK.
+
+## §76 — PNG : capture dézoomée + recadrage PIL sur le cadre de feuille
+
+Deuxième retour terrain sur l'export §74/§75 (test1) : après
+`ViewZoomToSheet`, la feuille est cette fois tronquée à droite et
+en bas (bbox du contenu sombre jusqu'au bord droit de l'image).
+`SaveBMP` rend la vue fenêtre ancrée en haut à gauche au format
+du bitmap demandé : tout cadrage fenêtre reste fragile.
+
+**Correctif (`export_png.py`)** : après le cadrage feuille,
+**dézoom de deux crans** (`ViewZoomout`) pour que la feuille
+tienne entièrement dans la capture ; capture surdimensionnée
+(côté long ×5/3, soit 5000 px pour une cible 3000) ; puis
+**recadrage dans l'image** : boîte englobante des pixels sombres
+(le cadre de feuille est le tracé le plus externe, `getbbox`
+PIL), petite marge, et redimensionnement au côté long demandé
+(3000 px) en LANCZOS. Le rendu final ne dépend plus de la
+fenêtre SolidWorks. Ligne de journal avec les dimensions finales.
+La bulle §75 n'était pas vérifiable sur la capture tronquée —
+à revalider sur le prochain export.
+
+**Tests** : `test_pose75` complété (ordre d'appels avec dézoom ×2 ;
+recadrage sur cadre dessiné + repli image claire) ; `test_pose74`
+adapté (capture 5000 px, PNG final 3000 px) ; suites 59-62/69/71/
+73/74/75 OK. Note : l'utilisateur a retiré `Rapport-Alice-1/2/3`
+du dépôt — `test_pose70/72` se sautent proprement (exit 0,
+message explicite) quand les données terrain sont absentes ;
+revérifiées vertes avec les données restaurées localement.

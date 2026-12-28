@@ -17,6 +17,12 @@ import cotation_pose as cp
 cp._pause = lambda s=0.25: None
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+if not os.path.isdir(os.path.join(ROOT, "Rapport-Alice-3")):
+    # Données terrain retirées du dépôt par l'utilisateur : suite sautée
+    # proprement plutôt qu'en erreur (revérifiée dès leur retour).
+    print("test_pose72 sauté : données terrain Rapport-Alice-3/ absentes du dépôt")
+    raise SystemExit(0)
+
 
 def charge_src(stem):
     for suf in ("_cotation_src.json", ".json"):

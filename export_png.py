@@ -91,6 +91,20 @@ def _zoom_feuille(doc) -> bool:
                     break
                 except Exception:
                     continue
+    # §76 : SaveBMP rend la vue fenêtre ancrée en haut à gauche (terrain
+    # §75 : feuille cadree puis tronquée à droite/en bas au format bitmap).
+    # On dézoome donc de deux crans : la feuille tient ENTIÈRE dans la
+    # capture, le recadrage exact sur son cadre se fait ensuite dans
+    # l'image (_finalise_png) — insensible à la fenêtre SolidWorks.
+    for _nom_out in ("ViewZoomout", "ViewZoomOut"):
+        _fn_out = getattr(doc, _nom_out, None)
+        if callable(_fn_out):
+            for _i_out in range(2):
+                try:
+                    _fn_out()
+                except Exception:
+                    break
+            break
     try:
         cp._flag_members(doc, "GraphicsRedraw2")
         doc.GraphicsRedraw2()
@@ -120,6 +134,45 @@ def _ouvre_ro(sw, chemin: Path):
     return None
 
 
+def _cadre_contenu(im):
+    """Boîte englobante des pixels sombres de l'image, ou None.
+
+    Le cadre de la feuille est le tracé le plus externe d'une mise
+    en plan : sa boîte = celle du contenu sombre (les vues et le
+    cartouche sont dedans).
+    """
+    try:
+        gris = im.convert("L").point(lambda v: 255 if v < 160 else 0)
+        return gris.getbbox()
+    except Exception:
+        return None
+
+
+def _finalise_png(im, cote_long: int):
+    """Recadre sur la feuille et met le côté long à `cote_long` px (§76).
+
+    Repli : image claire sans contenu sombre détecté -> image telle
+    quelle, juste redimensionnée au côté long demandé.
+    """
+    from PIL import Image as _Image
+    boite = _cadre_contenu(im)
+    if boite:
+        _x0, _y0, _x1, _y1 = boite
+        _marge = max(2, int(0.004 * max(_x1 - _x0, _y1 - _y0)))
+        _x0 = max(0, _x0 - _marge); _y0 = max(0, _y0 - _marge)
+        _x1 = min(im.size[0], _x1 + _marge); _y1 = min(im.size[1], _y1 + _marge)
+        im = im.crop((_x0, _y0, _x1, _y1))
+    cw, ch = im.size
+    long_cote = max(cw, ch)
+    if long_cote <= 0:
+        return im
+    echelle = float(cote_long) / float(long_cote)
+    nouv = (max(1, int(round(cw * echelle))), max(1, int(round(ch * echelle))))
+    if nouv != (cw, ch):
+        im = im.resize(nouv, _Image.LANCZOS)
+    return im
+
+
 def _exporte_plan(sw, chemin: Path, cote_long: int, journal: list) -> bool:
     """Exporte UN plan en PNG à côté du .SLDDRW. Jamais fatal."""
     doc = None
@@ -141,15 +194,20 @@ def _exporte_plan(sw, chemin: Path, cote_long: int, journal: list) -> bool:
         doc = cp._late(doc)
         titre, _ = cp._com_get(doc, "GetTitle")
         _zoom_feuille(doc)
-        largeur, hauteur = _dims_depuis_outline(_outline_feuille(doc), cote_long)
+        # §76 : capture surdimensionnée (feuille dézoomée dans la fenêtre),
+        # recadrage sur le cadre + côté long cible dans l'image.
+        capture_long = int(round(int(cote_long) * 5.0 / 3.0))
+        largeur, hauteur = _dims_depuis_outline(_outline_feuille(doc), capture_long)
         cp._flag_members(doc, "SaveBMP")
         ok_bmp = bool(doc.SaveBMP(str(bmp), int(largeur), int(hauteur)))
         if not ok_bmp or not bmp.exists():
-            journal.append(f"[export impossible] {chemin.name} : SaveBMP a refusé ({largeur}x{hauteur})")
+            journal.append(f"[export impossible] {chemin.name} : SaveBMP a refusé (capture {largeur}x{hauteur})")
             return False
         from PIL import Image  # embarqué dans Alice (app customtkinter/PIL)
         with Image.open(bmp) as im:
-            im.convert("RGB").save(str(png))
+            im_finale = _finalise_png(im.convert("RGB"), int(cote_long))
+            largeur, hauteur = im_finale.size
+            im_finale.save(str(png))
         try:
             bmp.unlink(missing_ok=True)
         except Exception:
