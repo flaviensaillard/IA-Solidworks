@@ -1,0 +1,367 @@
+{
+  "schema": "alice_cotation_plan/1",
+  "source_drawing": "pièce test 5.SLDDRW",
+  "model_file_name": "pièce test 5",
+  "frame": {
+    "sizes_local_mm": {
+      "X": 128.7356,
+      "Y": 127.8267,
+      "Z": 50.0
+    },
+    "model_axes_for_local": {
+      "X": 0,
+      "Y": 1,
+      "Z": 2
+    }
+  },
+  "dimensions": [
+    {
+      "kind": "overall",
+      "axis": "X",
+      "value_mm": 128.7356,
+      "view": null,
+      "entities": [],
+      "label": "128.736"
+    },
+    {
+      "kind": "overall",
+      "axis": "Y",
+      "value_mm": 127.8267,
+      "view": null,
+      "entities": [],
+      "label": "127.827"
+    },
+    {
+      "kind": "overall",
+      "axis": "Z",
+      "value_mm": 50.0,
+      "view": null,
+      "entities": [],
+      "label": "50"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 10.0,
+      "designation": "Ø10",
+      "view": null,
+      "entities": [
+        "cyl_0007"
+      ],
+      "label": "Ø10"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 10.0,
+      "designation": "Ø10",
+      "view": null,
+      "entities": [
+        "cyl_0008"
+      ],
+      "label": "Ø10"
+    },
+    {
+      "kind": "radius",
+      "axis": "X",
+      "value_mm": 1.0,
+      "count": 2,
+      "designation": "R1",
+      "view": null,
+      "entities": [
+        "cyl_0015",
+        "cyl_0016"
+      ],
+      "label": "R1 (×2)"
+    },
+    {
+      "kind": "position",
+      "axis": "X",
+      "value_mm": 6.0,
+      "from": "bord min X",
+      "to": "centre(s) cyl_0002, cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0002",
+        "cyl_0003"
+      ],
+      "label": "6"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 42.908,
+      "from": "centre à 6 de X",
+      "to": "centre(s) cyl_0001, cyl_0004",
+      "view": null,
+      "entities": [
+        "cyl_0001",
+        "cyl_0004"
+      ],
+      "label": "42.908"
+    },
+    {
+      "kind": "spacing",
+      "axis": "X",
+      "value_mm": 66.232,
+      "from": "centre à 48.908 de X",
+      "to": "centre(s) cyl_0005, cyl_0006",
+      "view": null,
+      "entities": [
+        "cyl_0005",
+        "cyl_0006"
+      ],
+      "label": "66.232"
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 69.0,
+      "from": "bord min Y",
+      "to": "centre(s) cyl_0002, cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0002",
+        "cyl_0003"
+      ],
+      "label": "69"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 9.0,
+      "from": "centre à 69 de Y",
+      "to": "centre(s) cyl_0001, cyl_0004",
+      "view": null,
+      "entities": [
+        "cyl_0001",
+        "cyl_0004"
+      ],
+      "label": "9"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 43.827,
+      "from": "centre à 78 de Y",
+      "to": "centre(s) cyl_0005, cyl_0006",
+      "view": null,
+      "entities": [
+        "cyl_0005",
+        "cyl_0006"
+      ],
+      "label": "43.827"
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Y",
+      "value_mm": 75.0,
+      "label": "Épaulement Y 75",
+      "entities": [
+        "pln_0016"
+      ],
+      "points_mm": [
+        [
+          128.7356,
+          0.0,
+          50.0
+        ],
+        [
+          128.7356,
+          75.0,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            128.7356,
+            0.0,
+            50.0
+          ],
+          [
+            128.7356,
+            75.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            128.7356,
+            0.0,
+            25.0
+          ],
+          [
+            128.7356,
+            75.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            50.0
+          ],
+          [
+            64.3678,
+            75.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            25.0
+          ],
+          [
+            64.3678,
+            75.0,
+            25.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Y",
+      "value_mm": 72.0,
+      "label": "Épaulement Y 72",
+      "entities": [
+        "pln_0018"
+      ],
+      "points_mm": [
+        [
+          128.7356,
+          0.0,
+          50.0
+        ],
+        [
+          128.7356,
+          72.0,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            128.7356,
+            0.0,
+            50.0
+          ],
+          [
+            128.7356,
+            72.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            128.7356,
+            0.0,
+            25.0
+          ],
+          [
+            128.7356,
+            72.0,
+            25.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            50.0
+          ],
+          [
+            64.3678,
+            72.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            64.3678,
+            0.0,
+            25.0
+          ],
+          [
+            64.3678,
+            72.0,
+            25.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "radius",
+      "axis": "X",
+      "value_mm": 3.0,
+      "count": 6,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0009",
+        "cyl_0010",
+        "cyl_0011",
+        "cyl_0012",
+        "cyl_0013",
+        "cyl_0014"
+      ],
+      "label": "R3 (×6)"
+    },
+    {
+      "kind": "radius",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "count": 1,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0006"
+      ],
+      "label": "R3"
+    },
+    {
+      "kind": "radius",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "count": 1,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0001"
+      ],
+      "label": "R3"
+    },
+    {
+      "kind": "radius",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "count": 1,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "R3"
+    }
+  ],
+  "notes": [
+    "Positions des centres non générées en v1 pour les groupes d'axe X (v1 : perçages d'axe local Z uniquement).",
+    "Tôlerie détectée (§72) : cotes de « poche » non générées sur les plis (positions de plis au relevé manuel) ; encombrements, perçages et découpes cotés normalement.",
+    "Tôlerie (§72) : les faces de pli ne sont pas des alésages — leurs « Ø » sont convertis en rayons intérieurs (R) par pli.",
+    "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "schema": "alice_cotation_plan/1",
+  "source_drawing": "pièce test 1.SLDDRW",
+  "model_file_name": "pièce test 1",
+  "frame": {
+    "sizes_local_mm": {
+      "X": 210.0,
+      "Y": 140.0,
+      "Z": 65.0
+    },
+    "model_axes_for_local": {
+      "X": 0,
+      "Y": 2,
+      "Z": 1
+    }
+  },
+  "dimensions": [
+    {
+      "kind": "overall",
+      "axis": "X",
+      "value_mm": 210.0,
+      "view": null,
+      "entities": [],
+      "label": "210"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 30.0,
+      "designation": "Ø30",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "Ø30"
+    },
+    {
+      "kind": "position",
+      "axis": "X",
+      "value_mm": 30.0,
+      "from": "bord min X",
+      "to": "centre(s) cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "30"
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 50.0,
+      "from": "bord min Y",
+      "to": "centre(s) cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "50"
+    },
+    {
+      "kind": "slot_width",
+      "axis": "X",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8",
+      "entities": [
+        "cyl_0004",
+        "cyl_0005"
+      ],
+      "points_mm": [
+        [
+          31.0,
+          35.0,
+          -31.8796
+        ],
+        [
+          39.0,
+          35.0,
+          -31.8796
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            31.0,
+            35.0,
+            -31.8796
+          ],
+          [
+            39.0,
+            35.0,
+            -31.8796
+          ]
+        ],
+        [
+          [
+            31.0,
+            35.0,
+            -22.8796
+          ],
+          [
+            39.0,
+            35.0,
+            -22.8796
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "profile_note",
+      "axis": "X",
+      "value_mm": 0.0,
+      "view": null,
+      "entities": [],
+      "label": "UPE 140",
+      "profile_designation": "UPE 140",
+      "profile_note_text": "UPE 140"
+    }
+  ],
+  "notes": [
+    "Positions des centres non générées en v1 pour les groupes d'axe X, Y (v1 : perçages d'axe local Z uniquement).",
+    "Profilé standard « UPE 140 » (§72) : section non cotée (7 cote(s) du profilé retirée(s) anti-surcotation) — bulle Description ; seule la longueur (X) et les usinages sont cotés.",
+    "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
+  ]
+}

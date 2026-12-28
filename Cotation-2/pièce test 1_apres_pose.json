@@ -1,0 +1,92 @@
+{
+  "drawing_file_name": "pièce test 1.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 2,
+    "linear_or_diametric_value_count": 2,
+    "diametric_value_count": 0,
+    "note_count": 3,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 0,
+    "unattached_dimension_ids": [],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base<Brut d'usinage>"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 1",
+    "bounding_box_sorted_desc_mm": [
+      210.0,
+      140.0,
+      65.0
+    ],
+    "bounding_box_missing_mm": [
+      140.0,
+      65.0
+    ],
+    "cylindrical_face_count": 5,
+    "coaxial_axis_group_count": 5,
+    "unique_cylinder_diameters_mm": [
+      8.0,
+      24.0,
+      30.0
+    ],
+    "missing_cylinder_diameters_mm": [
+      24.0,
+      30.0
+    ],
+    "planar_face_count": 13,
+    "coplanar_plane_group_count": 12,
+    "sketch_relation_summary": {
+      "sgCONCENTRIC": 1,
+      "sgPERPENDICULAR": 1,
+      "sgDIAMETER": 1,
+      "sgDISTANCE": 7,
+      "sgSYMMETRIC": 1,
+      "sgOFFSET": 1
+    }
+  },
+  "findings": [
+    {
+      "severity": "info",
+      "rule": "WELDMENT_PART_DETECTED",
+      "message": "Pièce mécano-soudée (construction soudée / liste des pièces soudées) détectée : les écarts BBox/cylindres sont passés en 'warning' (règles pièce usinée non bloquantes)."
+    },
+    {
+      "severity": "warning",
+      "rule": "CYLINDER_DIAMETER_MISSING",
+      "message": "Il manque la cote du diamètre Ø30.00 mm sur le plan."
+    },
+    {
+      "severity": "info",
+      "rule": "COPLANAR_GROUPING_APPLIED",
+      "message": "13 faces planes regroupées en 12 plans coplanaires (une seule cote de hauteur couvre le groupe)."
+    },
+    {
+      "severity": "error",
+      "rule": "HOLE_POSITION_MISSING",
+      "message": "Pour l'usinage de la forme \"Enlèv. mat.-Extru.1\" il manque la profondeur Z et la position en X et en Y."
+    },
+    {
+      "severity": "error",
+      "rule": "HOLE_POSITION_MISSING",
+      "message": "Pour l'usinage de la forme \"Enlèv. mat.-Extru.2\" il manque la position en X et en Y."
+    },
+    {
+      "severity": "error",
+      "rule": "SLOT_LENGTH_MISSING",
+      "message": "Il manque la longueur de l'usinage (20.00 mm entraxe ou 28.00 mm hors-tout)."
+    }
+  ],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}
