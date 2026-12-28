@@ -2045,6 +2045,35 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     else:
         _axis_sizes = [(None, float(_sz)) for _sz in bbox_sizes]
 
+    # §81 terrain test4 : Ø100 coté une fois en coupe (axe radial Y)
+    # — l'autre axe radial d'égale étendue, sur une pièce de
+    # révolution, ne réclame pas une seconde cote identique.
+    _equiv_rad81: dict[int, int] = {}
+    if _has_xyz:
+        _present81 = {
+            _i81: _value_present(float(_xyz[_i81]),
+                                 _pinned_by_axis[_i81] + _axisless_vals)
+            for _i81 in range(3)}
+        for _grp81 in _cluster_coaxial_cylinders(
+                model_geom.get("cylindrical_faces") or []):
+            if len(_grp81) < 2:
+                continue
+            _axv81 = _grp81[0].get("axis")
+            if not (isinstance(_axv81, (list, tuple)) and len(_axv81) == 3):
+                continue
+            try:
+                _k81 = max(range(3), key=lambda _j81: abs(float(_axv81[_j81] or 0.0)))
+            except (TypeError, ValueError):
+                continue
+            if abs(float(_axv81[_k81] or 0.0)) < 0.9:
+                continue
+            _i81, _j81 = [kk for kk in range(3) if kk != _k81]
+            if abs(float(_xyz[_i81]) - float(_xyz[_j81])) <= 0.05:
+                if _present81.get(_j81) and not _present81.get(_i81):
+                    _equiv_rad81[_i81] = _j81
+                if _present81.get(_i81) and not _present81.get(_j81):
+                    _equiv_rad81[_j81] = _i81
+
     for _ax, sz_f in _axis_sizes:
         if _ax is None:
             _vals_here = dim_values_mm
@@ -2057,6 +2086,17 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 if (_sg2 := _dim_geom_segment(_dd)) is None or _sg2[0] == _ax
             ]
         if not _value_present(sz_f, _vals_here):
+            if _ax is not None and _ax in _equiv_rad81:
+                report["findings"].append({
+                    "severity": "info",
+                    "rule": "BBOX_COVERED_BY_RADIAL_EQUIVALENCE",
+                    "message": (
+                        f"Cote hors-tout {sz_f:.2f} mm couverte par la même "
+                        "cote sur l'autre axe radial (pièce de révolution : "
+                        "un seul Ø suffit)."
+                    ),
+                })
+                continue
             chain = _find_topological_chain(sz_f, _dims_here)
             if chain is not None:
                 view_key, chain_path = chain
@@ -2436,6 +2476,58 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         "message": msg,
                     })
 
+    # --- §81 terrain test2/test1 : double Ø rendu, notes dupliquées ---
+    # « ØØ4,4 » / « ØØ10 » (PNG, préfixe Ø forcé devant <MOD-DIAM>)
+    # passaient inaperçus ; les ~17 notes « UPE 140 » orphelines non
+    # plus (le jeton présent suffisait à PROFILE_NAME_MISSING).
+    _dd_seen81 = set()
+    for _d81 in dims:
+        _tps81 = _d81.get("display_text_parts") or {}
+        _txts81 = [str(_tps81.get(_k81) or "")
+                   for _k81 in ("prefix", "suffix", "callout_above", "callout_below")]
+        _ev81 = _d81.get("display_text_part_evidence") or {}
+        if isinstance(_ev81, dict):
+            for _evv81 in _ev81.values():
+                if isinstance(_evv81, dict) and isinstance(_evv81.get("text"), str):
+                    _txts81.append(_evv81["text"])
+        for _tx81 in _txts81:
+            if _tx81.count("Ø") + _tx81.count("<MOD-DIAM>") > 1:
+                _v81 = _dim_value_mm(_d81)
+                _cle81 = (_d81.get("view"), _v81)
+                if _cle81 in _dd_seen81:
+                    break
+                _dd_seen81.add(_cle81)
+                report["findings"].append({
+                    "severity": "error", "rule": "DOUBLE_DIAMETER_SYMBOL",
+                    "message": (
+                        f"Cote en double Ø (« {_tx81.strip()} »)"
+                        + (f" sur {_v81:.2f} mm" if _v81 is not None else "")
+                        + f" dans « {_d81.get('view') or '?'} » : préfixe "
+                        "Ø superflu devant le symbole diamètre de SolidWorks."
+                    ),
+                })
+                break
+    _notes81: dict = {}
+    for _n81 in notes:
+        if not isinstance(_n81, dict):
+            continue
+        _tx81 = " ".join(str(_n81.get("text") or "").split())
+        if not _tx81:
+            continue
+        _cle81 = (_tx81.casefold(), str(_n81.get("view") or ""))
+        _notes81.setdefault(_cle81, [0, _tx81])
+        _notes81[_cle81][0] += 1
+    for (_ct81, _vue81), (_nb81, _tx81) in sorted(_notes81.items()):
+        if _nb81 >= 2 and len(_tx81) >= 2:
+            report["findings"].append({
+                "severity": "warning", "rule": "DUPLICATE_NOTE_TEXT",
+                "message": (
+                    f"Note « {_tx81} » répétée {_nb81} fois dans "
+                    f"« {_vue81 or '?'} » : doublons à supprimer "
+                    "(une seule note rattachée à la pièce)."
+                ),
+            })
+
     # --- Lot probe 2-4 : filetages du modèle, chanfreins, rayons, axe ---
     # Dormant without the new probe evidence (old extractions, corpus):
     # model_cosmetic_threads / conical_faces / toroidal_faces absent and
@@ -2538,11 +2630,22 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 _rref_c = _cone.get("reference_radius_mm")
                 _ha2_c = _cone.get("half_angle_rad")
                 if isinstance(_rref_c, (int, float)) and isinstance(_ha2_c, (int, float)) and _ha2_c > 0:
-                    _mouth_c = 2.0 * (float(_rref_c) + _leg * math.tan(float(_ha2_c)))
+                    # §81 : embouchure = petit OU grand rayon de la
+                    # bande (boîte transverse) selon externe/interne —
+                    # l'ancien calcul unique r_ref + jambe*tan valait
+                    # Ø7,6 pour le chanfrein Ø4,4 externe du test2.
+                    _mouths_c = [2.0 * (float(_rref_c) + _leg * math.tan(float(_ha2_c)))]
+                    if len(_box) == 3:
+                        _trans_c = [float(_box[_kk]) for _kk in range(3) if _kk != _adom]
+                        if _trans_c and max(_trans_c) > 0:
+                            _rmax_c = max(_trans_c) / 2.0
+                            _rmin_c = max(0.0, _rmax_c - _leg * math.tan(float(_ha2_c)))
+                            _mouths_c += [2.0 * _rmin_c, 2.0 * _rmax_c]
                     _ang_c = math.degrees(float(_ha2_c))
                     for _d in dims:
                         _v_c = _dim_value_mm(_d)
-                        if _v_c is None or abs(float(_v_c) - _mouth_c) > TOL_MM:
+                        if _v_c is None or not any(
+                                abs(float(_v_c) - _mm_c) <= TOL_MM for _mm_c in _mouths_c):
                             continue
                         _tp_c = _d.get("display_text_parts") or {}
                         _joined_c = " ".join(str(_tp_c.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
@@ -4012,6 +4115,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     # Faces planes référencées par des cotes (adjacent_faces non
     # cylindriques) : index dans planar_faces -> valeurs des cotes.
     _pln_refs54: dict[int, list[float]] = {}
+    _pln_ref54_dims: dict[int, list] = {}  # §81 : objets cotes (notation)
     for _d54 in dims:
         if _d54.get("diametric") or _d54.get("dimension_type_code") in (3, 4, 5):
             continue
@@ -4026,6 +4130,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     _pln_refs54.setdefault(
                         int(_adj54["adjacent_face_index"]), []
                     ).append(float(_v54r))
+                    _pln_ref54_dims.setdefault(
+                        int(_adj54["adjacent_face_index"]), []
+                    ).append(_d54)  # §81
 
     # Libellés d'axes LOCAUX (X = plus grande dimension bbox) pour les
     # messages §54 — jamais les axes modèle bruts.
@@ -4199,19 +4306,67 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             # sur son axe, ou cote angulaire de l'angle, ou cote rattachée
             # à la face du chanfrein avec la valeur d'une jambe) — une
             # largeur de rainure du même nombre ne suffit plus (§56).
-            _couv54 = _lin54_present(_lega54, _a54) and (
-                _lin54_present(_legb54, _b54)
-                or any(abs(_av54 - _ang54) <= 0.6 for _av54 in _angles54)
-                or any(
-                    abs(_rv54 - _lega54) <= TOL_MM
-                    or abs(_rv54 - _legb54) <= TOL_MM
-                    for _rv54 in _pln_refs54.get(_plidx54, ())
-                )
+            # §81 terrain test3 : la jambe seule (« 10 » nu, sans angle
+            # ni préfixe C) passait pour couverte — l'atelier ne peut
+            # pas fabriquer un chanfrein ainsi noté : il faut en plus
+            # la jambe b, un angle, ou une notation « C<jambe> » /
+            # « <jambe> × <angle>° » dans le texte de la cote rattachée.
+            _jambe54 = _lin54_present(_lega54, _a54) or any(
+                abs(_rv54 - _lega54) <= TOL_MM
+                or abs(_rv54 - _legb54) <= TOL_MM
+                for _rv54 in _pln_refs54.get(_plidx54, ())
             )
+            _angle54 = any(abs(_av54 - _ang54) <= 0.6 for _av54 in _angles54)
+            _not54 = False
+            # §81 : notation cherchée sur TOUTES les cotes de valeur
+            # jambe (les rattachements face sont souvent absents des
+            # extractions), textes lus = parties + preuves du probe.
+            # Limite relevé : le probe ne lit pas le texte entier
+            # (partie 0) — un « ×45° » en valeur surchargée reste
+            # invisible (plan de référence test3 : « 10 ×45° » au PNG,
+            # absent du JSON) : d'où le maintien de la couverture par
+            # les deux jambes en pool sans axe (§56).
+            _cands54 = list(_pln_ref54_dims.get(_plidx54, ()))
+            for _dd54 in dims:
+                _vv54 = _dim_value_mm(_dd54)
+                if _vv54 is not None and (
+                        abs(float(_vv54) - _lega54) <= TOL_MM
+                        or abs(float(_vv54) - _legb54) <= TOL_MM):
+                    if _dd54 not in _cands54:
+                        _cands54.append(_dd54)
+            for _dd54 in _cands54:
+                _tp54 = _dd54.get("display_text_parts") or {}
+                _jt54 = " ".join(str(_tp54.get(_k54) or "")
+                                 for _k54 in ("prefix", "suffix",
+                                              "callout_above", "callout_below"))
+                _ev54 = _dd54.get("display_text_part_evidence") or {}
+                if isinstance(_ev54, dict):
+                    for _evv54 in _ev54.values():
+                        if isinstance(_evv54, dict) and isinstance(_evv54.get("text"), str):
+                            _jt54 += " " + _evv54["text"]
+                if re.search(r"C\s*\d", _jt54):
+                    _not54 = True
+                    break
+                for _m54 in re.finditer(r"(\d+(?:[.,]\d+)?)\s*°", _jt54):
+                    if abs(float(_m54.group(1).replace(",", ".")) - _ang54) <= 0.6:
+                        _not54 = True
+                        break
+                if _not54:
+                    break
+            _couv54 = _jambe54 and (
+                _lin54_present(_legb54, _b54) or _angle54 or _not54)
             if not _couv54:
+                if _jambe54:
+                    _msg54 = (
+                        f"Chanfrein d'angle mal noté : jambe {_lega54:.2f} mm "
+                        f"seule, sans angle ni préfixe « C » — noter "
+                        f"« C{_lega54:g} × {_ang54:.0f}° » "
+                        f"(en {_ax54(_a54)} et {_ax54(_b54)}).")
+                else:
+                    _msg54 = f"Il manque la cote du chanfrein d'angle : {_lega54:.2f} mm \u00d7 {_ang54:.2f}\u00b0 (en {_ax54(_a54)} et {_ax54(_b54)})"
                 report["findings"].append({
                     "severity": "error", "rule": "FLAT_CHAMFER_MISSING",
-                    "message": f"Il manque la cote du chanfrein d'angle : {_lega54:.2f} mm \u00d7 {_ang54:.2f}\u00b0 (en {_ax54(_a54)} et {_ax54(_b54)})",
+                    "message": _msg54,
                 })
 
         # --- Épaulements ------------------------------------------------------

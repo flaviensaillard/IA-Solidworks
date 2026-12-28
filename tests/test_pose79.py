@@ -51,8 +51,13 @@ if _SRC_OK:
     p2 = cplan.build_cotation_plan(charge_src("pièce test 2"))
     assert p2["type_piece"] == "tournage", p2.get("type_piece")
     ov2 = {o["axis"]: o for o in p2["dimensions"] if o["kind"] == "overall"}
-    assert ov2["Y"].get("texte_all") == "Ø15" and ov2["Z"].get("texte_all") == "Ø15", ov2
+    # §81 : UN seul overall radial en tournage (Y et Z = même Ø15,
+    # anti-redondance terrain test2) — le Ø est porté par celui gardé.
+    assert set(ov2) == {"X", "Y"}, ov2
+    assert ov2["Y"].get("texte_all") == "Ø15", ov2
     assert ov2["X"].get("texte_all") is None, "l'axial ne porte jamais le Ø"
+    _ch2 = [d for d in p2["dimensions"] if d["kind"] == "chamfer"]
+    assert _ch2 and _ch2[0]["label"] == "Ø4.4 × 45°", _ch2  # §81 : embouchure externe (Ø7.6 faux avant)
 
     p3 = cplan.build_cotation_plan(charge_src("pièce test 3"))
     assert p3["type_piece"] == "fraisage", p3.get("type_piece")  # §80 (ex-prismatique)
@@ -101,7 +106,10 @@ print("nettoyage §79 : parties 0..7 OK")
 _src_pose = open(os.path.join(_RAC, "cotation_pose.py"), encoding="utf-8").read()
 assert '"sheet_flange"' in _src_pose, "sheet_flange absent du dispatch"
 assert 'elif kind == "sheet_note":' in _src_pose, "branche sheet_note absente"
-assert "centre_vue=True" in _src_pose, "bulle centre_vue absente"
+# §81 : la bulle n'est plus créée en centre_vue flottant (§79) mais en
+# mode strict ancré + dédoublonnage des notes préexistantes.
+assert "_nettoie_notes_doublons(model, _des72, journal)" in _src_pose, "dédoublonnage notes §81 absent"
+assert "_verifie_diam_unique" in _src_pose, "vérification Ø §81 absente"
 assert "[pose] type de pièce" in _src_pose, "journal type de pièce absent (§80)"
 print("dispatch §79 : sheet_flange/sheet_note OK")
 

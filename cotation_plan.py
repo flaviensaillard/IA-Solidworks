@@ -478,11 +478,42 @@ def build_cotation_plan(data: dict) -> dict:
         axial = sum(abs(axe[i]) * float(box[i] or 0.0) for i in range(3))
         est_chanfrein = "chamfer" in src_type.lower() or abs(angle_deg - 45.0) <= 2.0
         if est_chanfrein:
-            d_ouv = 2.0 * (float(r_ref) + axial * math.tan(float(demi)))
+            # §81 terrain test2/test4 : Ø d'embouchure = PETIT rayon de
+            # la bande conique pour un chanfrein externe (base sur le
+            # cylindre adjacent au rayon max de la boîte), GRAND rayon
+            # pour un chanfrein interne (base sur l'alésage au rayon
+            # min). Avant : r_ref + boîte*tan(45°) = Ø7,6 pour le
+            # chanfrein Ø4,4 du test2 (r_ref est au plan de la base Ø6).
+            _tan81 = math.tan(float(demi))
+            _ad81 = max(range(3), key=lambda _k81: abs(axe[_k81]))
+            _trans81 = [float(box[_k81] or 0.0) for _k81 in range(3) if _k81 != _ad81]
+            if _trans81 and max(_trans81) > 0.05:
+                _rmax81 = max(_trans81) / 2.0
+            else:
+                _rmax81 = float(r_ref) + axial * _tan81
+            _rmin81 = max(0.0, _rmax81 - axial * _tan81)
+            _mont81 = _mo81 = False
+            for _fc81 in cylindres:
+                _rc81 = _fc81.get("radius_mm")
+                if not isinstance(_rc81, (int, float)) and isinstance(_fc81.get("diameter_mm"), (int, float)):
+                    _rc81 = float(_fc81["diameter_mm"]) / 2.0
+                if not isinstance(_rc81, (int, float)):
+                    continue
+                _axc81 = _norme(_vec3(_fc81.get("axis")) or (0.0, 0.0, 0.0))
+                if _axc81 is None or abs(_dot(_axc81, axe)) < 0.999:
+                    continue
+                if abs(float(_rc81) - _rmax81) <= 0.06:
+                    _mont81 = True
+                elif abs(float(_rc81) - _rmin81) <= 0.06:
+                    _mo81 = True
+            _interne81 = bool(_mo81 and not _mont81)
+            d_ouv = 2.0 * (_rmax81 if _interne81 else _rmin81)
+            if d_ouv <= 0.05:
+                d_ouv = 2.0 * float(r_ref)
             dimensions.append({
                 "kind": "chamfer", "axis": axe_local_dom(axe),
                 "value_mm": round(d_ouv, 4), "angle_deg": round(angle_deg, 3),
-                "axial_mm": round(axial, 4),
+                "axial_mm": round(axial, 4), "leg_mm": round(axial, 4),  # §81
                 "designation": f"Ø{_fmt(d_ouv)} × {_fmt(angle_deg)}°",
                 "view": None, "entities": [cone.get("face_id")],
                 "label": f"Ø{_fmt_cote(d_ouv)} × {_fmt_cote(angle_deg)}°",
@@ -1843,6 +1874,62 @@ def build_cotation_plan(data: dict) -> dict:
             "de pli en note sur le plan, longueurs de bride jusqu'à la "
             "tangente du pli ; positions sur axes de plis et épaulements "
             "retirés (références inutilisables en atelier).")
+
+    # --- §81 : anti-redondances du plan (terrain test2/test4) ------------
+    # Encombrements radiaux en tournage : deux étendues radiales égales
+    # = le MÊME diamètre coté deux fois (« Ø15 » en Y et Z test2,
+    # « 100 » en X et Y test4) — une seule cote (l'analyseur reconnaît
+    # l'équivalence radiale, §81 analyseur).
+    if _tourne57 and _A57 is not None:
+        _ax_loc81 = local_of_model[_A57]
+        _rad81: dict = {}
+        _garde81 = []
+        for _d81 in dimensions:
+            if _d81.get("kind") == "overall" and _d81.get("axis") != _ax_loc81:
+                _cle81 = round(float(_d81.get("value_mm") or 0.0), 2)
+                if _cle81 in _rad81:
+                    # §81 : le Ø (« Ø100 » tournage) est porté par la
+                    # cote RETIRÉE -> le transférer à la cote gardée.
+                    _gardee81 = _rad81[_cle81]
+                    if _d81.get("texte_all") and not _gardee81.get("texte_all"):
+                        _gardee81["texte_all"] = _d81["texte_all"]
+                        _gardee81["label"] = _d81.get("label") or _gardee81.get("label")
+                    notes.append(
+                        f"Encombrement radial {_d81.get('axis')} "
+                        f"{_fmt_cote(_cle81)} retiré (§81) : même diamètre "
+                        f"que l'encombrement {_rad81[_cle81].get('axis')} en tournage "
+                        "(anti-redondance).")
+                    continue
+                _rad81[_cle81] = _d81  # (dict gardé : transfert Ø §81)
+            _garde81.append(_d81)
+        dimensions = _garde81
+    # Rainures de même largeur : une cote ×N (test4 : 8 rainures « 8 »).
+    # Espacements identiques sur le même axe : une cote ×N (test4 :
+    # « 12 » et « 12,749 » répétés sur le motif de perçages).
+    for _kinds81, _par_axe81 in ((("slot_width",), False),
+                                 (("spacing",), True)):
+        _groupes81: dict = {}
+        _garde81 = []
+        for _d81 in dimensions:
+            if _d81.get("kind") in _kinds81:
+                _cle81 = ((round(float(_d81.get("value_mm") or 0.0), 3), _d81.get("axis"))
+                          if _par_axe81 else
+                          round(float(_d81.get("value_mm") or 0.0), 3))
+                if _cle81 in _groupes81:
+                    _t81 = _groupes81[_cle81]
+                    _t81["count"] = int(_t81.get("count") or 1) + 1
+                    for _e81 in (_d81.get("entities") or []):
+                        if _e81 not in (_t81.get("entities") or []):
+                            _t81.setdefault("entities", []).append(_e81)
+                    continue
+                _d81 = dict(_d81)
+                _d81["count"] = 1
+                _groupes81[_cle81] = _d81
+            _garde81.append(_d81)
+        for _t81 in _groupes81.values():
+            if int(_t81.get("count") or 1) > 1:
+                _t81["label"] = f"{_t81.get('label')} (×{_t81['count']})"
+        dimensions = _garde81
 
     notes.append("Vue de pose de chaque cote : à déterminer en session "
                  "SolidWorks (matrices modèle→vue absentes des JSON d'extraction).")

@@ -323,6 +323,17 @@ def _est_com_mort(exc) -> bool:
     return ("-2147023174" in t or "-2147023170" in t or "RPC" in t)
 
 
+def _est_com_serveur(exc) -> bool:
+    """Rejet serveur COM transitoire (DISP_E_EXCEPTION, terrain test4
+    §81 : « Le serveur a généré une exception » sur SelectByID2 dès les
+    chanfreins, puis presque chaque sélection). Distinct d'un COM mort :
+    un retry après pause/clear passe souvent ; deux rejets d'affilée =
+    session wedgée -> arrêt propre (_ComMort)."""
+    t = str(exc or "")
+    return ("-2147417851" in t or "serveur a généré une exception" in t
+            or "-2147418111" in t or "call rejected" in t.lower())
+
+
 def _flag_members(obj, *noms):
     """Marque des methodes sur un dispatch tardif (SolidworksMCP/Millwright)."""
     flag = getattr(obj, "_FlagAsMethod", None)
@@ -808,6 +819,30 @@ def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False):
         except Exception as exc:
             if _est_com_mort(exc):
                 raise _ComMort(f"{kind}: {exc}")
+            if _est_com_serveur(exc):
+                # §81 terrain test4 : pause + clear + UN retry sur le
+                # même type ; second rejet serveur d'affilée = session
+                # wedgée (toutes les cotes suivantes échouaient) ->
+                # arrêt propre, jamais de martelage.
+                _pause(0.75)
+                try:
+                    _clear(model)
+                except Exception:
+                    pass
+                try:
+                    res = ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
+                                          bool(append), 0, _callout_vide(), 0)
+                except Exception as exc2:
+                    if _est_com_mort(exc2) or _est_com_serveur(exc2):
+                        raise _ComMort(
+                            f"{kind} rejeté deux fois par le serveur COM "
+                            f"({exc2}) — arrêt §81")
+                    details.append(f"{kind}: {type(exc2).__name__} {str(exc2)[:60]}")
+                    continue
+                if res:
+                    return True, ""
+                details.append(f"{kind}: False (après rejet serveur)")
+                continue
             details.append(f"{kind}: {type(exc).__name__} {str(exc)[:60]}")
             continue
         if res:
@@ -1418,6 +1453,93 @@ def _texte_all_nettoye(texte_all, attendu_mm):
     return texte_all
 
 
+def _lire_textes_cote(cree):
+    """(texte entier, préfixe, suffixe) d'une cote fraîchement créée."""
+    disp = _late(cree)
+    if disp is None:
+        return "", "", ""
+    _flag_members(disp, "GetText")
+
+    def _g(i):
+        try:
+            return disp.GetText(i) or ""
+        except Exception:
+            return ""
+
+    return _g(0), _g(1), _g(2)
+
+
+def _nb_diam_rendus(texte) -> int:
+    """Symboles Ø EFFECTIVEMENT rendus par un texte de cote : « Ø »
+    littéral + jetons <MOD-DIAM> (chacun rend un Ø). « Ø<MOD-DIAM> »
+    (préfixe Ø forcé devant le jeton, terrain test2) en compte 2."""
+    t = str(texte or "")
+    return t.count("Ø") + t.count("<MOD-DIAM>")
+
+
+def _verifie_diam_unique(cree, attendu_mm, imposer: bool = False) -> str:
+    """§81 terrain test2 : « ØØ4,4 » / « ØØ10 » sur le PNG et « 15 »
+    muet pour l'encombrement Ø15 — le texte est RELU après pose et
+    corrigé (détail journal seulement si une correction a tenu à la
+    relecture, philosophie §63). imposer=True : Ø VOULU par le plan
+    (encombrement radial tournage) — l'ajouter s'il manque."""
+    if cree is None:
+        return ""
+    try:
+        disp = _late(cree)
+        _flag_members(disp, "GetText", "SetText")
+        _tout, _pfx, _sfx = _lire_textes_cote(cree)
+        _n = _nb_diam_rendus(_tout) or _nb_diam_rendus(_pfx)
+        if _n == 1:
+            return ""
+        if _n > 1:
+            # (a) préfixe « Ø » superflu devant <MOD-DIAM> : on le
+            # retire, SW rend son propre Ø — terrain test2 ØØ4,4.
+            if "Ø" in _pfx and "<MOD-DIAM>" in _tout:
+                try:
+                    disp.SetText(1, "")
+                except Exception:
+                    pass
+                _tout, _pfx, _sfx = _lire_textes_cote(cree)
+                if _nb_diam_rendus(_tout) == 1:
+                    return " ; double Ø retiré (préfixe superflu, relu)"
+            # (b) texte entier littéral à un seul Ø (suffixe gardé).
+            if attendu_mm is not None:
+                _lit = "Ø" + _fmt_val(attendu_mm).replace(".", ",")
+                if _sfx and "°" in str(_sfx):
+                    _lit += str(_sfx)
+                try:
+                    disp.SetText(0, _lit)
+                except Exception:
+                    pass
+                _tout, _pfx, _sfx = _lire_textes_cote(cree)
+                if _nb_diam_rendus(_tout) == 1:
+                    return " ; Ø unique forcé (texte littéral relu)"
+            return " ; ØØ parasite NON retiré (à corriger à la main)"
+        # _n == 0 : aucun Ø rendu
+        if imposer:
+            try:
+                disp.SetText(1, "Ø")
+            except Exception:
+                pass
+            _tout, _pfx, _sfx = _lire_textes_cote(cree)
+            if _nb_diam_rendus(_tout or _pfx) == 1:
+                return " ; Ø ajouté (préfixe relu)"
+            if attendu_mm is not None:
+                _lit = "Ø" + _fmt_val(attendu_mm).replace(".", ",")
+                try:
+                    disp.SetText(0, _lit)
+                except Exception:
+                    pass
+                _tout, _pfx, _sfx = _lire_textes_cote(cree)
+                if _nb_diam_rendus(_tout) == 1:
+                    return " ; Ø unique forcé (texte littéral relu)"
+            return " ; Ø voulu NON ajouté (à corriger à la main)"
+        return ""
+    except Exception:
+        return ""
+
+
 def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
     """§79 : vraie cote de chanfrein SolidWorks (swChamferDimension=10
     via IModelDocExtension.AddSpecificDimension) — demande
@@ -1445,7 +1567,22 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
             return False, ""
         _tan = (math.tan(float(_half))
                 if isinstance(_half, (int, float)) and _half else 0.0)
-        _r_grand = float(_r_ref) + _boxax * _tan
+        # §81 terrain test2 : rayon d'embouchure = Ø du plan (§81 :
+        # petit rayon de la bande pour un chanfrein externe) ; à
+        # défaut petit rayon de la boîte transverse. Avant :
+        # r_ref + boîte*tan dépassait tout diamètre réel (Ø7,6 pour
+        # le chanfrein Ø4,4 — points de sélection hors face).
+        _rmax_b79 = float(_r_ref)
+        if len(_box) == 3:
+            _trans79 = [float(_box[kk]) for kk in range(3) if kk != _ax]
+            if _trans79 and max(_trans79) > 0:
+                _rmax_b79 = max(_trans79) / 2.0
+        _rmin_b79 = max(0.0, _rmax_b79 - _boxax * _tan)
+        _val_ch79 = cote.get("value_mm") if isinstance(cote, dict) else None
+        _r_grand = (float(_val_ch79) / 2.0
+                    if isinstance(_val_ch79, (int, float)) and float(_val_ch79) > 0
+                    else _rmin_b79)
+        _r_autre79 = _rmin_b79 + _rmax_b79 - float(_r_ref)
         _s_org = _dot(_o, _a)
         _sens = (1.0 if (_dot(bbox_max, _a) - _s_org)
                  <= (_s_org - _dot(bbox_min, _a)) else -1.0)
@@ -1463,9 +1600,9 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
                          for k in range(3))
 
         _p_chamf = _pt79(_boxax / 2.0,
-                         float(_r_ref) + (_boxax / 2.0) * _tan)
+                         (float(_r_ref) + _r_autre79) / 2.0)  # §81 : milieu de bande relu
         _p_lead1 = _pt79(-min(1.0, _boxax * 0.5 + 0.3), float(_r_ref))
-        _p_lead2 = _pt79(_boxax, _r_grand + min(1.0, max(0.3, _r_grand)))
+        _p_lead2 = _pt79(_boxax, _r_autre79 + min(1.0, max(0.3, _r_autre79)))  # §81
         _f_chamf = vers_feuille(vue, _p_chamf)
         _f_axe = vers_feuille(vue, _pt79(0.0, 0.0))
         if _f_chamf is None or _f_axe is None:
@@ -1477,7 +1614,7 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
             _dx, _dy, _ln = 0.0, 1.0, 1.0
         _tx = float(_f_chamf[0]) + 0.012 * _dx / _ln
         _ty = float(_f_chamf[1]) + 0.012 * _dy / _ln
-        _attendus79 = (_boxax, abs(_r_grand - float(_r_ref)), 2.0 * _r_grand)
+        _attendus79 = (_boxax, abs(_r_autre79 - float(_r_ref)), 2.0 * _r_grand)  # §81
         for _p_lead in (_p_lead1, _p_lead2):
             _f_lead = vers_feuille(vue, _p_lead)
             if _f_lead is None:
@@ -1505,7 +1642,15 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
             try:
                 _dd79 = _ext79.AddSpecificDimension(
                     float(_tx), float(_ty), 0.0, 10, _byref_int(0))
+            except _ComMort:
+                raise
             except Exception:
+                # §81 quarantaine : l'essai natif peut laisser la
+                # session en commande active (terrain test4 : cascade
+                # com_error dès les chanfreins) — clear + pause avant
+                # tout repli, jamais d'enchaînement à chaud.
+                _clear(model)
+                _pause(0.75)
                 continue
             if _dd79 is None:
                 continue
@@ -1520,12 +1665,15 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
                 _clear(model)
                 _pause(0.25)
                 continue
+            _clear(model)  # §81 : sélection libérée avant retour
             _pause(0.25)
             _det79 = "cote de chanfrein native (AddSpecificDimension)"
             if _val79 is not None:
                 _det79 += f", {float(_val79):.2f} mm relue"
             return True, _det79
         return False, ""
+    except _ComMort:
+        raise  # §81 : un COM serveur wedgé ne se déguise pas en repli
     except Exception:
         return False, ""
 
@@ -1702,10 +1850,26 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         if not ok_crea:
             dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
             continue
+        # §81 : intention Ø explicite de l'appelant (texte_all « Ø15 »
+        # tournage, préfixe « Ø » des Ø en profil) — capturée AVANT le
+        # nettoyage §79 qui retire le texte_all redondant : §79 se
+        # contredisait (« Ø15 » voulu, retiré, puis traqué comme
+        # parasite ; ØØ4,4/ØØ10 jamais relus, terrain test2).
+        _veut_diam81 = bool(
+            (texte_all and str(texte_all).strip().startswith("Ø"))
+            or (texte_prefix and str(texte_prefix).strip() == "Ø"))
         texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
         if texte_all or texte_prefix or texte_suffix:
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all):
                 detail_crea += " ; texte de cote posé"
+            if _veut_diam81:
+                detail_crea += _verifie_diam_unique(cree, attendu_mm)
+        elif kind in _KINDS_SANS_PREFIXE and _veut_diam81:
+            # §81 : Ø VOULU par le plan (encombrement radial tournage
+            # « Ø15 » §79, retiré par _texte_all_nettoye) — on l'impose
+            # et on le RELIT au lieu de le traquer comme parasite
+            # (terrain test2 : « 15 » muet au PNG).
+            detail_crea += _verifie_diam_unique(cree, attendu_mm, imposer=True)
         elif kind in _KINDS_SANS_PREFIXE:
             # Préfixe Ø parasite (§60/§61 terrain : SetText(1, "")
             # seul est RÉGÉNÉRÉ par SW au rechargement — le Ø était
@@ -1856,18 +2020,110 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
             _flag_members(an, "SetPosition", "GetPosition")
             an.SetPosition(float(nx), float(ny), 0.0)
             if not centre_vue:
+                _pr77 = None
                 try:
                     _pr77 = an.GetPosition()
-                    if _pr77 is not None and len(_pr77) >= 2:
-                        if (abs(float(_pr77[0]) - float(nx)) > 0.02
-                                or abs(float(_pr77[1]) - float(ny)) > 0.02):
-                            return False
                 except Exception:
-                    pass
+                    _pr77 = None
+                if _pr77 is not None and len(_pr77) >= 2:
+                    _div77 = (abs(float(_pr77[0]) - float(nx)) > 0.02
+                              or abs(float(_pr77[1]) - float(ny)) > 0.02)
+                    _hors77 = False
+                    if not _div77 and outline and len(outline) >= 4:
+                        # §81 : position relue DANS le contour de la vue
+                        # (terrain test1 : notes « posées » éparpillées
+                        # sur toute la feuille, jamais rattachées).
+                        _px77, _py77 = float(_pr77[0]) * 1000.0, float(_pr77[1]) * 1000.0
+                        _hors77 = not (
+                            float(outline[0]) - 5.0 <= _px77 <= float(outline[2]) + 5.0
+                            and float(outline[1]) - 5.0 <= _py77 <= float(outline[3]) + 5.0)
+                    if _div77 or _hors77:
+                        # §81 : la note d'essai est SUPPRIMÉE — avant, elle
+                        # restait sur le plan à chaque run (17 « UPE 140 »
+                        # orphelines au PNG test1 du lot §81).
+                        _supprime_annotation(model, an)
+                        return False
     except Exception:
+        if not centre_vue:
+            try:
+                _supprime_annotation(model, _late(note).GetAnnotation())
+            except Exception:
+                pass
         return bool(centre_vue)  # §79 : en centre_vue la note est déjà visible
     _pause(0.25)
     return True
+
+
+def _supprime_annotation(model, an) -> bool:
+    """Supprime une annotation (note) : Select2 puis DeleteSelection2
+    (pattern nettoyage_cotes §70). Best-effort : False si illisible."""
+    if an is None:
+        return False
+    try:
+        model_l = _late(model)
+        ext, _e = _com_get(model_l, "Extension")
+        if ext is None:
+            return False
+        ext = _late(ext)
+        _flag_members(ext, "DeleteSelection2")
+        _clear(model)
+        _pause(0.25)
+        an_l = _late(an)
+        _flag_members(an_l, "Select2")
+        if an_l.Select2(False, 0) and (_nb_selectionnes(model) or 0) >= 1:
+            _pause(0.25)
+            ok = bool(ext.DeleteSelection2(0))
+            _clear(model)
+            _pause(0.25)
+            return ok
+    except Exception:
+        pass
+    return False
+
+
+def _nettoie_notes_doublons(model, texte, journal) -> int:
+    """§81 terrain test1 : avant de poser la bulle/note, supprime les
+    notes de même texte déjà sur le plan (accumulation des runs et des
+    essais échoués §77/§79 : 17 « UPE 140 » orphelines). La première
+    occurrence est conservée. Retourne le nombre supprimé."""
+    _cible = " ".join(str(texte or "").split()).casefold()
+    if not _cible:
+        return 0
+    try:
+        vues_n, _err_n = _vues_plan(model)
+    except Exception:
+        return 0
+    trouvees = []
+    for _v in vues_n or []:
+        _obj = _v.get("objet") if isinstance(_v, dict) else None
+        if _obj is None:
+            continue
+        brut, _e2 = _com_get(_obj, "GetAnnotations")
+        for _an in _items(brut):
+            try:
+                _tp, _e3 = _com_get(_an, "GetType")
+                if _tp is not None and int(_tp) != 6:  # 6 = swNote
+                    continue
+            except Exception:
+                pass
+            _txt = ""
+            _spec, _e4 = _com_get(_an, "GetSpecificAnnotation")
+            if _spec is not None:
+                _txt, _e5 = _com_get(_spec, "GetText")
+            if not _txt:
+                _txt, _e5 = _com_get(_an, "GetText")
+            if " ".join(str(_txt or "").split()).casefold() == _cible:
+                trouvees.append(_an)
+    _suppr = 0
+    for _an in trouvees[1:]:
+        if _supprime_annotation(model, _an):
+            _suppr += 1
+    if _suppr:
+        journal.append(
+            f"[nettoyées] {_suppr} note(s) « {texte} » en double supprimée(s) "
+            "avant pose (une seule conservée, §81)")
+    return _suppr
+
 
 def _faces_par_id(extraction: dict) -> dict:
     mg = extraction.get("model_geometry_evidence") or {}
@@ -1918,6 +2174,32 @@ def _points_sur_cercle(face, rayon: float):
         pts.append(tuple(float(origine[i]) + float(rayon) * (a * u[i] + b * v[i])
                          for i in range(3)))
     return pts
+
+
+def _points_profil_depuis_face(face, rayon: float):
+    """§81 : paires de génératrices opposées d'un cylindre (centre ±
+    rayon·w) pour les vues de profil — repli Ø de face quand la vue
+    de face reste muette (terrain test1 : Ø30 de l'âme du profilé,
+    8 points de cercle refusés dans la vue principale)."""
+    origine = face.get("origin_mm") if face else None
+    axe = _unitaire(face.get("axis")) if face and face.get("axis") else None
+    u = vecteur_perpendiculaire(axe) if axe else None
+    if origine is None or u is None or axe is None or rayon is None:
+        return []
+    v = _unitaire((axe[1] * u[2] - axe[2] * u[1],
+                   axe[2] * u[0] - axe[0] * u[2],
+                   axe[0] * u[1] - axe[1] * u[0]))
+    if v is None:
+        return []
+    c = [float(x) for x in origine]
+    r = float(rayon)
+    d = 0.7071067811865476
+    paires = []
+    for w in (u, v, (u[0] * d + v[0] * d, u[1] * d + v[1] * d, u[2] * d + v[2] * d),
+              (u[0] * d - v[0] * d, u[1] * d - v[1] * d, u[2] * d - v[2] * d)):
+        paires.append([tuple(c[k] + r * w[k] for k in range(3)),
+                       tuple(c[k] - r * w[k] for k in range(3))])
+    return paires
 
 
 def _rayon_face(face):
@@ -2153,6 +2435,18 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             variantes=[[p] for p in pts_cercle],
                             appel_percage=_appel_d61,
                             journaliser=not _a_profil or not _vues_prof)
+                if not _pose_ok and not _a_profil:
+                    # §81 terrain test1 : Ø de face sans aucun point de
+                    # profil au plan — synthèse des génératrices et
+                    # vues de profil (coupes d'abord).
+                    _syn81 = _points_profil_depuis_face(
+                        face, float(cote["value_mm"]) / 2.0)
+                    if _syn81:
+                        _pts_profil = _syn81
+                        _a_profil = True
+                        _vues_prof = sorted(
+                            _vues_prof,
+                            key=lambda _v81: 0 if _est_coupe(_v81) else 1)
                 if not _pose_ok and _a_profil and _vues_prof:
                     # D'abord le Ø en un point sur l'arête circulaire
                     # (§62 : la paire sur le même cercle d'épaulement
@@ -2345,14 +2639,22 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 _box_c = face.get("face_box_size_mm") or []
                 _ax_c = max(range(3), key=lambda kk: abs(_a_c[kk]))
                 _boxax_c = float(_box_c[_ax_c]) if len(_box_c) == 3 and isinstance(_box_c[_ax_c], (int, float)) else 0.0
-                # Grande extrémité (diamètre d'embouchure) : station
-                # décalée de la boîte axiale vers l'extrême de la pièce ;
-                # rayon = r_ref + boîte axiale * tan(demi-angle) (§59).
+                # §81 : embouchure = rayon du Ø du plan (corrigé §81 :
+                # petit rayon de la bande pour un chanfrein externe —
+                # avant, r_ref + boîte*tan donnait Ø7,6 au lieu de
+                # Ø4,4 terrain test2). Station : plan de l'origine si
+                # r_ref y est déjà l'embouchure, sinon autre extrémité.
                 _s_org = _dot([float(x) for x in origine], _a_c)
-                _sens_c = 1.0 if (_dot(bbox_max, _a_c) - _s_org) <= (_s_org - _dot(bbox_min, _a_c)) else -1.0
-                _station_c = tuple(float(origine[k]) + _sens_c * _boxax_c * _a_c[k] for k in range(3))
-                _r_grand = float(r_ref) + (_boxax_c * math.tan(float(_half_c))
-                                           if isinstance(_half_c, (int, float)) and _half_c else 0.0)
+                _val_mouth_c = cote.get("value_mm")
+                _r_grand = (float(_val_mouth_c) / 2.0
+                            if isinstance(_val_mouth_c, (int, float))
+                            and float(_val_mouth_c) > 0
+                            else float(r_ref))
+                if abs(float(r_ref) - _r_grand) <= 0.06:
+                    _station_c = tuple(float(x) for x in origine)
+                else:
+                    _sens_c = 1.0 if (_dot(bbox_max, _a_c) - _s_org) <= (_s_org - _dot(bbox_min, _a_c)) else -1.0
+                    _station_c = tuple(float(origine[k]) + _sens_c * _boxax_c * _a_c[k] for k in range(3))
                 _dirs_c = [u] + ([_v_c] if _v_c is not None else [])
                 _variantes_c = [[tuple(_station_c[k] + _r_grand * _w[k] for k in range(3)),
                                   tuple(_station_c[k] - _r_grand * _w[k] for k in range(3))]
@@ -2652,10 +2954,20 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                         vue, _o3_v, _a_v,
                                         float(_face_v["diameter_mm"]) / 2.0,
                                         min(_stats_v), max(_stats_v)) + variantes
+                    # §81 terrain test3 : le chanfrein plat était posé
+                    # en linéaire nu (« 10 » sans angle ni C) — notation
+                    # fabricant « C10 × 45° » sur la cote.
+                    _pre_txt81 = _suf_txt81 = None
+                    if kind == "chamfer_flat":
+                        _pre_txt81 = "C"
+                        _ang81 = cote.get("angle_deg")
+                        _suf_txt81 = (f" × {_fmt_val(_ang81)}°"
+                                      if isinstance(_ang81, (int, float)) else None)
                     ok_v, _det_v = pose(
                         cote, vue, _var_vue[0], variantes=_var_vue,
                         vertex_dabord=True,
                         methode_forcee=_methode_depuis_mesure(vue, mdir),
+                        texte_prefix=_pre_txt81, texte_suffix=_suf_txt81,
                         journaliser=(_i_v == len(cands) - 1))
                     if ok_v:
                         break
@@ -2708,12 +3020,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 bbox_max[_k75] if (_sx75, _sy75, _sz75)[_k75] else bbox_min[_k75]
                                 for _k75 in range(3)))
                 _cands75.append(tuple(centre_bbox))
+                # §81 : purge des doublons préexistants puis note
+                # STRICTE ancrée dans une vue (relecture + suppression
+                # en échec) — fini les « posées » flottantes §79.
+                _nettoie_notes_doublons(model, _des72, journal)
                 _fait72 = False
                 for _vue72 in vues:
                     for _pt72 in _cands75:
                         if not _point_ok75(_vue72, _pt72):
                             continue
-                        if _note_texte(model, _vue72, _pt72, _des72, centre_vue=True):
+                        if _note_texte(model, _vue72, _pt72, _des72):
                             journal.append(
                                 f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
                             _fait72 = True
@@ -2723,7 +3039,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if not _fait72:
                     for _pt72 in (tuple(bbox_max), tuple(centre_bbox)):
                         for _vue72 in vues:
-                            if _note_texte(model, _vue72, _pt72, _des72, centre_vue=True):
+                            if _note_texte(model, _vue72, _pt72, _des72):
                                 journal.append(
                                     f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
                                 _fait72 = True
@@ -2746,9 +3062,9 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             if _o79 and len(_o79) >= 4 else -1.0)
 
                 _vue79 = max(vues, key=_aire79) if vues else None
+                _nettoie_notes_doublons(model, _des79, journal)  # §81
                 if (_des79 and _vue79 is not None and _note_texte(
-                        model, _vue79, tuple(centre_bbox), _des79,
-                        centre_vue=True)):
+                        model, _vue79, tuple(centre_bbox), _des79)):
                     journal.append(
                         f"[posée] Note tôlerie « {_des79} » dans « {_vue79['nom']} »")
                 else:

@@ -138,13 +138,13 @@ par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
 
-# §79 : les overalls radiales de tournage portent « Ø15 » (label + texte_all)
-assert par['Ø15'][0][1] == "Vue de mise en plan2" or par['Ø15'][1][1] == "Vue de mise en plan2", par['Ø15']
-assert any(v == "Vue en coupe A-A" for (_mt, v) in par['Ø15']), par['Ø15']
+# §79/§81 : UN seul overall radial Ø15 en tournage (le Z retiré §81,
+# anti-redondance même diamètre) ; il finit posé en coupe.
+assert par['Ø15'] and any(v == "Vue en coupe A-A" for (_mt, v) in par['Ø15']), par['Ø15']
 assert par['M6x1.0 (prof. 3)'][0][1] == "Vue de mise en plan2", par  # §72 : format 3 déc. tronquées
 assert par['M4x0.7 prof. 8'][0][1] == "Vue en coupe A-A", par
 assert par['M4x0.7 prof. 8'][1][1] == "Vue en coupe A-A", par  # longueur §61
-assert par['Ø7.6 × 45°'][0][1] == "Vue de mise en plan2", par
+assert par['Ø4.4 × 45°'][0][1] == "Vue de mise en plan2", par  # §81 : Ø embouchure externe corrigé
 assert par['R1'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)
 assert par['Ø10'][0][1] == "Vue de mise en plan2", par
 assert par['Tronçon intérieur Ø3.3 L5'][0][1] == "Vue en coupe A-A", par

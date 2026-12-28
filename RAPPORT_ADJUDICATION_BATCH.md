@@ -3113,3 +3113,75 @@ retirées §79). Le type est exposé dans le résumé du plan
 (« Type de pièce : … ») et journalisé au démarrage de la pose
 (`[pose] type de pièce : …`). `test_pose79` mis à jour — vert
 avec et sans sources modèle.
+
+
+## §81 — Audit fabricant du lot Cotation-2 `b78dead` : doublons Ø, notes orphelines, chanfreins, analyseur
+
+Audit du lot terrain `b78dead` (48 posées / 55 non posées, PNG et
+`avis_alice_pièce.txt` lus) : « ØØ4,4 »/« ØØ10 » (test2), encombrement
+« 15 » nu (test2), ~17 « UPE 140 » flottantes (test1), chanfrein plat
+linéaire nu « 10 » (test3), bascule COM dès les chanfreins (test4),
+overall « 100 » pourtant posé signalé manquant (test4), chanfrein
+Ø7.6 faux (test2, signe d'embouchure inversé).
+
+**Pose** : (1) `_selectionne` — rejet serveur COM
+(`com_error -2147417851/-2147418111/« call rejected »`) relevé par
+`_est_com_serveur` : pause + vidage + **un** retry, 2e rejet ->
+`_ComMort` (arrêt propre au lieu de la cascade) ; autres exceptions
+inchangées. (2) Après chaque pose de cote, relecture du texte entier
+(`GetText(0)`) + préfixe : nombre de « Ø » rendus (caractères Ø +
+`<MOD-DIAM>`) ; s'il y en a 2 (Ø + `<MOD-DIAM>`), préfixe Ø retiré
+puis relu ; si le Ø voulu par le plan (« Ø15 ») est absent sur une
+cote sans préfixe (§79), il est **imposé** (préfixe « Ø ») puis relu —
+`_texte_all_nettoye` inchangé. (3) Chanfrein natif : rayons de bande
+depuis la boîte transverse (petit/grand), point embouchure projeté au
+milieu de bande, quarantaine (vidage + pause) après échec
+`AddSpecificDimension`, `_ComMort` propagé. (4) Notes strictes :
+relecture de position **hors contour** de la vue (tolérance 5 mm) ou
+divergente -> note d'essai **supprimée** ; avant `profile_note`/
+`sheet_note`, `_nettoie_notes_doublons` supprime les notes de même
+texte préexistantes (runs précédents) et pose en mode strict ancré
+vue (plus de bulle centre flottant §79). (5) Ø de face sans points de
+profil : points centre±rayon synthétisés (tournée de révolution,
+coupes d'abord) ; repli chanfrein corrigé (station/rayon embouchure) ;
+chanfrein plat posé « C… × angle° ».
+
+**Plan** : chanfrein conique — Ø d'embouchure = petit rayon de bande
+si externe, grand si interne (appariement des cylindres coaxiaux
+±0,06 mm), `leg_mm` renseigné. Anti-redondances : tournage -> un
+seul overall radial par diamètre (le Ø est transféré à la cote
+gardée) ; `slot_width` de même valeur -> une cote `(×N)` ; `spacing`
+de même (valeur, axe) -> une cote `(×N)`. Effets mesurés : test2
+Ø4.4 (7.6 faux avant) + 15 cotes (1 seul Ø15) ; test4 36 -> 22 cotes
+(chanfreins Ø26/Ø98, rainures ×8). Enveloppe §57 : essais §81
+(bornes tôres/cônes, redémarrages, pénalité trous) **abandonnés** —
+le diagnostic de coût (`/tmp/dbg57.py`) montre que le modèle
+longueurs+aires préfère l'affectation permutée (62,7 < 110,09 pour la
+vraie) ; les segments permutés de test2 restent un reste assumé.
+(Les essais ne sont pas dans le dépôt : réplique du calcul §57 sur
+test2 — bornes, candidats, enveloppes — utilisée pour le diagnostic.)
+
+**Analyseur** : `DOUBLE_DIAMETER_SYMBOL` (Ø double rendu),
+`DUPLICATE_NOTE_TEXT` (même texte ≥2× par vue — les doublons de
+notes sont invisibles au PNG quand les appels sont superposés),
+`BBOX_COVERED_BY_RADIAL_EQUIVALENCE` (info : encombrement couvert
+par un Ø de révolution équivalent — test4 n'exige plus le 2e Ø100),
+candidats embouchures petit/grand rayon pour le chanfrein conique,
+contrôle de notation du chanfrein plat (« C… » ou « …×…° » dans les
+parties de texte, sinon « mal noté »). Limite relevée : le probe ne
+lit pas le texte entier d'une cote (partie 0) — le « 10 ×45° » de la
+référence test3 est visible au PNG mais absent du JSON ; le contrôle
+§54 retombe donc sur la couverture par les deux jambes (§56) et le
+« mal noté » ne se déclenche que si la notation est **lisible** et
+incomplète. Sur le lot : test1 7 findings, test2 9 (dont 2× ØØ),
+test3 1 (4 notes G1/8 en double), test4 12, test5 9.
+
+**Vérification** : `tests/test_pose81.py` (plan sans sources =
+skip, Ø relu simulé, notes simulées, quarantaine COM simulée,
+analyseur sur extractions) ; `test_pose59`/`test_pose79` adaptés
+(overall radial unique §81, chanfrein Ø4.4, bulle strict+dédup) ;
+suites 59/60/61/62/69/71/73/74/75/77/79/81 vertes. Restes assumés :
+sélection impossible (Ø30 test1, positions test4, brides test5 —
+diagnostic terrain) ; enveloppe §57 test2 (voir ci-dessus) ;
+lecture du texte entier (partie 0) à ajouter au probe si l'on veut
+juger les notations « ×45° » surchargées.
