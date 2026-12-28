@@ -345,6 +345,17 @@ class AliceApp(ctk.CTk):
         )
         self.cotation_btn.pack(side="right", padx=(0, 4))
 
+        # §93 EXPÉRIMENTAL : Cotation 3 — Qwen (Ollama local) pilote
+        # LIBREMENT les outils natifs SolidWorks (« juste pour voir »).
+        # Aucun nettoyage RD automatique : on observe le pilotage pur,
+        # l'analyse après pose reste affichée.
+        self.cotation3_btn = ctk.CTkButton(
+            header, text="Cotation 3 (IA libre)", width=120, state="disabled",
+            command=lambda: self._start_cotation(3),
+            fg_color="#0f766e", hover_color="#115e59",
+        )
+        self.cotation3_btn.pack(side="right", padx=(0, 4))
+
         # §74 : export PNG des plans sélectionnés (fichier ou dossier) à
         # côté des .SLDDRW, côté long 3000 px — évite de rouvrir chaque
         # plan à la main pour les rapports de lot.
@@ -436,6 +447,7 @@ class AliceApp(ctk.CTk):
         self.analyze_btn.configure(state="normal")
         self.cotation_btn.configure(state="normal")
         self.cotation2_btn.configure(state="normal")
+        self.cotation3_btn.configure(state="normal")
         self.png_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
@@ -457,6 +469,7 @@ class AliceApp(ctk.CTk):
         self.analyze_btn.configure(state="normal")
         self.cotation_btn.configure(state="normal")
         self.cotation2_btn.configure(state="normal")
+        self.cotation3_btn.configure(state="normal")
         self.png_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name} (sous-dossiers ignorés)")
 
@@ -620,9 +633,12 @@ class AliceApp(ctk.CTk):
         # le mode 1 ne reste accessible que via son bouton dedie.
         if not getattr(self, "selected_files", None):
             return
-        self.cotation_mode = 2 if mode == 2 else 1
+        # §93 : mode 3 = expérimental IA libre (Qwen pilote, voir
+        # _pilote_llm93) ; modes 1/2 inchangés (§71/§78).
+        self.cotation_mode = mode if mode in (1, 2, 3) else 2
         self.cotation_btn.configure(state="disabled")
         self.cotation2_btn.configure(state="disabled")
+        self.cotation3_btn.configure(state="disabled")
         self.png_btn.configure(state="disabled")
         self._set_status(f"Cotation {self.cotation_mode} : extraction du plan…",
                          f"Cotation {self.cotation_mode}…", "#7c3aed")
@@ -634,6 +650,7 @@ class AliceApp(ctk.CTk):
             return
         self.cotation_btn.configure(state="disabled")
         self.cotation2_btn.configure(state="disabled")
+        self.cotation3_btn.configure(state="disabled")
         self.png_btn.configure(state="disabled")
         self._set_status("Export PNG des plans…", "PNG…", "#7c3aed")
         threading.Thread(target=self._run_export_png, daemon=True).start()
@@ -700,6 +717,7 @@ class AliceApp(ctk.CTk):
                 "PNG ✓", "#16a34a")
             self.after(0, lambda: (self.cotation_btn.configure(state="normal"),
                                    self.cotation2_btn.configure(state="normal"),
+                                   self.cotation3_btn.configure(state="normal"),
                                    self.png_btn.configure(state="normal")))
 
     def _run_cotation(self) -> None:
@@ -708,7 +726,7 @@ class AliceApp(ctk.CTk):
             drawings: list[Path] = list(getattr(self, "selected_files", []))
             # §71 : methode choisie (1 = historique, 2 = + nettoyage).
             # §78 : defaut Cotation 2 (methode de reference unique).
-            mode_cotation = 2 if getattr(self, "cotation_mode", 2) == 2 else 1
+            mode_cotation = getattr(self, "cotation_mode", 2) if getattr(self, "cotation_mode", 2) in (1, 2, 3) else 2  # §93 : 3 = IA libre (Qwen)
             py_exe = sys.executable
             raw_dir = APP_DIR / "raw_json"
             raw_dir.mkdir(exist_ok=True)
@@ -793,8 +811,11 @@ class AliceApp(ctk.CTk):
                         # d'invocation d'avant §65 (le CREATE_NO_WINDOW
                         # ajouté en §65 est retiré : invoquer comme le
                         # subprocess.run qui fonctionnait au terrain).
+                        _args_pose65 = [str(raw_json), str(plan_path), str(drawing)]
+                        if mode_cotation == 3:  # §93 : Qwen pilote librement (Ollama local requis)
+                            _args_pose65.append("--llm-libre")
                         _proc65 = subprocess.Popen(
-                            _pose_cmd + [str(raw_json), str(plan_path), str(drawing)],
+                            _pose_cmd + _args_pose65,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, errors="replace",
                         )
@@ -979,6 +1000,7 @@ class AliceApp(ctk.CTk):
             self.after(0, lambda: self._show_cotation_plan(texte))
             self.after(0, lambda: (self.cotation_btn.configure(state="normal"),
                                    self.cotation2_btn.configure(state="normal"),
+                                   self.cotation3_btn.configure(state="normal"),
                                    self.png_btn.configure(state="normal")))
 
     def _show_cotation_plan(self, texte: str) -> None:

@@ -4340,6 +4340,202 @@ def _affiche_journal(journal) -> None:
         pass
 
 
+# ---------------------------------------------------------------------------
+# §93 EXPÉRIMENTAL (décision utilisateur : « il pilote librement avec
+# Cotation 3, juste pour voir et essayer ») — Qwen 2.5 via Ollama local
+# PILOTE LIBREMENT les outils natifs SolidWorks par tool calling
+# (/api/chat). Aucune valeur n'est inventée par le LLM : les outils
+# n'opèrent que sur les objets réels du plan (énumération des cotes,
+# AutoDimension, suppression par nom d'annotation, pipeline
+# déterministe complet §92). Journal [llm §93] intégral, tours bornés,
+# repli propre si Ollama est injoignable. Variables : ALICE_LLM_URL
+# (défaut http://localhost:11434/api/chat), ALICE_LLM_MODELE (défaut
+# qwen2.5:7b).
+# ---------------------------------------------------------------------------
+
+_SYSTEME_LLM93 = (
+    "Tu es Alice en mode EXPÉRIMENTAL Cotation 3. Tu pilotes LIBREMENT "
+    "les outils natifs SolidWorks pour coter le plan ouvert : objectif, "
+    "un plan complet et sans redondances entre vues. Commence par "
+    "lister_cotes. Tu peux lancer autodimension (AutoDimension natif), "
+    "supprimer_cote par nom exact d'annotation, ou cotation_complete "
+    "(pipeline déterministe complet). Tu ne connais une cote que si "
+    "lister_cotes te l'a montrée. Réponds en français. Quand tu estimes "
+    "le plan terminé, appelle terminer avec un résumé court."
+)
+
+
+def _outils_llm93():
+    """Schémas d'outils Ollama (tool calling qwen2.5) du pilotage §93."""
+    return [
+        {"type": "function", "function": {
+            "name": "lister_cotes",
+            "description": "Liste les annotations/cotes présentes sur le plan "
+                           "(nom, classe, valeur mm, vue). À appeler en premier.",
+            "parameters": {"type": "object", "properties": {}}}},
+        {"type": "function", "function": {
+            "name": "autodimension",
+            "description": "Lance AutoDimension natif SolidWorks sur toutes les vues.",
+            "parameters": {"type": "object", "properties": {}}}},
+        {"type": "function", "function": {
+            "name": "supprimer_cote",
+            "description": "Supprime la cote dont le nom d'annotation exact "
+                           "est donné (vu dans lister_cotes).",
+            "parameters": {"type": "object", "properties": {
+                "nom": {"type": "string", "description": "Nom exact de l'annotation"}},
+                "required": ["nom"]}}},
+        {"type": "function", "function": {
+            "name": "cotation_complete",
+            "description": "Lance le pipeline déterministe complet (natif + "
+                           "suppression du trop + pose des manques, §92).",
+            "parameters": {"type": "object", "properties": {}}}},
+        {"type": "function", "function": {
+            "name": "terminer",
+            "description": "Termine le pilotage et donne un résumé pour l'utilisateur.",
+            "parameters": {"type": "object", "properties": {
+                "resume": {"type": "string", "description": "Résumé court du travail fait"}},
+                "required": ["resume"]}}},
+    ]
+
+
+def _appel_ollama93(payload: dict) -> dict:
+    """POST Ollama /api/chat (stdlib uniquement) ; retourne le body JSON.
+    Lève en cas d'échec réseau/HTTP (l'appelant journalise et abandonne)."""
+    import urllib.request as _urllib93
+    _url = os.environ.get("ALICE_LLM_URL", "http://localhost:11434/api/chat")
+    _req = _urllib93.Request(
+        _url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    with _urllib93.urlopen(_req, timeout=180) as _resp:
+        return json.loads(_resp.read().decode("utf-8"))
+
+
+def _lister_cotes93(vues) -> str:
+    """Annotations du plan : « nom | classe valeur mm | vue » — même
+    énumération que nettoyage_cotes (§70, GetAnnotations/GetName) +
+    valeur lue sur l'objet spécifique de l'annotation."""
+    _lignes = []
+    for _v in vues or []:
+        if not isinstance(_v, dict) or _v.get("objet") is None:
+            continue
+        _nom_vue = str(_v.get("nom") or "?")
+        try:
+            _brut, _e = _com_get(_v.get("objet"), "GetAnnotations")
+        except Exception:
+            continue
+        for _an in _items(_brut):
+            _nm, _e2 = _com_get(_an, "GetName")
+            _val = "?"
+            try:
+                _spec, _es = _com_get(_an, "GetSpecificAnnotation")
+                _tv = _type_valeur_dim85(_cast(_spec, "IDisplayDimension") or _spec)
+                if _tv is not None:
+                    _val = f"{_tv[0]} {_tv[1]:g} mm"
+            except Exception:
+                pass
+            _lignes.append(f"{_nm} | {_val} | {_nom_vue}")
+    return "\n".join(_lignes) if _lignes else "(aucune annotation sur le plan)"
+
+
+def _execute_outil93(nom, args, model, vues, plan, faces, bbox_min, bbox_max,
+                     journal, sauvegarde):
+    """Exécute UN outil demandé par le LLM ; retourne (texte, terminé?)."""
+    args = args or {}
+    if nom == "lister_cotes":
+        return _lister_cotes93(vues), False
+    if nom == "autodimension":
+        _spike_autodim88(model, vues, journal)
+        return ("AutoDimension lancé sur toutes les vues. Relance "
+                "lister_cotes pour voir les cotes créées."), False
+    if nom == "supprimer_cote":
+        _nom = str(args.get("nom") or "").strip()
+        if not _nom:
+            return "nom manquant : utilise un nom exact de lister_cotes", False
+        nettoyage_cotes(model, [_nom], journal)
+        return (f"Suppression de « {_nom} » demandée — détail au journal "
+                "[nettoyage]. Relance lister_cotes pour vérifier."), False
+    if nom == "cotation_complete":
+        if not plan:
+            return "plan de cotation indisponible pour ce plan", False
+        poser_cotes(model, vues, plan, faces, bbox_min, bbox_max, journal,
+                    sauvegarde=sauvegarde, spike_autodim=_spike_defaut92())
+        return ("Pipeline déterministe complet exécuté (§92 : natif + "
+                "suppression du trop + pose des manques)."), False
+    if nom == "terminer":
+        return str(args.get("resume") or ""), True
+    return f"outil inconnu : {nom}", False
+
+
+def _pilote_llm93(model, vues, plan, journal, faces=None, bbox_min=None,
+                  bbox_max=None, sauvegarde=None, appel=None,
+                  tours_max: int = 12) -> int:
+    """§93 : boucle de pilotage libre du LLM (tool calling Ollama).
+    Chaque décision et résultat est journalisé [llm §93] ; sauvegarde
+    intermédiaire après chaque outil ; arrêt propre sur injoignabilité
+    d'Ollama, réponse sans outil, ``terminer`` ou plafond de tours."""
+    _appel = appel or _appel_ollama93
+    _modele = os.environ.get("ALICE_LLM_MODELE", "qwen2.5:7b")
+    _messages = [
+        {"role": "system", "content": _SYSTEME_LLM93},
+        {"role": "user", "content": "Cote ce plan de façon complète et "
+                                    "propre. Commence par lister_cotes."},
+    ]
+    journal.append(f"[llm §93] pilotage libre démarré (modèle {_modele}, "
+                   f"max {tours_max} tours) — expérimental, outils natifs")
+    _tours = 0
+    while _tours < tours_max:
+        _tours += 1
+        _payload = {"model": _modele, "messages": _messages,
+                    "tools": _outils_llm93(), "stream": False,
+                    "options": {"temperature": 0.2}}
+        try:
+            _rep = _appel(_payload)
+        except Exception as _ex:
+            journal.append(f"[llm §93] Ollama injoignable "
+                           f"({type(_ex).__name__}: {_ex}) — pilotage "
+                           "abandonné, relance en Cotation 2")
+            return 0
+        _msg = ((_rep or {}).get("message") or {})
+        _appels = _msg.get("tool_calls") or []
+        if not _appels:
+            journal.append(f"[llm §93] réponse sans outil (tour {_tours}) : "
+                           f"{str(_msg.get('content') or '')[:200]}")
+            break
+        _messages.append({"role": "assistant",
+                          "content": _msg.get("content") or "",
+                          "tool_calls": _appels})
+        _termine = False
+        _res = ""
+        for _ac in _appels:
+            _fn = ((_ac or {}).get("function") or {})
+            _nom = str(_fn.get("name") or "")
+            _args = _fn.get("arguments") or {}
+            journal.append(f"[llm §93] tour {_tours} : {_nom}("
+                           f"{json.dumps(_args, ensure_ascii=False)[:160]})")
+            try:
+                _res, _termine = _execute_outil93(
+                    _nom, _args, model, vues, plan, faces, bbox_min,
+                    bbox_max, journal, sauvegarde)
+            except Exception as _exo:
+                _res, _termine = f"erreur outil {type(_exo).__name__}: {_exo}", False
+            journal.append(f"[llm §93] -> {str(_res)[:200]}")
+            _messages.append({"role": "tool", "content": str(_res)})
+            if sauvegarde is not None:
+                try:
+                    sauvegarde()
+                except Exception:
+                    pass
+            if _termine:
+                break
+        if _termine:
+            journal.append(f"[llm §93] terminé par le modèle : {str(_res)[:300]}")
+            break
+    else:
+        journal.append(f"[llm §93] plafond de {tours_max} tours atteint — "
+                       "arrêt du pilotage")
+    return _tours
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     try:  # console Windows cp1252 : ne jamais planter sur l'impression
@@ -4388,6 +4584,11 @@ def main(argv=None) -> int:
         if not _cibles_nettoyage:
             _print_sur("[nettoyage] aucun doublon à supprimer dans le rapport.", flush=True)
             return 0
+    # §93 EXPÉRIMENTAL : "--llm-libre" (bouton Cotation 3) — Qwen (Ollama
+    # local) pilote librement les outils natifs via tool calling.
+    _mode_llm93 = "--llm-libre" in argv
+    if _mode_llm93:
+        argv = [a for a in argv if a != "--llm-libre"]
     if len(argv) < 3:
         _print_sur("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>", flush=True)
         return 2
@@ -4505,10 +4706,14 @@ def main(argv=None) -> int:
                 "[nettoyage] suppression des doublons désignés par l'analyse : "
                 + ", ".join(_cibles_nettoyage))
             nettoyage_cotes(doc, _cibles_nettoyage, journal)
+        elif _mode_llm93:  # §93 expérimental : Qwen pilote librement les outils natifs
+            _pilote_llm93(doc, vues_ok, plan, journal, faces=faces,
+                          bbox_min=bbox_min, bbox_max=bbox_max,
+                          sauvegarde=_checkpoint)
         else:
             poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal,
                         sauvegarde=_checkpoint,
-                        spike_autodim=(os.environ.get("ALICE_SPIKE_AUTODIM") == "1"))  # §88 spike opt-in
+                        spike_autodim=_spike_defaut92())  # §92 : natif par défaut (ALICE_SPIKE_AUTODIM=0 pour désactiver)
     except _ComMort as exc:
         journal.append(
             f"[arrêt pose] SolidWorks ne répond plus ({exc}) : les cotes restant "

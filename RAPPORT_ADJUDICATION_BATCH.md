@@ -3866,3 +3866,43 @@ vertes** (test_pose59–92 + analyse).
 toujours manquant (chantier §93 : création de centerline sur
 les vues longitudinales tournées). Repli inchangé :
 `ALICE_SPIKE_AUTODIM=0`.
+
+---
+
+## §93 — Cotation 3 expérimentale (Qwen pilote librement) + correctif défaut §92
+
+**Bug découvert sur le run terrain §92 en cours** : le commit
+`b1c460a` contenait bien `_spike_defaut92()` mais l'appel dans
+`main()` était resté sur l'ancien opt-in
+(`ALICE_SPIKE_AUTODIM == "1"`) — le natif n'était donc PAS
+actif par défaut sur ce run (Cotation 2 = pose classique).
+Corrigé en §93 et verrouillé par un test de branchement
+source (`test_pose93.py` g) : tout futur décrochage du défaut
+fera échouer la suite. **Re-MAJ requise** pour retester le
+§92 tel que conçu.
+
+**Cotation 3 (expérimental, décision utilisateur « juste pour
+voir »)** : bouton « Cotation 3 (IA libre) » dans Alice.
+Qwen 2.5 (Ollama local, `ALICE_LLM_MODELE`/`ALICE_LLM_URL`
+surchargeables) pilote LIBREMENT les outils natifs par tool
+calling `/api/chat` : `lister_cotes`, `autodimension`,
+`supprimer_cote` (nom exact), `cotation_complete` (pipeline
+déterministe §92), `terminer`. Aucune valeur inventée par le
+LLM : les outils n'opèrent que sur les objets réels du plan.
+12 tours max, sauvegarde après chaque outil, journal
+`[llm §93]` intégral, repli propre si Ollama injoignable
+(→ relancer en Cotation 2). Pas de nettoyage RD automatique
+après coup : on observe le pilotage pur ; l'analyse après
+pose reste affichée. Modes 1/2 inchangés (le nettoyage §70
+reste réservé au mode 2 ; défaut toujours 2).
+
+Tests : `test_pose93` vert (séquence simulée complète,
+replis, plafond, payload, branchements §92+§93) ;
+`test_pose71` mis à jour (ligne de mode §93, repli 2 conservé) ;
+suites **23/23 vertes**.
+
+**Essai terrain** : MAJ → Ollama lancé (`ollama pull
+qwen2.5:7b` si absent) → bouton **Cotation 3 (IA libre)** sur
+un plan à zéro (test2 de préférence) → lire les lignes
+`[llm §93]`. Précaution : pilote libre = peut supprimer de
+travers ; travailler sur une copie du plan.

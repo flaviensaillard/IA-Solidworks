@@ -39,7 +39,7 @@ print("_start_cotation(mode=2) OK")
 
 # Le nettoyage (§70) n'est déclenché qu'en mode 2 dans _run_cotation.
 _seg = _src[_src.index("    def _run_cotation(self) -> None:"):]
-assert "mode_cotation = 2 if getattr(self, \"cotation_mode\", 2) == 2 else 1" in _seg  # §78 : repli = 2
+assert "mode_cotation = getattr(self, \"cotation_mode\", 2) if getattr(self, \"cotation_mode\", 2) in (1, 2, 3) else 2" in _seg  # §78 repli = 2, §93 : mode 3 IA libre
 assert "if _cibles70 and mode_cotation == 2:" in _seg
 # Aucune ancienne référence au libellé unique ni à l'ancien appel sans mode.
 assert 'command=self._start_cotation,' not in _src
