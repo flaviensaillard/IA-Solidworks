@@ -1,0 +1,446 @@
+{
+  "schema": "alice_cotation_plan/1",
+  "type_piece": "soudé",
+  "source_drawing": "pièce test 1.SLDDRW",
+  "model_file_name": "pièce test 1",
+  "frame": {
+    "sizes_local_mm": {
+      "X": 210.0,
+      "Y": 140.0,
+      "Z": 65.0
+    },
+    "model_axes_for_local": {
+      "X": 0,
+      "Y": 2,
+      "Z": 1
+    }
+  },
+  "dimensions": [
+    {
+      "kind": "overall",
+      "axis": "X",
+      "value_mm": 210.0,
+      "view": null,
+      "entities": [],
+      "label": "210"
+    },
+    {
+      "kind": "diameter",
+      "axis": "Z",
+      "value_mm": 30.0,
+      "designation": "Ø30",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "Ø30"
+    },
+    {
+      "kind": "position",
+      "axis": "X",
+      "value_mm": 30.0,
+      "from": "bord min X",
+      "to": "centre(s) cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "30"
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 50.0,
+      "from": "bord min Y",
+      "to": "centre(s) cyl_0003",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "50"
+    },
+    {
+      "kind": "position",
+      "axis": "X",
+      "value_mm": 140.0,
+      "from": "bord min X",
+      "to": "centre(s) cyl_0004, cyl_0005",
+      "view": null,
+      "entities": [
+        "cyl_0004",
+        "cyl_0005"
+      ],
+      "label": "140"
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 35.0,
+      "from": "bord min Z",
+      "to": "centre(s) cyl_0004",
+      "view": null,
+      "entities": [
+        "cyl_0004"
+      ],
+      "label": "35"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 20.0,
+      "from": "centre à 35 de Z",
+      "to": "centre(s) cyl_0005",
+      "view": null,
+      "entities": [
+        "cyl_0005"
+      ],
+      "label": "20",
+      "count": 1
+    },
+    {
+      "kind": "slot_width",
+      "axis": "X",
+      "value_mm": 8.0,
+      "label": "Largeur rainure 8",
+      "entities": [
+        "cyl_0004",
+        "cyl_0005"
+      ],
+      "points_mm": [
+        [
+          31.0,
+          35.0,
+          -31.8796
+        ],
+        [
+          39.0,
+          35.0,
+          -31.8796
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            31.0,
+            35.0,
+            -31.8796
+          ],
+          [
+            39.0,
+            35.0,
+            -31.8796
+          ]
+        ],
+        [
+          [
+            31.0,
+            35.0,
+            -22.8796
+          ],
+          [
+            39.0,
+            35.0,
+            -22.8796
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "count": 1
+    },
+    {
+      "kind": "profile_note",
+      "axis": "X",
+      "value_mm": 0.0,
+      "view": null,
+      "entities": [],
+      "label": "UPE 140",
+      "profile_designation": "UPE 140",
+      "profile_note_text": "UPE 140"
+    }
+  ],
+  "profile_section_dims": [
+    {
+      "kind": "overall",
+      "axis": "Y",
+      "value_mm": 140.0
+    },
+    {
+      "kind": "overall",
+      "axis": "Z",
+      "value_mm": 65.0
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 24.0
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 24.0
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Y",
+      "value_mm": 9.0
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Z",
+      "value_mm": 5.0
+    },
+    {
+      "kind": "shoulder_pos",
+      "axis": "Y",
+      "value_mm": 131.0
+    },
+    {
+      "kind": "radius",
+      "axis": "X",
+      "value_mm": 12.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 65.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 5.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 60.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 17.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 48.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 29.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 36.0
+    },
+    {
+      "kind": "position",
+      "axis": "Z",
+      "value_mm": 32.5
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 5.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 17.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 29.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 32.5
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 65.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 12.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 24.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 27.5
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 60.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 15.5
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 48.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 3.5
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 36.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 140.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 9.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 131.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 21.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 119.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 33.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 107.0
+    },
+    {
+      "kind": "position",
+      "axis": "Y",
+      "value_mm": 70.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 9.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 21.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 33.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 70.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 107.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 119.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 131.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 140.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 12.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 24.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 61.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 98.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 110.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 122.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 49.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 86.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 37.0
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 74.0
+    }
+  ],
+  "notes": [
+    "Profilé standard « UPE 140 » (§72) : section non cotée (7 cote(s) du profilé retirée(s) anti-surcotation) — bulle Description ; seule la longueur (X) et les usinages sont cotés.",
+    "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
+  ]
+}
