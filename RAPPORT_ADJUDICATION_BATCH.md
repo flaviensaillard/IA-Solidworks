@@ -2994,3 +2994,17 @@ terrain ; positions X du groupe Extru.1 et profondeur
 Coin-brisé1 Z encore signalées sur test5 (analyseur) ;
 sélection impossible Ø30/positions test1 et positions test4
 (pose, inchangé) ; diamètre parasite rainure test1.
+
+## §78 — Cotation 2, seule méthode de référence (décision utilisateur)
+
+Suite au verdict §77 (« Cotation 2 à terme »), l'utilisateur
+tranche : **à partir de maintenant, on ne fait que de la
+Cotation 2**. Effectif dans `alice_app.py` : défaut de
+`cotation_mode` = 2, défaut du paramètre
+`_start_cotation(mode=2)`, repli `getattr(..., 2)` dans
+`_run_cotation`. Le bouton « Cotation 1 » est conservé comme
+filet manuel ponctuel (§71 intact : il ne nettoie jamais) mais
+ne reçoit plus ni développement ni validation ; toute la
+chaîne lot (extraction → plan → pose → nettoyage §70 →
+analyse) passe par la méthode 2 par défaut. `test_pose71`
+mis à jour (défauts AST = 2) — vert.

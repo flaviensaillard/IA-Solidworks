@@ -302,7 +302,10 @@ class AliceApp(ctk.CTk):
         self.selected_file: Path | None = None
         self.last_report_text: str = ""
         # §71 : methode de cotation choisie par les boutons Cotation 1/2.
-        self.cotation_mode: int = 1
+        # §78 : decision utilisateur — Cotation 2 SEULE methode de
+        # reference (defaut = 2) ; Cotation 1 conservee comme filet
+        # manuel ponctuel, sans plus aucun developpement ni validation.
+        self.cotation_mode: int = 2
 
         # Header
         header = ctk.CTkFrame(self, fg_color="transparent")
@@ -318,6 +321,8 @@ class AliceApp(ctk.CTk):
         ).pack(side="right", padx=(0, 4))
 
         # §71 : deux methodes de cotation distinctes, sans rien casser.
+        # §78 : Cotation 2 = defaut et seule methode validee a terme ;
+        # Cotation 1 = filet manuel (ne nettoie jamais, §71 intact).
         # Cotation 1 = methode historique (§65-§69) : extraction -> plan
         # -> pose -> analyse, AUCUN nettoyage. Cotation 2 = meme chaine
         # + passe de nettoyage des doublons designees par l'analyseur
@@ -604,10 +609,11 @@ class AliceApp(ctk.CTk):
     # Cotation automatique (fonctionnalité séparée de l'analyse)
     # ------------------------------------------------------------------
 
-    def _start_cotation(self, mode: int = 1) -> None:
+    def _start_cotation(self, mode: int = 2) -> None:
         # §71 : mode 1 = historique (sans nettoyage), mode 2 = avec
-        # passe de nettoyage des doublons (§70). Defaut 1 : tout ancien
-        # appel sans argument garde le comportement d'avant.
+        # passe de nettoyage des doublons (§70).
+        # §78 : defaut = 2 (Cotation 2, seule methode de reference) ;
+        # le mode 1 ne reste accessible que via son bouton dedie.
         if not getattr(self, "selected_files", None):
             return
         self.cotation_mode = 2 if mode == 2 else 1
@@ -697,7 +703,8 @@ class AliceApp(ctk.CTk):
         try:
             drawings: list[Path] = list(getattr(self, "selected_files", []))
             # §71 : methode choisie (1 = historique, 2 = + nettoyage).
-            mode_cotation = 2 if getattr(self, "cotation_mode", 1) == 2 else 1
+            # §78 : defaut Cotation 2 (methode de reference unique).
+            mode_cotation = 2 if getattr(self, "cotation_mode", 2) == 2 else 1
             py_exe = sys.executable
             raw_dir = APP_DIR / "raw_json"
             raw_dir.mkdir(exist_ok=True)

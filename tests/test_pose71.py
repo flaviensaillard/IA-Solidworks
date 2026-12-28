@@ -28,18 +28,18 @@ for _n in ast.walk(_arbre):
 assert _btns == {"Cotation 1": 1, "Cotation 2": 2}, _btns
 print("boutons Cotation 1/2 OK :", _btns)
 
-# _start_cotation(mode=1) mémorise le mode (défaut = historique).
+# _start_cotation(mode=2) mémorise le mode (§78 : défaut Cotation 2).
 _fn = next(n for n in ast.walk(_arbre)
            if isinstance(n, ast.FunctionDef) and n.name == "_start_cotation")
 _args = [a.arg for a in _fn.args.args]
 assert _args == ["self", "mode"], _args
 _dflt = _fn.args.defaults[-1]
-assert isinstance(_dflt, ast.Constant) and _dflt.value == 1, ast.dump(_dflt)
-print("_start_cotation(mode=1) OK")
+assert isinstance(_dflt, ast.Constant) and _dflt.value == 2, ast.dump(_dflt)
+print("_start_cotation(mode=2) OK")
 
 # Le nettoyage (§70) n'est déclenché qu'en mode 2 dans _run_cotation.
 _seg = _src[_src.index("    def _run_cotation(self) -> None:"):]
-assert "mode_cotation = 2 if getattr(self, \"cotation_mode\", 1) == 2 else 1" in _seg
+assert "mode_cotation = 2 if getattr(self, \"cotation_mode\", 2) == 2 else 1" in _seg  # §78 : repli = 2
 assert "if _cibles70 and mode_cotation == 2:" in _seg
 # Aucune ancienne référence au libellé unique ni à l'ancien appel sans mode.
 assert 'command=self._start_cotation,' not in _src
