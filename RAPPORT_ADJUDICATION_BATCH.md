@@ -3412,3 +3412,98 @@ les détails de cotes posées, et durées par cote comparées au
 §84. Points d'observation : import à 0 sur modèles sans cotes
 d'esquisse (normal, repli intégral) ; matcher qui touche
 (cercle/ligne/tess) ; éventuels faux sauts valeur+classe.
+
+---
+
+## §86 — Retour terrain B+C analysé : échéance tenue dans les matchers, Ø littéral normalisé, notes dédoublonnées par nom, pool croisé, exemption profilé conditionnelle
+
+**Terrain** (`Methode-B+C/`, run §85 complet des 5 pièces) :
+import Model Items partout (14/15/17/25/22 cotes, 0 doublon
+d'existant écarté), `[déjà présente]` 7/6/11/8/6, succès
+`(§85B)` concentrés sur les tronçons tournés (test2 ×4 à ~1,5 s,
+test3 ×4, test5 ×3 ; test1/test4 = 0). test3 seul plan complet
+(8 posées, 0 non posée, 15 s annotées). test4 reste le pire
+(3 posées, 13 non posées, 188 s annotées). L'avis Alice du run
+signale surtout doublons de notes/Ø et overalls manquants, mais
+tait la majorité des échecs de pose (13 non-posées de test4 non
+mentionnées) — jugé non pertinent comme validation ; les
+constats ci-dessous viennent des journaux/PNG/JSON, pas de l'avis.
+
+**Échéance dans les matchers** (test4 : overall 100 journalisé
+« budget atteint (20 s) » avec durée annotée 83,2 s) : les
+boucles d'appariement cercle/ligne/tessellation ne vérifiaient
+l'échéance qu'entre les points, pas entre les entités — une
+énumération lente débordait le budget de la cote. Vérification
+à chaque entité, indicateur `_budget85`, verdict
+« budget §85 » qui court-circuite le repli coordonnées (inutile
+de brûler les essais quand l'échéance est déjà dépassée), et
+détail du matcher conservé dans le journal d'échec (avant :
+« sélection impossible » nu). Les caches d'entités sont en
+outre pré-construits pour toutes les vues avant la boucle des
+cotes (coût `ForceRebuild`/énumération hors budget) et journalisés
+(`[entités §85]`) — une énumération vide se voit immédiatement.
+Diagnostic ajouté : échec en < 0,2 s → ligne `[diag §86]` avec
+les compteurs du cache de la vue (un « budget » instantané, vu
+sur test4 Ø4.5 après 6 dialogues d'appel, se distingue d'un
+cache froid). Cap de 2 dialogues d'appel de perçage par cote
+(terrain test4 : 6 dialogues d'affilée brûlaient le budget en
+attendant l'opérateur).
+
+**« ØØ » persistant** (test2 : Ø4.4 relu `Ø<MOD-DIAM>` après
+pose, double Ø à l'analyse) : `_verifie_diam_unique` ne traitait
+que le cas n=2. Un Ø LITTÉRAL seul en préfixe est lu « 1 » à la
+pose, mais SolidWorks matérialise le `<MOD-DIAM>` à la
+sauvegarde → « ØØ » au plan rouvert. Normalisation immédiate en
+jeton `<MOD-DIAM>` (rendu identique, valeur toujours dynamique —
+jamais de littéral) avec relecture de confirmation.
+
+**Nettoyage de notes inefficace** (test1 : « 8 notes supprimées »
+puis bulle non créée, analyse finale comptant encore 7/10/14
+« UPE 140 ») : la clé de dédup retombait sur (texte, position)
+quand le nom COM était illisible — les doublons empilés au même
+endroit (bulle au centre de vue) se confondaient en une seule
+note et survivaient. Clé par nom seul ; sans nom lisible, pas de
+clé (la note ne peut pas être confondue avec une autre).
+Le nettoyage boucle maintenant tant qu'une passe supprime
+(max 8) et journalise honnêtement les doublons restants au lieu
+d'annoncer un nettoyage réussi. En miroir, l'exemption §83 de
+l'analyseur (section du profilé couverte par sa désignation)
+ne s'applique plus que si la note de désignation est réellement
+présente sur le plan (`found_profile`) — avant, elle masquait
+des sections non cotées même quand la bulle n'avait jamais été
+créée.
+
+**Pool croisé overall** : un encombrement importé peut être en
+Ø (test4 : Ø100 importé « diam ») là où le planner attend un
+linéaire (overall 100) — la cote était reposée. Pour les
+`overall` uniquement, consommation croisée lin↔diam à valeur
+égale (même caractéristique) ; les autres kinds restent
+stricts.
+
+**Diagnostics terrain restés ouverts** (non corrigés en §86,
+à trancher au prochain run grâce aux journaux enrichis) :
+chanfreins relus exactement au double sur 3/3 cas terrain
+(Ø4.4→8,80 ; Ø26→52,00 ; Ø98→196,00) alors que les points de la
+paire diamétrale sont justes en coordonnées feuille — la paire
+échoue ensuite en sélection (2e point sur la même arête
+circulaire, bascule), et test2 a les deux points feuille
+identiques (151.4, 233.3). Références fausses en repli
+coordonnées (test4 : position 15 relue 35,00 ; spacing 12,749
+relu 37,34) — le repli reste le maillon faible quand §85B ne
+touche pas ; la fréquence §85B par matcher se lira dans les
+détails conservés. Sélections overall impossibles (test5 :
+128,736 / 127,827).
+
+**Vérification** : `tests/test_pose86.py` (nouveau : échéance en
+plein matcher via `_params_courbe85` lent → « budget §85 » ;
+préfixe « Ø » seul → `SetText(1, "<MOD-DIAM>")` relu ; clé de
+note par nom seul / `None` sans nom ; pool croisé overall
+uniquement ; exemption profilé avec et sans note sur données
+minimales `analyze_drawing`) ; suites 59–86 vertes (70/72
+sautés : données terrain absentes).
+
+**Attendu terrain** : durées par cote bornées (~20 s max
+annoté), ligne `[entités §85]` non vide par vue, détails
+« entité §85: … » dans les échecs de sélection, plus de « ØØ »
+à la reprise, notes profilé dédoublonnées (reliquat journalisé
+plutôt que silencieux), overalls importés non reposés.

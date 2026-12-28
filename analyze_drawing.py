@@ -3005,11 +3005,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         def _is_suppressed_profile_finding(f: dict[str, Any]) -> bool:
             rule = f.get("rule")
             if rule in ("BBOX_DIM_MISSING", "BBOX_POSSIBLE_SUM"):
-                # §83 (ref test1 : « 65 = 30 + 35 à vérifier » alors
-                # qu'aucune cote ne manque) : la section du profilé
-                # standard est couverte par sa désignation — même
-                # suppression que BBOX_DIM_MISSING ci-dessus.
-                return True
+                # §83/§86 (ref : ligne §83 supprimait même sans note de
+                # désignation — run B+C test1 : bulle jamais créée mais
+                # suppression appliquée quand même) : la section du
+                # profilé standard est couverte par sa désignation
+                # UNIQUEMENT si la note existe réellement sur le plan.
+                return bool(found_profile)
             if rule == "CYLINDER_DIAMETER_MISSING" and profile_only_diams:
                 m_d = re.search(r"Ø(\d+(?:\.\d+)?)", str(f.get("message") or ""))
                 if m_d:

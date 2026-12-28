@@ -1548,6 +1548,17 @@ def _verifie_diam_unique(cree, attendu_mm, imposer: bool = False) -> str:
         _p83 = _pfx83()
         _n83 = _nb_diam_rendus(_p83)
         if _n83 == 1:
+            # §86 terrain test2 : un Ø LITTÉRAL seul en préfixe est lu
+            # "1" à la pose, mais SolidWorks matérialise le <MOD-DIAM>
+            # à la sauvegarde/reprise -> « ØØ » au plan rouvert.
+            # Normaliser en jeton maintenant (rendu identique, dynamique).
+            if "Ø" in _p83 or "⌀" in _p83:
+                try:
+                    disp.SetText(1, _p83.replace("Ø", "<MOD-DIAM>").replace("⌀", "<MOD-DIAM>"))
+                except Exception:
+                    pass
+                if _nb_diam_rendus(_pfx83()) == 1:
+                    return " ; Ø normalisé en jeton <MOD-DIAM> (relu) — évite le ØØ à la reprise"
             return ""
         if _n83 > 1:
             _net83 = _p83.replace("Ø", "").replace("⌀", "")
@@ -1804,8 +1815,9 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             _pause(0.5)  # §72 : pause seulement si la vue a vraiment changé
         echec_sel = None
         _via_ent85 = False  # §85 B : au moins un point sélectionné par entité de vue
+        _nb_dialogues83 = 0  # §86 : cap des dialogues d'appel de perçage par cote
         try:
-            if appel_percage and len(pts) == 1:
+            if appel_percage and len(pts) == 1 and _nb_dialogues83 < 2:  # §86 cap dialogues
                 # Appel de perçage natif (§61) : arête de l'alésage
                 # sélectionnée -> AddHoleCallout2 (dialogue OK côté
                 # utilisateur). Échec/annulation -> repli cote Ø
@@ -1824,6 +1836,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     # streamé dans Alice) — sans ça, attente muette
                     # prise pour un plantage (« tourne en rond »).
                     _print_sur("[appel] dialogue d'appel de perçage ouvert : clique OK dans SolidWorks…", flush=True)
+                    _nb_dialogues83 += 1
                     _dim_c = _appel_percage(model, pts[0])
                     if _dim_c is not None:
                         _val_c = None
@@ -1880,6 +1893,12 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                 if _ok_ent85:
                     ok_sel, detail_sel = True, ""
                     _via_ent85 = True
+                elif _det_ent85 == "budget §85":
+                    # §86 : échéance atteinte pendant l'appariement —
+                    # inutile de brûler les essais coordonnées ; la
+                    # variante suivante rendra le statut "budget".
+                    echec_sel = "budget §85 (appariement d'entité interrompu par l'échéance)"
+                    break
                 else:
                     ok_sel, detail_sel = _selectionne(
                         model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
@@ -1900,7 +1919,8 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                             model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
                             avec_decalages=_avec_dec84)
                 if not ok_sel:
-                    echec_sel = detail_sel
+                    # §86 : le détail du matcher d'entité survit au journal (sinon impossible de savoir pourquoi §85B a échoué).
+                    echec_sel = detail_sel + (f" ; {_det_ent85}" if _det_ent85 else "")
                     break
                 # §84 : pas de pause entre points d'une même sélection
                 # (les pauses utiles sont après création/suppression/
@@ -2246,12 +2266,10 @@ def _cle_annotation83(an, txt83):
     _nm, _e = _com_get(an, "GetNameForSelection")
     if _nm:
         return ("n", str(_nm))
-    _pos, _e = _com_get(an, "GetPosition")
-    try:
-        return ("p", txt83, round(float(_pos[0]) * 1000.0, 1),
-                round(float(_pos[1]) * 1000.0, 1))
-    except Exception:
-        return ("t", txt83)
+    # §86 terrain test1 : sans nom lisible, PAS de clé position — les
+    # doublons empilés au même endroit (bulle centre_vue, 31× « UPE 140 »)
+    # se confondaient en une seule note et survivaient au nettoyage.
+    return None
 
 
 def _nettoie_notes_doublons(model, texte, journal) -> int:
@@ -2313,7 +2331,7 @@ def _nettoie_notes_doublons(model, texte, journal) -> int:
 
     _suppr = 0
     _vus = 0
-    for _passe83 in range(3):
+    for _passe83 in range(8):  # §86 : tant qu'une passe supprime, on continue (terrain test1 : 31 notes)
         _trouvees = []
         _cles = set()
         for _o in objs:
@@ -2322,9 +2340,10 @@ def _nettoie_notes_doublons(model, texte, journal) -> int:
                 if _t83 != _cible:
                     continue
                 _cle83 = _cle_annotation83(_an, _t83)
-                if _cle83 in _cles:
+                if _cle83 is not None and _cle83 in _cles:
                     continue
-                _cles.add(_cle83)
+                if _cle83 is not None:
+                    _cles.add(_cle83)
                 _trouvees.append(_an)
         _vus = len(_trouvees)
         _gardee83 = False
@@ -2342,10 +2361,10 @@ def _nettoie_notes_doublons(model, texte, journal) -> int:
         journal.append(
             f"[nettoyées] {_suppr} note(s) « {texte} » en double ou orpheline(s) "
             "supprimée(s) avant pose (§83)")
-    elif _vus > 1:
+    if _vus > 1:
         journal.append(
-            f"[nettoyées] {_vus} note(s) « {texte} » en double détectée(s) mais "
-            "suppression impossible via COM — doublons conservés sur le plan (§83)")
+            f"[nettoyées] {_vus} note(s) « {texte} » encore en double après nettoyage "
+            "(§86) — énumération/suppression COM limitée, doublons restants à retirer à la main")
     return _suppr
 
 # ---------------------------------------------------------------------------
@@ -2441,6 +2460,17 @@ def _pool_consomme85(pool, classe, valeur):
         if _e85[0] == classe and abs(float(_e85[1]) - float(valeur)) <= 0.05:
             return pool.pop(_i85)
     return None
+
+
+def _pool_pour_cote85(pool, cote, classe, valeur):
+    """§86 : consommation pool pour une cote du planner — pour un
+    encombrement (overall), l'importé peut être de l'autre classe
+    (Ø100 importé « diam » là où le planner attend un linéaire) :
+    même caractéristique, même valeur -> on consomme en croisé."""
+    _e = _pool_consomme85(pool, classe, valeur)
+    if _e is None and str((cote or {}).get("kind") or "") == "overall":
+        _e = _pool_consomme85(pool, "diam" if classe == "lin" else "lin", valeur)
+    return _e
 
 
 def _classe_cote85(cote):
@@ -2697,8 +2727,13 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
                     _bd, _best = _d, _ev
             return (_best, _bd) if (_best is not None and _bd < 2.0) else (None, _bd)
 
+        _budget85 = [False]  # §86 : échéance atteinte pendant un matcher
+
         def _match_cercles85():
             for _ent in cache["edges"]:
+                if deadline is not None and time.monotonic() > deadline:
+                    _budget85[0] = True
+                    return None
                 _typ, _par = _params_courbe85(_ent, cache)
                 if _typ == "circle" and _cercle_touche85(_par, P):
                     return _ent
@@ -2707,6 +2742,9 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
         def _match_lignes85():
             _best, _bd = None, 1e18
             for _ent in cache["edges"] + cache["silh"]:
+                if deadline is not None and time.monotonic() > deadline:
+                    _budget85[0] = True
+                    return None
                 _typ, _par = _params_courbe85(_ent, cache)
                 if _typ != "line":
                     continue
@@ -2726,6 +2764,7 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
             _best, _bd = None, 1e18
             for _ent in cache["edges"] + cache["silh"]:
                 if deadline is not None and time.monotonic() > deadline:
+                    _budget85[0] = True
                     break
                 for _s in _tess_feuille85(vue, _ent, cache):
                     _d = math.hypot((_s[0] - pt_feuille[0]) * 1000.0,
@@ -2750,6 +2789,8 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
             _plus_pro85[0] = _bd85
         if _b85 is not None and _sel85(_b85):
             return True, "tess §85"
+        if _budget85[0]:
+            return False, "budget §85"  # §86 : échéance atteinte en pleine recherche d'entité
         if not vertex_dabord:
             _b85, _bd85 = _match_sommets85()
             if _b85 is not None and _sel85(_b85):
@@ -2915,6 +2956,15 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     _dl_holder84 = [None]  # §84 : échéance budget de la cote en cours (remise à chaque cote)
     _REBUILD85[0] = False  # §85 : ForceRebuild3 unique par plan (premier cache d'entités)
     _pool85 = _importe_model_items85(model, vues, journal)  # §85 C : socle Model Items, consommé par la boucle
+    # §86 : énumération des entités par vue AVANT la boucle (le coût
+    # ForceRebuild/énumération ne tombe plus dans le budget d'une cote)
+    # + journal de diagnostic (une énumération vide se voit tout de suite).
+    for _vue85 in vues or []:
+        try:
+            _c85 = _entites_vue85(model, _vue85)
+            journal.append(f"[entités §85] {_vue85.get('nom')}: {len(_c85['edges'])} arêtes, {len(_c85['verts'])} sommets, {len(_c85['silh'])} silhouettes")
+        except Exception:
+            pass
 
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
              texte_prefix=None, texte_suffix=None, texte_all=None,
@@ -2966,7 +3016,17 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             raison = f"projection impossible dans « {vue['nom']} »"
         else:
             raison = f"creation de la cote refusée dans « {vue['nom']} » ({detail})"
-        raison += f" ({time.monotonic() - _t0_69:.1f} s)"
+        _dt_pose = time.monotonic() - _t0_69
+        raison += f" ({_dt_pose:.1f} s)"
+        # §86 : diagnostic durée — un échec quasi instantané sur une
+        # cote dont la durée tourne autour du budget signale un cache
+        # froid / une autre cause que le temps (terrain test4).
+        if _dt_pose < 0.2:
+            try:
+                _ent85 = _entites_vue85(model, vue)
+                journal.append(f"[diag §86] {cote.get('label')} échouée en {_dt_pose:.1f} s ; entités vue « {vue.get('nom')} » : {len(_ent85['edges'])} arêtes, {len(_ent85['verts'])} sommets (budget {_BUDGET_COTE_S:.0f} s — cache §85 froid ?)")
+            except Exception:
+                pass
         if journaliser:
             echec(cote, raison)
         return False, detail
@@ -2979,7 +3039,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         _cl85 = _classe_cote85(cote)
         _v85 = cote.get("value_mm")
         if _cl85 and isinstance(_v85, (int, float)):
-            _e85 = _pool_consomme85(_pool85, _cl85, float(_v85))
+            _e85 = _pool_pour_cote85(_pool85, cote, _cl85, float(_v85))
             if _e85 is not None:
                 _src85 = f" en « {_e85[2]} »" if _e85[2] else ""
                 journal.append(f"[déjà présente] {cote.get('label')} — import Model Items §85 ({_e85[0]} {_e85[1]:.2f} mm{_src85}, non reposée)")
