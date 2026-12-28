@@ -149,6 +149,9 @@ assert par['R1'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc 
 assert par['Ø10'][0][1] == "Vue de mise en plan2", par
 assert par['Tronçon intérieur Ø3.3 L5'][0][1] == "Vue en coupe A-A", par
 print("vues §59/§61 OK ; textes:", m.textes)
-assert m.textes.get(0) == 'M4x0.7', m.textes
+# §83 paramétrie : M4 interne (valeur 3,3 != nominal 4) n'impose PLUS
+# de texte littéral « M4x0.7 » par SetText(0) — la valeur <DIM> reste
+# dynamique ; seuls préfixe/suffixe (1/2) sont écrits (chanfrein).
+assert m.textes.get(0) is None, m.textes
 assert m.textes.get(1) == 'Ø' and m.textes.get(2) == ' × 45°', m.textes
 print("OK")

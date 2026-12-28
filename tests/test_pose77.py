@@ -122,12 +122,15 @@ print("nettoyage appels §77 : A TRAVERS TOUT/THRU ALL retirés OK")
 
 # ---------- 4) bulle : vue activée + position relue ----------
 class _FauxAnn:
-    def __init__(self, applique=True):
+    def __init__(self, applique=True, dehors=False):
         self.pos = None
         self.applique = applique
+        self.dehors = dehors
 
     def SetPosition(self, x, y, z):
-        if self.applique:
+        if self.dehors:
+            self.pos = (0.9, 0.9, 0.0)  # hors contour (0,0)-(0.4,0.3) m
+        elif self.applique:
             self.pos = (x, y, z)
 
     def GetPosition(self):
@@ -176,10 +179,15 @@ try:
     assert m_ok.ordre.index("vue:Vue profil") < m_ok.ordre.index("note"), m_ok.ordre
     assert ann_ok.pos and abs(ann_ok.pos[0] - 0.2) < 0.05, ann_ok.pos
 
-    # terrain test1 : SetPosition sans effet -> relecture diverge -> False
+    # §83 : SetPosition sans effet mais relecture DANS le contour ->
+    # acceptée (rattachée à la vue, visible) ; terrain test1 : relecture
+    # HORS contour -> False (note d'essai supprimée §81).
     ann_ko = _FauxAnn(applique=False)
     m_ko = _FauxModel(ann_ko)
-    assert cp._note_texte(m_ko, VUE77, (0.0, 0.0, 0.0), "UPE 140") is False
+    assert cp._note_texte(m_ko, VUE77, (0.0, 0.0, 0.0), "UPE 140") is True
+    ann_ko2 = _FauxAnn(dehors=True)
+    m_ko2 = _FauxModel(ann_ko2)
+    assert cp._note_texte(m_ko2, VUE77, (0.0, 0.0, 0.0), "UPE 140") is False
     print("bulle §77 : activation vue + relecture position OK")
 finally:
     cp._pause = _cp_pause_orig

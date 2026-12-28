@@ -66,14 +66,16 @@ print("B1:", st, "|", det, "| callouts:", m.callouts, "| textes:", m.textes)
 assert st == "ok" and m.callouts == 1 and m.diam_crees == 0 and m.textes == {}
 assert "AddHoleCallout2" in det and "appel de perçage natif" in det
 
-# B2) Outil indisponible -> repli cote Ø + littéral SetText(0)
+# B2) Outil indisponible -> repli cote Ø paramétrique (§83 : plus de
+# littéral SetText(0) « G1/8 <HOLE-DEPTH> 19,46 » figé — la désignation
+# ne se décompose pas autour de 8,8, la cote Ø reste dynamique nue)
 m = FakeModel(avec_appel=False)
 st, _p, _n, det = cp._pose_dimension(
     m, VUE, [(0, 0, 0)], 0, kind="thread", attendu_mm=8.8,
     texte_all="G1/8 <HOLE-DEPTH> 19,46", appel_percage=True)
 print("B2:", st, "|", det, "| textes:", m.textes)
 assert st == "ok" and m.callouts == 0 and m.diam_crees == 1
-assert m.textes.get(0) == "G1/8 <HOLE-DEPTH> 19,46" and "texte de cote posé" in det
+assert m.textes == {} and "texte de cote posé" not in det, (m.textes, det)
 print("B appel de perçage / repli OK")
 
 # ---------- C) DisplayAsLinear : Ø parasite (rainure §60/§61) ----------

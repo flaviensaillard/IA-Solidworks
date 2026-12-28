@@ -800,57 +800,65 @@ def _selectionne(model, x_m, y_m, append: bool, vertex_dabord: bool = False):
     d'abord "EDGE" puis "VERTEX" — une extremite de cote tombe souvent sur
     un coin (sommet), pas sur le milieu d'une arete ; ne tenter que EDGE
     faisait echouer toute la pose au terrain (§36).
-    """
-    # Liaison tardive obligatoire pour la selection : le wrapper makepy
-    # (early-bound) refuse le VARIANT callout ("The Python instance can
-    # not be converted to a COM object", terrain §44) ; le dispatch
-    # dynamique l'accepte (pattern SolidworksMCP/Millwright).
+
+    §83 terrain test1/test4 : EDGE/VERTEX False sur des points pourtant
+    dans le contour et sur l'arête visée (projection mtv exacte à
+    ~1 mm près, tolérance de picking SolidWorks plus stricte) —
+    après l'échec au point exact, quatre décalages de ±0,8 mm sont
+    tentés dans la même direction de type. La valeur relue de la
+    cote créée garde le contrôle (§47) : un mauvais voisinage est
+    supprimé, jamais laissé tel quel. Le rejet serveur COM garde
+    la quarantaine §81 (1 retry, puis _ComMort)."""
     model = _late(model)
     ext, err_ext = _com_get(model, "Extension")
     if ext is None:
         raise _ComMort(f"Extension illisible ({err_ext})")
     ext = _late(ext)
     _flag_members(ext, "SelectByID2")
+    _decalages83 = [(0.0, 0.0), (0.0008, 0.0), (-0.0008, 0.0),
+                    (0.0, 0.0008), (0.0, -0.0008)]
     details = []
-    for kind in (("VERTEX", "EDGE") if vertex_dabord else ("EDGE", "VERTEX")):
+
+    def _un_sel83(kind, _x83, _y83):
+        """(résultat, détail) ; _ComMort se propage (§81)."""
         try:
-            res = ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
-                                  bool(append), 0, _callout_vide(), 0)
+            res = ext.SelectByID2(
+                "", kind, float(_x83), float(_y83), 0.0,
+                bool(append), 0, _callout_vide(), 0)
+            return bool(res), ("" if res else f"{kind}: False")
         except Exception as exc:
             if _est_com_mort(exc):
                 raise _ComMort(f"{kind}: {exc}")
             if _est_com_serveur(exc):
-                # §81 terrain test4 : pause + clear + UN retry sur le
-                # même type ; second rejet serveur d'affilée = session
-                # wedgée (toutes les cotes suivantes échouaient) ->
-                # arrêt propre, jamais de martelage.
                 _pause(0.75)
                 try:
                     _clear(model)
                 except Exception:
                     pass
                 try:
-                    res = ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
-                                          bool(append), 0, _callout_vide(), 0)
+                    res = ext.SelectByID2(
+                        "", kind, float(_x83), float(_y83), 0.0,
+                        bool(append), 0, _callout_vide(), 0)
                 except Exception as exc2:
                     if _est_com_mort(exc2) or _est_com_serveur(exc2):
                         raise _ComMort(
                             f"{kind} rejeté deux fois par le serveur COM "
                             f"({exc2}) — arrêt §81")
-                    details.append(f"{kind}: {type(exc2).__name__} {str(exc2)[:60]}")
-                    continue
-                if res:
-                    return True, ""
-                details.append(f"{kind}: False (après rejet serveur)")
-                continue
-            details.append(f"{kind}: {type(exc).__name__} {str(exc)[:60]}")
-            continue
-        if res:
-            return True, ""
-        details.append(f"{kind}: False")
+                    return False, f"{kind}: {type(exc2).__name__} {str(exc2)[:60]}"
+                return bool(res), ("" if res else f"{kind}: False (après rejet serveur)")
+            return False, f"{kind}: {type(exc).__name__} {str(exc)[:60]}"
+
+    for kind in (("VERTEX", "EDGE") if vertex_dabord else ("EDGE", "VERTEX")):
+        _det_kind83 = ""
+        for _dx83, _dy83 in _decalages83:
+            _ok83, _det83 = _un_sel83(kind, float(x_m) + _dx83,
+                                      float(y_m) + _dy83)
+            if _ok83:
+                return True, ""
+            if _dx83 == 0.0 and _dy83 == 0.0:
+                _det_kind83 = _det83
+        details.append(_det_kind83)
     return False, " ; ".join(details)
-
-
 _VUE_ACTIVE69 = [None]  # (id_modele, nom_vue, ref_modele) : vue COURANTE seule
 
 
@@ -1005,7 +1013,33 @@ def _fmt_val(v: float) -> str:
     return s if s else "0"
 
 
-def _texte_cote(cree, prefixe=None, suffixe=None, tout=None) -> bool:
+def _decompose_texte83(tout, attendu_mm):
+    """§83 (demande utilisateur) : un texte entier demandé (« Ø4,4 »,
+    « M6x1.0 », « 10 × 45° ») est décomposé en (préfixe, suffixe)
+    AUTOUR de la valeur dynamique <DIM> — jamais écrit en littéral
+    par SetText(0) : si l'utilisateur change la 3D (cote, forme,
+    profondeur), la cote du plan suit automatiquement. Le nombre
+    du texte doit égaler la valeur attendue (±0,05) ; sinon
+    (None, None) : aucun texte imposé, la cote reste paramétrique
+    nue (mieux qu'un « M6x1,06,00 » collé ou une valeur figée)."""
+    _t83 = str(tout or "").strip()
+    if not _t83:
+        return None, None
+    _m83 = re.match(r"^(.*?)([0-9]+(?:[.,][0-9]+)?)(.*)$", _t83, re.DOTALL)
+    if not _m83:
+        return _t83, ""
+    _pf83, _nb83, _sf83 = _m83.group(1), _m83.group(2), _m83.group(3)
+    if attendu_mm is not None:
+        try:
+            if abs(float(_nb83.replace(",", ".")) - float(attendu_mm)) > 0.05:
+                return None, None
+        except (TypeError, ValueError):
+            return None, None
+    return _pf83, _sf83
+
+
+def _texte_cote(cree, prefixe=None, suffixe=None, tout=None,
+                attendu_mm=None) -> bool:
     """Ecrit prefixe/suffixe sur une cote fraichement creee (callout).
 
     IDisplayDimension.SetText(index, texte) — l'index suit l'enumeration
@@ -1014,6 +1048,11 @@ def _texte_cote(cree, prefixe=None, suffixe=None, tout=None) -> bool:
     comme le callout du plan de reference — l'analyseur ne lit la
     profondeur que dans le texte des COTES (une note separee ne
     compte pas, simulation §50 : MACHINING_DEPTH_MISSING residuel).
+
+    §83 : SetText(0, littéral) SUPPRIMÉ partout (demandé par
+    l'utilisateur : ne jamais remplacer <DIM> — une cote figée ne
+    suivrait plus une modification 3D). `tout` est décomposé par
+    _decompose_texte83 ; indécomposable = aucun texte imposé.
     """
     if cree is None:
         return False
@@ -1021,17 +1060,13 @@ def _texte_cote(cree, prefixe=None, suffixe=None, tout=None) -> bool:
     _flag_members(disp, "SetText")
     ok = False
     if tout:
-        # swDimensionTextAll (0) : texte entier remplace et valeur
-        # masquee (doc API). Le texte est LITTERAL (§60/§61) : les
-        # jetons <hw-...> ne sont pas resolus par SetText en API.
-        # C'est le REPLI de l'appel de perçage natif AddHoleCallout2
-        # (vue de face, §61) et le texte des Ø de taraudage en coupe.
-        # Repli prefixe/suffixe si l'appel echoue.
-        try:
-            disp.SetText(0, str(tout))
-            return True
-        except Exception:
-            pass
+        _p83, _s83 = _decompose_texte83(tout, attendu_mm)
+        if _p83 is None:
+            return False
+        if prefixe is None:
+            prefixe = _p83
+        if suffixe is None:
+            suffixe = _s83
     try:
         if prefixe:
             disp.SetText(1, str(prefixe))
@@ -1478,68 +1513,66 @@ def _nb_diam_rendus(texte) -> int:
 
 
 def _verifie_diam_unique(cree, attendu_mm, imposer: bool = False) -> str:
-    """§81 terrain test2 : « ØØ4,4 » / « ØØ10 » sur le PNG et « 15 »
+    """§81/§83 terrain test2 : « ØØ4,4 » / « ØØ10 » sur le PNG et « 15 »
     muet pour l'encombrement Ø15 — le texte est RELU après pose et
     corrigé (détail journal seulement si une correction a tenu à la
     relecture, philosophie §63). imposer=True : Ø VOULU par le plan
-    (encombrement radial tournage) — l'ajouter s'il manque."""
+    (encombrement radial tournage) — l'ajouter s'il manque.
+
+    §83 : travail sur la PARTIE 1 (préfixe) seule — GetText(0) est
+    invalide (swDimensionTextAll refusé en lecture, probe) et
+    SetText(0, littéral) figerait la valeur <DIM> (interdit :
+    demande utilisateur, la cote doit suivre la 3D). Le Ø parasite
+    est un « Ø » littéral devant le jeton <MOD-DIAM> du préfixe
+    (« Ø<MOD-DIAM> » au probe) : on retire les Ø littéraux, le
+    jeton — donc le Ø dynamique de SolidWorks — reste seul."""
     if cree is None:
         return ""
     try:
         disp = _late(cree)
         _flag_members(disp, "GetText", "SetText")
-        _tout, _pfx, _sfx = _lire_textes_cote(cree)
-        _n = _nb_diam_rendus(_tout) or _nb_diam_rendus(_pfx)
-        if _n == 1:
+
+        def _pfx83():
+            try:
+                return disp.GetText(1) or ""
+            except Exception:
+                return ""
+
+        _p83 = _pfx83()
+        _n83 = _nb_diam_rendus(_p83)
+        if _n83 == 1:
             return ""
-        if _n > 1:
-            # (a) préfixe « Ø » superflu devant <MOD-DIAM> : on le
-            # retire, SW rend son propre Ø — terrain test2 ØØ4,4.
-            if "Ø" in _pfx and "<MOD-DIAM>" in _tout:
+        if _n83 > 1:
+            _net83 = _p83.replace("Ø", "").replace("⌀", "")
+            if "<MOD-DIAM>" in _net83:
+                # préfixe « Ø<MOD-DIAM> » : ne garder que le jeton.
                 try:
-                    disp.SetText(1, "")
+                    disp.SetText(1, _net83)
                 except Exception:
                     pass
-                _tout, _pfx, _sfx = _lire_textes_cote(cree)
-                if _nb_diam_rendus(_tout) == 1:
-                    return " ; double Ø retiré (préfixe superflu, relu)"
-            # (b) texte entier littéral à un seul Ø (suffixe gardé).
-            if attendu_mm is not None:
-                _lit = "Ø" + _fmt_val(attendu_mm).replace(".", ",")
-                if _sfx and "°" in str(_sfx):
-                    _lit += str(_sfx)
+                if _nb_diam_rendus(_pfx83()) == 1:
+                    return " ; double Ø retiré (préfixe relu, valeur dynamique conservée)"
+            else:
+                # Ø littéraux seulement : un seul, le reste intact.
                 try:
-                    disp.SetText(0, _lit)
+                    disp.SetText(1, "Ø" + _net83)
                 except Exception:
                     pass
-                _tout, _pfx, _sfx = _lire_textes_cote(cree)
-                if _nb_diam_rendus(_tout) == 1:
-                    return " ; Ø unique forcé (texte littéral relu)"
+                if _nb_diam_rendus(_pfx83()) == 1:
+                    return " ; Ø unique en préfixe (relu, valeur dynamique conservée)"
             return " ; ØØ parasite NON retiré (à corriger à la main)"
-        # _n == 0 : aucun Ø rendu
+        # _n83 == 0 : aucun Ø dans le préfixe
         if imposer:
             try:
-                disp.SetText(1, "Ø")
+                disp.SetText(1, "Ø" + _p83)
             except Exception:
                 pass
-            _tout, _pfx, _sfx = _lire_textes_cote(cree)
-            if _nb_diam_rendus(_tout or _pfx) == 1:
-                return " ; Ø ajouté (préfixe relu)"
-            if attendu_mm is not None:
-                _lit = "Ø" + _fmt_val(attendu_mm).replace(".", ",")
-                try:
-                    disp.SetText(0, _lit)
-                except Exception:
-                    pass
-                _tout, _pfx, _sfx = _lire_textes_cote(cree)
-                if _nb_diam_rendus(_tout) == 1:
-                    return " ; Ø unique forcé (texte littéral relu)"
+            if _nb_diam_rendus(_pfx83()) == 1:
+                return " ; Ø ajouté en préfixe (relu, valeur dynamique conservée)"
             return " ; Ø voulu NON ajouté (à corriger à la main)"
         return ""
     except Exception:
         return ""
-
-
 def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
     """§79 : vraie cote de chanfrein SolidWorks (swChamferDimension=10
     via IModelDocExtension.AddSpecificDimension) — demande
@@ -1837,6 +1870,15 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             # AVANT tout _clear (§47) : la cote fraichement creee est
             # encore l'unique selection — suppression directe possible.
             supprimee = _supprime_dimension(model, cree)
+            if not supprimee:
+                # §83 (terrain test4 : 5 appels Ø4.5 laissés sur le
+                # plan) : un appel de perçage natif est une annotation
+                # — tenter sa suppression directe avant d'abandonner.
+                try:
+                    supprimee = _supprime_annotation(
+                        model, _late(cree).GetAnnotation())
+                except Exception:
+                    pass
             _clear(model)
             _pause(0.25)
             etat = "supprimée" if supprimee else "NON supprimable (à retirer à la main)"
@@ -1860,7 +1902,8 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             or (texte_prefix and str(texte_prefix).strip() == "Ø"))
         texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
         if texte_all or texte_prefix or texte_suffix:
-            if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all):
+            if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all,
+                           attendu_mm=attendu_mm):
                 detail_crea += " ; texte de cote posé"
             if _veut_diam81:
                 detail_crea += _verifie_diam_unique(cree, attendu_mm)
@@ -1908,19 +1951,12 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                 if not _pfx2:
                     detail_crea += " ; Ø parasite retiré (DisplayAsLinear)"
                     _pfx0 = ""
-            if _pfx0 and attendu_mm is not None:
-                # Repli texte entier littéral — revendiqué seulement
-                # si la relecture le confirme (§63, journal honnête).
-                _lit = _fmt_val(attendu_mm).replace(".", ",")
-                _ok_lit = False
-                try:
-                    _disp.SetText(0, _lit)
-                    _ok_lit = _lit in (_disp.GetText(0) or "")
-                except Exception:
-                    _ok_lit = False
-                detail_crea += (" ; Ø parasite retiré (texte littéral)" if _ok_lit
-                                else " ; Ø parasite NON retiré (à corriger à la main)")
-            elif _pfx0:
+            if _pfx0:
+                # §83 : plus de repli « texte entier littéral » — il
+                # figeait la valeur <DIM> (interdit, demande
+                # utilisateur). DisplayAsLinear + SetText(1) ci-dessus
+                # sont les seuls correctifs paramétriques ; sinon on
+                # le signale honnêtement (§63).
                 detail_crea += " ; Ø parasite NON retiré (à corriger à la main)"
             # sinon préfixe déjà propre : rien à faire ni à journaliser
         elif kind == "radius":
@@ -2029,7 +2065,7 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
                     _div77 = (abs(float(_pr77[0]) - float(nx)) > 0.02
                               or abs(float(_pr77[1]) - float(ny)) > 0.02)
                     _hors77 = False
-                    if not _div77 and outline and len(outline) >= 4:
+                    if outline and len(outline) >= 4:  # §83 : toujours calculé (divergence ou non)
                         # §81 : position relue DANS le contour de la vue
                         # (terrain test1 : notes « posées » éparpillées
                         # sur toute la feuille, jamais rattachées).
@@ -2037,7 +2073,15 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
                         _hors77 = not (
                             float(outline[0]) - 5.0 <= _px77 <= float(outline[2]) + 5.0
                             and float(outline[1]) - 5.0 <= _py77 <= float(outline[3]) + 5.0)
-                    if _div77 or _hors77:
+                    # §83 : une note relue DANS le contour de la vue
+                    # est acceptée même si sa position diffère de la
+                    # cible (terrain test1/test5 : SetPosition ne tient
+                    # pas toujours la cible au mm près, mais la note
+                    # créée dans la vue activée y est rattachée et
+                    # visible — l'exiger au mm près la supprimait).
+                    # Sans contour connu, la divergence reste juge.
+                    _echoue77 = _hors77 if (outline and len(outline) >= 4) else _div77
+                    if _echoue77:
                         # §81 : la note d'essai est SUPPRIMÉE — avant, elle
                         # restait sur le plan à chaque run (17 « UPE 140 »
                         # orphelines au PNG test1 du lot §81).
@@ -2081,50 +2125,148 @@ def _supprime_annotation(model, an) -> bool:
     return False
 
 
+def _notes_objets_vue83(obj):
+    """§83 : annotations IAnnotation de type note d'une vue — d'abord
+    GetAnnotations (type 6), repli GetNotes -> GetAnnotation (API du
+    probe). Liste vide si illisible."""
+    out = []
+    brut, _e = _com_get(obj, "GetAnnotations")
+    for _an in _items(brut):
+        try:
+            _tp, _e3 = _com_get(_an, "GetType")
+            if _tp is not None and int(_tp) != 6:  # 6 = swNote
+                continue
+        except Exception:
+            pass
+        out.append(_an)
+    if not out:
+        brut2, _e2 = _com_get(obj, "GetNotes")
+        for _nt in _items(brut2):
+            _an2, _e3 = _com_get(_nt, "GetAnnotation")
+            if _an2 is not None:
+                out.append(_an2)
+    return out
+
+
+def _texte_annotation83(an) -> str:
+    _txt = ""
+    _spec, _e = _com_get(an, "GetSpecificAnnotation")
+    if _spec is not None:
+        _txt, _e = _com_get(_spec, "GetText")
+    if not _txt:
+        _txt, _e = _com_get(an, "GetText")
+    return " ".join(str(_txt or "").split()).casefold()
+
+
+def _cle_annotation83(an, txt83):
+    """Clé de déduplication d'énumération : nom SolidWorks si lisible
+    (« Objet de détail776 »...), sinon texte + position arrondie —
+    deux énumérations de la même note (vue + feuille) se recoupent,
+    deux notes superposées ont des noms distincts."""
+    _nm, _e = _com_get(an, "GetNameForSelection")
+    if _nm:
+        return ("n", str(_nm))
+    _pos, _e = _com_get(an, "GetPosition")
+    try:
+        return ("p", txt83, round(float(_pos[0]) * 1000.0, 1),
+                round(float(_pos[1]) * 1000.0, 1))
+    except Exception:
+        return ("t", txt83)
+
+
 def _nettoie_notes_doublons(model, texte, journal) -> int:
-    """§81 terrain test1 : avant de poser la bulle/note, supprime les
-    notes de même texte déjà sur le plan (accumulation des runs et des
-    essais échoués §77/§79 : 17 « UPE 140 » orphelines). La première
-    occurrence est conservée. Retourne le nombre supprimé."""
+    """§81/§83 terrain test1/test5 : avant de poser la bulle/note,
+    supprime les notes de même texte déjà sur le plan (accumulation
+    des runs et des essais échoués §77/§79 : 17 « UPE 140 »
+    orphelines, note tôlerie test5 égarée au coin de la feuille).
+
+    §83 : énumération de TOUTES les vues (feuille incluse via la
+    chaîne GetFirstView) + repli GetNotes ; plusieurs passes (les
+    objets COM d'énumération peuvent se déconnecter après une
+    suppression) ; une occurrence n'est CONSERVÉE que si sa position
+    relue est dans le contour d'une vue — les orphelines hors
+    contour sont supprimées toutes, la pose qui suit en recrée une
+    propre. Journal honnête si des doublons sont vus mais aucune
+    suppression ne tient (diagnostic terrain)."""
     _cible = " ".join(str(texte or "").split()).casefold()
     if not _cible:
         return 0
+    contours = []
+    objs = []
     try:
         vues_n, _err_n = _vues_plan(model)
     except Exception:
-        return 0
-    trouvees = []
+        vues_n = []
     for _v in vues_n or []:
-        _obj = _v.get("objet") if isinstance(_v, dict) else None
-        if _obj is None:
-            continue
-        brut, _e2 = _com_get(_obj, "GetAnnotations")
-        for _an in _items(brut):
-            try:
-                _tp, _e3 = _com_get(_an, "GetType")
-                if _tp is not None and int(_tp) != 6:  # 6 = swNote
-                    continue
-            except Exception:
-                pass
-            _txt = ""
-            _spec, _e4 = _com_get(_an, "GetSpecificAnnotation")
-            if _spec is not None:
-                _txt, _e5 = _com_get(_spec, "GetText")
-            if not _txt:
-                _txt, _e5 = _com_get(_an, "GetText")
-            if " ".join(str(_txt or "").split()).casefold() == _cible:
-                trouvees.append(_an)
+        if isinstance(_v, dict):
+            _o = _v.get("objet")
+            if _o is not None:
+                objs.append(_o)
+            _ol = _v.get("outline_mm")
+            if _ol and len(_ol) >= 4:
+                contours.append(_ol)
+    try:
+        _drawing = _cast(model, "IDrawingDoc") or _late(model)
+        _cur, _e = _com_get(_drawing, "GetFirstView")
+        _garde = 0
+        while _cur is not None and _garde < 60:
+            _garde += 1
+            _nom_v, _e = _com_get(_cur, "GetName2")
+            if not any(_nm2 == str(_nom_v or "")
+                       for _nm2 in (_com_get(_o, "GetName2")[0] for _o in objs)):
+                objs.append(_cur)
+            _cur, _e = _com_get(_cur, "GetNextView")
+    except Exception:
+        pass
+
+    def _dedans83(an):
+        if not contours:
+            return True
+        _pos, _e = _com_get(an, "GetPosition")
+        try:
+            _px, _py = float(_pos[0]) * 1000.0, float(_pos[1]) * 1000.0
+        except Exception:
+            return True
+        return any(float(_o83[0]) - 5.0 <= _px <= float(_o83[2]) + 5.0
+                   and float(_o83[1]) - 5.0 <= _py <= float(_o83[3]) + 5.0
+                   for _o83 in contours)
+
     _suppr = 0
-    for _an in trouvees[1:]:
-        if _supprime_annotation(model, _an):
-            _suppr += 1
+    _vus = 0
+    for _passe83 in range(3):
+        _trouvees = []
+        _cles = set()
+        for _o in objs:
+            for _an in _notes_objets_vue83(_o):
+                _t83 = _texte_annotation83(_an)
+                if _t83 != _cible:
+                    continue
+                _cle83 = _cle_annotation83(_an, _t83)
+                if _cle83 in _cles:
+                    continue
+                _cles.add(_cle83)
+                _trouvees.append(_an)
+        _vus = len(_trouvees)
+        _gardee83 = False
+        _progress83 = False
+        for _an in _trouvees:
+            if not _gardee83 and _dedans83(_an):
+                _gardee83 = True
+                continue
+            if _supprime_annotation(model, _an):
+                _suppr += 1
+                _progress83 = True
+        if not _progress83:
+            break
     if _suppr:
         journal.append(
-            f"[nettoyées] {_suppr} note(s) « {texte} » en double supprimée(s) "
-            "avant pose (une seule conservée, §81)")
+            f"[nettoyées] {_suppr} note(s) « {texte} » en double ou orpheline(s) "
+            "supprimée(s) avant pose (§83)")
+    elif _vus > 1:
+        journal.append(
+            f"[nettoyées] {_vus} note(s) « {texte} » en double détectée(s) mais "
+            "suppression impossible via COM — doublons conservés sur le plan (§83)")
     return _suppr
-
-
 def _faces_par_id(extraction: dict) -> dict:
     mg = extraction.get("model_geometry_evidence") or {}
     out = {}
@@ -2600,7 +2742,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     elif vue is None and not _a_profil:
                         echec(cote, "aucune vue de face pour cet axe")
                     continue
-                if ok_pose and "texte de cote posé" not in det_pose:
+                if ok_pose and vue is not None and pt is not None \
+                        and "texte de cote posé" not in det_pose:
                     # Repli : note separee (l'analyseur n'y lit pas la
                     # profondeur, mais l'humain y gagne l'info §50).
                     texte_note = desig + suffixe.replace(" prof.", ", prof.")

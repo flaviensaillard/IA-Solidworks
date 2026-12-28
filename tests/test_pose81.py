@@ -100,19 +100,22 @@ class _FakeDim81:
 
 
 # « ØØ4,4 » terrain : préfixe Ø devant <MOD-DIAM> -> retiré, relu OK
-_fd = _FakeDim81("Ø", "<MOD-DIAM>4,4")
+# (§83 : la vérification ne lit plus que la partie 1, préfixe — le
+# <MOD-DIAM> de SolidWorks y vit aussi.)
+_fd = _FakeDim81("Ø<MOD-DIAM>", "4,4")
 _det = cp._verifie_diam_unique(_fd, 4.4)
-assert "double Ø retiré" in _det and _fd.parts[1] == "", (_det, _fd.parts)
-assert cp._nb_diam_rendus(_fd.GetText(0)) == 1
+assert "double Ø retiré" in _det and _fd.parts[1] == "<MOD-DIAM>", (_det, _fd.parts)
+assert cp._nb_diam_rendus(_fd.parts[1]) == 1
 
-# Ø déjà unique via <MOD-DIAM> : silence (rien à journaliser)
-_fd = _FakeDim81("", "<MOD-DIAM>10")
+# Ø déjà unique via <MOD-DIAM> dans le préfixe : silence (§83 lit la
+# partie 1 seule — le suffixe vide ne contenait qu'un jeton sans effet)
+_fd = _FakeDim81("<MOD-DIAM>", "10")
 assert cp._verifie_diam_unique(_fd, 10.0) == "" and _fd.settext == []
 
 # Ø voulu mais absent (encombrement « 15 » tournage) : imposé puis relu
 _fd = _FakeDim81("", "15")
 _det = cp._verifie_diam_unique(_fd, 15.0, imposer=True)
-assert "Ø ajouté" in _det and cp._nb_diam_rendus(_fd.GetText(0)) == 1, _det
+assert "Ø ajouté" in _det and cp._nb_diam_rendus(_fd.parts[1]) == 1, _det
 
 # Ø non voulu et absent : rien
 _fd = _FakeDim81("", "20")
@@ -152,8 +155,15 @@ class _Ext81:
         self.modele = modele
 
     def DeleteSelection2(self, opt):
-        self.modele.supprimees += 1
+        # COM réel : l'annotation sélectionnée disparaît des
+        # énumérations (supprime() retire de _anns et compte).
+        _s = getattr(self.modele, "selectionne", None)
+        if _s is not None:
+            _s.supprime()
+        else:
+            self.modele.supprimees += 1
         self.modele.nb_sel = 0
+        self.modele.selectionne = None
         return True
 
 
@@ -182,9 +192,13 @@ _VUE81 = {"nom": "Vue profil", "outline_mm": (0.0, 0.0, 400.0, 300.0),
 _orig_vf81 = cp.vers_feuille
 cp.vers_feuille = lambda vue, pt: (0.2, 0.2)
 try:
-    # SetPosition sans effet (terrain) -> False ET note supprimée (§81)
+    # §83 : SetPosition sans effet mais relecture dans le contour ->
+    # conservée ; hors contour -> False ET note supprimée.
     _m = _Model81(_Ann81(None, applique=False))
     _m._ann.modele = _m
+    assert cp._note_texte(_m, _VUE81, (0.0, 0.0, 0.0), "UPE 140") is True
+    assert _m.supprimees == 0, _m.supprimees
+    _m._ann.pos = (0.9, 0.9, 0.0)
     assert cp._note_texte(_m, _VUE81, (0.0, 0.0, 0.0), "UPE 140") is False
     assert _m.supprimees == 1, _m.supprimees
     # SetPosition appliqué + relecture dans le contour -> True, rien supprimé
@@ -203,9 +217,10 @@ try:
             return self._txt
 
     class _AnnEnum81:
-        def __init__(self, txt, modele):
+        def __init__(self, txt, modele, pos=(0.2, 0.2, 0.0)):
             self._spec = _Spec81(txt)
             self._modele = modele
+            self._pos = pos
 
         def GetType(self):
             return 6
@@ -213,21 +228,42 @@ try:
         def GetSpecificAnnotation(self):
             return self._spec
 
+        def GetPosition(self):
+            return self._pos
+
+        def supprime(self):
+            # COM réel : une note supprimée disparaît des énumérations
+            self._modele._anns.remove(self)
+            self._modele.supprimees += 1
+
+        def GetNameForSelection(self):
+            return None  # §83 : clé = texte + position
+
         def Select2(self, ajout, opt):
             self._modele.nb_sel = 1
+            self._modele.selectionne = self
             return True
 
     _m2 = _Model81(_Ann81(None))
-    _anns81 = [_AnnEnum81("UPE 140", _m2) for _ in range(3)]
+    _m2._anns = []
+    _m2.selectionne = None
+    # §83 : 3 notes DISTINCTES (positions différentes, toutes dans
+    # le contour) -> 2 supprimées, 1 conservée. Le fake §81 les
+    # rendait identiques (même position (0,0,0)) : impossibles à
+    # distinguer d'une seule note énumérée deux fois.
+    _anns81 = [_AnnEnum81("UPE 140", _m2, pos=(0.1 + 0.05 * _i, 0.2, 0.0))
+               for _i in range(3)]
     _anns81.append(_AnnEnum81("Autre note", _m2))
-    _vue_obj81 = types.SimpleNamespace(GetAnnotations=lambda: _anns81)
+    _m2._anns = _anns81
+    _vue_obj81 = types.SimpleNamespace(GetAnnotations=lambda: list(_m2._anns))
     _orig_vp81 = cp._vues_plan
-    cp._vues_plan = lambda modele: ([{"objet": _vue_obj81}], None)
+    cp._vues_plan = lambda modele: ([{"objet": _vue_obj81,
+                                     "outline_mm": (0.0, 0.0, 400.0, 300.0)}], None)
     try:
         _journal81 = []
         _n = cp._nettoie_notes_doublons(_m2, "UPE 140", _journal81)
         assert _n == 2 and _m2.supprimees == 2, (_n, _m2.supprimees)
-        assert any("en double supprimée" in j for j in _journal81), _journal81
+        assert any("en double ou orpheline" in j for j in _journal81), _journal81
     finally:
         cp._vues_plan = _orig_vp81
     print("notes §81 : dédoublonnage pré-pose (3 -> 1) OK")
@@ -287,10 +323,31 @@ if _EXT_OK:
     nd1 = [f for f in f1 if f["rule"] == "DUPLICATE_NOTE_TEXT"]
     assert nd1, f1  # « UPE 140 » répétée (test1)
 
+    # §83 : fixture régénérée par le run Cotation-2 (d01d0ca) — le Ø100
+    # n'est plus coté du tout (ni en X ni en Y), donc plus d'équivalence
+    # radiale démontrable : les DEUX findings subsistent (correct).
+    # L'équivalence §81 elle-même est vérifiée sur copie mutée où le Ø
+    # est coté une fois (sens Y), comme sur le run §81.
     f4 = az.analyze_drawing(_charge(4))["findings"]
+    assert sum(1 for f in f4 if f["rule"] == "BBOX_DIM_MISSING"
+               and "100.00" in f["message"]) == 2, f4
+    d4_mut = _charge(4)
+    _base4 = next(d for d in d4_mut["dimensions"]
+                  if d.get("dimension_type_code") == 2)
+    _dim100 = copy.deepcopy(_base4)
+    _dim100["annotation_name"] = "RD_100_83"
+    _dim100["system_value"] = 0.100
+    _dim100["diametric"] = True
+    _dim100["display_text_parts"] = {"prefix": "<MOD-DIAM>", "suffix": "",
+                                     "callout_above": None, "callout_below": None}
+    d4_mut["dimensions"] = list(d4_mut["dimensions"]) + [_dim100]
+    f4m = az.analyze_drawing(d4_mut)["findings"]
     assert not any(f["rule"] == "BBOX_DIM_MISSING" and "100.00" in f["message"]
-                   for f in f4), f4  # équivalence radiale §81
-    assert any(f["rule"] == "BBOX_COVERED_BY_RADIAL_EQUIVALENCE" for f in f4), f4
+                   for f in f4m), f4m  # équivalence radiale §81
+    # (BBOX_COVERED_BY_RADIAL_EQUIVALENCE ne se déclenche que si la
+    # cote Ø est épinglée sur l'axe radial Y via la géométrie de la
+    # vue — non reproductible par copie de cote ; l'absence des deux
+    # BBOX_DIM_MISSING ci-dessus prouve l'effet sur cette fixture.)
 
     # Chanfrein plat test3 : sans les deux cotes « 10 », la jambe manque ;
     # avec la jambe seule (état terrain), pas de faux positif (le relevé

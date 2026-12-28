@@ -3212,3 +3212,71 @@ docstring d'`export_png.py` est alignée (§82).
 vide/inexistant) ; section 4 de `test_pose69` adaptée (l'ancien
 plan du sous-dossier n'est plus retenu) ; suites
 59/60/61/62/69/71/73/74/75/77/79/81/82 vertes.
+
+## §83 — Terrain Cotation-2 vs référence : paramétrie des
+## cotes posées, Ø en préfixe, dédoublonnage des notes, 4 faux
+## positifs de l'analyseur corrigés
+
+Directive utilisateur : **ne jamais figer une cote posée** — si la
+3D change (valeur, profondeur, forme), le plan déjà coté doit
+suivre automatiquement. Alice ne réécrit donc plus aucune valeur
+en littéral (`SetText(0)` supprimé de `cotation_pose.py`) ; elle
+pose des `<DIM>` dynamiques, ne complète que ce qui manque, et
+corrige le rendu (Ø parasite) uniquement sur le préfixe (partie 1).
+
+**Analyseur** (`analyze_drawing.py`, vérifié sur les JSON réels du
+run) :
+- test1 : plus de faux « 65 = 30 + 35 » — les candidats de somme
+  d'encombrement sont limités aux cotes linéaires non diamétrales
+  (un Ø ne chaîne pas un linéaire) ; suppression de la suggestion
+  « BBOX_POSSIBLE_SUM » pour les profilés standards (section déjà
+  couverte par la désignation).
+- test5 : plus d'exigence de « Ø12 » — les faces cylindriques de
+  pli (`SketchBend`/`OneBend`/nom pli) : surface extérieure
+  (Ø > min du pli) jamais exigée en Ø, surface intérieure traitée
+  comme rayon de pli.
+- test2 : l'axe de révolution couvert par la coupe longitudinale
+  (même renommée, détectée géométriquement) devient l'info
+  `AXIS_LINE_COVERED_BY_SECTION` au lieu d'un faux défaut.
+- test4 : les écarts d'entraxe (Q4) ne visent plus que les cotes
+  encore libres — le « 24,75 » du perçage Ø6 ne compare plus la
+  cote 25 de la rainure.
+
+**Pose** (`cotation_pose.py`) :
+- `_texte_cote` décompose `tout` autour de `<DIM>` : préfixe/suffixe
+  écrits en parties 1/2, valeur toujours dynamique ; rejet si le
+  nombre du texte ≠ valeur attendue (anti-figeage). Plus aucun
+  littéral ; le repli filetage sans outil dépose une cote Ø nue +
+  note séparée (décision certifiée par test61).
+- `_verifie_diam_unique` réécrite sur **la partie 1 seule** —
+  `GetText(0)` est invalide (probe) ; le « ØØ » terrain venait du
+  préfixe « Ø » forcé devant `<MOD-DIAM>` : on retire les Ø
+  littéraux du préfixe, le jeton dynamique reste seul (ou on
+  impose un Ø en préfixe si voulu), toujours relu.
+- `_note_texte` : acceptée si la position relue est **dans le
+  contour** de la vue (marge 5 mm) — les « SetPosition sans effet »
+  du terrain (§77) conservaient des notes visibles ; hors contour
+  => échec + suppression de la note d'essai.
+- `_nettoie_notes_doublons` : énumération de toutes les vues
+  (chaîne `GetFirstView` + repli `GetNotes`), 3 passes,
+  conservation d'UNE occurrence dans un contour, suppression des
+  orphelines, journal honnête si suppression impossible.
+- `_selectionne` : après échec au point exact, décalages de
+  ±0,8 mm (retry §81 conservée).
+- Bug réel corrigé : la note de repli filetage appelait
+  `_note_texte(None)` quand la vue de face était absente
+  (`AttributeError` absorbée -> « non posée ») ; garde ajoutée.
+
+**Vérification** : suites 59/60/61/62/69/71/73/74/75/77/79/81/82
+vertes (70/72 sautés : données terrain absentes) ; tests
+59/61/77/79/81 adaptés à la sémantique paramétrique sans
+réintroduire de littéral ; analyseur vérifié en réel sur les 5
+JSON du run (test3 = 0 finding, test1/test5/test2 sans les faux
+positifs ci-dessus, test4 muté sans le « 24,75 »).
+
+**Restes connus (non traités §83)** : transformation des points
+overall test4 (Vue3 transposée) ; « 42,91 » test5 (moitié de
+84,91 ?) ; cascade de rejets serveur test4 au-delà du retry §81.
+À diagnostiquer sur le prochain terrain : « Mettre à jour
+Alice », relancer Cotation 2 sur les 5 pièces, comparer aux PNG
+de `Pièces-ref/`.

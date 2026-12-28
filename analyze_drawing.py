@@ -2110,7 +2110,20 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ),
                 })
                 continue
-            sum_pair = _find_sum_pair(sz_f, _vals_here)
+            # §83 (ref test1 : 65 = 30 + 35) : une cote Ø ne peut pas
+            # chaîner un encombrement linéaire — candidats limités aux
+            # cotes linéaires non diamétrales de cet axe.
+            _sum_cands83 = []
+            for _dd83 in _dims_here:
+                _vv83 = _dim_value_mm(_dd83)
+                if _vv83 is None:
+                    continue
+                _pf83 = str((_dd83.get("display_text_parts") or {}).get("prefix") or "")
+                if (_dd83.get("diametric") or "<MOD-DIAM>" in _pf83
+                        or "Ø" in _pf83 or "⌀" in _pf83):
+                    continue
+                _sum_cands83.append(float(_vv83))
+            sum_pair = _find_sum_pair(sz_f, _sum_cands83)
             if sum_pair is not None:
                 report["findings"].append({
                     "severity": "warning",
@@ -2312,6 +2325,30 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             _hoist_diam_mm.append(_v)
             _hoist_radius_mm.append(_v)
     _hoist_diam_mm.extend(_text_diam_values_mm)
+
+    # §83 (ref test5 : « Ø12 » exigé à tort) : les faces cylindriques
+    # issues d'un pli (SketchBend/OneBend) sont les surfaces du pli —
+    # la surface extérieure (R intérieur + épaisseur, ex. R3+3 = Ø12)
+    # ne se cote jamais en Ø ; seule la surface intérieure relève du
+    # rayon de pli R, comme un congé.
+    def _is_bend_face83(_c83):
+        _t83 = str(_c83.get("source_feature_type") or "")
+        _n83 = str(_c83.get("source_feature_name") or "").casefold()
+        return (_t83 in ("SketchBend", "OneBend")
+                or "pli" in _n83 or "bend" in _n83)
+
+    _bend_min_by_feat83: dict[tuple, float] = {}
+    for _bc83 in cylinders:
+        if not _is_bend_face83(_bc83):
+            continue
+        _bd83 = _bc83.get("diameter_mm")
+        if not isinstance(_bd83, (int, float)):
+            continue
+        _bk83 = (str(_bc83.get("source_feature_name") or ""),
+                 str(_bc83.get("source_feature_type") or ""))
+        _bend_min_by_feat83[_bk83] = min(
+            float(_bd83), _bend_min_by_feat83.get(_bk83, float("inf")))
+
     for diam in unique_diameters:
         _faces_diam = [c for c in cylinders if isinstance(c.get("diameter_mm"), (int, float))
                        and abs(float(c["diameter_mm"]) - diam) <= 0.02
@@ -2356,6 +2393,16 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     diam_or_rad_values_mm.append(_v)
         # Ø-values from callout texts are already in the hoisted list.
         # Match either full diameter (Ø) or corresponding radius (R = Ø/2, e.g. fillets/arcs)
+        _bend_inner83 = False
+        if _faces_diam and all(_is_bend_face83(_c83) for _c83 in _faces_diam):
+            _is_outer_bend83 = any(
+                diam > _bend_min_by_feat83.get(
+                    (str(_c83.get("source_feature_name") or ""),
+                     str(_c83.get("source_feature_type") or "")), diam) + 0.02
+                for _c83 in _faces_diam)
+            if _is_outer_bend83:
+                continue  # surface extérieure de pli : aucun Ø à coter (§83)
+            _bend_inner83 = True  # surface intérieure : rayon de pli (R)
         if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
             # Tap minor/drill diameter is implied by the thread designation
             # the plan carries (4133/4143: feature 'Tap1/Tap2' Ø4.134 = M5
@@ -2424,7 +2471,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     and abs(float(c["diameter_mm"]) - diam) <= 0.02
                 }
                 is_fillet = bool(src_types) and all("Fillet" in t or "Round" in t for t in src_types)
-                if is_fillet:
+                if is_fillet or _bend_inner83:
                     msg = f"Il manque la cote du rayon R{diam/2.0:.2f} mm sur le plan."
                 else:
                     # A tapped hole's missing cote is the THREAD callout,
@@ -2797,11 +2844,52 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                                 _longitudinal = True
                                 break
                     if _longitudinal:
-                        report["findings"].append({
-                            "severity": "warning" if downgrade_machined_errors else "error",
-                            "rule": "REVOLUTION_AXIS_LINE_MISSING",
-                            "message": f"Sur la vue '{_vname}', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution.",
-                        })
+                        # §83 (ref test2) : le trait d'axe de la vue
+                        # longitudinale est confondu avec la ligne de
+                        # coupe (coupe longitudinale par l'axe) — il
+                        # n'est pas lisible comme centerline séparée
+                        # (GetCenterLines ne la remonte pas) mais la
+                        # coupe dérivée porte ses traits d'axe :
+                        # l'axe EST indiqué, pas de défaut.
+                        # Couverture : autre vue avec traits d'axe ET
+                        # longitudinale (coupe renommée possible —
+                        # « pièce test 2-6 » : coupe = plan1, aucun nom
+                        # « coupe »), ou nom de coupe explicite.
+                        def _vue_couvre83(_r83):
+                            if not isinstance(_r83, dict):
+                                return False
+                            _vn83 = str(_r83.get("view") or "")
+                            if _vn83 == _vname:
+                                return False
+                            _cl83 = _r83.get("centerlines")
+                            if not (isinstance(_cl83, dict)
+                                    and int(_cl83.get("annotation_count") or 0) > 0):
+                                return False
+                            if ("coupe" in _vn83.casefold()
+                                    or "section" in _vn83.casefold()):
+                                return True
+                            return any(
+                                str(_d83.get("view") or "") == _vn83
+                                and (_sg83 := _dim_geom_segment_checked(_d83)) is not None
+                                and _sg83[0] == _rev_axis
+                                for _d83 in dims)
+                        _sec83 = any(_vue_couvre83(_r83) for _r83 in _vl_recs)
+                        if _sec83:
+                            report["findings"].append({
+                                "severity": "info",
+                                "rule": "AXIS_LINE_COVERED_BY_SECTION",
+                                "message": (
+                                    f"Sur la vue '{_vname}', le trait d'axe est confondu "
+                                    "avec la ligne de coupe (coupe longitudinale) ; "
+                                    "l'axe est indiqué dans la vue en coupe dérivée."
+                                ),
+                            })
+                        else:
+                            report["findings"].append({
+                                "severity": "warning" if downgrade_machined_errors else "error",
+                                "rule": "REVOLUTION_AXIS_LINE_MISSING",
+                                "message": f"Sur la vue '{_vname}', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution.",
+                            })
 
     # Phase 2: Coplanar planes
     planes = model_geom.get("planar_faces") or []
@@ -2916,7 +3004,11 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
 
         def _is_suppressed_profile_finding(f: dict[str, Any]) -> bool:
             rule = f.get("rule")
-            if rule == "BBOX_DIM_MISSING":
+            if rule in ("BBOX_DIM_MISSING", "BBOX_POSSIBLE_SUM"):
+                # §83 (ref test1 : « 65 = 30 + 35 à vérifier » alors
+                # qu'aucune cote ne manque) : la section du profilé
+                # standard est couverte par sa désignation — même
+                # suppression que BBOX_DIM_MISSING ci-dessus.
                 return True
             if rule == "CYLINDER_DIAMETER_MISSING" and profile_only_diams:
                 m_d = re.search(r"Ø(\d+(?:\.\d+)?)", str(f.get("message") or ""))
@@ -3331,7 +3423,12 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 )
                 _do = abs(float(_o[_i]))
                 for _dv3 in (_dm, _dM, _dc, _do):
-                    for _pv in linear_only_by_axis[_i] + axisless_linear_values_mm:
+                    # §83 (ref test4 : perçage Ø6 « 25 » vs 24,75) : ne
+                    # viser que les cotes ENCORE LIBRES — la cote 25
+                    # appartient à la rainure (consommée par son groupe,
+                    # ex. cyl_0011 x=25) et ne prouve aucune incohérence
+                    # du perçage ; _avail est l'état après consommation.
+                    for _pv in avail_by_axis[_i]:
                         _gap = abs(_dv3 - _pv)
                         if TOL_MM < _gap < 0.5 and (
                             _b is None or _gap < _b[0]
