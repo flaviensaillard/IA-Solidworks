@@ -7,7 +7,8 @@
   sélections à zéro) ;
 - porte hors-contour : une variante projetée hors du contour de la
   vue échoue net SANS appel COM (plus de grind par cote) ;
-- lot dossier : lister_plans_dossier (récursif, trié, ~$ exclus)
+- lot dossier : lister_plans_dossier (non récursif depuis §82,
+  trié, ~$ exclus ; §69 le voulait récursif)
   extrait de alice_app.py par AST (pas de tkinter en sandbox).
 """
 import ast, math, os, sys, tempfile, types
@@ -79,7 +80,7 @@ assert _st == "selection" and "hors contour" in _det, (_st, _det)
 assert _m.nb_sel == 0, "la porte hors-contour ne doit faire AUCUN appel COM"
 print("porte hors-contour OK (0 appel COM) :", _det)
 
-# --- 4) Lot dossier : lister_plans_dossier recursif (AST, sans tkinter) ---
+# --- 4) Lot dossier : lister_plans_dossier NON recursif §82 (AST, sans tkinter) ---
 _src = Path(__file__).resolve().parent.parent / "alice_app.py"
 _arbre = ast.parse(_src.read_text(encoding="utf-8"))
 _fn = next(n for n in _arbre.body if isinstance(n, ast.FunctionDef)
@@ -96,7 +97,8 @@ with tempfile.TemporaryDirectory() as _tmp:
     (_rac / "sous" / "c.SLDDRW").write_bytes(b"x")
     _plans = _ns["lister_plans_dossier"](_rac)
     _noms = [p.name for p in _plans]
-    assert _noms == ["a.slddrw", "b.SLDDRW", "c.SLDDRW"], _noms
-print("lister_plans_dossier recursif OK")
+    # §82 : le plan du sous-dossier ("sous/c.SLDDRW") est IGNORÉ.
+    assert _noms == ["a.slddrw", "b.SLDDRW"], _noms
+print("lister_plans_dossier non recursif §82 OK")
 
 print("OK")

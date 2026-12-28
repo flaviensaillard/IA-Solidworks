@@ -267,19 +267,22 @@ def _resume_apres_pose(report: dict) -> list[str]:
 
 
 def lister_plans_dossier(folder: Path) -> list[Path]:
-    """Tous les .SLDDRW d'un dossier, sous-dossiers inclus (§69).
+    """Tous les .SLDDRW d'un dossier, sous-dossiers IGNORÉS (§82).
 
-    Tri par chemin relatif (ordre stable d'un lot), fichiers
-    temporaires SolidWorks (~$...) exclus. Utilise par le bouton
-    Dossier… pour l'analyse comme pour la cotation de lot.
+    Seuls les plans directement présents dans `folder` sont retenus :
+    ni les sous-dossiers ni leur contenu n'entrent dans le lot —
+    pour l'analyse, les cotations de lot (Cotation 1/2) et l'export
+    PNG, qui passent tous par cette liste (demande utilisateur §82 ;
+    le récursif §69 est abandonné). Tri par nom (ordre stable d'un
+    lot), fichiers temporaires SolidWorks (~$...) exclus.
     """
-    plans = [p_ for p_ in Path(folder).rglob("*")
+    racine = Path(folder)
+    if not racine.is_dir():
+        return []
+    plans = [p_ for p_ in racine.iterdir()
              if p_.is_file() and p_.suffix.lower() == ".slddrw"
              and not p_.name.startswith("~$")]
-    try:
-        plans.sort(key=lambda p_: str(p_.relative_to(Path(folder))).lower())
-    except Exception:
-        plans.sort(key=lambda p_: str(p_).lower())
+    plans.sort(key=lambda p_: p_.name.lower())
     return plans
 
 
@@ -441,8 +444,9 @@ class AliceApp(ctk.CTk):
         if not dir_str:
             return
         folder = Path(dir_str)
-        # §69 : dossier recursif (sous-dossiers inclus) pour la
-        # cotation de lot « tous les plans du dossier ».
+        # §82 : dossier NON récursif (sous-dossiers ignorés) pour
+        # l'analyse, les cotations de lot et l'export PNG — seuls les
+        # .SLDDRW directement dans le dossier choisi comptent.
         files = lister_plans_dossier(folder)
         if not files:
             messagebox.showwarning("Dossier vide", "Aucun fichier .SLDDRW trouvé dans ce dossier.")
@@ -454,7 +458,7 @@ class AliceApp(ctk.CTk):
         self.cotation_btn.configure(state="normal")
         self.cotation2_btn.configure(state="normal")
         self.png_btn.configure(state="normal")
-        self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name}")
+        self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name} (sous-dossiers ignorés)")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
         self.after(0, lambda: self.status_label.configure(text=text))

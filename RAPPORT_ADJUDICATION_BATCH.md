@@ -3185,3 +3185,30 @@ sélection impossible (Ø30 test1, positions test4, brides test5 —
 diagnostic terrain) ; enveloppe §57 test2 (voir ci-dessus) ;
 lecture du texte entier (partie 0) à ajouter au probe si l'on veut
 juger les notations « ×45° » surchargées.
+
+## §82 — Sélection de dossier non récursive : sous-dossiers ignorés
+
+Demande utilisateur (avant mise à jour d'Alice) : quand un dossier
+est sélectionné dans Alice (« Dossier… »), l'analyse, les cotations
+de lot (Cotation 1 et Cotation 2) et l'export PNG ne doivent prendre
+en compte QUE les `.SLDDRW` directement présents dans le dossier
+choisi — jamais les sous-dossiers ni leur contenu.
+
+**Implémentation** : `lister_plans_dossier` (`alice_app.py`) passe de
+`Path.rglob` (récursif, §69) à `Path.iterdir` au premier niveau
+seul. C'est l'unique point de construction de `selected_files`
+dans `_pick_folder` ; analyse (`_run_pipeline`), cotations lot et
+PNG consomment tous cette liste — un seul correctif couvre donc les
+trois usages. Tri par nom, exclusion des temporaires `~$...`
+inchangés ; dossier sans plan au premier niveau -> liste vide
+(« Aucun fichier .SLDDRW trouvé dans ce dossier. »), dossier
+inexistant -> liste vide sans exception. Le statut affiche
+« … (sous-dossiers ignorés) » pour que le périmètre du lot soit
+visible avant lancement. La mention « récursif côté app » de la
+docstring d'`export_png.py` est alignée (§82).
+
+**Vérification** : `tests/test_pose82.py` (nouveau : arborescence
+2 niveaux + dossier nommé `*.SLDDRW` ignorés, tri/casse, dossier
+vide/inexistant) ; section 4 de `test_pose69` adaptée (l'ancien
+plan du sous-dossier n'est plus retenu) ; suites
+59/60/61/62/69/71/73/74/75/77/79/81/82 vertes.

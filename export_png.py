@@ -1,7 +1,8 @@
 """Export PNG des plans (.SLDDRW) à côté des fichiers — §74.
 
 Bouton « PNG des plans » d'Alice : pour chaque plan sélectionné
-(fichier ou dossier, récursif côté app), le plan est ouvert en
+(fichier ou dossier — sous-dossiers ignorés, §82 côté app), le plan
+est ouvert en
 lecture seule silencieuse dans SolidWorks (ou réutilisé s'il est
 déjà ouvert — jamais fermé ni enregistré dans ce cas), zoomé sur
 la feuille entière, puis exporté en BMP (IModelDoc2.SaveBMP,
