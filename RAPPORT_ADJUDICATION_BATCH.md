@@ -2771,3 +2771,29 @@ anti-grind à 8 variantes, littéral entier analyseur, note bulle
 liste satisfaisant PROFILE_NAME_MISSING) ; suites
 59/60/61/62/69/70/71 OK (attentes de libellés 59/61 au nouveau
 format) ; py_compile OK ; `git diff --check` OK.
+
+## §73 — Crash terrain : impression journal infaillible (pipe stdout cassée)
+
+Traceback utilisateur (lot méthode 2, avant §72) : `OSError
+[Errno 22] Invalid argument` dans `_affiche_journal`, propagée
+par `journal.append` → `pose()` → `echec()` — la pose mourait
+en pleine cotation pour une raison purement console : le pipe
+stdout de la pose (streamée vers Alice, §65) s'était cassé
+côté lecteur (timeout d'inactivité §69) pendant que la pose
+continuait. `_affiche_journal` ne rattrapait que
+`UnicodeEncodeError`.
+
+**Correctif (`cotation_pose.py`)** : nouvel helper
+`_print_sur()` qui ne lève jamais (repli cp1252, puis silence
+si le tuyau est mort) ; `_affiche_journal` et le `append` du
+journal de `main` passent par lui / sont blindés ; tous les
+`print(` du flux de pose (annonce `[appel]`, messages de
+démarrage/erreurs de `main`) deviennent `_print_sur(` — il ne
+reste qu'un seul `print(` nu dans le fichier, dans le helper.
+Effet : si le flux journal vers Alice se perd, la pose
+continue et enregistre le plan ; seul l'affichage est perdu.
+
+**Tests** : nouveau `tests/test_pose73.py` (stdout simulée
+levant OSError 22 : append/affichage muets, journal mémoire
+intact ; stdout nominale : émission vérifiée ; garde-fou
+source sur les `print(` nus) ; suites 59-62/69-72 OK.

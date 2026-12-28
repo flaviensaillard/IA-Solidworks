@@ -1443,7 +1443,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     # §65 : annonce AVANT le dialogue modal (journal
                     # streamé dans Alice) — sans ça, attente muette
                     # prise pour un plantage (« tourne en rond »).
-                    print("[appel] dialogue d'appel de perçage ouvert : clique OK dans SolidWorks…", flush=True)
+                    _print_sur("[appel] dialogue d'appel de perçage ouvert : clique OK dans SolidWorks…", flush=True)
                     _dim_c = _appel_percage(model, pts[0])
                     if _dim_c is not None:
                         _val_c = None
@@ -2552,15 +2552,36 @@ def _ferme_plan(sw, titre) -> bool:
         return False
 
 
-def _affiche_journal(journal) -> None:
-    """Imprime le journal sans jamais planter sur l'encodage console."""
-    if getattr(journal, "_imprime_en_direct", False):
-        return  # déjà imprimé au fil de l'eau (main, §63)
-    texte = "\n".join(journal)
+def _print_sur(*args, **kwargs) -> None:
+    """Impression console qui ne leve JAMAIS (§73, crash terrain).
+
+    OSError [Errno 22] sur pipe stdout cassée (le lecteur Alice
+    s'était arrêté sur timeout §69 pendant que la pose tournait) :
+    l'exception remontait append -> pose() -> echec() et tuait la
+    pose en pleine cotation. Ici : encodage cp1252 en replie, et si
+    le tuyau est mort, on avale — la pose continue et SAUVE le plan ;
+    seul le flux journal vers Alice est perdu.
+    """
     try:
-        print(texte, flush=True)
-    except UnicodeEncodeError:
-        print(texte.encode("cp1252", "replace").decode("cp1252"), flush=True)
+        texte = " ".join(str(a) for a in args)
+    except Exception:
+        return
+    for cand in (texte, texte.encode("cp1252", "replace").decode("cp1252")):
+        try:
+            print(cand, flush=True)
+            return
+        except Exception:
+            continue
+
+
+def _affiche_journal(journal) -> None:
+    """Imprime le journal sans jamais planter (encodage console, pipe)."""
+    try:
+        if getattr(journal, "_imprime_en_direct", False):
+            return  # déjà imprimé au fil de l'eau (main, §63)
+        _print_sur("\n".join(str(j) for j in journal))
+    except Exception:
+        pass
 
 
 def main(argv=None) -> int:
@@ -2576,7 +2597,10 @@ def main(argv=None) -> int:
 
         def append(self, item):
             super().append(item)
-            _affiche_journal([item])
+            try:
+                _affiche_journal([item])
+            except Exception:
+                pass  # §73 : le journal en memoire reste ; la pose continue
             try:
                 sys.stdout.flush()
             except Exception:
@@ -2590,7 +2614,7 @@ def main(argv=None) -> int:
     if "--nettoyage" in argv:
         _i70 = argv.index("--nettoyage")
         if _i70 + 1 >= len(argv):
-            print("Usage : cotation_pose.py <extraction> <plan> <plan.sldrw> "
+            _print_sur("Usage : cotation_pose.py <extraction> <plan> <plan.sldrw> "
                   "--nettoyage <rapport_analyse.json>", flush=True)
             return 2
         _chemin_rapport70 = argv[_i70 + 1]
@@ -2598,7 +2622,7 @@ def main(argv=None) -> int:
         try:
             _rapport70 = json.loads(Path(_chemin_rapport70).read_text(encoding="utf-8"))
         except Exception as exc:
-            print(f"Rapport d'analyse illisible : {exc}", flush=True)
+            _print_sur(f"Rapport d'analyse illisible : {exc}", flush=True)
             return 1
         _cibles_nettoyage = []
         for _f70 in _rapport70.get("findings") or []:
@@ -2606,40 +2630,40 @@ def main(argv=None) -> int:
                 if _n70 and str(_n70) not in _cibles_nettoyage:
                     _cibles_nettoyage.append(str(_n70))
         if not _cibles_nettoyage:
-            print("[nettoyage] aucun doublon à supprimer dans le rapport.", flush=True)
+            _print_sur("[nettoyage] aucun doublon à supprimer dans le rapport.", flush=True)
             return 0
     if len(argv) < 3:
-        print("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>", flush=True)
+        _print_sur("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>", flush=True)
         return 2
     try:
         extraction = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
         plan = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         chemin_plan = Path(argv[2])
     except Exception as exc:
-        print(f"Entrées illisibles : {exc}", flush=True)
+        _print_sur(f"Entrées illisibles : {exc}", flush=True)
         return 1
 
     # §67 : ligne flushée AVANT la connexion COM — si SolidWorks est
     # figé (dialogue resté ouvert), le streamé s'arrête juste après.
-    print("[pose] démarrage — connexion à SolidWorks…", flush=True)
+    _print_sur("[pose] démarrage — connexion à SolidWorks…", flush=True)
     sw, err = _connecter()
     if sw is None:
-        print(err, flush=True)
+        _print_sur(err, flush=True)
         return 1
     doc = _document_ouvert(sw, chemin_plan)
     plan_ouvert_par_alice = False
     if doc is None:
         # Alice ouvre elle-meme le plan en mode editable : plus besoin
         # de l'ouvrir a la main avant de cliquer « Coter le plan ».
-        print(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...", flush=True)
+        _print_sur(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...", flush=True)
         doc, err_open = _ouvre_plan(sw, chemin_plan)
         if doc is None:
-            print(f"Ouverture du plan par Alice impossible ({err_open}). "
+            _print_sur(f"Ouverture du plan par Alice impossible ({err_open}). "
                   "Dernier recours : ouvre-le manuellement dans SolidWorks.", flush=True)
             visibles = [f"{t or '?'} ({c or 'sans chemin'})"
                         for _d, t, c in _documents_ouverts(sw)]
             if visibles:
-                print("Documents ouverts vus par la pose : " + " ; ".join(visibles), flush=True)
+                _print_sur("Documents ouverts vus par la pose : " + " ; ".join(visibles), flush=True)
             return 1
         plan_ouvert_par_alice = True
 
