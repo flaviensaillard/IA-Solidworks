@@ -1,0 +1,74 @@
+{
+  "drawing_file_name": "pièce test 2.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 21,
+    "linear_or_diametric_value_count": 21,
+    "diametric_value_count": 5,
+    "note_count": 2,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 0,
+    "unattached_dimension_ids": [
+      "Feuille1/Vue de mise en plan2/D1",
+      "Feuille1/Vue de mise en plan2/D2",
+      "Feuille1/Vue de mise en plan2/D1#3",
+      "Feuille1/Vue en coupe A-A/D1#14",
+      "Feuille1/Vue en coupe A-A/D2#16",
+      "Feuille1/Vue en coupe A-A/D1#17"
+    ],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 2",
+    "bounding_box_sorted_desc_mm": [
+      20.0,
+      15.0,
+      15.0
+    ],
+    "bounding_box_missing_mm": [],
+    "cylindrical_face_count": 5,
+    "coaxial_axis_group_count": 1,
+    "unique_cylinder_diameters_mm": [
+      3.3,
+      4.4,
+      6.0,
+      10.0,
+      15.0
+    ],
+    "missing_cylinder_diameters_mm": [],
+    "planar_face_count": 5,
+    "coplanar_plane_group_count": 5,
+    "sketch_relation_summary": {
+      "sgPERPENDICULAR": 1,
+      "sgOFFSET": 5,
+      "sgDIAMETER": 6,
+      "sgCODE_41": 3,
+      "sgDISTANCE": 5
+    }
+  },
+  "findings": [
+    {
+      "severity": "error",
+      "rule": "DOUBLE_DIAMETER_SYMBOL",
+      "message": "Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks."
+    },
+    {
+      "severity": "info",
+      "rule": "COAXIAL_GROUPING_APPLIED",
+      "message": "5 faces cylindriques regroupées en 1 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux)."
+    }
+  ],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}

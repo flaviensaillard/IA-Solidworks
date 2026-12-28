@@ -1,0 +1,92 @@
+{
+  "drawing_file_name": "pièce test 4.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 37,
+    "linear_or_diametric_value_count": 51,
+    "diametric_value_count": 31,
+    "note_count": 4,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 36,
+    "unattached_dimension_ids": [
+      "Feuille1/Vue de mise en plan1/D2#10",
+      "Feuille1/Vue de mise en plan1/D2#11",
+      "Feuille1/Vue de mise en plan1/D2#12",
+      "Feuille1/Vue de mise en plan1/D2#13",
+      "Feuille1/Vue de mise en plan3/D1",
+      "Feuille1/Vue de mise en plan3/D1#16",
+      "Feuille1/Vue de mise en plan3/D1#17",
+      "Feuille1/Vue de mise en plan3/D3",
+      "Feuille1/Vue de mise en plan3/D1#23",
+      "Feuille1/Vue de mise en plan3/D2",
+      "Feuille1/Vue de mise en plan3/D1#25",
+      "Feuille1/Vue de mise en plan3/D2#26",
+      "Feuille1/Vue de mise en plan3/D1#27"
+    ],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 4",
+    "bounding_box_sorted_desc_mm": [
+      100.0,
+      100.0,
+      50.0
+    ],
+    "bounding_box_missing_mm": [],
+    "cylindrical_face_count": 24,
+    "coaxial_axis_group_count": 22,
+    "unique_cylinder_diameters_mm": [
+      4.5,
+      6.0,
+      8.0,
+      30.0,
+      100.0
+    ],
+    "missing_cylinder_diameters_mm": [],
+    "planar_face_count": 26,
+    "coplanar_plane_group_count": 20,
+    "sketch_relation_summary": {
+      "sgPERPENDICULAR": 4,
+      "sgSYMMETRIC": 2,
+      "sgCOINCIDENT": 2,
+      "sgCODE_28": 1,
+      "sgOFFSET": 3,
+      "sgDISTANCE": 5
+    }
+  },
+  "findings": [
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « M7x1.0, prof. 10 » répétée 2 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce)."
+    },
+    {
+      "severity": "info",
+      "rule": "COAXIAL_GROUPING_APPLIED",
+      "message": "24 faces cylindriques regroupées en 22 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux)."
+    },
+    {
+      "severity": "info",
+      "rule": "COPLANAR_GROUPING_APPLIED",
+      "message": "26 faces planes regroupées en 20 plans coplanaires (une seule cote de hauteur couvre le groupe)."
+    },
+    {
+      "severity": "error",
+      "rule": "HOLE_POSITION_MISSING",
+      "message": "Pour le taraudage il manque la position en X et en Y."
+    }
+  ],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}

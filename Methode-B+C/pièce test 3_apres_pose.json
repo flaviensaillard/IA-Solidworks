@@ -1,0 +1,65 @@
+{
+  "drawing_file_name": "pièce test 3.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 26,
+    "linear_or_diametric_value_count": 26,
+    "diametric_value_count": 2,
+    "note_count": 3,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 9,
+    "unattached_dimension_ids": [
+      "Feuille1/Vue de mise en plan1/D1#3",
+      "Feuille1/Vue de mise en plan1/D2",
+      "Feuille1/Vue de mise en plan3/D1",
+      "Feuille1/Vue en coupe A-A/D1",
+      "Feuille1/Vue en coupe A-A/D2#22",
+      "Feuille1/Vue en coupe A-A/D1#23",
+      "Feuille1/Vue en coupe A-A/D1#24",
+      "Feuille1/Vue en coupe A-A/D1#25",
+      "Feuille1/Vue en coupe A-A/D1#26"
+    ],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 3",
+    "bounding_box_sorted_desc_mm": [
+      100.0,
+      100.0,
+      50.0
+    ],
+    "bounding_box_missing_mm": [],
+    "cylindrical_face_count": 8,
+    "coaxial_axis_group_count": 8,
+    "unique_cylinder_diameters_mm": [
+      4.0,
+      8.8,
+      10.0
+    ],
+    "missing_cylinder_diameters_mm": [],
+    "planar_face_count": 16,
+    "coplanar_plane_group_count": 16,
+    "sketch_relation_summary": {
+      "sgPERPENDICULAR": 3,
+      "sgOFFSET": 5,
+      "sgDIAMETER": 3,
+      "sgDISTANCE": 6,
+      "sgRADIUS": 1,
+      "sgCOINCIDENT": 5
+    }
+  },
+  "findings": [],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}
