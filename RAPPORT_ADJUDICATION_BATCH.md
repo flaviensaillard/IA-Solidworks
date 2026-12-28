@@ -4448,3 +4448,53 @@ profondeur Z du Ø30. Dossier « code piece test 1 » mis à jour
 
 Tests : `test_pose108` (section silencieuse avec cylindres de
 profilé, repli §86 sans axe) ; suites **28/28 vertes**.
+
+---
+
+## §109 — Terrain test2 Cotation 1 : les Ø natifs lus « linéaires » (Ø10 supprimé à tort), Ø15 en double, radiales de coupe jamais supprimées
+
+Run Cotation 1 sur pièce test 2 (tournée) jugé « ne va pas du
+tout » par l'utilisateur : diagnostic sur journal + extraction
+`pièce test 2-9.json` + PNG. Trois causes, toutes dans la
+récupération/suppression §92 :
+
+- **Aucun diamètre lu** (journal : `{'lin': 23, 'radius': 1,
+  'chamfer': 2}`). L'extraction montre pourquoi : les Ø natifs
+  portent le préfixe texte « `<MOD-DIAM>` » alors que `Diametric`
+  vaut False et Type2/GetType = 2 (« lin ») sur ce poste. Conséquence
+  directe : le Ø10 de face a été supprimé comme « somme de tronçons »
+  (5+5, règle 2) — c'est le RD3 absent de l'extraction.
+- **Ø15 en double** face + coupe : jamais vu comme doublon puisque
+  classé « lin » des deux côtés (alerte analyseur après pose).
+- **Radiales linéaires de coupe conservées** : l'AutoDimension de
+  coupe crée des cotes horizontales depuis la silhouette
+  (2,5 / 4,5 / 5,3 / 9,7 / 10,5 / 12,5 / 14 = (O±D)/2 pour
+  O = 15 et D = Ø15/13/10/6/4,4) alors que la pièce tournée se
+  cote en Ø. Une seule suppression au run fautif (le Ø10).
+
+**Correctifs §109** :
+
+- Lecture Ø (`_type_valeur_dim85`) : le préfixe textuel relu
+  (partie 1, même lecture que le probe) — `<MOD-DIAM>` ou Ø littéral
+  — classe « diam » même si Type2/Diametric disent le contraire ;
+  Diametric reste un signal suffisant (§103 test1 inchangé).
+- Doublon de Ø entre vues : copies autorisées = cotes Ø du planner
+  de même valeur (min 1) ; les suivantes partent (Ø15 coupe
+  supprimé, Ø15 face gardé).
+- Radiale linéaire de tournage : valeur ∈ {(O±D)/2, D/2} (O =
+  encombrement radial du frame, D = Ø planner ou natif lu) ET axe
+  local radial lu ET valeur non gardée par l'axe → supprimée.
+  Axe axial ou inconnu : jamais touchée (sûreté anti-sous-cotation).
+- Frontières axiales des `turned_segment` (`points_mm`) ajoutées aux
+  positions de la chaîne (alimente la règle 5' datum opposé).
+
+Vérifié sur les 26 cotes natives réelles du run (Ø10 réinjecté) :
+9 suppressions — les radiales 2,5→14 et le 1 radial, plus le Ø15
+de coupe ; Ø10/Ø13/Ø4.4/Ø6/Ø3.3, axiales et R1 gardés.
+
+Tests : `tests/test_pose109.py` créé (lecture texte Ø, doublons,
+radiales, sûretés) ; suites **29/29 vertes**.
+
+Reste connu (inchangé, natif-seul §99) : longueur de filetage M6 et
+profondeur Z du M4 non posées, trait d'axe de révolution absent en
+coupe — manques attendus de la Cotation 1, pas des régressions.

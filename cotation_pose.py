@@ -2483,6 +2483,27 @@ def _type_valeur_dim85(disp):
         _cl = _classe_dim85(_t2)
         if _cl is None and int(_t2) in (4, 5, 6):
             _cl = "diam"  # famille Ø/R (variantes observées 4/5/6) : Diametric tranche
+        if _cl != "chamfer":
+            # §109 (terrain test2, extraction pièce test 2-9) : les Ø
+            # natifs portent le préfixe « <MOD-DIAM> » alors que
+            # Diametric=False et Type2/GetType=2 (« lin ») — les Ø de
+            # face ressortaient en linéaires et se faisaient supprimer
+            # comme des sommes de tronçons (Ø10 = 5+5). Le texte relu
+            # (partie 1, même lecture que le probe) est la preuve ;
+            # Diametric reste un signal suffisant mais pas nécessaire.
+            _pfx109 = ""
+            try:
+                _flag_members(d, "GetText")
+                _gt109 = getattr(d, "GetText", None)
+                if callable(_gt109):
+                    _pfx109 = str(_gt109(1) or "")
+            except Exception:
+                _pfx109 = ""
+            if "<MOD-DIAM>" in _pfx109.upper() or "Ø" in _pfx109 or "⌀" in _pfx109:
+                return ("diam", _val)
+            _dia109, _err109 = _com_get(d, "Diametric")
+            if _err109 is None and _dia109 is not None and bool(_dia109):
+                return ("diam", _val)
         if _cl is None:
             return None
         if _cl in ("diam", "radius"):
@@ -3058,6 +3079,7 @@ def _chaines_plan92(plan):
     """
     chaines = {}
     protegees = []
+    _bnd109 = {}  # §109 : coordonnées axiales des frontières de tronçons tournés
     for _c in (plan or {}).get("dimensions") or []:
         if not isinstance(_c, dict):
             continue
@@ -3072,10 +3094,26 @@ def _chaines_plan92(plan):
             _ch["segments"].append(_val)
             if _kind == "position":
                 _ch["positions"].append(_val)
+            if _kind == "turned_segment":
+                # §109 : frontières axiales (points_mm modèle) ->
+                # positions cumulées depuis l'extrémité min (règle 5').
+                _mi109 = ((plan.get("frame") or {}).get("model_axes_for_local") or {}).get(_axe)
+                for _pt109 in _c.get("points_mm") or []:
+                    if isinstance(_mi109, int) and isinstance(_pt109, (list, tuple)) and len(_pt109) == 3 \
+                            and isinstance(_pt109[_mi109], (int, float)):
+                        _bnd109.setdefault(_axe, set()).add(round(float(_pt109[_mi109]), 3))
         elif _kind == "overall" and _classe_cote85(_c) == "lin":
             chaines.setdefault(_axe, {"segments": [], "positions": [], "overall": None})["overall"] = _val
         elif _kind in _PROTEGEES92:
             protegees.append(_val)
+    for _axe109, _coords109 in _bnd109.items():
+        _ch109 = chaines.get(_axe109)
+        if _ch109 and _ch109["overall"] is not None and _coords109:
+            _mn109 = min(_coords109)
+            for _o109 in sorted(round(_c109 - _mn109, 3) for _c109 in _coords109):
+                if 0.05 < _o109 < _ch109["overall"] - 0.05 \
+                        and not any(abs(_o109 - _p109) <= 0.05 for _p109 in _ch109["positions"]):
+                    _ch109["positions"].append(_o109)
     profil100 = {"lin": [], "radius": [], "lin_axes": [], "bords": [], "slot_radii": []}  # §100/§104/§105 : section de profilé + rayons de rainure écartés
     for _c in (plan or {}).get("profile_section_dims") or []:
         if not isinstance(_c, dict):
@@ -3244,6 +3282,45 @@ def _cibles_suppression92(plan, existantes):
         return (None, None)
 
     _lin_axes = _profil100.get("lin_axes") or []
+    # §109 : doublons de Ø entre vues (terrain test2 : Ø15 en face ET
+    # en coupe). Copies autorisées = cotes Ø du planner de même valeur
+    # (min 1) ; les suivantes (ordre des vues) sont supprimées.
+    _nb_diam109 = {}
+    _dims109 = [_c109 for _c109 in (plan or {}).get("dimensions") or [] if isinstance(_c109, dict)]
+    for _c109 in _dims109:
+        _k109 = str(_c109.get("kind") or "")
+        _v109 = _c109.get("value_mm")
+        if not isinstance(_v109, (int, float)):
+            continue
+        if _k109 in ("diameter", "diameter_profil") or \
+                (_k109 == "overall" and _classe_cote85(_c109) == "diam"):
+            _nb_diam109[round(float(_v109), 3)] = _nb_diam109.get(round(float(_v109), 3), 0) + 1
+    # §109 : cotes radiales LINÉAIRES en tournage — l'AutoDimension de
+    # coupe les crée en positions depuis la silhouette (14, 12.5, 9.7…)
+    # alors que la pièce tournée se cote en Ø. Valeurs suspectes :
+    # (O±D)/2 et D/2 pour O = encombrement radial, D = Ø planner/natif.
+    _tourn109 = str((plan or {}).get("type_piece") or "") == "tournage" or any(
+        str(_c.get("kind") or "") in ("turned_segment", "diameter_profil") for _c in _dims109)
+    _radiales109 = set()
+    _axial109 = "X"
+    if _tourn109:
+        _comptes_ax109 = {}
+        for _c109 in _dims109:
+            if str(_c109.get("kind") or "") == "turned_segment":
+                _a109 = str(_c109.get("axis") or "")
+                _comptes_ax109[_a109] = _comptes_ax109.get(_a109, 0) + 1
+        if _comptes_ax109:
+            _axial109 = max(_comptes_ax109, key=lambda _a: _comptes_ax109[_a])
+        _diams109 = set(_nb_diam109) | {round(float(_e[1]), 3) for _e in existantes
+                                        if _e and _e[0] == "diam" and isinstance(_e[1], (int, float))}
+        _sizes109 = (((plan or {}).get("frame") or {}).get("sizes_local_mm") or {})
+        for _axr109, _sz109 in _sizes109.items():
+            if _axr109 == _axial109 or not isinstance(_sz109, (int, float)):
+                continue
+            for _D109 in _diams109:
+                for _cand109 in ((_sz109 + _D109) / 2.0, abs(_sz109 - _D109) / 2.0, _D109 / 2.0):
+                    if _cand109 > 0.05:
+                        _radiales109.add(round(_cand109, 3))
     _cibles = []
     for _j, _e in enumerate(existantes):
         if _j in _pris or not _e:
@@ -3255,6 +3332,16 @@ def _cibles_suppression92(plan, existantes):
                     and not _valeur_dans(_v, _rayons100):
                 _cibles.append(_j)
             continue
+        if _e[0] == "diam":  # §109 : doublon de Ø entre vues
+            _v = float(_e[1])
+            _copies109 = [_j2 for _j2, _e2 in enumerate(existantes)
+                          if _e2 and _e2[0] == "diam" and isinstance(_e2[1], (int, float))
+                          and abs(float(_e2[1]) - _v) <= _tol_seg]
+            _aut109 = max(1, sum(_n109 for _pv109, _n109 in _nb_diam109.items()
+                                 if abs(_pv109 - _v) <= _tol_seg))
+            if _j in _copies109[_aut109:]:
+                _cibles.append(_j)
+            continue
         if _e[0] != "lin":
             continue
         _v = float(_e[1])
@@ -3263,6 +3350,10 @@ def _cibles_suppression92(plan, existantes):
             continue
         _porteur = _overall_porteur(_v, _ax_c)
         _garde = _garde_pour(_ax_c)
+        if _tourn109 and _ax_c and _ax_c != _axial109 \
+                and _valeur_dans(_v, _radiales109) and not _valeur_dans(_v, _garde):
+            _cibles.append(_j)  # §109 : radiale linéaire doublant un Ø (axe lu requis)
+            continue
         if not _porteur:
             if _ax_c:
                 _pvals = [_vv for (_aa, _vv) in _lin_axes if _aa == _ax_c]
