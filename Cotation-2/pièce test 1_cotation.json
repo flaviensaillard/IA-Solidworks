@@ -1,6 +1,6 @@
 {
   "schema": "alice_cotation_plan/1",
-  "type_piece": "profilé",
+  "type_piece": "soudé",
   "source_drawing": "pièce test 1.SLDDRW",
   "model_file_name": "pièce test 1",
   "frame": {
@@ -94,7 +94,8 @@
       "entities": [
         "cyl_0005"
       ],
-      "label": "20"
+      "label": "20",
+      "count": 1
     },
     {
       "kind": "slot_width",
@@ -147,7 +148,8 @@
         1.0,
         0.0,
         0.0
-      ]
+      ],
+      "count": 1
     },
     {
       "kind": "profile_note",

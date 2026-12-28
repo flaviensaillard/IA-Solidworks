@@ -2,10 +2,10 @@
   "drawing_file_name": "pièce test 1.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 5,
-    "linear_or_diametric_value_count": 5,
+    "dimension_count": 6,
+    "linear_or_diametric_value_count": 6,
     "diametric_value_count": 0,
-    "note_count": 19,
+    "note_count": 17,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
     "cylindrical_face_comparison_count": 5,
@@ -24,9 +24,7 @@
       140.0,
       65.0
     ],
-    "bounding_box_missing_mm": [
-      65.0
-    ],
+    "bounding_box_missing_mm": [],
     "cylindrical_face_count": 5,
     "coaxial_axis_group_count": 5,
     "unique_cylinder_diameters_mm": [
@@ -35,8 +33,7 @@
       30.0
     ],
     "missing_cylinder_diameters_mm": [
-      24.0,
-      30.0
+      24.0
     ],
     "planar_face_count": 13,
     "coplanar_plane_group_count": 12,
@@ -57,8 +54,28 @@
     },
     {
       "severity": "warning",
-      "rule": "CYLINDER_DIAMETER_MISSING",
-      "message": "Il manque la cote du diamètre Ø30.00 mm sur le plan."
+      "rule": "BBOX_POSSIBLE_SUM",
+      "message": "Cote hors-tout 65.00 mm absente en cote directe ; somme numérique indicative trouvée (30.00 + 35.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes."
+    },
+    {
+      "severity": "error",
+      "rule": "DOUBLE_DIAMETER_SYMBOL",
+      "message": "Cote en double Ø (« Ø<MOD-DIAM> ») sur 30.00 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce)."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce)."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce)."
     },
     {
       "severity": "info",

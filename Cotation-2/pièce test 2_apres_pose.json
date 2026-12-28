@@ -2,8 +2,8 @@
   "drawing_file_name": "pièce test 2.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 9,
-    "linear_or_diametric_value_count": 9,
+    "dimension_count": 10,
+    "linear_or_diametric_value_count": 10,
     "diametric_value_count": 0,
     "note_count": 2,
     "iso2768_mentions": [],
@@ -47,9 +47,14 @@
   },
   "findings": [
     {
-      "severity": "warning",
-      "rule": "BBOX_POSSIBLE_SUM",
-      "message": "Cote hors-tout 15.00 mm absente en cote directe ; somme numérique indicative trouvée (5.00 + 10.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes."
+      "severity": "error",
+      "rule": "DOUBLE_DIAMETER_SYMBOL",
+      "message": "Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks."
+    },
+    {
+      "severity": "error",
+      "rule": "DOUBLE_DIAMETER_SYMBOL",
+      "message": "Cote en double Ø (« Ø<MOD-DIAM> ») sur 10.00 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks."
     },
     {
       "severity": "error",
@@ -60,11 +65,6 @@
       "severity": "error",
       "rule": "CHAMFER_DIMENSION_MISSING",
       "message": "Il manque la cote du chanfrein C0.8 sur le plan."
-    },
-    {
-      "severity": "error",
-      "rule": "FILLET_DIMENSION_MISSING",
-      "message": "Il manque la cote du rayon R1 sur le plan."
     },
     {
       "severity": "error",

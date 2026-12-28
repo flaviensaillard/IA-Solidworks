@@ -5,10 +5,10 @@
     "dimension_count": 9,
     "linear_or_diametric_value_count": 9,
     "diametric_value_count": 2,
-    "note_count": 5,
+    "note_count": 6,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 10,
+    "cylindrical_face_comparison_count": 15,
     "unattached_dimension_ids": [],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -80,6 +80,11 @@
       "severity": "warning",
       "rule": "CYLINDER_DIAMETER_MISSING",
       "message": "Il manque la cote du diamètre Ø12.00 mm sur le plan."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « Tôlerie ép. 3 — plis R3 à 90°/140° » répétée 2 fois dans « Vue de mise en plan3 » : doublons à supprimer (une seule note rattachée à la pièce)."
     },
     {
       "severity": "info",

@@ -1,36 +1,51 @@
 === pièce test 1.SLDDRW ===
-Il manque la cote du diamètre Ø30.00 mm.
+Il semble que ton plan comporte plusieurs erreurs et avertissements. Voici les lignes d'erreur :
 
-Pour l'usinage de la forme "Enlèv. mat.-Extru.1", il manque la profondeur Z et la position en X et en Y.
+- Cote hors-tout 65.00 mm absente en cote directe ; somme numérique indicative trouvée (30.00 + 35.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+
+- Cote en double Ø (« Ø<MOD-DIAM> ») sur 30.00 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks.
+
+- Pour l'usinage de la forme "Enlèv. mat.-Extru.1" il manque la profondeur Z et la position en X et en Y.
 
 Sinon, je ne détecte pas d'autres erreurs.
 
 === pièce test 2.SLDDRW ===
-Il manque la cote de longueur du filetage M6.
+Il y a plusieurs erreurs à corriger :
 
-Il manque la cote du chanfrein C0.8.
-
-Il manque la cote du rayon R1.
-
-Sur la vue 'Vue en coupe A-A', il manque le trait d'axe pour indiquer l'axe de révolution de la pièce.
-
-Pour le taraudage M4x0.7, il manque la profondeur Z.
+1. Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks.
+2. Cote en double Ø (« Ø<MOD-DIAM> ») sur 10.00 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks.
+3. La longueur du filetage M6 n'est pas cotée sur le plan.
+4. Il manque la cote du chanfrein C0.8 sur le plan.
+5. Sur la vue 'Vue en coupe A-A', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution.
+6. Pour le taraudage M4x0.7 il manque la profondeur Z.
 
 Sinon, je ne détecte pas d'autres erreurs.
 
 === pièce test 3.SLDDRW ===
-Aucune erreur détectée, tu peux envoyer en fabrication !
+La note « Trou taraudé G1/8, prof. 19,46 » est répétée 5 fois dans la vue de mise en plan1 : supprimez les doublons et conservez une seule note rattachée à la pièce.
+
+Sinon, je ne détecte pas d'autres erreurs.
 
 === pièce test 4.SLDDRW ===
-Il manque la cote du diamètre Ø30.00 mm sur le plan.  
-La cote hors-tout 100.00 mm sur X absente des cotes contrôlées du plan doit être ajoutée.  
-Le chanfrein C2 et le chanfrein C1 sont manquants.  
-Le rayon R3 du fillet est absent.  
-La position en Y du perçage Ø4.5 est manquante.  
-La position en Y de l'usinage "Enlèv. mat.-Extru.2" est manquante.  
-Les positions en X et en Y du taraudage sont absentes.  
-La longueur de l'usinage (10.00 mm entraxe ou 18.00 mm hors-tout) est manquante.  
-La position de l'épaulement en Z : 10.00 mm est nécessaire.
+Il manque la cote hors-tout de 100.00 mm sur l'axe X et Y du plan.
+
+Il manque la cote du diamètre Ø30.00 mm.
+
+Il manque la cote du chanfrein C2 et C1.
+
+Il manque la cote du rayon R3.
+
+La position en Y est manquante pour le perçage Ø4.5.
+
+La position en Y est manquante pour l'usinage de la forme "Enlèv. mat.-Extru.2".
+
+La position en X et en Y est manquante pour le taraudage.
+
+La pièce est sous-cotée sur Z : segments non cotés : 10;40.
+
+Il manque la longueur de l'usinage (10.00 mm entraxe ou 18.00 mm hors-tout).
+
+Il manque la position de l'épaulement en Z : 10.00 mm.
 
 Sinon, je ne détecte pas d'autres erreurs.
 
@@ -39,12 +54,14 @@ Il manque la cote hors-tout de 128.74 mm sur l'axe X.
 
 Il manque la cote hors-tout de 127.83 mm sur l'axe Y.
 
-Il manque la cote du rayon R1.00 mm pour le cylindre.
+Le rayon R1.00 mm du cylindre est absent.
 
-Il manque la cote du diamètre Ø12.00 mm pour le cylindre.
+Le diamètre Ø12.00 mm du cylindre est absent.
 
-La position en X est manquante pour l'usinage "Enlèv. mat.-Extru.1".
+La note « Tôlerie ép. 3 — plis R3 à 90°/140° » est répétée deux fois dans la vue de mise en plan.
 
-La profondeur Z est manquante pour l'usinage "Coin-brisé1".
+La position en X est manquante pour l'usinage de la forme "Enlèv. mat.-Extru.1".
+
+La profondeur Z est manquante pour l'usinage de la forme "Coin-brisé1".
 
 Sinon, je ne détecte pas d'autres erreurs.

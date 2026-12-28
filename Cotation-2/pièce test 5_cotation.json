@@ -85,7 +85,8 @@
       "entities": [
         "cyl_0008"
       ],
-      "label": "7"
+      "label": "7",
+      "count": 1
     },
     {
       "kind": "spacing",
@@ -97,7 +98,8 @@
       "entities": [
         "cyl_0007"
       ],
-      "label": "3.736"
+      "label": "3.736",
+      "count": 1
     },
     {
       "kind": "spacing",
@@ -109,7 +111,8 @@
       "entities": [
         "cyl_0008"
       ],
-      "label": "22"
+      "label": "22",
+      "count": 1
     },
     {
       "kind": "spacing",
@@ -121,7 +124,8 @@
       "entities": [
         "cyl_0007"
       ],
-      "label": "15.152"
+      "label": "15.152",
+      "count": 1
     },
     {
       "kind": "radius",

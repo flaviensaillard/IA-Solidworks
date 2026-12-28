@@ -1,6 +1,6 @@
 {
   "schema": "alice_cotation_plan/1",
-  "type_piece": "prismatique",
+  "type_piece": "fraisage",
   "source_drawing": "pièce test 3.SLDDRW",
   "model_file_name": "pièce test 3",
   "frame": {
@@ -118,7 +118,8 @@
       "entities": [
         "cyl_0004"
       ],
-      "label": "39"
+      "label": "39",
+      "count": 1
     },
     {
       "kind": "spacing",
@@ -130,7 +131,8 @@
       "entities": [
         "cyl_0003"
       ],
-      "label": "16"
+      "label": "16",
+      "count": 1
     },
     {
       "kind": "slot_width",
@@ -183,7 +185,8 @@
         1.0,
         0.0,
         0.0
-      ]
+      ],
+      "count": 1
     },
     {
       "kind": "pocket_depth",

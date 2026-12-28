@@ -2,13 +2,13 @@
   "drawing_file_name": "pièce test 4.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 5,
-    "linear_or_diametric_value_count": 9,
-    "diametric_value_count": 7,
+    "dimension_count": 7,
+    "linear_or_diametric_value_count": 17,
+    "diametric_value_count": 16,
     "note_count": 4,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 9,
+    "cylindrical_face_comparison_count": 15,
     "unattached_dimension_ids": [],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -25,6 +25,7 @@
       50.0
     ],
     "bounding_box_missing_mm": [
+      100.0,
       100.0
     ],
     "cylindrical_face_count": 24,
@@ -55,6 +56,11 @@
       "severity": "error",
       "rule": "BBOX_DIM_MISSING",
       "message": "Cote hors-tout 100.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan."
+    },
+    {
+      "severity": "error",
+      "rule": "BBOX_DIM_MISSING",
+      "message": "Cote hors-tout 100.00 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan."
     },
     {
       "severity": "error",
@@ -100,6 +106,11 @@
       "severity": "error",
       "rule": "HOLE_POSITION_MISSING",
       "message": "Pour le taraudage il manque la position en X et en Y."
+    },
+    {
+      "severity": "error",
+      "rule": "SEGMENT_CHAIN_UNDERCOTED",
+      "message": "La pièce est sous-cotée sur Z : segments non cotés : 10;40."
     },
     {
       "severity": "error",

@@ -1,18 +1,19 @@
 === pièce test 2.SLDDRW ===
 Plan de cotation proposé — pièce test 2.SLDDRW
-(16 cotes)
+(15 cotes)
 Type de pièce : tournage
 
-Encombrements : 20 · Ø15 · Ø15
+Encombrements : 20 · Ø15
 Diamètres : Ø4.4 · Ø10
 Filetages : M6x1.0 (prof. 3) · M4x0.7 prof. 8
-Chanfreins : Ø7.6 × 45°
+Chanfreins : Ø4.4 × 45°
 Congés : R1
 Rainure / poche / chanfrein plat / épaulements : Tronçon Ø10 L5 · Tronçon Ø15 L5 · Tronçon Ø6 L2 · Tronçon intérieur Ø3.3 L5 · Tronçon intérieur Ø6 L5 · Tronçon intérieur Ø4.4 L2 · Longueur filetage M6x1.0 3
 
 Notes :
   - Cône con_0002 de 59° (Trou taraudé M4x0.71) : dépouille/pointe, pas de cote de chanfrein générée.
   - Ø15 porté par l'encombrement radial coté Ø15 (§79 tournage, anti-surcotation §64 conservée).
+  - Encombrement radial Z 15 retiré (§81) : même diamètre que l'encombrement Y en tournage (anti-redondance).
   - Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction).
 Plan de cotation enregistré : pièce test 2_cotation.json
 Pose des cotes :
@@ -27,31 +28,31 @@ Repère « Vue en coupe A-A » : Position=(301.5, 183.3) mm ; origine GetXform=(
 Extraction modèle : cylindrical_faces=5, conical_faces=2, toroidal_faces=1, planar_faces=5 ; types de cotes du plan : chamfer, diameter_profil, overall, radius, thread, thread_length, turned_segment
 Calibrage « Vue de mise en plan2 » : contour=(107.9,127.3)-(194.8,239.2) mm ; projection=transpose ; écart centre=0.0 mm
 Calibrage « Vue en coupe A-A » : contour=(258.0,127.3)-(344.9,239.2) mm ; projection=transpose ; écart centre=0.0 mm
+[pose] type de pièce : tournage
 [posée] 20 dans « Vue en coupe A-A » [AddVerticalDimension2, 20.00 mm relue] (2.1 s)
-[posée] Ø15 dans « Vue en coupe A-A » [AddHorizontalDimension2, 15.00 mm relue ; Ø parasite NON retiré (à corriger à la main)] (5.6 s)
-[non posée] Ø15 (overall) : sélection impossible dans « Vue de mise en plan2 » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (188.9, 178.3) ; (113.9, 178.3) ; EDGE: False ; VERTEX: False ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (9.8 s)
-[posée] M6x1.0 (prof. 3) dans « Vue en coupe A-A » [AddHorizontalDimension2, 6.00 mm relue ; texte de cote posé] (4.8 s)
+[posée] Ø15 dans « Vue en coupe A-A » [AddHorizontalDimension2, 15.00 mm relue] (5.5 s)
+[posée] M6x1.0 (prof. 3) dans « Vue en coupe A-A » [AddHorizontalDimension2, 6.00 mm relue ; texte de cote posé] (4.7 s)
 [posée] M4x0.7 prof. 8 dans « Vue en coupe A-A » [AddHorizontalDimension2, 3.30 mm relue ; texte de cote posé] (2.1 s)
-[non posée] M4x0.7 prof. 8 (thread_length) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 133.3) ; (301.5, 173.3) ; VERTEX: False ; EDGE: False) (14.0 s)
-[non posée] Ø7.6 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 8.80 mm != attendue 7.60 mm — cote supprimée) (10.5 s)
-[non posée] Ø7.6 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (AddDimension2: retour vide) (3.2 s)
-[non posée] R1 (radius) : sélection impossible dans « Vue de mise en plan2 » (0 entité(s) sélectionnée(s) sur 1 ; points feuille mm : (151.4, 158.3) ; EDGE: False ; VERTEX: False) (12.7 s)
-[posée] Tronçon Ø10 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue] (2.2 s)
-[non posée] Tronçon Ø15 L5 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 161.3) ; (301.5, 180.3) ; VERTEX: False ; EDGE: False ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (10.6 s)
-[posée] Tronçon Ø6 L2 dans « Vue de mise en plan2 » [AddVerticalDimension2, 2.00 mm relue] (3.1 s)
-[non posée] Tronçon intérieur Ø3.3 L5 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 136.3) ; (301.5, 155.3) ; VERTEX: False ; EDGE: False) (22.1 s)
-[non posée] Tronçon intérieur Ø6 L5 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 161.3) ; (301.5, 180.3) ; VERTEX: False ; EDGE: False ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (11.6 s)
+[non posée] M4x0.7 prof. 8 (thread_length) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 133.3) ; (301.5, 173.3) ; VERTEX: False ; EDGE: False) (13.5 s)
+[non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 8.80 mm != attendue 4.40 mm — cote supprimée) (11.1 s)
+[non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (AddDimension2: retour vide) (3.4 s)
+[posée] R1 dans « Vue en coupe A-A » [AddRadialDimension2, 1.00 mm relue] (3.0 s)
+[posée] Tronçon Ø10 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue] (2.1 s)
+[non posée] Tronçon Ø15 L5 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 161.3) ; (301.5, 180.3) ; VERTEX: False ; EDGE: False ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (9.7 s)
+[posée] Tronçon Ø6 L2 dans « Vue de mise en plan2 » [AddVerticalDimension2, 2.00 mm relue] (2.2 s)
+[non posée] Tronçon intérieur Ø3.3 L5 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 136.3) ; (301.5, 155.3) ; VERTEX: False ; EDGE: False) (21.4 s)
+[non posée] Tronçon intérieur Ø6 L5 (turned_segment) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 161.3) ; (301.5, 180.3) ; VERTEX: False ; EDGE: False ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (11.8 s)
 [posée] Tronçon intérieur Ø4.4 L2 dans « Vue en coupe A-A » [AddVerticalDimension2, 2.00 mm relue] (2.1 s)
 [posée] Ø4.4 dans « Vue en coupe A-A » [AddHorizontalDimension2, 4.40 mm relue ; texte de cote posé] (2.1 s)
-[posée] Ø10 dans « Vue en coupe A-A » [AddHorizontalDimension2, 10.00 mm relue ; texte de cote posé] (5.3 s)
-[non posée] Longueur filetage M6x1.0 3 (thread_length) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 160.5) ; (301.5, 171.0) ; VERTEX: False ; EDGE: False ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (10.0 s)
+[posée] Ø10 dans « Vue en coupe A-A » [AddHorizontalDimension2, 10.00 mm relue ; texte de cote posé] (4.7 s)
+[non posée] Longueur filetage M6x1.0 3 (thread_length) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 160.5) ; (301.5, 171.0) ; VERTEX: False ; EDGE: False ; abandon après 8 variantes à zéro sélection (§72 anti-grind)) (9.9 s)
 [enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 2.SLDDRW
 [fermé par Alice] plan fermé après enregistrement.
-Analyse après pose : 5 manquant(s), 1 alerte(s) restant(s).
+Analyse après pose : 6 manquant(s), 0 alerte(s) restant(s).
+  - [error] Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks.
+  - [error] Cote en double Ø (« Ø<MOD-DIAM> ») sur 10.00 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks.
   - [error] La longueur du filetage M6 n'est pas cotée sur le plan.
   - [error] Il manque la cote du chanfrein C0.8 sur le plan.
-  - [error] Il manque la cote du rayon R1 sur le plan.
   - [error] Sur la vue 'Vue en coupe A-A', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution.
   - [error] Pour le taraudage M4x0.7 il manque la profondeur Z.
-  - [warning] Cote hors-tout 15.00 mm absente en cote directe ; somme numérique indicative trouvée (5.00 + 10.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
 Rapport complet : pièce test 2_apres_pose.json

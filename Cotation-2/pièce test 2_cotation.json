@@ -34,15 +34,6 @@
       "texte_all": "Ø15"
     },
     {
-      "kind": "overall",
-      "axis": "Z",
-      "value_mm": 15.0,
-      "view": null,
-      "entities": [],
-      "label": "Ø15",
-      "texte_all": "Ø15"
-    },
-    {
       "kind": "thread",
       "axis": "X",
       "designation": "M6x1.0",
@@ -265,15 +256,16 @@
     {
       "kind": "chamfer",
       "axis": "X",
-      "value_mm": 7.6,
+      "value_mm": 4.4,
       "angle_deg": 45.0,
       "axial_mm": 0.8,
-      "designation": "Ø7.6 × 45°",
+      "leg_mm": 0.8,
+      "designation": "Ø4.4 × 45°",
       "view": null,
       "entities": [
         "con_0001"
       ],
-      "label": "Ø7.6 × 45°"
+      "label": "Ø4.4 × 45°"
     },
     {
       "kind": "radius",
@@ -1705,6 +1697,7 @@
   "notes": [
     "Cône con_0002 de 59° (Trou taraudé M4x0.71) : dépouille/pointe, pas de cote de chanfrein générée.",
     "Ø15 porté par l'encombrement radial coté Ø15 (§79 tournage, anti-surcotation §64 conservée).",
+    "Encombrement radial Z 15 retiré (§81) : même diamètre que l'encombrement Y en tournage (anti-redondance).",
     "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
   ]
 }

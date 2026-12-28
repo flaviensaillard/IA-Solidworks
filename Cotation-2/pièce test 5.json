@@ -96,7 +96,7 @@
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.0030000000000000196,
+      "system_value": 0.0030000000000000304,
       "dimension_type_code": 5,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -400,9 +400,22 @@
           "adjacent_faces": [
             {
               "source_entity_index": 0,
-              "is_cylindrical": false,
+              "is_cylindrical": true,
               "persistent_reference_available": true,
               "reference_fingerprint_sha256": "884df47e2028d2473e082997b72739b38fdedd0fb16a044f170af2a4a848c32f",
+              "parameters_available": true,
+              "axis_point_mm": [
+                115.140281,
+                121.826742,
+                50.0
+              ],
+              "axis_direction": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "radius_mm": 3.0,
+              "candidate_id": "CF00001",
               "adjacent_face_index": 0
             },
             {
@@ -414,15 +427,15 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "d464b624d802bdbed10e850befa7476d3d306c6262f6346d6d47f39b8082cef2",
+          "reference_fingerprint_sha256": "1f41e5c621dea193ab408abec116bc28d47dd4bdb50ed464a6af321ef529c0aa",
           "start_mm": [
             117.438414,
             123.755105,
             50.0
           ],
           "end_mm": [
-            119.736548,
-            125.683468,
+            113.211918,
+            124.124875,
             50.0
           ],
           "endpoint_evidence": {
@@ -448,21 +461,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        149.65262,
-        232.837678,
+        150.92425,
+        232.700284,
         -12.5
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.14965262012246133,
-          0.23283767784933182,
+          0.15092424988826508,
+          0.23270028423319064,
           -0.0125
         ],
         "normalized_mm": [
-          149.65262,
-          232.837678,
+          150.92425,
+          232.700284,
           -12.5
         ],
         "transformation_applied": false,
@@ -820,21 +833,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        123.671273,
-        220.101844,
+        122.725571,
+        224.149253,
         -12.5
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.12367127309075306,
-          0.2201018442176053,
+          0.1227255708760086,
+          0.22414925336824182,
           -0.0125
         ],
         "normalized_mm": [
-          123.671273,
-          220.101844,
+          122.725571,
+          224.149253,
           -12.5
         ],
         "transformation_applied": false,
@@ -1151,22 +1164,35 @@
             },
             {
               "source_entity_index": 0,
-              "is_cylindrical": false,
+              "is_cylindrical": true,
               "persistent_reference_available": true,
               "reference_fingerprint_sha256": "884df47e2028d2473e082997b72739b38fdedd0fb16a044f170af2a4a848c32f",
+              "parameters_available": true,
+              "axis_point_mm": [
+                6.0,
+                69.0,
+                50.0
+              ],
+              "axis_direction": [
+                -0.0,
+                -0.0,
+                -1.0
+              ],
+              "radius_mm": 3.0,
+              "candidate_id": "CF00002",
               "adjacent_face_index": 1
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "b145c475b782dc9a133c175638a786945a2f7a736739fa5ffbb3fcb06cf3d11c",
+          "reference_fingerprint_sha256": "ab99635dbc00dda49181227bc2a772a6bd7e64a1c6cd69f6a533a788c028981a",
           "start_mm": [
             3.0,
             69.0,
             50.0
           ],
           "end_mm": [
-            0.0,
-            69.0,
+            6.0,
+            72.0,
             50.0
           ],
           "endpoint_evidence": {
@@ -1562,7 +1588,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.35116607487752977,
+          0.35116607487753004,
           0.16851876102677055,
           0.03218389357549077
         ],
@@ -1574,7 +1600,7 @@
         "transformation_applied": false,
         "coordinate_frame_status": "not_determined_by_probe"
       },
-      "system_value": 0.05,
+      "system_value": 0.05000000000000007,
       "dimension_type_code": 2,
       "model_dimension_type_code": 0,
       "diametric": false,
@@ -1885,36 +1911,70 @@
             },
             {
               "source_entity_index": 0,
-              "is_cylindrical": true,
+              "is_cylindrical": false,
               "persistent_reference_available": true,
               "reference_fingerprint_sha256": "39758bf1bdeb287e5ceec346734af234e3037b91226477524a321e4991ab8632",
-              "parameters_available": true,
-              "axis_point_mm": [
-                6.0,
-                69.0,
-                50.0
-              ],
-              "axis_direction": [
-                -0.0,
-                -0.0,
-                -1.0
-              ],
-              "radius_mm": 6.0,
-              "candidate_id": "CF00001",
               "adjacent_face_index": 1
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "2164d9f06eb80442d38d06496100c0907d675b4b6a5b7bb22a0d9937f836ad43",
+          "reference_fingerprint_sha256": "a44ac4c90b8c39b8bc3fe7fedaacf2caeaf9c5bfa7652b595addfe01f8ccb760",
           "start_mm": [
             0.0,
-            69.0,
-            50.0
+            48.0,
+            0.0
           ],
           "end_mm": [
             0.0,
             69.0,
             0.0
+          ],
+          "endpoint_evidence": {
+            "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
+            "unit": "mm"
+          }
+        },
+        {
+          "index": 1,
+          "type_code": 1,
+          "type_name": "edge",
+          "selection_enum_name": "swSelEDGES",
+          "documented_interfaces": [
+            "IEdge"
+          ],
+          "model_identity_id": "M0001",
+          "model_scope": "720f55e319fd8f2d7da9",
+          "configuration": "De base",
+          "is_null": false,
+          "resolution_status": "entity_returned",
+          "persistent_reference_available": true,
+          "adjacent_faces": [
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "39758bf1bdeb287e5ceec346734af234e3037b91226477524a321e4991ab8632",
+              "adjacent_face_index": 0
+            },
+            {
+              "source_entity_index": 1,
+              "is_cylindrical": false,
+              "persistent_reference_available": true,
+              "reference_fingerprint_sha256": "39758bf1bdeb287e5ceec346734af234e3037b91226477524a321e4991ab8632",
+              "adjacent_face_index": 1
+            }
+          ],
+          "fingerprint_source": "edge_curve_params",
+          "reference_fingerprint_sha256": "bf758f9a5582266e951013fc88d17a74039339a14ae090d31d81ebe8c9b4ec0e",
+          "start_mm": [
+            0.0,
+            58.652394,
+            50.0
+          ],
+          "end_mm": [
+            0.0,
+            69.0,
+            50.0
           ],
           "endpoint_evidence": {
             "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
@@ -1939,21 +1999,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        304.340124,
-        233.170078,
+        386.242036,
+        232.327002,
         32.183894
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.3043401243252708,
-          0.23317007763827013,
+          0.3862420358775297,
+          0.2323270020267705,
           0.03218389357549077
         ],
         "normalized_mm": [
-          304.340124,
-          233.170078,
+          386.242036,
+          232.327002,
           32.183894
         ],
         "transformation_applied": false,
@@ -2285,7 +2345,7 @@
                 0.0
               ],
               "radius_mm": 5.0,
-              "candidate_id": "CF00002",
+              "candidate_id": "CF00003",
               "adjacent_face_index": 1
             }
           ],
@@ -2324,21 +2384,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        305.728642,
-        185.015857,
+        363.926265,
+        203.110027,
         32.183894
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.30572864174094827,
-          0.18501585724787448,
+          0.36392626513586035,
+          0.20311002743065626,
           0.03218389357549077
         ],
         "normalized_mm": [
-          305.728642,
-          185.015857,
+          363.926265,
+          203.110027,
           32.183894
         ],
         "transformation_applied": false,
@@ -2686,7 +2746,7 @@
                 0.0
               ],
               "radius_mm": 5.0,
-              "candidate_id": "CF00003",
+              "candidate_id": "CF00004",
               "adjacent_face_index": 1
             }
           ],
@@ -2725,21 +2785,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        386.242036,
-        177.945896,
+        378.666075,
+        211.458761,
         32.183894
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.38624203587752975,
-          0.17794589597943078,
+          0.3786660748775298,
+          0.21145876102677053,
           0.03218389357549077
         ],
         "normalized_mm": [
-          386.242036,
-          177.945896,
+          378.666075,
+          211.458761,
           32.183894
         ],
         "transformation_applied": false,
@@ -3087,7 +3147,7 @@
                 0.0
               ],
               "radius_mm": 5.0,
-              "candidate_id": "CF00004",
+              "candidate_id": "CF00005",
               "adjacent_face_index": 1
             }
           ],
@@ -3112,21 +3172,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        378.34458,
-        212.696027,
+        377.570031,
+        210.334552,
         32.183894
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.37834457973035174,
-          0.21269602693565157,
+          0.37757003064308026,
+          0.21033455167671122,
           0.03218389357549077
         ],
         "normalized_mm": [
-          378.34458,
-          212.696027,
+          377.570031,
+          210.334552,
           32.183894
         ],
         "transformation_applied": false,
@@ -3458,7 +3518,7 @@
                 0.0
               ],
               "radius_mm": 3.0,
-              "candidate_id": "CF00005",
+              "candidate_id": "CF00006",
               "adjacent_face_index": 1
             }
           ],
@@ -4758,8 +4818,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 2,
-      "extracted_annotation_count": 2,
+      "reported_annotation_count": 3,
+      "extracted_annotation_count": 3,
       "truncated": false,
       "annotations": [
         {
@@ -4823,6 +4883,64 @@
         {
           "index": 1,
           "annotation_name": "Objet de détail782",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "Tôlerie ép. 3 — plis R3 à 90°/140°"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 2,
+          "annotation_name": "Objet de détail783",
           "annotation_type_code": 6,
           "specific_annotation_read_status": "returned_object",
           "text_reads": [
@@ -5023,6 +5141,19 @@
     {
       "note_id": "N00005",
       "sheet": "Feuille1",
+      "view": "Vue de mise en plan3",
+      "view_kind": "model_view",
+      "name": "Objet de détail783",
+      "name_read_status": "returned",
+      "text": "Tôlerie ép. 3 — plis R3 à 90°/140°",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
+    },
+    {
+      "note_id": "N00006",
+      "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
       "name": "Objet de détail781",
@@ -5087,8 +5218,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 2,
-      "extracted_note_count": 2,
+      "reported_note_count": 3,
+      "extracted_note_count": 3,
       "truncated": false,
       "warnings": []
     },
@@ -5247,19 +5378,115 @@
     {
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00002",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD1",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan1/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan1",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00003",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan2",
+      "left_view": "Vue de mise en plan1",
       "right_view": "Vue de mise en plan2",
       "status": "different_persistent_faces",
       "api_result_code": 0
     },
     {
       "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00004",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00001",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
       "right_candidate_id": "CF00003",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD1",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00004",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00004",
+      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
       "right_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -5269,69 +5496,9 @@
       "api_result_code": 0
     },
     {
-      "left_candidate_id": "CF00001",
-      "right_candidate_id": "CF00004",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD1",
-      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD4",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan2",
-      "right_view": "Vue de mise en plan2",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00001",
-      "right_candidate_id": "CF00005",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD1",
-      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan2",
-      "right_view": "Vue de mise en plan2",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00003",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
-      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan2",
-      "right_view": "Vue de mise en plan2",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00004",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
-      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD4",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan2",
-      "right_view": "Vue de mise en plan2",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00005",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
-      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan2",
-      "right_view": "Vue de mise en plan2",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
       "left_candidate_id": "CF00003",
-      "right_candidate_id": "CF00004",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
       "right_annotation_id": "Feuille1/Vue de mise en plan2/RD4",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -5342,8 +5509,8 @@
     },
     {
       "left_candidate_id": "CF00003",
-      "right_candidate_id": "CF00005",
-      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD2",
       "right_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -5355,6 +5522,30 @@
     {
       "left_candidate_id": "CF00004",
       "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan2",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan2/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan2",
+      "right_view": "Vue de mise en plan2",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00005",
+      "right_candidate_id": "CF00006",
       "left_annotation_id": "Feuille1/Vue de mise en plan2/RD4",
       "right_annotation_id": "Feuille1/Vue de mise en plan2/RD5",
       "left_sheet": "Feuille1",
@@ -5505,12 +5696,12 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 5,
-    "annotations_scanned": 14,
+    "annotations_scanned": 15,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
     "gtols": [],
-    "sheet_format_note_count": 3,
+    "sheet_format_note_count": 4,
     "sheet_format_notes": [
       {
         "view": "Feuille1",
@@ -5525,6 +5716,11 @@
       {
         "view": "Vue de mise en plan3",
         "annotation_name": "Objet de détail782",
+        "text": "Tôlerie ép. 3 — plis R3 à 90°/140°"
+      },
+      {
+        "view": "Vue de mise en plan3",
+        "annotation_name": "Objet de détail783",
         "text": "Tôlerie ép. 3 — plis R3 à 90°/140°"
       }
     ],
@@ -6888,12 +7084,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 5.SLDDRW",
-    "file_size_bytes": 776733,
-    "sha256": "1e31cf74eb705343fb93258506965ff9e691097626de2da21c142aa792f281d7",
+    "file_size_bytes": 775781,
+    "sha256": "30b84c45222afdafe853288abda145e07dc818e6f755757cc5048b854b4a6857",
     "path_scope_sha256": "6538d0a479f2bab56e98995deea5ebdeeeb70bf56377e7a7d29f06834ba075f9",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "1e31cf74eb705343fb93258506965ff9e691097626de2da21c142aa792f281d7"
+    "sha256_after_extraction": "30b84c45222afdafe853288abda145e07dc818e6f755757cc5048b854b4a6857"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

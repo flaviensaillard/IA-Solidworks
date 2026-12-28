@@ -77,7 +77,7 @@
       "configuration": "De base",
       "position_mm": [
         210.951078,
-        284.920602,
+        272.839522,
         0.0
       ],
       "position_evidence": {
@@ -85,12 +85,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2109510784619371,
-          0.2849206023028919,
+          0.27283952228201647,
           0.0
         ],
         "normalized_mm": [
           210.951078,
-          284.920602,
+          272.839522,
           0.0
         ],
         "transformation_applied": false,
@@ -495,7 +495,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        131.951078,
+        143.011078,
         208.899522,
         0.0
       ],
@@ -503,12 +503,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.1319510784619371,
+          0.1430110784619371,
           0.20889952228201647,
           0.0
         ],
         "normalized_mm": [
-          131.951078,
+          143.011078,
           208.899522,
           0.0
         ],
@@ -914,21 +914,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        238.968353,
-        225.658845,
+        220.951078,
+        213.299522,
         0.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.23896835299576197,
-          0.22565884460106395,
+          0.22095107846193712,
+          0.21329952228201646,
           0.0
         ],
         "normalized_mm": [
-          238.968353,
-          225.658845,
+          220.951078,
+          213.299522,
           0.0
         ],
         "transformation_applied": false,
@@ -1317,21 +1317,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        223.679673,
-        268.815617,
+        206.709712,
+        270.285194,
         0.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.22367967330886535,
-          0.26881561688158556,
+          0.20670971188181714,
+          0.27028519431381726,
           0.0
         ],
         "normalized_mm": [
-          223.679673,
-          268.815617,
+          206.709712,
+          270.285194,
           0.0
         ],
         "transformation_applied": false,
@@ -2538,7 +2538,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        143.011078,
+        147.011078,
         208.399522,
         0.0
       ],
@@ -2546,12 +2546,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.1430110784619371,
+          0.14701107846193712,
           0.20839952228201647,
           0.0
         ],
         "normalized_mm": [
-          143.011078,
+          147.011078,
           208.399522,
           0.0
         ],
@@ -3415,7 +3415,7 @@
       "configuration": "De base",
       "position_mm": [
         190.951078,
-        266.037492,
+        272.839522,
         0.0
       ],
       "position_evidence": {
@@ -3423,12 +3423,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.19095107846193712,
-          0.2660374918860559,
+          0.27283952228201647,
           0.0
         ],
         "normalized_mm": [
           190.951078,
-          266.037492,
+          272.839522,
           0.0
         ],
         "transformation_applied": false,
@@ -3856,8 +3856,8 @@
         }
       },
       "display_text_parts": {
-        "prefix": null,
-        "suffix": null,
+        "prefix": "C",
+        "suffix": " × 45°",
         "callout_above": null,
         "callout_below": null
       },
@@ -3865,13 +3865,13 @@
         "prefix": {
           "part_code": 1,
           "method": "IDisplayDimension.GetText",
-          "text": "",
+          "text": "C",
           "read_status": "returned"
         },
         "suffix": {
           "part_code": 2,
           "method": "IDisplayDimension.GetText",
-          "text": "",
+          "text": " × 45°",
           "read_status": "returned"
         },
         "callout_above": {
@@ -3936,14 +3936,14 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "",
+                    "text": "C",
                     "enum_value": 1,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
                   },
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "",
+                    "text": " × 45°",
                     "enum_value": 2,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
                   },
@@ -3964,14 +3964,14 @@
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "",
+                    "text": "C",
                     "enum_value": 5,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
                   },
                   {
                     "method": "GetText",
                     "read_status": "returned",
-                    "text": "",
+                    "text": " × 45°",
                     "enum_value": 6,
                     "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
                   },
@@ -3995,19 +3995,19 @@
           ]
         },
         "text_characterization": {
-          "status": "returned_empty",
+          "status": "returned",
           "text_sources": [
             {
               "source": "IDisplayDimension.GetText",
               "fragment": "prefix",
               "read_status": "returned",
-              "text": ""
+              "text": "C"
             },
             {
               "source": "IDisplayDimension.GetText",
               "fragment": "suffix",
               "read_status": "returned",
-              "text": ""
+              "text": " × 45°"
             },
             {
               "source": "IDisplayDimension.GetText",
@@ -4025,13 +4025,13 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
               "read_status": "returned",
-              "text": ""
+              "text": "C"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextSuffix",
               "read_status": "returned",
-              "text": ""
+              "text": " × 45°"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -4049,13 +4049,13 @@
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
               "read_status": "returned",
-              "text": ""
+              "text": "C"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
               "fragment": "swDimensionTextParts_e.swDimensionTextSuffixDefinition",
               "read_status": "returned",
-              "text": ""
+              "text": " × 45°"
             },
             {
               "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
@@ -4074,7 +4074,23 @@
           "h7_designation_matches": [],
           "fit_text_matches": [],
           "depth_marker_matches": [],
-          "multiplicity_marker_matches": [],
+          "multiplicity_marker_matches": [
+            {
+              "source": "IDisplayDimension.GetText",
+              "fragment": "suffix",
+              "text": "× 45"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextSuffix",
+              "text": "× 45"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
+              "fragment": "swDimensionTextParts_e.swDimensionTextSuffixDefinition",
+              "text": "× 45"
+            }
+          ],
           "hole_markup_matches": [],
           "tolerance_type_code": 0,
           "fit_tolerance_type_code": null,
@@ -5234,21 +5250,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        102.806474,
-        157.293649,
+        93.300658,
+        152.424938,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.10280647426912214,
-          0.15729364928402784,
+          0.09330065820618402,
+          0.15242493837766927,
           -0.05
         ],
         "normalized_mm": [
-          102.806474,
-          157.293649,
+          93.300658,
+          152.424938,
           -50.0
         ],
         "transformation_applied": false,
@@ -5982,7 +5998,7 @@
       "configuration": "De base",
       "position_mm": [
         67.831851,
-        145.886492,
+        140.959522,
         -50.0
       ],
       "position_evidence": {
@@ -5990,12 +6006,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.06783185103271494,
-          0.14588649185583552,
+          0.14095952228201647,
           -0.05
         ],
         "normalized_mm": [
           67.831851,
-          145.886492,
+          140.959522,
           -50.0
         ],
         "transformation_applied": false,
@@ -6343,21 +6359,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        24.320534,
-        152.602299,
+        28.891851,
+        160.399522,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.02432053386335093,
-          0.1526022993239852,
+          0.028891851032714945,
+          0.16039952228201648,
           -0.05
         ],
         "normalized_mm": [
-          24.320534,
-          152.602299,
+          28.891851,
+          160.399522,
           -50.0
         ],
         "transformation_applied": false,
@@ -6705,21 +6721,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        35.348777,
-        135.17318,
+        44.331851,
+        140.959522,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.03534877687326117,
-          0.13517317994235867,
+          0.04433185103271493,
+          0.14095952228201647,
           -0.05
         ],
         "normalized_mm": [
-          35.348777,
-          135.17318,
+          44.331851,
+          140.959522,
           -50.0
         ],
         "transformation_applied": false,
@@ -7563,8 +7579,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 17,
-      "extracted_annotation_count": 17,
+      "reported_annotation_count": 18,
+      "extracted_annotation_count": 18,
       "truncated": false,
       "annotations": [
         {
@@ -8776,14 +8792,14 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": "C",
                 "enum_value": 1,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
               },
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": " × 45°",
                 "enum_value": 2,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
               },
@@ -8804,14 +8820,14 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": "C",
                 "enum_value": 5,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
               },
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": " × 45°",
                 "enum_value": 6,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
               },
@@ -9252,6 +9268,64 @@
         {
           "index": 16,
           "annotation_name": "Objet de détail779",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "Trou taraudé G1/8, prof. 19,46"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
+        },
+        {
+          "index": 17,
+          "annotation_name": "Objet de détail780",
           "annotation_type_code": 6,
           "specific_annotation_read_status": "returned_object",
           "text_reads": [
@@ -10394,6 +10468,19 @@
       "source_method": "IView.GetNotes -> INote.GetText",
       "warnings": [],
       "status": "returned"
+    },
+    {
+      "note_id": "N00007",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "name": "Objet de détail780",
+      "name_read_status": "returned",
+      "text": "Trou taraudé G1/8, prof. 19,46",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
     }
   ],
   "note_view_evidence": [
@@ -10427,8 +10514,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 4,
-      "extracted_note_count": 4,
+      "reported_note_count": 5,
+      "extracted_note_count": 5,
       "truncated": false,
       "warnings": []
     },
@@ -11090,12 +11177,12 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 4,
-    "annotations_scanned": 28,
+    "annotations_scanned": 29,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
     "gtols": [],
-    "sheet_format_note_count": 6,
+    "sheet_format_note_count": 7,
     "sheet_format_notes": [
       {
         "view": "Feuille1",
@@ -11125,6 +11212,11 @@
       {
         "view": "Vue de mise en plan1",
         "annotation_name": "Objet de détail779",
+        "text": "Trou taraudé G1/8, prof. 19,46"
+      },
+      {
+        "view": "Vue de mise en plan1",
+        "annotation_name": "Objet de détail780",
         "text": "Trou taraudé G1/8, prof. 19,46"
       }
     ],
@@ -11908,12 +12000,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 3.SLDDRW",
-    "file_size_bytes": 810747,
-    "sha256": "5111546634c53c691c773ca3a8e61b31ae9b7c16aebbd0c36b6b2ac8bcf95051",
+    "file_size_bytes": 808040,
+    "sha256": "6ca2312b21dec651590baa4622976bb00d684a8e6925a0114ec5a59d4604020a",
     "path_scope_sha256": "bcb92e2540e9ffbafa9c2a5f50560e54269cb01475c97b8a4dc27031309bef92",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "5111546634c53c691c773ca3a8e61b31ae9b7c16aebbd0c36b6b2ac8bcf95051"
+    "sha256_after_extraction": "6ca2312b21dec651590baa4622976bb00d684a8e6925a0114ec5a59d4604020a"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",
