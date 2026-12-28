@@ -3114,7 +3114,16 @@ def _chaines_plan92(plan):
                 if 0.05 < _o109 < _ch109["overall"] - 0.05 \
                         and not any(abs(_o109 - _p109) <= 0.05 for _p109 in _ch109["positions"]):
                     _ch109["positions"].append(_o109)
-    profil100 = {"lin": [], "radius": [], "lin_axes": [], "bords": [], "slot_radii": []}  # §100/§104/§105 : section de profilé + rayons de rainure écartés
+    profil100 = {"lin": [], "radius": [], "lin_axes": [], "bords": [], "slot_radii": [], "stations": {}}  # §100/§104/§105 : section de profilé + rayons de rainure écartés ; §110 : stations axiales des tronçons tournés
+    for _axe110, _coords110 in _bnd109.items():
+        if not _coords110:
+            continue
+        _mn110 = min(_coords110)
+        _offs110 = {round(_c110 - _mn110, 3) for _c110 in _coords110}
+        _ch110 = chaines.get(_axe110)
+        if _ch110 and _ch110["overall"] is not None:
+            _offs110.add(round(float(_ch110["overall"]), 3))
+        profil100["stations"][_axe110] = sorted(_offs110)
     for _c in (plan or {}).get("profile_section_dims") or []:
         if not isinstance(_c, dict):
             continue
@@ -3321,6 +3330,23 @@ def _cibles_suppression92(plan, existantes):
                 for _cand109 in ((_sz109 + _D109) / 2.0, abs(_sz109 - _D109) / 2.0, _D109 / 2.0):
                     if _cand109 > 0.05:
                         _radiales109.add(round(_cand109, 3))
+    # §110 : valeurs axiales exploitables d'un tournage — segments,
+    # positions, encombrement, protégées et DIFFS DE STATIONS
+    # (frontières axiales des tronçons, offsets 0..overall). Une cote
+    # hors de cet ensemble n'est rattachée à aucune station réelle.
+    _stations109 = ((_profil100.get("stations") or {}).get(_axial109) or []) if _tourn109 else []
+    _diffs109 = {round(abs(_a109 - _b109), 3)
+                 for _i109, _a109 in enumerate(_stations109)
+                 for _b109 in _stations109[_i109 + 1:]}
+    _axial_garde109 = list(_protegees) + list(_diffs109)
+    _ch_ax109 = _chaines.get(_axial109) or {}
+    _axial_garde109 += list(_ch_ax109.get("segments") or [])
+    _axial_garde109 += list(_ch_ax109.get("positions") or [])
+    if _ch_ax109.get("overall") is not None:
+        _axial_garde109.append(_ch_ax109["overall"])
+    _sizes_rad109 = [float(_v109) for _k109, _v109 in
+                     ((((plan or {}).get("frame") or {}).get("sizes_local_mm") or {}).items())
+                     if _k109 != _axial109 and isinstance(_v109, (int, float))]
     _cibles = []
     for _j, _e in enumerate(existantes):
         if _j in _pris or not _e:
@@ -3334,6 +3360,16 @@ def _cibles_suppression92(plan, existantes):
             continue
         if _e[0] == "diam":  # §109 : doublon de Ø entre vues
             _v = float(_e[1])
+            # §110 : Ø dérivé non coté par le planner — tangente de
+            # congé (terrain test2 : Ø13 = Ø15 - 2xR1, défini par le
+            # Ø15 et le R1 déjà sur le plan) -> inutile. Un vrai
+            # cylindre Ø13 serait dans les Ø attendus du planner.
+            if _tourn109 and _rayons100 \
+                    and not _valeur_dans(_v, list(_nb_diam109)) \
+                    and any(abs(_v - (_O110 - 2.0 * _r110)) <= _tol_seg
+                            for _O110 in _sizes_rad109 for _r110 in _rayons100):
+                _cibles.append(_j)
+                continue
             _copies109 = [_j2 for _j2, _e2 in enumerate(existantes)
                           if _e2 and _e2[0] == "diam" and isinstance(_e2[1], (int, float))
                           and abs(float(_e2[1]) - _v) <= _tol_seg]
@@ -3350,9 +3386,24 @@ def _cibles_suppression92(plan, existantes):
             continue
         _porteur = _overall_porteur(_v, _ax_c)
         _garde = _garde_pour(_ax_c)
-        if _tourn109 and _ax_c and _ax_c != _axial109 \
-                and _valeur_dans(_v, _radiales109) and not _valeur_dans(_v, _garde):
-            _cibles.append(_j)  # §109 : radiale linéaire doublant un Ø (axe lu requis)
+        if _tourn109 and _valeur_dans(_v, _radiales109) and not _valeur_dans(_v, _garde):
+            # §109/§110 : radiale doublant un Ø. Axe radial lu -> sûr ;
+            # axe illisible (terrain test2 §110 : 8/26 lus) -> sûr
+            # seulement si la valeur n'est AUCUNE valeur axiale gardée
+            # (segment/position/station) : sinon elle peut être axiale.
+            if (_ax_c and _ax_c != _axial109) or \
+                    (not _ax_c and not _valeur_dans(_v, _axial_garde109)):
+                _cibles.append(_j)
+                continue
+        if _tourn109 and _stations109 and not _porteur \
+                and (not _ax_c or _ax_c == _axial109) \
+                and not _valeur_dans(_v, _axial_garde109):
+            # §110 : axiale hors stations (terrain test2 : 6,5 centre
+            # de congé, 7,491 pointe de forêt, 14,2 tangente) — ne
+            # correspond à aucune station du profil, inexploitable.
+            # Les diffs de stations et segments restent gardés : la
+            # couverture axiale ne peut pas régresser.
+            _cibles.append(_j)
             continue
         if not _porteur:
             if _ax_c:

@@ -82,7 +82,7 @@ _ex109 = [
     ["diam", 4.4, "face"],          # 0 Ø4.4 face : gardé
     ["diam", 6.0, "face"],          # 1 Ø6 face : gardé
     ["diam", 10.0, "face"],         # 2 Ø10 face : gardé (supprimé au run fautif)
-    ["diam", 13.0, "face"],         # 3 Ø13 face : gardé
+    ["diam", 13.0, "face"],         # 3 Ø13 face : dérivé Ø15-2xR1 (§110) -> supprimé
     ["diam", 15.0, "face"],         # 4 Ø15 face : gardé (1re copie planner)
     ["lin", 2.5, "coupe", "Y"],     # 5 radiale (15-10)/2 : supprimée
     ["lin", 4.5, "coupe", "Y"],     # 6 radiale (15-6)/2 : supprimée
@@ -92,7 +92,7 @@ _ex109 = [
     ["lin", 12.5, "coupe", "Y"],    # 10 radiale (15+10)/2 : supprimée
     ["lin", 14.0, "coupe", "Y"],    # 11 radiale (15+13)/2 : supprimée
     ["lin", 1.0, "coupe", "Y"],     # 12 radiale (15-13)/2 (congé) : supprimée
-    ["lin", 1.0, "coupe", None],    # 13 axe inconnu : gardé (sûreté)
+    ["lin", 1.0, "coupe", None],    # 13 axe inconnu, hors garde axiale (§110) : supprimé
     ["lin", 5.0, "coupe", "X"],     # 14 axiale tronçon : gardée
     ["lin", 5.0, "coupe", "X"],     # 15 axiale tronçon : gardée
     ["lin", 15.0, "coupe", "X"],    # 16 axiale (overall absent) : gardée
@@ -101,11 +101,13 @@ _ex109 = [
     ["diam", 15.0, "coupe"],        # 19 Ø15 coupe : DOUBLON supprimé
 ]
 _c109 = cp._cibles_suppression92(_PLAN109, _ex109)
-assert _c109 == [5, 6, 7, 8, 9, 10, 11, 12, 19], _c109
+assert _c109 == [3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 19], _c109
 
-# Sans axe lu sur la radiale -> jamais supprimée (pas de sous-cotation)
+# Axe illisible (§110) : radiale hors garde axiale -> supprimée ;
+# valeur axiale gardée (15 = diff de stations) -> jamais touchée
 _ex109b = [["lin", 12.5, "coupe", None], ["diam", 15.0, "face"]]
-assert cp._cibles_suppression92(_PLAN109, _ex109b) == []
+assert cp._cibles_suppression92(_PLAN109, _ex109b) == [0]
+assert cp._cibles_suppression92(_PLAN109, [["lin", 15.0, "coupe", None]]) == []
 
 # Doublon Ø : si le planner en attend 2 (2 dimensions Ø15 distinctes),
 # les 2 copies restent.

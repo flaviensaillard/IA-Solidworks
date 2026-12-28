@@ -4498,3 +4498,44 @@ radiales, sûretés) ; suites **29/29 vertes**.
 Reste connu (inchangé, natif-seul §99) : longueur de filetage M6 et
 profondeur Z du M4 non posées, trait d'axe de révolution absent en
 coupe — manques attendus de la Cotation 1, pas des régressions.
+
+---
+
+## §110 — Terrain test2 post-§109 : axes illisibles (8/26), reste des radiales ; axiales hors stations et Ø13 dérivé supprimés
+
+Run Cotation 1 test2 après §109 : face propre (Ø4,4/Ø6/Ø10/Ø13/
+Ø15, Ø10 enfin gardé), Ø15 dédoublonné, radiales 10,5/12,5/14
+supprimées. Reste au journal : « axes locaux lus : 8/26 » (contre
+11 au run fautif — lecture COM non déterministe) et les radiales
+1 / 2,5 / 4,5 / 5,3 / 9,7 conservées faute d'axe lu, plus les
+axiales 6,5 / 7,491 / 14,2 et le Ø13 de face.
+
+**Correctifs §110** (tournage uniquement, dossier « code piece
+test 1 » intact — vérifié par diff vide) :
+
+- **Stations axiales** des tronçons tournés (frontières
+  `points_mm` + encombrement) exposées par `_chaines_plan92` ;
+  leurs diffs forment, avec segments/positions/protégées, la
+  **garde axiale** (test2 : {2,5,7,8,10,12,15,20}).
+- **Radiale par valeur** : une linéaire valant (O±D)/2 ou D/2 est
+  supprimée si son axe radial est lu **ou** si, axe illisible, sa
+  valeur n'est aucune valeur axiale gardée. Une vraie axiale
+  (15 = 20−5) ne peut donc pas partir sur un axe muet.
+- **Axiale hors stations** : valeur hors garde axiale (et non
+  porteuse d'encombrement) -> supprimée. Test2 : 6,5 (centre du
+  congé), 7,491 (pointe de forêt du M4), 14,2 (tangente). Les
+  diffs de stations (7 = 12−5, 15 = 20−5) et segments (5) restent.
+- **Ø dérivé** : diamètre non attendu par le planner valant
+  O−2r pour un rayon du planner -> supprimé (Ø13 = Ø15 − 2×R1 ;
+  un vrai cylindre Ø13 serait attendu par le planner et gardé).
+
+Vérifié sur les 26 natives réelles du run dans les deux modes
+(axes lus / tous illisibles) : **14 suppressions**, restent
+face Ø4,4/Ø6/Ø10/Ø15 et coupe 5/5/7/15, R1, Ø3,3, chanfreins.
+
+Tests : `test_pose109` mis à jour (doctrine axe illisible),
+`test_pose110` créé ; suites **30/30 vertes**.
+
+Reste connu (inchangé) : alerte « hors-tout 20 absent, somme
+5+15 » (l'AutoDimension ne crée pas le 20 ; natif-seul ne pose
+rien), longueur M6 / profondeur M4 / trait d'axe manquants.
