@@ -4361,3 +4361,29 @@ largeur 8 + longueur 20 à la place des 2×R4.
 Tests : `test_pose105` (axe depuis points, points d'entités
 simulés, rayons rainure + garde, mini-plan et branchement
 natif-seul mocké) ; suites **27/27 vertes**.
+
+---
+
+## §106 — La repose rainure §105 importait les Model Items : 210, R12 et la pagaille en coupe revenus
+
+Run Cotation 1 test1 post-§105 : les axes marchent (9/27
+lus — les 140 de section et le 210 sont bien supprimés au
+journal), mais la coupe est polluée (20 en double, 50, 65,
+9, 5, 1, R12 revenu) et le dessous montre à nouveau le 210.
+Cause : le mini-plan rainure appelait `poser_cotes` complet,
+qui exécute l'import Model Items §85 — 11 cotes du modèle
+importées, dont le 210 et le R12 fraîchement supprimés.
+Le mode natif-seul §99 interdisait cet import ; l'exception
+rainure §105 ne doit pas le réintroduire.
+
+**Correctif §106** : `poser_cotes(..., importer_model_items=False)`
+pour le mini-plan rainure — pool d'import vide, seul le
+registre des cotes existantes (§89) sert à ne pas reposer.
+La pose de la largeur 8 et de la longueur 20 reste celle du
+planner (valeur relue §81).
+
+Attendu test1 : coupe réduite au 4 natif d'épaisseur d'âme,
+dessous = 140 + 10 + 8 + 20, aucun retour du 210/R12.
+
+Tests : suites **27/27 vertes** (`test_pose105` verrouille
+`importer_model_items=False` sur l'appel mini-plan).

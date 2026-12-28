@@ -98,7 +98,7 @@ try:
                                     "[rainure §105] remplacement des rayons de bout de rainure par la largeur du planner (et sa longueur entre centres)"], _j105
     assert len(_posecall105) == 1
     _a105, _k105 = _posecall105[0]
-    assert _k105.get("spike_autodim") is False and _a105[2] is _mini105 or True
+    assert _k105.get("spike_autodim") is False and _k105.get("importer_model_items") is False  # §106
     assert [d["kind"] for d in _a105[2]["dimensions"]] == ["slot_width", "spacing"]
 finally:
     cp._spike_autodim88, cp._supprime_redondantes92, cp.poser_cotes = _orig105

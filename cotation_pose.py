@@ -3574,7 +3574,7 @@ def _spike_autodim88(model, vues, journal) -> int:
     return _ok88
 
 
-def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None, spike_autodim: bool = False) -> None:
+def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None, spike_autodim: bool = False, importer_model_items: bool = True) -> None:
     frame = plan.get("frame") or {}
     axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
     centre_bbox = [(bbox_min[i] + bbox_max[i]) / 2.0 for i in range(3)]
@@ -3652,7 +3652,10 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     _pool_existant89 = _dims_existantes85(vues)
     if spike_autodim:
         journal.append(f"[registre §89] {len(_pool_existant89)} cote(s) existante(s) sur le plan (consommables sans reposage)")
-    _pool85 = _importe_model_items85(model, vues, journal)  # §85 C : socle Model Items, consommé par la boucle
+    # §85 C : socle Model Items, consommé par la boucle — désactivable
+    # (§106 : mini-plan rainure du natif-seul, qui ne doit RIEN importer :
+    # l'import §105 a ramené 210 et R12 supprimés + pollué la coupe).
+    _pool85 = _importe_model_items85(model, vues, journal) if importer_model_items else []
     # §86 : énumération des entités par vue AVANT la boucle (le coût
     # ForceRebuild/énumération ne tombe plus dans le budget d'une cote)
     # + journal de diagnostic (une énumération vide se voit tout de suite).
@@ -4735,7 +4738,8 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
     if _mini99 and faces is not None and bbox_min is not None and bbox_max is not None:
         journal.append("[rainure §105] remplacement des rayons de bout de rainure par la largeur du planner (et sa longueur entre centres)")
         poser_cotes(model, vues, _mini99, faces, bbox_min, bbox_max, journal,
-                    sauvegarde=sauvegarde, spike_autodim=False)
+                    sauvegarde=sauvegarde, spike_autodim=False,
+                    importer_model_items=False)  # §106 : AUCUN import Model Items en natif-seul
     return _n
 
 
