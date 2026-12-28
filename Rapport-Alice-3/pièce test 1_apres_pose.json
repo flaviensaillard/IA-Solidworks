@@ -2,13 +2,13 @@
   "drawing_file_name": "pièce test 1.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 6,
-    "linear_or_diametric_value_count": 6,
-    "diametric_value_count": 0,
-    "note_count": 3,
+    "dimension_count": 9,
+    "linear_or_diametric_value_count": 9,
+    "diametric_value_count": 2,
+    "note_count": 2,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 0,
+    "cylindrical_face_comparison_count": 1,
     "unattached_dimension_ids": [],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -33,7 +33,6 @@
       30.0
     ],
     "missing_cylinder_diameters_mm": [
-      24.0,
       30.0
     ],
     "planar_face_count": 13,

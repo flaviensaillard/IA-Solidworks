@@ -2,13 +2,13 @@
   "drawing_file_name": "pièce test 5.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 12,
-    "linear_or_diametric_value_count": 12,
-    "diametric_value_count": 8,
+    "dimension_count": 11,
+    "linear_or_diametric_value_count": 11,
+    "diametric_value_count": 9,
     "note_count": 4,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
-    "cylindrical_face_comparison_count": 28,
+    "cylindrical_face_comparison_count": 21,
     "unattached_dimension_ids": [],
     "driven_dimension_ids": [],
     "reference_dimension_ids": [],
@@ -26,8 +26,7 @@
     ],
     "bounding_box_missing_mm": [
       128.736,
-      127.827,
-      50.0
+      127.827
     ],
     "cylindrical_face_count": 16,
     "coaxial_axis_group_count": 13,
@@ -74,11 +73,6 @@
     },
     {
       "severity": "warning",
-      "rule": "BBOX_DIM_MISSING",
-      "message": "Cote hors-tout 50.00 mm sur Z (épaisseur de la pièce) absente des cotes contrôlées du plan : il faut l'ajouter sur le plan."
-    },
-    {
-      "severity": "warning",
       "rule": "CYLINDER_DIAMETER_MISSING",
       "message": "Il manque la cote du rayon R1.00 mm sur le plan."
     },
@@ -100,7 +94,12 @@
     {
       "severity": "error",
       "rule": "HOLE_POSITION_MISSING",
-      "message": "Pour l'usinage de la forme \"Pli de base1\" il manque la position en Y."
+      "message": "Pour l'usinage de la forme \"Pli de base1\" il manque la position en X."
+    },
+    {
+      "severity": "error",
+      "rule": "HOLE_POSITION_MISSING",
+      "message": "Pour l'usinage de la forme \"Pli de base2\" il manque la position en Y."
     },
     {
       "severity": "error",

@@ -1317,21 +1317,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        208.471462,
-        270.889934,
+        205.954533,
+        268.858071,
         0.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.20847146200175065,
-          0.27088993378667797,
+          0.2059545327036922,
+          0.2688580713809551,
           0.0
         ],
         "normalized_mm": [
-          208.471462,
-          270.889934,
+          205.954533,
+          268.858071,
           0.0
         ],
         "transformation_applied": false,
@@ -4863,20 +4863,20 @@
       "configuration": "De base",
       "position_mm": [
         67.831851,
-        144.959522,
+        272.839522,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.06783185103271491,
-          0.14495952228201647,
+          0.06783185103271494,
+          0.27283952228201647,
           -0.05
         ],
         "normalized_mm": [
           67.831851,
-          144.959522,
+          272.839522,
           -50.0
         ],
         "transformation_applied": false,
@@ -5200,58 +5200,11 @@
             }
           ],
           "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "e14e5617ab4822cc5aab3aa0507c4952e4ee7bd05863c5e3aa0cf7a82fcebdc2",
+          "reference_fingerprint_sha256": "21f5c9bc79d6f5c581643b0b58fdd8c54428f1d51737a3275b39731266ebd8e9",
           "start_mm": [
-            100.0,
-            0.0,
-            25.0
-          ],
-          "end_mm": [
             100.0,
             50.0,
             25.0
-          ],
-          "endpoint_evidence": {
-            "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
-            "unit": "mm"
-          }
-        },
-        {
-          "index": 1,
-          "type_code": 1,
-          "type_name": "edge",
-          "selection_enum_name": "swSelEDGES",
-          "documented_interfaces": [
-            "IEdge"
-          ],
-          "model_identity_id": "M0001",
-          "model_scope": "6ceaeb03146f51a60f92",
-          "configuration": "De base",
-          "is_null": false,
-          "resolution_status": "entity_returned",
-          "persistent_reference_available": true,
-          "adjacent_faces": [
-            {
-              "source_entity_index": 1,
-              "is_cylindrical": false,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "c5c84a2317bfa802146644d35afc4b0395dd3af0ecb962b2f75bb7c7b2b63d1f",
-              "adjacent_face_index": 0
-            },
-            {
-              "source_entity_index": 1,
-              "is_cylindrical": false,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "c5c84a2317bfa802146644d35afc4b0395dd3af0ecb962b2f75bb7c7b2b63d1f",
-              "adjacent_face_index": 1
-            }
-          ],
-          "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "6f2219054b41cec0363a18c9af27abe57283ac692231b25dab53af48f9b92fa4",
-          "start_mm": [
-            100.0,
-            0.0,
-            -25.0
           ],
           "end_mm": [
             100.0,
@@ -5281,21 +5234,21 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        93.300658,
-        152.424938,
+        88.913484,
+        150.615008,
         -50.0
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.09330065820618402,
-          0.15242493837766927,
+          0.08891348401256818,
+          0.1506150075730104,
           -0.05
         ],
         "normalized_mm": [
-          93.300658,
-          152.424938,
+          88.913484,
+          150.615008,
           -50.0
         ],
         "transformation_applied": false,
@@ -7610,8 +7563,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 15,
-      "extracted_annotation_count": 15,
+      "reported_annotation_count": 16,
+      "extracted_annotation_count": 16,
       "truncated": false,
       "annotations": [
         {
@@ -9237,6 +9190,64 @@
             "name": null
           },
           "status": "returned_text"
+        },
+        {
+          "index": 15,
+          "annotation_name": "Objet de détail778",
+          "annotation_type_code": 6,
+          "specific_annotation_read_status": "returned_object",
+          "text_reads": [
+            {
+              "source": "IAnnotation.GetText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetCalloutText",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
+              "access_mode": "method",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.GetText",
+              "access_mode": "property_fallback",
+              "read_status": "returned",
+              "method_error": "TypeError: 'str' object is not callable",
+              "text": "Trou taraudé G1/8, prof. 19,46"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            },
+            {
+              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
+              "access_mode": "property",
+              "read_status": "method_unavailable"
+            }
+          ],
+          "warnings": [],
+          "specific_annotation_type": "CDispatch",
+          "specific_annotation_dispatch_type_info": {
+            "status": "no_type_info",
+            "type_info_count": 0,
+            "name": null
+          },
+          "status": "returned_text"
         }
       ],
       "warnings": [],
@@ -10299,6 +10310,19 @@
       "source_method": "IView.GetNotes -> INote.GetText",
       "warnings": [],
       "status": "returned"
+    },
+    {
+      "note_id": "N00005",
+      "sheet": "Feuille1",
+      "view": "Vue de mise en plan1",
+      "view_kind": "model_view",
+      "name": "Objet de détail778",
+      "name_read_status": "returned",
+      "text": "Trou taraudé G1/8, prof. 19,46",
+      "text_read_status": "returned",
+      "source_method": "IView.GetNotes -> INote.GetText",
+      "warnings": [],
+      "status": "returned"
     }
   ],
   "note_view_evidence": [
@@ -10332,8 +10356,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 2,
-      "extracted_note_count": 2,
+      "reported_note_count": 3,
+      "extracted_note_count": 3,
       "truncated": false,
       "warnings": []
     },
@@ -10995,12 +11019,12 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 4,
-    "annotations_scanned": 26,
+    "annotations_scanned": 27,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
     "gtols": [],
-    "sheet_format_note_count": 4,
+    "sheet_format_note_count": 5,
     "sheet_format_notes": [
       {
         "view": "Feuille1",
@@ -11020,6 +11044,11 @@
       {
         "view": "Vue de mise en plan1",
         "annotation_name": "Objet de détail777",
+        "text": "Trou taraudé G1/8, prof. 19,46"
+      },
+      {
+        "view": "Vue de mise en plan1",
+        "annotation_name": "Objet de détail778",
         "text": "Trou taraudé G1/8, prof. 19,46"
       }
     ],
@@ -11739,7 +11768,7 @@
         },
         "DateCréation": {
           "raw": "$PRP:\"SW-Short Date\"",
-          "resolved": "27/12/2026"
+          "resolved": "28/12/2026"
         },
         "Masse": {
           "raw": "\"SW-Mass@pièce test 3.SLDPRT\"",
@@ -11803,12 +11832,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 3.SLDDRW",
-    "file_size_bytes": 807539,
-    "sha256": "e3ef7145fba4e985b6c4c2411a1c2e4e2aade3ae4301ea86626195a73d2f6883",
+    "file_size_bytes": 808003,
+    "sha256": "708ccb0536238d21a57b3061a63afb9d40cec2d257cf38cdeaf2769c0018258f",
     "path_scope_sha256": "bcb92e2540e9ffbafa9c2a5f50560e54269cb01475c97b8a4dc27031309bef92",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "e3ef7145fba4e985b6c4c2411a1c2e4e2aade3ae4301ea86626195a73d2f6883"
+    "sha256_after_extraction": "708ccb0536238d21a57b3061a63afb9d40cec2d257cf38cdeaf2769c0018258f"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",
