@@ -19,9 +19,11 @@ trou **Ø30** dans l'âme, rainure **8 × 20** (largeur × entraxe des bouts).
 | Dessous (mise en plan4) | 210 (longueur de coupe), 140 (bord→rainure), 20 (longueur de rainure), 8 (largeur de rainure), 10 (position de rainure) |
 
 L'analyse après pose signale encore : bulle « UPE 140 » absente (normale en
-natif-seul, aucun outil de note), profondeur Z de l'usinage du Ø30, et une
-alerte « hors-tout 65 » (tension connue §72 : l'épaisseur 65 est la largeur de
-la section du profilé, non cotée par conception — à trancher).
+natif-seul, aucun outil de note) et profondeur Z de l'usinage du Ø30. Le point
+« hors-tout 65 » a été **tranché (§108, décision utilisateur)** : 65 est la
+largeur de la section du profilé, couverte par la désignation (§72) — pas de
+cote, et l'analyseur ne réclame plus les encombrements de section quand un
+profilé standard est détecté (seule la longueur de coupe reste exigée).
 
 ## Comment ça fonctionne (chaîne complète)
 

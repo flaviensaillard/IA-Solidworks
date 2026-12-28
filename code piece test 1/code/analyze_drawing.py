@@ -2074,6 +2074,26 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 if _present81.get(_i81) and not _present81.get(_j81):
                     _equiv_rad81[_j81] = _i81
 
+    # §108 (décision utilisateur) : profilé standard détecté -> les
+    # encombrements de SECTION ne sont plus réclamés (la désignation
+    # définit la section, §72 — ex. largeur 65 d'un UPE 140) ; l'axe
+    # du profilé (longueur de coupe) reste exigé. Axe du profilé =
+    # axe dominant des cylindres marqués is_from_profile_feature.
+    _prof_ax108 = None
+    if model_geom.get("profile_names"):
+        for _fc108 in model_geom.get("cylindrical_faces") or []:
+            if not _fc108.get("is_from_profile_feature"):
+                continue
+            _av108 = _fc108.get("axis")
+            if isinstance(_av108, (list, tuple)) and len(_av108) == 3:
+                try:
+                    _k108 = max(range(3), key=lambda _i: abs(float(_av108[_i] or 0.0)))
+                    if abs(float(_av108[_k108] or 0.0)) >= 0.9:
+                        _prof_ax108 = _k108
+                except (TypeError, ValueError):
+                    pass
+            break
+
     for _ax, sz_f in _axis_sizes:
         if _ax is None:
             _vals_here = dim_values_mm
@@ -2110,6 +2130,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ),
                 })
                 continue
+            if _prof_ax108 is not None and _ax is not None and _ax != _prof_ax108:
+                continue  # §108 : encombrement de section couvert par la désignation (§72)
             # §83 (ref test1 : 65 = 30 + 35) : une cote Ø ne peut pas
             # chaîner un encombrement linéaire — candidats limités aux
             # cotes linéaires non diamétrales de cet axe.

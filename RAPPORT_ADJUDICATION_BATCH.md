@@ -4422,3 +4422,29 @@ variantes), `test_pose105` (seed centres) ; suites
 Reste connu (inchangé) : alerte analyseur « hors-tout 65 Z »
 (tension §72/analyseur sur l'épaisseur, à trancher) et bulle
 profilé absente en natif-seul (attendu §99).
+
+---
+
+## §108 — Décision utilisateur sur l'épaisseur 65 : doctrine §72 assumée, l'analyseur se tait sur les axes de section
+
+Question posée à l'utilisateur (« tu veux que je tranche quoi ? »)
+sur la tension §72/analyseur : le 65 est la largeur de section
+du profilé (UPE 140), couverte par la désignation en bulle ;
+l'analyseur réclamait son encombrement en alerte dès que la
+bulle n'était pas sur le plan (natif-seul §99 ne la pose pas).
+
+**Décision : doctrine silencieuse** — pas de cote 65, et
+l'analyseur ne réclame plus les encombrements des axes de
+SECTION quand un profilé standard est détecté (axe du profilé
+déduit des cylindres `is_from_profile_feature`), même sans
+bulle. L'axe de longueur reste exigé (le 210 manquant reste
+une erreur). Sans axe de profilé déterminable, comportement
+§86 inchangé (l'exemption reste conditionnée à la note).
+
+Vérifié sur l'extraction réelle du run §107 : l'alerte 65 a
+disparu ; restent la bulle (attendue en natif-seul) et la
+profondeur Z du Ø30. Dossier « code piece test 1 » mis à jour
+(copie de l'analyseur + décision notée dans son README).
+
+Tests : `test_pose108` (section silencieuse avec cylindres de
+profilé, repli §86 sans axe) ; suites **28/28 vertes**.
