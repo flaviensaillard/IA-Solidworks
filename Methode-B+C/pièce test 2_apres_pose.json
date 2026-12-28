@@ -2,8 +2,8 @@
   "drawing_file_name": "pièce test 2.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 21,
-    "linear_or_diametric_value_count": 21,
+    "dimension_count": 20,
+    "linear_or_diametric_value_count": 20,
     "diametric_value_count": 5,
     "note_count": 2,
     "iso2768_mentions": [],
@@ -41,7 +41,9 @@
       10.0,
       15.0
     ],
-    "missing_cylinder_diameters_mm": [],
+    "missing_cylinder_diameters_mm": [
+      4.4
+    ],
     "planar_face_count": 5,
     "coplanar_plane_group_count": 5,
     "sketch_relation_summary": {
@@ -55,8 +57,8 @@
   "findings": [
     {
       "severity": "error",
-      "rule": "DOUBLE_DIAMETER_SYMBOL",
-      "message": "Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks."
+      "rule": "CYLINDER_DIAMETER_MISSING",
+      "message": "Il manque la cote du diamètre Ø4.40 mm sur le plan."
     },
     {
       "severity": "info",

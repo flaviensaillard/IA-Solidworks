@@ -30,26 +30,28 @@ Calibrage « Vue de mise en plan2 » : contour=(107.9,127.3)-(194.8,239.2) mm ; 
 Calibrage « Vue en coupe A-A » : contour=(258.0,127.3)-(344.9,239.2) mm ; projection=transpose ; écart centre=0.0 mm
 [pose] type de pièce : tournage
 [import §85] 15 cote(s) importée(s) du modèle (Model Items), 0 doublon(s) d'existant écarté(s)
+[entités §85] Vue de mise en plan2: 6 arêtes, 0 sommets, 12 silhouettes
+[entités §85] Vue en coupe A-A: 27 arêtes, 25 sommets, 0 silhouettes
 [déjà présente] 20 — import Model Items §85 (lin 20.00 mm, non reposée)
 [déjà présente] Ø15 — import Model Items §85 (diam 15.00 mm, non reposée)
-[non posée] M6x1.0 (prof. 3) (thread) : sélection impossible dans « Vue en coupe A-A » (1 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 188.3) ; (301.5, 188.3) ; sélection partielle répétée — phase exacte abandonnée (§84 anti-broyage)) (5.4 s)
-[non posée] M4x0.7 prof. 8 (thread) : sélection impossible dans « Vue en coupe A-A » (1 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 145.8) ; (301.5, 145.8) ; sélection partielle répétée — phase exacte abandonnée (§84 anti-broyage)) (3.8 s)
+[non posée] M6x1.0 (prof. 3) (thread) : sélection impossible dans « Vue en coupe A-A » (1 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 188.3) ; (301.5, 188.3) ; sélection partielle répétée — phase exacte abandonnée (§84 anti-broyage)) (5.0 s)
+[non posée] M4x0.7 prof. 8 (thread) : sélection impossible dans « Vue en coupe A-A » (1 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 145.8) ; (301.5, 145.8) ; sélection partielle répétée — phase exacte abandonnée (§84 anti-broyage)) (3.7 s)
 [non posée] Ø4.4 × 45° (chamfer) : creation de la cote refusée dans « Vue de mise en plan2 » (valeur relue 8.80 mm != attendue 4.40 mm — cote supprimée) (6.2 s)
-[non posée] Ø4.4 × 45° (chamfer) : sélection impossible dans « Vue de mise en plan2 » (1 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (151.4, 233.3) ; (151.4, 233.3) ; sélection partielle répétée — phase exacte abandonnée (§84 anti-broyage)) (2.2 s)
+[non posée] Ø4.4 × 45° (chamfer) : sélection impossible dans « Vue de mise en plan2 » (1 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (151.4, 233.3) ; (151.4, 233.3) ; sélection partielle répétée — phase exacte abandonnée (§84 anti-broyage)) (2.3 s)
 [déjà présente] R1 — import Model Items §85 (radius 1.00 mm, non reposée)
 [déjà présente] Tronçon Ø10 L5 — import Model Items §85 (lin 5.00 mm, non reposée)
 [posée] Tronçon Ø15 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
 [déjà présente] Tronçon Ø6 L2 — import Model Items §85 (lin 2.00 mm, non reposée)
-[posée] Tronçon intérieur Ø3.3 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
-[posée] Tronçon intérieur Ø6 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.5 s)
+[posée] Tronçon intérieur Ø3.3 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
+[posée] Tronçon intérieur Ø6 L5 dans « Vue en coupe A-A » [AddVerticalDimension2, 5.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
 [posée] Tronçon intérieur Ø4.4 L2 dans « Vue en coupe A-A » [AddVerticalDimension2, 2.00 mm relue ; sélection par entité de vue (§85B)] (1.6 s)
-[posée] Ø4.4 dans « Vue en coupe A-A » [AddHorizontalDimension2, 4.40 mm relue ; texte de cote posé] (4.9 s)
+[non posée] Ø4.4 (diameter_profil) : sélection impossible dans « Vue en coupe A-A » (0 entité(s) sélectionnée(s) sur 2 ; points feuille mm : (301.5, 188.3) ; (301.5, 188.3) ; budget §85 (appariement d'entité interrompu par l'échéance) ; 3 échecs identiques — phase exacte abandonnée (§84 anti-broyage)) (5.4 s)
 [déjà présente] Ø10 — import Model Items §85 (diam 10.00 mm, non reposée)
-[non posée] Longueur filetage M6x1.0 3 (thread_length) : budget temps par cote atteint (20 s, §84) dans « Vue en coupe A-A » (budget temps par cote atteint (20 s, §84)) (11.8 s)
+[non posée] Longueur filetage M6x1.0 3 (thread_length) : budget temps par cote atteint (20 s, §84) dans « Vue en coupe A-A » (budget temps par cote atteint (20 s, §84)) (12.0 s)
 [enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 2.SLDDRW
 [fermé par Alice] plan fermé après enregistrement.
 Analyse après pose : 1 manquant(s), 1 alerte(s) restant(s).
-  - [error] Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks.
+  - [error] Il manque la cote du diamètre Ø4.40 mm sur le plan.
   - [warning] La cote 5.00 mm est cotée en double sur la vue 'Feuille1/Vue en coupe A-A' (mêmes références, sans parenthèses de référence).
 Rapport complet : pièce test 2_apres_pose.json
 Doublons détectés (RD3) : nettoyage en cours…
@@ -71,4 +73,4 @@ Calibrage « Vue en coupe A-A » : contour=(258.0,127.3)-(344.9,239.2) mm ; proj
 [fermé par Alice] plan fermé après enregistrement.
 Analyse après nettoyage :
 Analyse après pose : 1 manquant(s), 0 alerte(s) restant(s).
-  - [error] Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks.
+  - [error] Il manque la cote du diamètre Ø4.40 mm sur le plan.

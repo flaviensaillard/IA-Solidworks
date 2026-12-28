@@ -34,20 +34,22 @@ Calibrage « Vue en coupe A-A » : contour=(326.0,177.7)-(370.4,259.6) mm ; proj
 Calibrage « Vue de mise en plan4 » : contour=(85.8,98.9)-(202.7,143.3) mm ; projection=actuel ; écart centre=0.0 mm
 [pose] type de pièce : soudé
 [import §85] 14 cote(s) importée(s) du modèle (Model Items), 0 doublon(s) d'existant écarté(s)
+[entités §85] Vue de mise en plan1: 17 arêtes, 12 sommets, 0 silhouettes
+[entités §85] Vue en coupe A-A: 15 arêtes, 14 sommets, 0 silhouettes
+[entités §85] Vue de mise en plan4: 8 arêtes, 8 sommets, 0 silhouettes
 [déjà présente] 210 — import Model Items §85 (lin 210.00 mm, non reposée)
 [déjà présente] Ø30 — import Model Items §85 (diam 30.00 mm, non reposée)
 [déjà présente] 30 — import Model Items §85 (lin 30.00 mm, non reposée)
 [déjà présente] 50 — import Model Items §85 (lin 50.00 mm, non reposée)
 [déjà présente] 140 — import Model Items §85 (lin 140.00 mm, non reposée)
-[posée] 35 dans « Vue de mise en plan4 » [AddVerticalDimension2, 35.00 mm relue] (2.2 s)
+[non posée] 35 (position) : creation de la cote refusée dans « Vue de mise en plan4 » (valeur relue 1570.80 mm != attendue 35.00 mm — cote supprimée) (7.9 s)
 [déjà présente] 20 — import Model Items §85 (lin 20.00 mm, non reposée)
 [déjà présente] Largeur rainure 8 — import Model Items §85 (lin 8.00 mm, non reposée)
-[nettoyées] 8 note(s) « UPE 140 » en double ou orpheline(s) supprimée(s) avant pose (§83)
 [non posée] UPE 140 (profile_note) : bulle profilé impossible (note non créée)
 [enregistré] C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 1.SLDDRW
 [fermé par Alice] plan fermé après enregistrement.
 Analyse après pose : 0 manquant(s), 3 alerte(s) restant(s).
-  - [warning] Note « UPE 140 » répétée 7 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce).
-  - [warning] Note « UPE 140 » répétée 10 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce).
-  - [warning] Note « UPE 140 » répétée 14 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce).
+  - [warning] Note « UPE 140 » répétée 5 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce).
 Rapport complet : pièce test 1_apres_pose.json

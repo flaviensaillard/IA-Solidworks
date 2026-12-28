@@ -801,7 +801,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.19194795321904823,
-          0.2726776472775461,
+          0.2726776472775462,
           0.024900000000000002
         ],
         "normalized_mm": [
@@ -1464,7 +1464,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.16094795321904823,
+          0.16094795321904815,
           0.2726776472775462,
           0.0251
         ],
@@ -4980,7 +4980,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.027828725789826002,
+          0.027828725789825974,
           0.18467764727754613,
           0.04509999999999986
         ],
@@ -6442,7 +6442,7 @@
       "configuration": "De base",
       "position_mm": [
         185.951078,
-        63.410668,
+        65.351838,
         84.9
       ],
       "position_evidence": {
@@ -6450,12 +6450,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.18595107846193712,
-          0.0634106683589255,
+          0.06535183809329581,
           0.0849
         ],
         "normalized_mm": [
           185.951078,
-          63.410668,
+          65.351838,
           84.9
         ],
         "transformation_applied": false,
@@ -6800,7 +6800,7 @@
       "configuration": "De base",
       "position_mm": [
         210.951078,
-        171.410668,
+        173.351838,
         35.1
       ],
       "position_evidence": {
@@ -6808,12 +6808,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2109510784619371,
-          0.1714106683589256,
+          0.1733518380932959,
           0.035100000000000006
         ],
         "normalized_mm": [
           210.951078,
-          171.410668,
+          173.351838,
           35.1
         ],
         "transformation_applied": false,
@@ -7164,7 +7164,7 @@
       "configuration": "De base",
       "position_mm": [
         280.951078,
-        114.632543,
+        116.573713,
         -14.9
       ],
       "position_evidence": {
@@ -7172,12 +7172,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2809510784619371,
-          0.11463254336339596,
+          0.11657371309776621,
           -0.014899999999999998
         ],
         "normalized_mm": [
           280.951078,
-          114.632543,
+          116.573713,
           -14.9
         ],
         "transformation_applied": false,
@@ -7490,7 +7490,7 @@
       "configuration": "De base",
       "position_mm": [
         271.951078,
-        100.722543,
+        102.663713,
         10.7
       ],
       "position_evidence": {
@@ -7498,12 +7498,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2719510784619371,
-          0.10072254336339587,
+          0.10266371309776612,
           0.010699999999999954
         ],
         "normalized_mm": [
           271.951078,
-          100.722543,
+          102.663713,
           10.7
         ],
         "transformation_applied": false,
@@ -7851,7 +7851,7 @@
       "configuration": "De base",
       "position_mm": [
         172.802703,
-        78.632543,
+        80.573713,
         14.9
       ],
       "position_evidence": {
@@ -7859,12 +7859,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.172802702959768,
-          0.07863254336339585,
+          0.0805737130977661,
           0.014899999999999837
         ],
         "normalized_mm": [
           172.802703,
-          78.632543,
+          80.573713,
           14.9
         ],
         "transformation_applied": false,
@@ -8193,7 +8193,7 @@
       "configuration": "De base",
       "position_mm": [
         149.951078,
-        99.362543,
+        101.303713,
         10.036
       ],
       "position_evidence": {
@@ -8201,12 +8201,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.14995107846193712,
-          0.09936254336339587,
+          0.10130371309776612,
           0.010035999999999944
         ],
         "normalized_mm": [
           149.951078,
-          99.362543,
+          101.303713,
           10.036
         ],
         "transformation_applied": false,
@@ -8519,7 +8519,7 @@
       "configuration": "De base",
       "position_mm": [
         165.951078,
-        72.410668,
+        74.351838,
         85.1
       ],
       "position_evidence": {
@@ -8527,12 +8527,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.16595107846193713,
-          0.07241066835892554,
+          0.07435183809329576,
           0.08510000000000026
         ],
         "normalized_mm": [
           165.951078,
-          72.410668,
+          74.351838,
           85.1
         ],
         "transformation_applied": false,
@@ -8845,7 +8845,7 @@
       "configuration": "De base",
       "position_mm": [
         271.951078,
-        148.568655,
+        150.509824,
         9.9
       ],
       "position_evidence": {
@@ -8853,12 +8853,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2719510784619371,
-          0.1485686545569187,
+          0.15050982429128895,
           0.00990000000000012
         ],
         "normalized_mm": [
           271.951078,
-          148.568655,
+          150.509824,
           9.9
         ],
         "transformation_applied": false,
@@ -9171,20 +9171,20 @@
       "configuration": "De base",
       "position_mm": [
         269.88719,
-        162.410668,
+        164.351838,
         -11.9
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.2698871896554599,
-          0.16241066835892567,
+          0.26988718965546,
+          0.16435183809329587,
           -0.011899999999999833
         ],
         "normalized_mm": [
           269.88719,
-          162.410668,
+          164.351838,
           -11.9
         ],
         "transformation_applied": false,
@@ -11202,7 +11202,7 @@
         },
         {
           "index": 14,
-          "annotation_name": "Objet de détail781",
+          "annotation_name": "Objet de détail782",
           "annotation_type_code": 13,
           "specific_annotation_read_status": "returned_object",
           "text_reads": [
@@ -11258,7 +11258,7 @@
         },
         {
           "index": 15,
-          "annotation_name": "Objet de détail782",
+          "annotation_name": "Objet de détail781",
           "annotation_type_code": 13,
           "specific_annotation_read_status": "returned_object",
           "text_reads": [
@@ -13698,22 +13698,22 @@
                 "line_weight_name": "swLW_THIN",
                 "start_point_m": [
                   0.190951078462,
-                  0.111812543363,
+                  0.113753713098,
                   0.0
                 ],
                 "end_point_m": [
                   0.190951078462,
-                  0.085632543363,
+                  0.087573713098,
                   0.0
                 ],
                 "start_point_mm": [
                   190.951078,
-                  111.812543,
+                  113.753713,
                   0.0
                 ],
                 "end_point_mm": [
                   190.951078,
-                  85.632543,
+                  87.573713,
                   0.0
                 ]
               }
@@ -13742,22 +13742,22 @@
                 "line_weight_name": "swLW_THIN",
                 "start_point_m": [
                   0.190951078462,
-                  0.111812543363,
+                  0.113753713098,
                   0.0
                 ],
                 "end_point_m": [
                   0.190951078462,
-                  0.118456330087,
+                  0.120397499821,
                   0.0
                 ],
                 "start_point_mm": [
                   190.951078,
-                  111.812543,
+                  113.753713,
                   0.0
                 ],
                 "end_point_mm": [
                   190.951078,
-                  118.45633,
+                  120.3975,
                   0.0
                 ]
               }
@@ -14605,12 +14605,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 3.SLDDRW",
-    "file_size_bytes": 822318,
-    "sha256": "8d4cecbaf9b6589623481d177f7ff80d1c6952778af0ad6dfbed1076ab157a15",
+    "file_size_bytes": 824664,
+    "sha256": "3f913e3ee83c0546b3b0804899bf5789ef5b88afc730d3e43590a973bbe07759",
     "path_scope_sha256": "bcb92e2540e9ffbafa9c2a5f50560e54269cb01475c97b8a4dc27031309bef92",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "8d4cecbaf9b6589623481d177f7ff80d1c6952778af0ad6dfbed1076ab157a15"
+    "sha256_after_extraction": "3f913e3ee83c0546b3b0804899bf5789ef5b88afc730d3e43590a973bbe07759"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

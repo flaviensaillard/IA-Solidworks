@@ -2,10 +2,10 @@
   "drawing_file_name": "pièce test 4.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 37,
-    "linear_or_diametric_value_count": 51,
+    "dimension_count": 36,
+    "linear_or_diametric_value_count": 50,
     "diametric_value_count": 31,
-    "note_count": 4,
+    "note_count": 3,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
     "cylindrical_face_comparison_count": 36,
@@ -63,8 +63,8 @@
   "findings": [
     {
       "severity": "warning",
-      "rule": "DUPLICATE_NOTE_TEXT",
-      "message": "Note « M7x1.0, prof. 10 » répétée 2 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce)."
+      "rule": "BBOX_POSSIBLE_SUM",
+      "message": "Cote hors-tout 50.00 mm absente en cote directe ; somme numérique indicative trouvée (10.00 + 40.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes."
     },
     {
       "severity": "info",

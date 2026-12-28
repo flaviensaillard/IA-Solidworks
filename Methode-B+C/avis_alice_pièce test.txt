@@ -1,10 +1,10 @@
 === pièce test 1.SLDDRW ===
-Il y a des doublons dans tes notes. La note « UPE 140 » est répétée 7 fois dans la vue de mise en plan1, 10 fois dans la vue de mise en plan4 et 14 fois dans la vue en coupe A-A. Supprime les doublons et raccorde chaque note à la pièce.
+Il y a des doublons dans tes notes. La note « UPE 140 » est répétée 5 fois dans la vue de mise en plan1, la vue de mise en plan4 et la vue en coupe A-A. Supprime les doublons et raccorde chaque note à la pièce.
 
 Sinon, je ne détecte pas d'autres erreurs.
 
 === pièce test 2.SLDDRW ===
-Il y a une erreur : la cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans la vue en coupe A-A. Supprime le préfixe Ø devant le symbole diamètre de SolidWorks.
+Il manque la cote du diamètre Ø4.40 mm.
 
 Sinon, je ne détecte pas d'autres erreurs.
 
@@ -12,11 +12,13 @@ Sinon, je ne détecte pas d'autres erreurs.
 Aucune erreur détectée, tu peux envoyer en fabrication !
 
 === pièce test 4.SLDDRW ===
-Il y a une note répétée dans la vue de mise en plan : supprimez une des notes « M7x1.0, prof. 10 ». De plus, la position X et Y du taraudage est manquante.
+Il semble que la cote de 50.00 mm absente en cote directe soit une somme de 10.00 + 40.00 mm. Vérifiez que cette cote représente bien une chaîne de cotes continues sur la même direction et non deux cotes indépendantes.
+
+Pour le taraudage, la position en X et en Y est manquante.
 
 Sinon, je ne détecte pas d'autres erreurs.
 
 === pièce test 5.SLDDRW ===
-Il manque la cote hors-tout de 128.74 mm sur l'axe X et la cote hors-tout de 127.83 mm sur l'axe Y sur le plan. Il faut les ajouter (vérifie si la pièce est inclinée, congé ou chanfreinée).
+Il manque la cote hors-tout de 128.74 mm sur l'axe X et celle de 127.83 mm sur l'axe Y sur le plan. Il faut les ajouter (vérifie si la pièce est inclinée, congéée ou chanfreinée).
 
 Sinon, je ne détecte pas d'autres erreurs.

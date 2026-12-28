@@ -84,7 +84,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.24436890718459053,
+          0.24436890718459042,
           0.28167792050647494,
           -0.024900000000000002
         ],
@@ -445,7 +445,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.2242224211222565,
+          0.22422242112225643,
           0.29367792050647495,
           -0.014900000000000002
         ],
@@ -807,7 +807,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.1805574656326966,
-          0.31165118433083366,
+          0.3116511843308336,
           0.0051
         ],
         "normalized_mm": [
@@ -1168,7 +1168,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.17255746563269658,
-          0.29365118433083354,
+          0.2936511843308335,
           0.0051
         ],
         "normalized_mm": [
@@ -1890,7 +1890,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.17555746563269659,
-          0.30265118433083354,
+          0.3026511843308336,
           -0.014900000000000002
         ],
         "normalized_mm": [
@@ -2245,7 +2245,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        114.557466,
+        117.806676,
         232.873059,
         -14.9
       ],
@@ -2253,12 +2253,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.11455746563269661,
+          0.11780667641797292,
           0.23287305933530392,
           -0.014900000000000002
         ],
         "normalized_mm": [
-          114.557466,
+          117.806676,
           232.873059,
           -14.9
         ],
@@ -3375,7 +3375,7 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.25464045260592266,
+          0.2546404526059228,
           0.2906511843308338,
           -0.0151
         ],
@@ -3717,8 +3717,8 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.10933213550715612,
-          0.15967792050647472,
+          0.10933213550715613,
+          0.1596779205064747,
           -0.0151
         ],
         "normalized_mm": [
@@ -4060,7 +4060,7 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.10933213550715612,
-          0.2816779205064745,
+          0.28167792050647444,
           -0.0151
         ],
         "normalized_mm": [
@@ -4401,8 +4401,8 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.2417827957582371,
-          0.15967792050647572,
+          0.24178279575823705,
+          0.15967792050647578,
           -0.0151
         ],
         "normalized_mm": [
@@ -5123,7 +5123,7 @@
       "configuration": "De base",
       "position_mm": [
         236.557466,
-        136.853355,
+        134.64774,
         0.1
       ],
       "position_evidence": {
@@ -5131,12 +5131,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.23655746563269658,
-          0.1368533548486527,
+          0.13464773988313913,
           0.00010000000000006984
         ],
         "normalized_mm": [
           236.557466,
-          136.853355,
+          134.64774,
           0.1
         ],
         "transformation_applied": false,
@@ -5449,7 +5449,7 @@
       "configuration": "De base",
       "position_mm": [
         254.557466,
-        111.853355,
+        109.64774,
         0.1
       ],
       "position_evidence": {
@@ -5457,12 +5457,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2545574656326966,
-          0.11185335484865269,
+          0.10964773988313911,
           9.999999999998255e-05
         ],
         "normalized_mm": [
           254.557466,
-          111.853355,
+          109.64774,
           0.1
         ],
         "transformation_applied": false,
@@ -5775,7 +5775,7 @@
       "configuration": "De base",
       "position_mm": [
         245.557466,
-        111.853355,
+        109.64774,
         0.1
       ],
       "position_evidence": {
@@ -5783,12 +5783,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.2455574656326966,
-          0.11185335484865268,
+          0.10964773988313913,
           9.999999999998255e-05
         ],
         "normalized_mm": [
           245.557466,
-          111.853355,
+          109.64774,
           0.1
         ],
         "transformation_applied": false,
@@ -6101,7 +6101,7 @@
       "configuration": "De base",
       "position_mm": [
         105.557466,
-        95.818788,
+        93.613173,
         0.1
       ],
       "position_evidence": {
@@ -6109,12 +6109,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.1055574656326966,
-          0.09581878835582348,
+          0.0936131733903099,
           9.999999999992656e-05
         ],
         "normalized_mm": [
           105.557466,
-          95.818788,
+          93.613173,
           0.1
         ],
         "transformation_applied": false,
@@ -6481,7 +6481,7 @@
       "configuration": "De base",
       "position_mm": [
         155.557466,
-        173.621999,
+        171.416384,
         0.1
       ],
       "position_evidence": {
@@ -6489,12 +6489,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.1555574656326966,
-          0.17362199891644953,
+          0.1714163839509359,
           0.00010000000000019821
         ],
         "normalized_mm": [
           155.557466,
-          173.621999,
+          171.416384,
           0.1
         ],
         "transformation_applied": false,
@@ -6845,7 +6845,7 @@
       "configuration": "De base",
       "position_mm": [
         236.557466,
-        96.004903,
+        93.799288,
         0.1
       ],
       "position_evidence": {
@@ -6853,12 +6853,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.23655746563269658,
-          0.0960049030885484,
+          0.09379928812303481,
           9.999999999992721e-05
         ],
         "normalized_mm": [
           236.557466,
-          96.004903,
+          93.799288,
           0.1
         ],
         "transformation_applied": false,
@@ -7225,20 +7225,20 @@
       "configuration": "De base",
       "position_mm": [
         194.772801,
-        155.621999,
+        153.416384,
         0.1
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.19477280135629493,
-          0.15562199891644948,
+          0.19477280135629504,
+          0.15341638395093588,
           0.00010000000000013537
         ],
         "normalized_mm": [
           194.772801,
-          155.621999,
+          153.416384,
           0.1
         ],
         "transformation_applied": false,
@@ -7589,7 +7589,7 @@
       "configuration": "De base",
       "position_mm": [
         181.557466,
-        164.63148,
+        162.425865,
         34.9
       ],
       "position_evidence": {
@@ -7597,12 +7597,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.1815574656326966,
-          0.16463147984418258,
+          0.16242586487866897,
           0.03490000000000017
         ],
         "normalized_mm": [
           181.557466,
-          164.63148,
+          162.425865,
           34.9
         ],
         "transformation_applied": false,
@@ -7915,7 +7915,7 @@
       "configuration": "De base",
       "position_mm": [
         114.557466,
-        82.917244,
+        80.711629,
         0.1
       ],
       "position_evidence": {
@@ -7923,12 +7923,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.1145574656326966,
-          0.0829172436551299,
+          0.08071162868961633,
           9.9999999999889e-05
         ],
         "normalized_mm": [
           114.557466,
-          82.917244,
+          80.711629,
           0.1
         ],
         "transformation_applied": false,
@@ -8241,7 +8241,7 @@
       "configuration": "De base",
       "position_mm": [
         165.942242,
-        80.853355,
+        78.64774,
         0.1
       ],
       "position_evidence": {
@@ -8249,12 +8249,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.16594224194354687,
-          0.08085335484865253,
+          0.07864773988313897,
           9.999999999987616e-05
         ],
         "normalized_mm": [
           165.942242,
-          80.853355,
+          78.64774,
           0.1
         ],
         "transformation_applied": false,
@@ -8579,7 +8579,7 @@
       "configuration": "De base",
       "position_mm": [
         114.557466,
-        141.789466,
+        139.583851,
         0.1
       ],
       "position_evidence": {
@@ -8587,12 +8587,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.1145574656326966,
-          0.1417894660421755,
+          0.13958385107666196,
           0.00010000000000009455
         ],
         "normalized_mm": [
           114.557466,
-          141.789466,
+          139.583851,
           0.1
         ],
         "transformation_applied": false,
@@ -8905,7 +8905,7 @@
       "configuration": "De base",
       "position_mm": [
         147.096571,
-        80.853355,
+        78.64774,
         0.1
       ],
       "position_evidence": {
@@ -8913,12 +8913,12 @@
         "read_status": "returned",
         "raw_system_values_m": [
           0.14709657087609745,
-          0.08085335484865251,
+          0.07864773988313896,
           9.999999999988043e-05
         ],
         "normalized_mm": [
           147.096571,
-          80.853355,
+          78.64774,
           0.1
         ],
         "transformation_applied": false,
@@ -9243,20 +9243,20 @@
       "configuration": "De base",
       "position_mm": [
         240.560591,
-        155.63148,
+        153.425865,
         0.1
       ],
       "position_evidence": {
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.24056059087558546,
-          0.15563147984418232,
+          0.2405605908755854,
+          0.1534258648786688,
           0.0001000000000001354
         ],
         "normalized_mm": [
           240.560591,
-          155.63148,
+          153.425865,
           0.1
         ],
         "transformation_applied": false,
@@ -9568,7 +9568,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        86.590206,
+        84.384591,
         257.470248,
         24.848737
       ],
@@ -9576,12 +9576,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.08659020590804527,
+          0.08438459094253152,
           0.25747024843693744,
           0.024848737341529148
         ],
         "normalized_mm": [
-          86.590206,
+          84.384591,
           257.470248,
           24.848737
         ],
@@ -9948,7 +9948,7 @@
       "model_identity_id": "M0001",
       "configuration": "De base",
       "position_mm": [
-        70.590206,
+        68.384591,
         159.641703,
         24.848737
       ],
@@ -9956,12 +9956,12 @@
         "method": "IAnnotation.GetPosition",
         "read_status": "returned",
         "raw_system_values_m": [
-          0.07059020590804502,
+          0.06838459094253127,
           0.1596417034031006,
           0.024848737341529092
         ],
         "normalized_mm": [
-          70.590206,
+          68.384591,
           159.641703,
           24.848737
         ],
@@ -10303,397 +10303,6 @@
       "annotation_id": "Feuille1/Vue de mise en plan4/RD1",
       "annotation_name": "RD1",
       "model_dimension_name": "RD1@Vue de mise en plan4@pièce test 4.Drawing",
-      "sheet": "Feuille1",
-      "view": "Vue de mise en plan4",
-      "view_kind": "model_view",
-      "view_context_id": "S001/V003",
-      "model_file_name": "pièce test 4.SLDPRT",
-      "model_scope": "59ba7ce7513c9ab51fe0",
-      "model_identity_id": "M0001",
-      "configuration": "De base",
-      "position_mm": [
-        50.590206,
-        153.933059,
-        0.0
-      ],
-      "position_evidence": {
-        "method": "IAnnotation.GetPosition",
-        "read_status": "returned",
-        "raw_system_values_m": [
-          0.050590205908045104,
-          0.15393305933530388,
-          8.728703347107833e-17
-        ],
-        "normalized_mm": [
-          50.590206,
-          153.933059,
-          0.0
-        ],
-        "transformation_applied": false,
-        "coordinate_frame_status": "not_determined_by_probe"
-      },
-      "system_value": 0.05,
-      "dimension_type_code": 2,
-      "model_dimension_type_code": 0,
-      "diametric": false,
-      "show_parenthesis": false,
-      "driven_state": 1,
-      "dimension_tolerance_evidence": {
-        "status": "returned",
-        "type_code": 0,
-        "type_names": [
-          "swTolNONE"
-        ],
-        "type_name_mapping_status": "matched",
-        "minimum": {
-          "method": "IDimensionTolerance.GetMinValue2",
-          "read_status": "returned",
-          "validity_code": 1,
-          "system_value": 0.0,
-          "value_semantics": "signed_deviation_from_nominal",
-          "valid": false,
-          "validity_status": "invalid"
-        },
-        "maximum": {
-          "method": "IDimensionTolerance.GetMaxValue2",
-          "read_status": "returned",
-          "validity_code": 1,
-          "system_value": 0.0,
-          "value_semantics": "signed_deviation_from_nominal",
-          "valid": false,
-          "validity_status": "invalid"
-        },
-        "bounds_value_semantics": "signed_deviation_from_nominal",
-        "bounds_unit_note": "Unités système SolidWorks : mètres pour les longueurs, radians pour les angles.",
-        "source_methods": [
-          "IDimension.Tolerance",
-          "IDimensionTolerance.Type",
-          "IDimensionTolerance.GetMinValue2",
-          "IDimensionTolerance.GetMaxValue2"
-        ],
-        "type_read_status": "returned"
-      },
-      "reference_dimension_evidence": {
-        "status": "returned",
-        "display_dimension_is_reference": {
-          "method": "IDisplayDimension.IsReferenceDim",
-          "read_status": "returned",
-          "value": true
-        },
-        "dimension_is_reference": {
-          "method": "IDimension.IsReference",
-          "read_status": "returned",
-          "value": true
-        },
-        "show_parenthesis": {
-          "method": "IDisplayDimension.ShowParenthesis getter",
-          "read_status": "returned",
-          "value": false
-        }
-      },
-      "display_text_parts": {
-        "prefix": null,
-        "suffix": null,
-        "callout_above": null,
-        "callout_below": null
-      },
-      "display_text_part_evidence": {
-        "prefix": {
-          "part_code": 1,
-          "method": "IDisplayDimension.GetText",
-          "text": "",
-          "read_status": "returned"
-        },
-        "suffix": {
-          "part_code": 2,
-          "method": "IDisplayDimension.GetText",
-          "text": "",
-          "read_status": "returned"
-        },
-        "callout_above": {
-          "part_code": 3,
-          "method": "IDisplayDimension.GetText",
-          "text": "",
-          "read_status": "returned"
-        },
-        "callout_below": {
-          "part_code": 4,
-          "method": "IDisplayDimension.GetText",
-          "text": "",
-          "read_status": "returned"
-        }
-      },
-      "callout_text_evidence": {
-        "api_evidence": {
-          "status": "text_returned",
-          "sources": [
-            {
-              "source": "IDisplayDimension.GetHoleCallout",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation",
-              "read_status": "returned_text",
-              "returned_type": "CDispatch",
-              "text_reads": [
-                {
-                  "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
-                  "access_mode": "method",
-                  "read_status": "method_unavailable"
-                },
-                {
-                  "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
-                  "access_mode": "method",
-                  "read_status": "method_unavailable"
-                },
-                {
-                  "source": "IAnnotation.GetSpecificAnnotation.GetText",
-                  "access_mode": "method",
-                  "read_status": "requires_arguments",
-                  "error": "com_error: (-2147352561, 'Paramètre non facultatif.', None, None)"
-                },
-                {
-                  "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
-                  "access_mode": "property",
-                  "read_status": "method_unavailable"
-                },
-                {
-                  "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
-                  "access_mode": "property",
-                  "read_status": "method_unavailable"
-                }
-              ],
-              "specific_annotation_text_evidence": {
-                "annotation_type_code": 4,
-                "interface": "IDisplayDimension",
-                "interface_read_status": "returned",
-                "status": "returned",
-                "get_text_parts": [
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 1,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
-                  },
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 2,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
-                  },
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 3,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
-                  },
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 4,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelow"
-                  },
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 5,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
-                  },
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 6,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
-                  },
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 7,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
-                  },
-                  {
-                    "method": "GetText",
-                    "read_status": "returned",
-                    "text": "",
-                    "enum_value": 8,
-                    "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition"
-                  }
-                ]
-              }
-            }
-          ]
-        },
-        "text_characterization": {
-          "status": "returned_empty",
-          "text_sources": [
-            {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "prefix",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "suffix",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "callout_above",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IDisplayDimension.GetText",
-              "fragment": "callout_below",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextPrefix",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextSuffix",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAbove",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutBelow",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextPrefixDefinition",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextSuffixDefinition",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition",
-              "read_status": "returned",
-              "text": ""
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.IDisplayDimension.GetText",
-              "fragment": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition",
-              "read_status": "returned",
-              "text": ""
-            }
-          ],
-          "thread_designation_matches": [],
-          "h7_designation_matches": [],
-          "fit_text_matches": [],
-          "depth_marker_matches": [],
-          "multiplicity_marker_matches": [],
-          "hole_markup_matches": [],
-          "tolerance_type_code": 0,
-          "fit_tolerance_type_code": null,
-          "fit_tolerance_type_names": [],
-          "numeric_limits_inferred": false
-        }
-      },
-      "attached_entities": [
-        {
-          "index": 0,
-          "type_code": 1,
-          "type_name": "edge",
-          "selection_enum_name": "swSelEDGES",
-          "documented_interfaces": [
-            "IEdge"
-          ],
-          "model_identity_id": "M0001",
-          "model_scope": "59ba7ce7513c9ab51fe0",
-          "configuration": "De base",
-          "is_null": false,
-          "resolution_status": "entity_returned",
-          "persistent_reference_available": true,
-          "adjacent_faces": [
-            {
-              "source_entity_index": 0,
-              "is_cylindrical": false,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "bc6ca4b7dde8c21c2e47b507c1b773ebca09130d9c0c9c95d3917be2d716ea6b",
-              "adjacent_face_index": 0
-            },
-            {
-              "source_entity_index": 0,
-              "is_cylindrical": false,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "bc6ca4b7dde8c21c2e47b507c1b773ebca09130d9c0c9c95d3917be2d716ea6b",
-              "adjacent_face_index": 1
-            }
-          ],
-          "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "1de4e8359e89d8eacb6dcc63d6359bf649671b8e119b162bc8569106a4c13325"
-        },
-        {
-          "index": 1,
-          "type_code": 1,
-          "type_name": "edge",
-          "selection_enum_name": "swSelEDGES",
-          "documented_interfaces": [
-            "IEdge"
-          ],
-          "model_identity_id": "M0001",
-          "model_scope": "59ba7ce7513c9ab51fe0",
-          "configuration": "De base",
-          "is_null": false,
-          "resolution_status": "entity_returned",
-          "persistent_reference_available": true,
-          "adjacent_faces": [
-            {
-              "source_entity_index": 1,
-              "is_cylindrical": false,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "bc6ca4b7dde8c21c2e47b507c1b773ebca09130d9c0c9c95d3917be2d716ea6b",
-              "adjacent_face_index": 0
-            },
-            {
-              "source_entity_index": 1,
-              "is_cylindrical": false,
-              "persistent_reference_available": true,
-              "reference_fingerprint_sha256": "bc6ca4b7dde8c21c2e47b507c1b773ebca09130d9c0c9c95d3917be2d716ea6b",
-              "adjacent_face_index": 1
-            }
-          ],
-          "fingerprint_source": "edge_curve_params",
-          "reference_fingerprint_sha256": "7fb117d0f326d41dd1355878b964c92721bbad21f54476d07d98a25056a8a6f4"
-        }
-      ],
-      "attachment_status": "entities_returned",
-      "warnings": [],
-      "annotation_feature_link_ids": []
-    },
-    {
-      "annotation_id": "Feuille1/Vue de mise en plan4/RD2",
-      "annotation_name": "RD2",
-      "model_dimension_name": "RD2@Vue de mise en plan4@pièce test 4.Drawing",
       "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
@@ -11139,9 +10748,9 @@
       "annotation_feature_link_ids": []
     },
     {
-      "annotation_id": "Feuille1/Vue de mise en plan4/RD3",
-      "annotation_name": "RD3",
-      "model_dimension_name": "RD3@Vue de mise en plan4@pièce test 4.Drawing",
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "annotation_name": "RD2",
+      "model_dimension_name": "RD2@Vue de mise en plan4@pièce test 4.Drawing",
       "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
@@ -11587,9 +11196,9 @@
       "annotation_feature_link_ids": []
     },
     {
-      "annotation_id": "Feuille1/Vue de mise en plan4/RD4",
-      "annotation_name": "RD4",
-      "model_dimension_name": "RD4@Vue de mise en plan4@pièce test 4.Drawing",
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "annotation_name": "RD3",
+      "model_dimension_name": "RD3@Vue de mise en plan4@pièce test 4.Drawing",
       "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
@@ -12035,9 +11644,9 @@
       "annotation_feature_link_ids": []
     },
     {
-      "annotation_id": "Feuille1/Vue de mise en plan4/RD5",
-      "annotation_name": "RD5",
-      "model_dimension_name": "RD5@Vue de mise en plan4@pièce test 4.Drawing",
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD4",
+      "annotation_name": "RD4",
+      "model_dimension_name": "RD4@Vue de mise en plan4@pièce test 4.Drawing",
       "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
@@ -12483,9 +12092,9 @@
       "annotation_feature_link_ids": []
     },
     {
-      "annotation_id": "Feuille1/Vue de mise en plan4/RD6",
-      "annotation_name": "RD6",
-      "model_dimension_name": "RD6@Vue de mise en plan4@pièce test 4.Drawing",
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD5",
+      "annotation_name": "RD5",
+      "model_dimension_name": "RD5@Vue de mise en plan4@pièce test 4.Drawing",
       "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
@@ -12931,9 +12540,9 @@
       "annotation_feature_link_ids": []
     },
     {
-      "annotation_id": "Feuille1/Vue de mise en plan4/RD7",
-      "annotation_name": "RD7",
-      "model_dimension_name": "RD7@Vue de mise en plan4@pièce test 4.Drawing",
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD6",
+      "annotation_name": "RD6",
+      "model_dimension_name": "RD6@Vue de mise en plan4@pièce test 4.Drawing",
       "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
@@ -13379,9 +12988,9 @@
       "annotation_feature_link_ids": []
     },
     {
-      "annotation_id": "Feuille1/Vue de mise en plan4/RD8",
-      "annotation_name": "RD8",
-      "model_dimension_name": "RD8@Vue de mise en plan4@pièce test 4.Drawing",
+      "annotation_id": "Feuille1/Vue de mise en plan4/RD7",
+      "annotation_name": "RD7",
+      "model_dimension_name": "RD7@Vue de mise en plan4@pièce test 4.Drawing",
       "sheet": "Feuille1",
       "view": "Vue de mise en plan4",
       "view_kind": "model_view",
@@ -13973,8 +13582,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 22,
-      "extracted_annotation_count": 22,
+      "reported_annotation_count": 21,
+      "extracted_annotation_count": 21,
       "truncated": false,
       "annotations": [
         {
@@ -15955,64 +15564,6 @@
         },
         {
           "index": 19,
-          "annotation_name": "Objet de détail790",
-          "annotation_type_code": 6,
-          "specific_annotation_read_status": "returned_object",
-          "text_reads": [
-            {
-              "source": "IAnnotation.GetText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetText",
-              "access_mode": "property_fallback",
-              "read_status": "returned",
-              "method_error": "TypeError: 'str' object is not callable",
-              "text": "M7x1.0, prof. 10"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            }
-          ],
-          "warnings": [],
-          "specific_annotation_type": "CDispatch",
-          "specific_annotation_dispatch_type_info": {
-            "status": "no_type_info",
-            "type_info_count": 0,
-            "name": null
-          },
-          "status": "returned_text"
-        },
-        {
-          "index": 20,
           "annotation_name": "Objet de détail784",
           "annotation_type_code": 13,
           "specific_annotation_read_status": "returned_object",
@@ -16068,7 +15619,7 @@
           "status": "returned"
         },
         {
-          "index": 21,
+          "index": 20,
           "annotation_name": "Objet de détail788",
           "annotation_type_code": 13,
           "specific_annotation_read_status": "returned_object",
@@ -18010,8 +17561,8 @@
       "view_kind": "model_view",
       "method": "IView.GetAnnotations",
       "status": "returned",
-      "reported_annotation_count": 16,
-      "extracted_annotation_count": 16,
+      "reported_annotation_count": 15,
+      "extracted_annotation_count": 15,
       "truncated": false,
       "annotations": [
         {
@@ -18544,7 +18095,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": "<HOLE-SPOT><MOD-DIAM> 8 <HOLE-DEPTH> 4",
                 "enum_value": 1,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
               },
@@ -18558,7 +18109,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": "<MOD-DIAM> 4.5 A TRAVERS TOUT",
                 "enum_value": 3,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
               },
@@ -18572,7 +18123,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": "<HOLE-SPOT><MOD-DIAM> <hw-cbdia> <HOLE-DEPTH> <hw-cbdepth>",
                 "enum_value": 5,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
               },
@@ -18586,7 +18137,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "",
+                "text": "<MOD-DIAM> <hw-thruholedia> <hw-thru>",
                 "enum_value": 7,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
               },
@@ -19284,7 +18835,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "<MOD-DIAM> 4.5 A TRAVERS TOUT",
+                "text": "<MOD-DIAM> 4.5",
                 "enum_value": 3,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
               },
@@ -19312,7 +18863,7 @@
               {
                 "method": "GetText",
                 "read_status": "returned",
-                "text": "<MOD-DIAM> <hw-thruholedia> <hw-thru>",
+                "text": "<MOD-DIAM> 4.5",
                 "enum_value": 7,
                 "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
               },
@@ -19329,127 +18880,6 @@
         },
         {
           "index": 13,
-          "annotation_name": "RD8",
-          "annotation_type_code": 4,
-          "specific_annotation_read_status": "returned_object",
-          "text_reads": [
-            {
-              "source": "IAnnotation.GetText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetCalloutText",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetHoleCalloutString",
-              "access_mode": "method",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.GetText",
-              "access_mode": "method",
-              "read_status": "requires_arguments",
-              "error": "com_error: (-2147352561, 'Paramètre non facultatif.', None, None)"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.CalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            },
-            {
-              "source": "IAnnotation.GetSpecificAnnotation.HoleCalloutString",
-              "access_mode": "property",
-              "read_status": "method_unavailable"
-            }
-          ],
-          "warnings": [],
-          "specific_annotation_type": "CDispatch",
-          "specific_annotation_dispatch_type_info": {
-            "status": "no_type_info",
-            "type_info_count": 0,
-            "name": null
-          },
-          "specific_annotation_text_evidence": {
-            "annotation_type_code": 4,
-            "interface": "IDisplayDimension",
-            "interface_read_status": "returned",
-            "status": "returned",
-            "get_text_parts": [
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "<HOLE-SPOT><MOD-DIAM> 8 <HOLE-DEPTH> 4",
-                "enum_value": 1,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextPrefix"
-              },
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "",
-                "enum_value": 2,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextSuffix"
-              },
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "<MOD-DIAM> 4.5",
-                "enum_value": 3,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAbove"
-              },
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "",
-                "enum_value": 4,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelow"
-              },
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "<HOLE-SPOT><MOD-DIAM> <hw-cbdia> <HOLE-DEPTH> <hw-cbdepth>",
-                "enum_value": 5,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextPrefixDefinition"
-              },
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "",
-                "enum_value": 6,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextSuffixDefinition"
-              },
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "<MOD-DIAM> 4.5",
-                "enum_value": 7,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutAboveDefinition"
-              },
-              {
-                "method": "GetText",
-                "read_status": "returned",
-                "text": "",
-                "enum_value": 8,
-                "enum_name": "swDimensionTextParts_e.swDimensionTextCalloutBelowDefinition"
-              }
-            ]
-          },
-          "status": "returned_text"
-        },
-        {
-          "index": 14,
           "annotation_name": "Objet de détail779",
           "annotation_type_code": 13,
           "specific_annotation_read_status": "returned_object",
@@ -19505,7 +18935,7 @@
           "status": "returned"
         },
         {
-          "index": 15,
+          "index": 14,
           "annotation_name": "Objet de détail781",
           "annotation_type_code": 15,
           "specific_annotation_read_status": "returned_object",
@@ -19966,19 +19396,6 @@
       "source_method": "IView.GetNotes -> INote.GetText",
       "warnings": [],
       "status": "returned"
-    },
-    {
-      "note_id": "N00004",
-      "sheet": "Feuille1",
-      "view": "Vue de mise en plan1",
-      "view_kind": "model_view",
-      "name": "Objet de détail790",
-      "name_read_status": "returned",
-      "text": "M7x1.0, prof. 10",
-      "text_read_status": "returned",
-      "source_method": "IView.GetNotes -> INote.GetText",
-      "warnings": [],
-      "status": "returned"
     }
   ],
   "note_view_evidence": [
@@ -20012,8 +19429,8 @@
       "view_kind": "model_view",
       "method": "IView.GetNotes",
       "status": "returned",
-      "reported_note_count": 2,
-      "extracted_note_count": 2,
+      "reported_note_count": 1,
+      "extracted_note_count": 1,
       "truncated": false,
       "warnings": []
     },
@@ -20207,7 +19624,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00003",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/D3#7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20219,7 +19636,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00004",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/D3#7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20231,7 +19648,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00005",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/D3#7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20243,7 +19660,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00006",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/D3#7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20255,7 +19672,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00007",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/D3#7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20267,7 +19684,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00008",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/D3#7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20279,7 +19696,7 @@
       "left_candidate_id": "CF00001",
       "right_candidate_id": "CF00009",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/D3#7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20291,6 +19708,18 @@
       "left_candidate_id": "CF00002",
       "right_candidate_id": "CF00003",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan1",
+      "right_view": "Vue de mise en plan4",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00002",
+      "right_candidate_id": "CF00004",
+      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20301,7 +19730,7 @@
     },
     {
       "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00004",
+      "right_candidate_id": "CF00005",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
       "left_sheet": "Feuille1",
@@ -20313,7 +19742,7 @@
     },
     {
       "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00005",
+      "right_candidate_id": "CF00006",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
       "left_sheet": "Feuille1",
@@ -20325,7 +19754,7 @@
     },
     {
       "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00006",
+      "right_candidate_id": "CF00007",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
       "left_sheet": "Feuille1",
@@ -20337,7 +19766,7 @@
     },
     {
       "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00007",
+      "right_candidate_id": "CF00008",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
       "left_sheet": "Feuille1",
@@ -20349,21 +19778,9 @@
     },
     {
       "left_candidate_id": "CF00002",
-      "right_candidate_id": "CF00008",
-      "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan1",
-      "right_view": "Vue de mise en plan4",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00002",
       "right_candidate_id": "CF00009",
       "left_annotation_id": "Feuille1/Vue de mise en plan1/RD1",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan1",
@@ -20374,7 +19791,19 @@
     {
       "left_candidate_id": "CF00003",
       "right_candidate_id": "CF00004",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan4",
+      "right_view": "Vue de mise en plan4",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00003",
+      "right_candidate_id": "CF00005",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20385,8 +19814,8 @@
     },
     {
       "left_candidate_id": "CF00003",
-      "right_candidate_id": "CF00005",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20397,8 +19826,8 @@
     },
     {
       "left_candidate_id": "CF00003",
-      "right_candidate_id": "CF00006",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20409,8 +19838,8 @@
     },
     {
       "left_candidate_id": "CF00003",
-      "right_candidate_id": "CF00007",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20421,21 +19850,9 @@
     },
     {
       "left_candidate_id": "CF00003",
-      "right_candidate_id": "CF00008",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan4",
-      "right_view": "Vue de mise en plan4",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00003",
       "right_candidate_id": "CF00009",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD1",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan4",
@@ -20446,7 +19863,19 @@
     {
       "left_candidate_id": "CF00004",
       "right_candidate_id": "CF00005",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan4",
+      "right_view": "Vue de mise en plan4",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00004",
+      "right_candidate_id": "CF00006",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20457,8 +19886,8 @@
     },
     {
       "left_candidate_id": "CF00004",
-      "right_candidate_id": "CF00006",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20469,8 +19898,8 @@
     },
     {
       "left_candidate_id": "CF00004",
-      "right_candidate_id": "CF00007",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20481,21 +19910,9 @@
     },
     {
       "left_candidate_id": "CF00004",
-      "right_candidate_id": "CF00008",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan4",
-      "right_view": "Vue de mise en plan4",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00004",
       "right_candidate_id": "CF00009",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD2",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan4",
@@ -20506,7 +19923,19 @@
     {
       "left_candidate_id": "CF00005",
       "right_candidate_id": "CF00006",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan4",
+      "right_view": "Vue de mise en plan4",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00005",
+      "right_candidate_id": "CF00007",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20517,8 +19946,8 @@
     },
     {
       "left_candidate_id": "CF00005",
-      "right_candidate_id": "CF00007",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20529,21 +19958,9 @@
     },
     {
       "left_candidate_id": "CF00005",
-      "right_candidate_id": "CF00008",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan4",
-      "right_view": "Vue de mise en plan4",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00005",
       "right_candidate_id": "CF00009",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD3",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan4",
@@ -20554,7 +19971,19 @@
     {
       "left_candidate_id": "CF00006",
       "right_candidate_id": "CF00007",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan4",
+      "right_view": "Vue de mise en plan4",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00006",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20565,32 +19994,8 @@
     },
     {
       "left_candidate_id": "CF00006",
-      "right_candidate_id": "CF00008",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan4",
-      "right_view": "Vue de mise en plan4",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00006",
       "right_candidate_id": "CF00009",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
-      "left_sheet": "Feuille1",
-      "right_sheet": "Feuille1",
-      "left_view": "Vue de mise en plan4",
-      "right_view": "Vue de mise en plan4",
-      "status": "different_persistent_faces",
-      "api_result_code": 0
-    },
-    {
-      "left_candidate_id": "CF00007",
-      "right_candidate_id": "CF00008",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD4",
       "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
@@ -20601,9 +20006,21 @@
     },
     {
       "left_candidate_id": "CF00007",
+      "right_candidate_id": "CF00008",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
+      "left_sheet": "Feuille1",
+      "right_sheet": "Feuille1",
+      "left_view": "Vue de mise en plan4",
+      "right_view": "Vue de mise en plan4",
+      "status": "different_persistent_faces",
+      "api_result_code": 0
+    },
+    {
+      "left_candidate_id": "CF00007",
       "right_candidate_id": "CF00009",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD5",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan4",
@@ -20614,8 +20031,8 @@
     {
       "left_candidate_id": "CF00008",
       "right_candidate_id": "CF00009",
-      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
-      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD8",
+      "left_annotation_id": "Feuille1/Vue de mise en plan4/RD6",
+      "right_annotation_id": "Feuille1/Vue de mise en plan4/RD7",
       "left_sheet": "Feuille1",
       "right_sheet": "Feuille1",
       "left_view": "Vue de mise en plan4",
@@ -20691,22 +20108,22 @@
                 "line_weight_name": "swLW_THIN",
                 "start_point_m": [
                   0.175557465633,
-                  0.089853354849,
+                  0.087647739883,
                   -0.0
                 ],
                 "end_point_m": [
                   0.175557465633,
-                  0.146417348448,
+                  0.144211733483,
                   -0.0
                 ],
                 "start_point_mm": [
                   175.557466,
-                  89.853355,
+                  87.64774,
                   -0.0
                 ],
                 "end_point_mm": [
                   175.557466,
-                  146.417348,
+                  144.211733,
                   -0.0
                 ]
               }
@@ -20761,24 +20178,24 @@
                 "line_weight_code": 0,
                 "line_weight_name": "swLW_THIN",
                 "start_point_m": [
-                  0.021590205908,
+                  0.019384590943,
                   0.217873059335,
-                  0.0
+                  -0.0
                 ],
                 "end_point_m": [
-                  0.079488349109,
+                  0.077282734143,
                   0.217873059335,
-                  0.0
+                  -0.0
                 ],
                 "start_point_mm": [
-                  21.590206,
+                  19.384591,
                   217.873059,
-                  0.0
+                  -0.0
                 ],
                 "end_point_mm": [
-                  79.488349,
+                  77.282734,
                   217.873059,
-                  0.0
+                  -0.0
                 ]
               }
             ],
@@ -20893,12 +20310,12 @@
   "gdt_evidence": {
     "schema_version": "1.0.2",
     "views_scanned": 5,
-    "annotations_scanned": 64,
+    "annotations_scanned": 62,
     "datum_count": 0,
     "datums": [],
     "gtol_count": 0,
     "gtols": [],
-    "sheet_format_note_count": 4,
+    "sheet_format_note_count": 3,
     "sheet_format_notes": [
       {
         "view": "Feuille1",
@@ -20913,11 +20330,6 @@
       {
         "view": "Vue de mise en plan1",
         "annotation_name": "Objet de détail789",
-        "text": "M7x1.0, prof. 10"
-      },
-      {
-        "view": "Vue de mise en plan1",
-        "annotation_name": "Objet de détail790",
         "text": "M7x1.0, prof. 10"
       }
     ],
@@ -22258,12 +21670,12 @@
   "drawing_source_identity": {
     "status": "hashed",
     "file_name": "pièce test 4.SLDDRW",
-    "file_size_bytes": 867114,
-    "sha256": "123e1fb6af38c3b806873dc72639bbab0bb3ef2789d22381794c4734241bf275",
+    "file_size_bytes": 863203,
+    "sha256": "0a50e3bdcf587884b09dcce14ba2bf98f0f316a35cfb00366651931ad8064b84",
     "path_scope_sha256": "51c8ad94a9878da308d9b1b0e75dec6601ff1f78d56df2896d274c63d79d5789",
     "hash_method": "SHA-256 of source file bytes",
     "integrity_status": "unchanged_during_extraction",
-    "sha256_after_extraction": "123e1fb6af38c3b806873dc72639bbab0bb3ef2789d22381794c4734241bf275"
+    "sha256_after_extraction": "0a50e3bdcf587884b09dcce14ba2bf98f0f316a35cfb00366651931ad8064b84"
   },
   "read_only_execution_evidence": {
     "drawing_open_method": "ISldWorks.OpenDoc6",

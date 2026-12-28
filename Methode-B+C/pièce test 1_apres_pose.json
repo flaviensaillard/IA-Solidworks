@@ -2,10 +2,10 @@
   "drawing_file_name": "pièce test 1.SLDDRW",
   "solidworks_revision": "31.5.0",
   "phase_2d_summary": {
-    "dimension_count": 15,
-    "linear_or_diametric_value_count": 15,
+    "dimension_count": 14,
+    "linear_or_diametric_value_count": 14,
     "diametric_value_count": 1,
-    "note_count": 33,
+    "note_count": 17,
     "iso2768_mentions": [],
     "annotation_feature_link_count": 0,
     "cylindrical_face_comparison_count": 0,
@@ -55,17 +55,17 @@
     {
       "severity": "warning",
       "rule": "DUPLICATE_NOTE_TEXT",
-      "message": "Note « UPE 140 » répétée 7 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce)."
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce)."
     },
     {
       "severity": "warning",
       "rule": "DUPLICATE_NOTE_TEXT",
-      "message": "Note « UPE 140 » répétée 10 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce)."
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce)."
     },
     {
       "severity": "warning",
       "rule": "DUPLICATE_NOTE_TEXT",
-      "message": "Note « UPE 140 » répétée 14 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce)."
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce)."
     },
     {
       "severity": "info",
