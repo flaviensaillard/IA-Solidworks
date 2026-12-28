@@ -1803,15 +1803,22 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         if _active_vue(model, vue.get("nom")):
             _pause(0.5)  # §72 : pause seulement si la vue a vraiment changé
         echec_sel = None
+        _via_ent85 = False  # §85 B : au moins un point sélectionné par entité de vue
         try:
             if appel_percage and len(pts) == 1:
                 # Appel de perçage natif (§61) : arête de l'alésage
                 # sélectionnée -> AddHoleCallout2 (dialogue OK côté
                 # utilisateur). Échec/annulation -> repli cote Ø
                 # classique ci-dessous (texte littéral du plan).
-                _ok_e, _det_e = _selectionne(
-                    model, pts[0][0], pts[0][1], append=False,
-                    vertex_dabord=False, avec_decalages=_avec_dec84)
+                _ok_e, _det_e = _selectionne_entite85(
+                    model, vue, points[0], pts[0], append=False,
+                    vertex_dabord=False, deadline=_dl84)
+                if not _ok_e:
+                    _ok_e, _det_e = _selectionne(
+                        model, pts[0][0], pts[0][1], append=False,
+                        vertex_dabord=False, avec_decalages=_avec_dec84)
+                if _ok_e:
+                    _via_ent85 = True
                 if _ok_e:
                     # §65 : annonce AVANT le dialogue modal (journal
                     # streamé dans Alice) — sans ça, attente muette
@@ -1865,17 +1872,33 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                         _clear(model)
                         _pause(0.25)
             for j, (x, y) in enumerate(pts):
-                ok_sel, detail_sel = _selectionne(
-                    model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
-                    avec_decalages=_avec_dec84)
+                # §85 B : entité réelle de la vue d'abord (handle), picking
+                # par coordonnées (§84) seulement en repli.
+                _ok_ent85, _det_ent85 = _selectionne_entite85(
+                    model, vue, points[j], pts[j], append=(j > 0),
+                    vertex_dabord=vertex_dabord, deadline=_dl84)
+                if _ok_ent85:
+                    ok_sel, detail_sel = True, ""
+                    _via_ent85 = True
+                else:
+                    ok_sel, detail_sel = _selectionne(
+                        model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
+                        avec_decalages=_avec_dec84)
                 if not ok_sel:  # §63 : second essai tous kinds (avant : position/spacing seuls)
                     # Sélections intermittentes terrain (§48/§55) : un
                     # second essai après réactivation de la vue.
                     _active_vue(model, vue.get("nom"), force=True)
                     _pause(0.5)
-                    ok_sel, detail_sel = _selectionne(
-                        model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
-                        avec_decalages=_avec_dec84)
+                    _ok_ent85, _det_ent85 = _selectionne_entite85(
+                        model, vue, points[j], pts[j], append=(j > 0),
+                        vertex_dabord=vertex_dabord, deadline=_dl84)
+                    if _ok_ent85:
+                        ok_sel, detail_sel = True, ""
+                        _via_ent85 = True
+                    else:
+                        ok_sel, detail_sel = _selectionne(
+                            model, x, y, append=(j > 0), vertex_dabord=vertex_dabord,
+                            avec_decalages=_avec_dec84)
                 if not ok_sel:
                     echec_sel = detail_sel
                     break
@@ -2039,6 +2062,8 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     _pfx72b = "?"
                 detail_crea += (" ; préfixe R forcé (était Ø)" if "Ø" not in _pfx72b
                                 else " ; préfixe Ø NON retiré d'un rayon (à corriger à la main)")
+        if _via_ent85:
+            detail_crea += " ; sélection par entité de vue (§85B)"
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
     pts_r = []
@@ -2322,6 +2347,420 @@ def _nettoie_notes_doublons(model, texte, journal) -> int:
             f"[nettoyées] {_vus} note(s) « {texte} » en double détectée(s) mais "
             "suppression impossible via COM — doublons conservés sur le plan (§83)")
     return _suppr
+
+# ---------------------------------------------------------------------------
+# §85 B+C (recherche RECHERCHE_COTATION_AUTO.md) :
+#   C — socle par import natif Model Items (InsertModelAnnotations3) : les
+#       cotes importées alimentent un pool consommé par la boucle de pose
+#       (une cote du planner déjà importée n'est pas reposée) ; celles qui
+#       doublent une cote DÉJÀ sur le plan sont écartées immédiatement
+#       (contrainte terrain : ne jamais reposer une cote existante).
+#   B — sélection par HANDLE d'entité de vue (GetVisibleEntities2 +
+#       SelectEntity/Select4) au lieu du picking par coordonnées
+#       (_selectionne reste le repli). Matchers : cercle par paramètres de
+#       courbe (espace modèle), ligne par pied de perpendiculaire vérifié
+#       en feuille, tessellation au plus proche (méthode prouvée terrain
+#       par le projet byanishsh/solidworks-drawing, SW2026), sommets.
+# AutoDimension (IDrawingDoc) : §86, une fois B validé sur le poste — il
+# réutilisera ce même appariement d'entités pour ses présélections marquées.
+_REBUILD85 = [False]  # ForceRebuild3 unique par plan (§85, cf. _entites_vue85)
+
+
+def _classe_dim85(type2):
+    """Classe de pool d'un type de cote (IDisplayDimension.Type2,
+    swDimensionType_e — SW2026 : IDimension.GetType() rend 0 partout,
+    Type2 est la lecture fiable, projet byanishsh)."""
+    _t = int(type2)
+    if _t == 6:
+        return "diam"
+    if _t == 5:
+        return "radius"
+    if _t == 10:
+        return "chamfer"
+    if _t in (2, 11, 12):
+        return "lin"
+    return None  # angulaires (3, 16), appels (17?)... : jamais consommés
+
+
+def _type_valeur_dim85(disp):
+    """(classe, valeur_mm) d'un IDisplayDimension, ou None si illisible."""
+    try:
+        d = _late(disp)
+        _t2 = None
+        for _nom in ("Type2", "Type"):
+            try:
+                _t2 = getattr(d, _nom)
+                if callable(_t2):
+                    _t2 = _t2()
+                if _t2 is not None:
+                    break
+            except Exception:
+                _t2 = None
+        if _t2 is None:
+            try:
+                _t2 = d.GetType()
+            except Exception:
+                _t2 = None
+        _val = float(d.GetDimension2(0).SystemValue) * 1000.0
+        if _t2 is None or not (0.0 < _val < 1e6):
+            return None
+        _cl = _classe_dim85(_t2)
+        if _cl is None:
+            return None
+        return (_cl, _val)
+    except Exception:
+        return None
+
+
+def _dims_existantes85(vues):
+    """Cotes déjà sur le plan : [[classe, valeur_mm, nom_vue], ...] via
+    IView.GetDisplayDimensions (exemple officiel Dassault)."""
+    out = []
+    for vue in vues or []:
+        if not isinstance(vue, dict):
+            continue
+        obj = vue.get("objet")
+        if obj is None:
+            continue
+        nom = str(vue.get("nom") or "")
+        try:
+            _dims = _items(_com_get(obj, "GetDisplayDimensions")[0])
+        except Exception:
+            continue
+        for _dd in _dims:
+            _disp = _cast(_dd, "IDisplayDimension") or _dd
+            _tv = _type_valeur_dim85(_disp)
+            if _tv is not None:
+                out.append([_tv[0], _tv[1], nom])
+    return out
+
+
+def _pool_consomme85(pool, classe, valeur):
+    """Consomme (pop) une entrée du pool §85 au (classe, valeur ±0,05 mm) ; retourne l'entrée ou None."""
+    for _i85, _e85 in enumerate(pool):
+        if _e85[0] == classe and abs(float(_e85[1]) - float(valeur)) <= 0.05:
+            return pool.pop(_i85)
+    return None
+
+
+def _classe_cote85(cote):
+    """Classe de pool d'une cote du planner (§85 C) — None = jamais sautée
+    (chanfreins et filetages restent posés par les branches actuelles)."""
+    kind = str((cote or {}).get("kind") or "")
+    if kind in ("diameter", "diameter_profil"):
+        return "diam"
+    if kind == "radius":
+        return "radius"
+    if kind == "overall" and str(cote.get("texte_all") or "").lstrip().startswith("Ø"):
+        return "diam"
+    if kind in ("overall", "position", "spacing", "slot_width", "pocket_size",
+                "pocket_gap", "pocket_depth", "shoulder_pos", "turned_segment"):
+        return "lin"
+    return None
+
+
+def _importe_model_items85(model, vues, journal):
+    """§85 C : import natif des cotes du modèle (Model Items), toutes vues,
+    doublons éliminés par SW. Types (swInsertAnnotation_e, aide 2024) :
+    marquées pour le plan (32768) + non marquées (524288) + localisations
+    HoleWizard (131072) + profils HoleWizard (65536). Les appels HoleWizard
+    (1048576) sont EXCLUS en v1 : le planner les pose (dialogue §61) —
+    les importer en plus créerait des doublons de texte.
+    Les cotes importées qui doublent une cote DÉJÀ sur le plan sont
+    supprimées aussitôt (jamais toucher à l'existant). Retourne le pool
+    [[classe, valeur, vue], ...] consommable par la boucle de pose."""
+    pool = []
+    try:
+        _existantes85 = _dims_existantes85(vues)
+    except Exception:
+        _existantes85 = []
+    try:
+        drawing = _cast(model, "IDrawingDoc") or _late(model)
+        _flag_members(_late(drawing), "InsertModelAnnotations3")
+        _types85 = 32768 | 524288 | 131072 | 65536
+        _res85 = _late(drawing).InsertModelAnnotations3(
+            0, _types85, True, True, False, False)
+    except Exception as exc:
+        journal.append(f"[import §85] Model Items impossible ({type(exc).__name__}) — pose intégrale classique")
+        return pool
+    _annots85 = _items(_res85)
+    if not _annots85:
+        journal.append("[import §85] aucune cote importée du modèle (modèle sans cotes d'esquisse exploitables ?) — pose intégrale classique")
+        return pool
+    _pause(0.5)
+    _ecartees85 = 0
+    for _an85 in _annots85:
+        _spec85 = _com_get(_an85, "GetSpecificAnnotation")[0]
+        _disp85 = _cast(_spec85, "IDisplayDimension") or _spec85
+        _tv85 = _type_valeur_dim85(_disp85) if _disp85 is not None else None
+        if _tv85 is None:
+            continue
+        _cl85, _val85 = _tv85
+        _vue85 = ""
+        _vobj85 = _com_get(_an85, "GetView")[0]
+        if _vobj85 is not None:
+            _vue85 = str(_com_get(_vobj85, "GetName2")[0] or "")
+        if (_cl85 in ("lin", "diam", "radius")
+                and _pool_consomme85(_existantes85, _cl85, _val85) is not None):
+            if _supprime_annotation(model, _an85):
+                _ecartees85 += 1
+            continue
+        pool.append([_cl85, _val85, _vue85])
+    journal.append(f"[import §85] {len(pool)} cote(s) importée(s) du modèle (Model Items), {_ecartees85} doublon(s) d'existant écarté(s)")
+    return pool
+
+
+def _entites_vue85(model, vue):
+    """Cache par vue des entités sélectionnables (§85 B) :
+    arêtes visibles (1), sommets (2), silhouettes (4) via
+    IView.GetVisibleEntities2 — les silhouettes portent les génératrices
+    des Ø en profil. ForceRebuild3 une fois par plan avant énumération
+    (sinon entités visibles incomplètes — retour terrain SW2026)."""
+    cache = vue.get("_ent85") if isinstance(vue, dict) else None
+    if cache is not None:
+        return cache
+    cache = {"edges": [], "verts": [], "silh": [], "tess": {}, "params": {}}
+    obj = vue.get("objet") if isinstance(vue, dict) else None
+    if obj is not None:
+        if not _REBUILD85[0]:
+            _REBUILD85[0] = True
+            try:
+                _late(model).ForceRebuild3(False)
+            except Exception:
+                pass
+        _comp85 = None
+        try:
+            _comps85 = _items(_com_get(obj, "GetVisibleComponents")[0])
+            if _comps85:
+                _comp85 = _comps85[0]
+        except Exception:
+            _comp85 = None
+        for _typ85, _cle85 in ((1, "edges"), (2, "verts"), (4, "silh")):
+            try:
+                cache[_cle85] = list(_items(_late(obj).GetVisibleEntities2(_comp85, _typ85)))
+            except Exception:
+                cache[_cle85] = []
+    if isinstance(vue, dict):
+        vue["_ent85"] = cache
+    return cache
+
+
+def _params_courbe85(ent, cache):
+    """('circle'|'line', params modèle en m) de la courbe d'une arête de
+    vue, cachés par id(entité). CircleParams = [centre, axe, rayon] ;
+    LineParams = [point, direction]."""
+    _cle85 = id(ent)
+    if _cle85 in cache["params"]:
+        return cache["params"][_cle85]
+    _res85 = (None, None)
+    try:
+        _cr85 = _com_get(ent, "GetCurve")[0]
+        if _cr85 is not None:
+            if _com_get(_cr85, "IsCircle")[0]:
+                _res85 = ("circle", _valeurs(_com_get(_cr85, "CircleParams")[0]))
+            elif _com_get(_cr85, "IsLine")[0]:
+                _res85 = ("line", _valeurs(_com_get(_cr85, "LineParams")[0]))
+    except Exception:
+        _res85 = (None, None)
+    cache["params"][_cle85] = _res85
+    return _res85
+
+
+def _cercle_touche85(par, P):
+    """Le point modèle P (mm) est-il SUR le cercle (params en m) ? Test
+    exact dans le plan du cercle, tolérance 0,15 mm."""
+    if not par or len(par) < 7:
+        return False
+    _C = (par[0] * 1000.0, par[1] * 1000.0, par[2] * 1000.0)
+    _A = _unitaire((par[3], par[4], par[5]))
+    _R = par[6] * 1000.0
+    if _A is None or _R <= 0.01:
+        return False
+    _rel = (P[0] - _C[0], P[1] - _C[1], P[2] - _C[2])
+    _s = _dot(_rel, _A)
+    _rad = math.sqrt(max(0.0, _dot(_rel, _rel) - _s * _s))
+    return abs(_rad - _R) < 0.15 and abs(_s) < 0.15
+
+
+def _ligne_foot85(par, P):
+    """(distance_mm, pied_mm_modèle) du point P à la droite (params m), ou None."""
+    if not par or len(par) < 6:
+        return None
+    _D = _unitaire((par[3], par[4], par[5]))
+    if _D is None:
+        return None
+    _L0 = (par[0] * 1000.0, par[1] * 1000.0, par[2] * 1000.0)
+    _rel = (P[0] - _L0[0], P[1] - _L0[1], P[2] - _L0[2])
+    _t = _dot(_rel, _D)
+    _foot = tuple(_L0[k] + _t * _D[k] for k in range(3))
+    _dist = math.sqrt(max(0.0, _dot(_rel, _rel) - _t * _t))
+    return (_dist, _foot)
+
+
+def _tess_feuille85(vue, ent, cache):
+    """Points de tessellation d'une arête, transformés en feuille (m),
+    cachés par id(entité) — méthode du projet de référence SW2026 :
+    GetTessPts de la courbe, points modèle mappés par la transformée
+    de vue (ici vers_feuille, qui fait la même projection)."""
+    _cle85 = id(ent)
+    if _cle85 in cache["tess"]:
+        return cache["tess"][_cle85]
+    _pts85 = []
+    try:
+        _cr85 = _com_get(ent, "GetCurve")[0]
+        _brut85 = None
+        for _src85 in (_cr85, ent):
+            if _src85 is None or _brut85 is not None:
+                continue
+            for _args85 in ((), (0,)):
+                try:
+                    _brut85 = _late(_src85).GetTessPts(*_args85)
+                    if _brut85 is not None:
+                        break
+                except Exception:
+                    _brut85 = None
+        _vals85 = _valeurs(_brut85)
+        if _vals85 and len(_vals85) >= 6:
+            for _i85 in range(0, len(_vals85) - 2, 3):
+                _s85 = vers_feuille(vue, (_vals85[_i85] * 1000.0,
+                                          _vals85[_i85 + 1] * 1000.0,
+                                          _vals85[_i85 + 2] * 1000.0))
+                if _s85 is not None:
+                    _pts85.append(_s85)
+    except Exception:
+        _pts85 = []
+    cache["tess"][_cle85] = _pts85
+    return _pts85
+
+
+def _select_entite_objet85(model, obj_vue, ent, append):
+    """Sélectionne une entité de vue par son handle (§85 B) :
+    IView.SelectEntity d'abord, Entity.Select4 sinon ; constat par le
+    compteur de sélection quand il est lisible."""
+    _avant85 = None
+    try:
+        _avant85 = _nb_selectionnes(model)
+    except Exception:
+        _avant85 = None
+    _ok85 = False
+    try:
+        _ok85 = bool(_late(obj_vue).SelectEntity(ent, bool(append)))
+    except Exception:
+        _ok85 = False
+    if not _ok85:
+        try:
+            _ok85 = bool(_late(ent).Select4(bool(append), None))
+        except Exception:
+            _ok85 = False
+    if not _ok85 and _avant85 is not None:
+        try:
+            _apres85 = _nb_selectionnes(model)
+            _ok85 = _apres85 is not None and _apres85 > _avant85
+        except Exception:
+            pass
+    return _ok85
+
+
+def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
+                          vertex_dabord=False, deadline=None):
+    """§85 B : sélectionne l'entité RÉELLE de la vue correspondant au
+    point modèle visé — aucun picking par coordonnées. Ordre : sommets
+    près (si vertex_dabord), cercles par paramètres, lignes par pied
+    vérifié en feuille, tessellation au plus proche (< 2 mm feuille),
+    sommets. Retourne (ok, détail) ; l'appelant retombe sur
+    _selectionne (coordonnées, §84) en cas d'échec."""
+    try:
+        if deadline is not None and time.monotonic() > deadline:
+            return False, "budget §85"
+        cache = _entites_vue85(model, vue)
+        obj = vue.get("objet") if isinstance(vue, dict) else None
+        if obj is None:
+            return False, "entité §85: vue sans objet COM"
+        P = tuple(float(x) for x in point_mm)
+
+        def _sel85(_ent):
+            return _select_entite_objet85(model, obj, _ent, append)
+
+        def _match_sommets85():
+            _best, _bd = None, 1e18
+            for _ev in cache["verts"]:
+                _vals = _valeurs(_com_get(_ev, "GetPoint")[0])
+                if not _vals or len(_vals) < 3:
+                    continue
+                _s = vers_feuille(vue, (_vals[0] * 1000.0, _vals[1] * 1000.0,
+                                        _vals[2] * 1000.0))
+                if _s is None:
+                    continue
+                _d = math.hypot((_s[0] - pt_feuille[0]) * 1000.0,
+                                (_s[1] - pt_feuille[1]) * 1000.0)
+                if _d < _bd:
+                    _bd, _best = _d, _ev
+            return (_best, _bd) if (_best is not None and _bd < 2.0) else (None, _bd)
+
+        def _match_cercles85():
+            for _ent in cache["edges"]:
+                _typ, _par = _params_courbe85(_ent, cache)
+                if _typ == "circle" and _cercle_touche85(_par, P):
+                    return _ent
+            return None
+
+        def _match_lignes85():
+            _best, _bd = None, 1e18
+            for _ent in cache["edges"] + cache["silh"]:
+                _typ, _par = _params_courbe85(_ent, cache)
+                if _typ != "line":
+                    continue
+                _sc = _ligne_foot85(_par, P)
+                if _sc is None or _sc[0] > 0.5:
+                    continue
+                _sf = vers_feuille(vue, _sc[1])
+                if _sf is None:
+                    continue
+                _d = math.hypot((_sf[0] - pt_feuille[0]) * 1000.0,
+                                (_sf[1] - pt_feuille[1]) * 1000.0)
+                if _d < _bd:
+                    _bd, _best = _d, _ent
+            return _best if (_best is not None and _bd < 2.0) else None
+
+        def _match_tess85():
+            _best, _bd = None, 1e18
+            for _ent in cache["edges"] + cache["silh"]:
+                if deadline is not None and time.monotonic() > deadline:
+                    break
+                for _s in _tess_feuille85(vue, _ent, cache):
+                    _d = math.hypot((_s[0] - pt_feuille[0]) * 1000.0,
+                                    (_s[1] - pt_feuille[1]) * 1000.0)
+                    if _d < _bd:
+                        _bd, _best = _d, _ent
+            return (_best, _bd) if (_best is not None and _bd < 2.0) else (None, _bd)
+
+        _plus_pro85 = [None]
+        if vertex_dabord:
+            _b85, _bd85 = _match_sommets85()
+            if _b85 is not None and _sel85(_b85):
+                return True, "sommet §85"
+        _b85 = _match_cercles85()
+        if _b85 is not None and _sel85(_b85):
+            return True, "cercle §85"
+        _b85 = _match_lignes85()
+        if _b85 is not None and _sel85(_b85):
+            return True, "ligne §85"
+        _b85, _bd85 = _match_tess85()
+        if _bd85 < 1e17:
+            _plus_pro85[0] = _bd85
+        if _b85 is not None and _sel85(_b85):
+            return True, "tess §85"
+        if not vertex_dabord:
+            _b85, _bd85 = _match_sommets85()
+            if _b85 is not None and _sel85(_b85):
+                return True, "sommet §85"
+        if _plus_pro85[0] is not None:
+            return False, f"entité §85: plus proche à {_plus_pro85[0]:.1f} mm (seuil 2)"
+        return False, "entité §85: aucun candidat"
+    except Exception as exc:
+        return False, f"entité §85 illisible ({type(exc).__name__})"
+
+
 def _faces_par_id(extraction: dict) -> dict:
     mg = extraction.get("model_geometry_evidence") or {}
     out = {}
@@ -2474,6 +2913,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
     _last_save72 = [time.monotonic()]  # §72/§84 : throttle des sauvegardes (15 s)
     _dl_holder84 = [None]  # §84 : échéance budget de la cote en cours (remise à chaque cote)
+    _REBUILD85[0] = False  # §85 : ForceRebuild3 unique par plan (premier cache d'entités)
+    _pool85 = _importe_model_items85(model, vues, journal)  # §85 C : socle Model Items, consommé par la boucle
 
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
              texte_prefix=None, texte_suffix=None, texte_all=None,
@@ -2534,6 +2975,26 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     for cote in plan.get("dimensions") or []:
         kind = cote.get("kind")
         _dl_holder84[0] = time.monotonic() + _BUDGET_COTE_S  # §84 : budget par cote, toutes vues/tentatives confondues
+        # §85 C : cote déjà importée du modèle dans cette session -> ne pas reposer
+        _cl85 = _classe_cote85(cote)
+        _v85 = cote.get("value_mm")
+        if _cl85 and isinstance(_v85, (int, float)):
+            _e85 = _pool_consomme85(_pool85, _cl85, float(_v85))
+            if _e85 is not None:
+                _src85 = f" en « {_e85[2]} »" if _e85[2] else ""
+                journal.append(f"[déjà présente] {cote.get('label')} — import Model Items §85 ({_e85[0]} {_e85[1]:.2f} mm{_src85}, non reposée)")
+                if kind in ("position", "spacing"):
+                    # §85 : mêmes livres de centres que la branche
+                    # (les spacing suivants chaînent dessus).
+                    try:
+                        _f85 = face_de(cote)
+                        if _f85 is not None:
+                            centres_precedents[cote.get("axis")] = (
+                                tuple(float(x) for x in (_f85.get("origin_mm") or (0, 0, 0))),
+                                _f85)
+                    except Exception:
+                        pass
+                continue
         try:
             if kind == "overall":
                 idx = int(axes_modele.get(cote["axis"], 0))

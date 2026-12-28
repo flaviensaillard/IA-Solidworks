@@ -3345,3 +3345,70 @@ données terrain absentes).
 au pire (chaque cote bornée à 20 s). À confirmer au prochain run :
 « Mettre à jour Alice » puis Cotation 2 — les durées par cote sont
 déjà journalisées, la comparaison sera immédiate.
+
+## §85 — B+C : import Model Items natif + sélection par entités de vue
+
+Le test terrain du §84 a été interrompu par l'utilisateur (toujours
+trop long : les budgets bornent le pire cas, mais le picking par
+coordonnées reste la cause racine). Décision : appliquer
+l'hybride B+C de `RECHERCHE_COTATION_AUTO.md` (recherche de la
+veille, aucune ligne de code pendant la recherche).
+
+**C — socle importé (`_importe_model_items85`)** : en tête de
+`poser_cotes`, `InsertModelAnnotations3(0, Types, True, True, False,
+False)` (signature et flags vérifiés dans l'aide 2024 :
+marquées 32768 | non marquées 524288 | localisations HoleWizard
+131072 | profils HoleWizard 65536 ; appels HoleWizard 1048576
+EXCLUS en v1 — le planner les pose déjà, importés en plus ils
+doubleraient le texte). Les annotations retournées alimentent un
+pool (classe via `IDisplayDimension.Type2` — SW2026 : `GetType()`
+rend 0 partout — valeur relue). Les importées qui doublent une
+cote DÉJÀ sur le plan (`GetDisplayDimensions` énuméré avant
+l'import) sont supprimées aussitôt : l'existant n'est jamais
+touché. La boucle de pose consomme le pool par (classe, valeur
+±0,05 mm) : cote correspondante = `[déjà présente] … import
+Model Items §85 (… non reposée)`. Chanfreins et filetages jamais
+sautés (pas d'équivalent fiable en pool). Limite v1 assumée :
+l'appariement est valeur+classe, sans la vue — un faux positif
+serait visible au journal et rattrapable par l'analyseur au run
+suivant ; affinage vue-aware en §86 si le terrain le montre.
+
+**B — sélection par handles (`_selectionne_entite85`)** : cache
+par vue (construit à la première cote de la vue) des entités
+visibles `GetVisibleEntities2` — arêtes (1), sommets (2),
+silhouettes (4, génératrices des Ø en profil) — après un unique
+`ForceRebuild3(False)` par plan (entités sinon incomplètes,
+retour terrain SW2026 du projet de référence). Pour chaque point
+de cote, dans l'ordre : sommets au plus proche en feuille (si
+`vertex_dabord`), cercles par paramètres de courbe en espace
+modèle (test exact point-sur-cercle, 0,15 mm), lignes par pied de
+perpendiculaire vérifié en feuille (< 2 mm), tessellation
+`GetTessPts` au plus proche (< 2 mm, transformée par
+`vers_feuille`), sommets. Sélection par `IView.SelectEntity` /
+`Entity.Select4` avec constat par compteur. Échec d'entité =
+repli intégral sur le picking coordonnées §84 (phases + budgets
+inchangés) ; succès journalisé « sélection par entité de vue
+(§85B) » dans le détail de la cote — le terrain dira quel matcher
+touche et à quelle fréquence.
+
+**AutoDimension → §86** : l'appel natif existe
+(`IDrawingDoc.AutoDimension` + marks `swAutodimMark_e`), mais ses
+présélections réutilisent l'appariement d'entités ci-dessus —
+on le branche une fois B validé sur le poste, enums vérifiés à
+ce moment-là. `AlignDimensions` écarté pour l'instant (il
+réarrangerait aussi les cotes existantes de l'utilisateur).
+
+**Vérification** : `tests/test_pose85.py` (nouveau : classes de
+pool, multiset ±0,05, lecture Type2/valeur, import factice —
+args exacts, dédup contre existant, échec propre ; matchers
+cercle/tessellation/sommet/seuil sur fakes `GetVisibleEntities2`/
+`SelectEntity` ; `_pose_dimension` entité-prioritaire sans appel
+aux coordonnées, repli intact) ; suites 59–85 vertes (70/72
+sautés : données terrain absentes).
+
+**Attendu terrain** (à lire dans les journaux) : ligne
+`[import §85]`, lignes `[déjà présente]`, mentions `(§85B)` dans
+les détails de cotes posées, et durées par cote comparées au
+§84. Points d'observation : import à 0 sur modèles sans cotes
+d'esquisse (normal, repli intégral) ; matcher qui touche
+(cercle/ligne/tess) ; éventuels faux sauts valeur+classe.
