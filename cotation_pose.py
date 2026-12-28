@@ -387,7 +387,8 @@ def _pause(secondes=0.25):
         pass
 
 
-_BUDGET_COTE_S = 20.0  # §84 : budget temps par cote posee (anti-broyage terrain : 35 min / 2 plans)
+_BUDGET_COTE_S = 20.0
+_NB_DLG87 = [0]  # §87 : dialogues d'appel de perçage par cote (terrain test4 : 6 dialogues brûlaient le budget en attente opérateur)  # §84 : budget temps par cote posee (anti-broyage terrain : 35 min / 2 plans)
 
 
 def _items(x):
@@ -966,6 +967,18 @@ def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
                 detail = f"{nom_methode}, {valeur:.2f} mm relue"
         except Exception:
             detail = nom_methode
+        # §87 terrain test1 (§55) : AddDimension2 entre deux arêtes
+        # perpendiculaires crée une ANGULAIRE lue 1570,80 (= π/2 rad×1000)
+        # — jamais la linéaire attendue : supprimer et tenter la
+        # méthode suivante plutôt que brûler les variantes.
+        if kind != "angle":
+            _t287, _e87 = _com_get(res, "Type2")
+            if _t287 == 3:
+                try:
+                    _supprime_dimension(model, res)
+                except Exception:
+                    pass
+                return False, f"{nom_methode}: dimension angulaire écartée (Type2=3, §87)", None, None
         return True, detail, valeur, res
     return False, dernier, None, None
 
@@ -1731,6 +1744,38 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=Non
         return False, ""
 
 
+def _filtre_paires_collapsees87(vue, toutes):
+    """§87 terrain test2 : paires de points opposées le long de la
+    normale de vue -> même point feuille (301.5, 188.3)×2 — sélection
+    de la même entité deux fois (bascule) puis échec systématique.
+    Écarte les variantes (≥2 points) dont la projection feuille
+    col­lap­se deux points consécutifs (< 0,05 mm). Si tout est
+    écarté, la liste d'origine est conservée (mieux vaut essayer)."""
+    _ok87 = []
+    for _var87 in toutes or []:
+        if not _var87 or len(_var87) < 2:
+            _ok87.append(_var87)
+            continue
+        _projs87 = []
+        _inconnu87 = False
+        for _p87 in _var87:
+            _f87 = vers_feuille(vue, _p87)
+            if _f87 is None:
+                _inconnu87 = True
+                break
+            _projs87.append(_f87)
+        if _inconnu87:
+            _ok87.append(_var87)
+            continue
+        _col87 = any(
+            math.hypot((float(_projs87[_i87 + 1][0]) - float(_projs87[_i87][0])) * 1000.0,
+                       (float(_projs87[_i87 + 1][1]) - float(_projs87[_i87][1])) * 1000.0) < 0.05
+            for _i87 in range(len(_projs87) - 1))
+        if not _col87:
+            _ok87.append(_var87)
+    return _ok87 if _ok87 else list(toutes or [])
+
+
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
                     texte_prefix=None, texte_suffix=None, texte_all=None,
@@ -1755,6 +1800,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
     """
     model = _late(model)  # toute la sequence en liaison tardive (§44)
     toutes = list(variantes) if variantes else [list(points_mm)]
+    toutes = _filtre_paires_collapsees87(vue, toutes)  # §87 : paires collapsées en projection écartées
     # §66 : budget de tentatives par cote — §63 a multiplié les
     # variantes (multi-vues × grille × paires vue × second essai) :
     # une cote en échec pouvait grinder des minutes (« tourne en
@@ -1815,9 +1861,11 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             _pause(0.5)  # §72 : pause seulement si la vue a vraiment changé
         echec_sel = None
         _via_ent85 = False  # §85 B : au moins un point sélectionné par entité de vue
+        _ents85_sel = []  # §87 anti-bascule : entités §85B déjà sélectionnées sur cette variante
         _nb_dialogues83 = 0  # §86 : cap des dialogues d'appel de perçage par cote
         try:
-            if appel_percage and len(pts) == 1 and _nb_dialogues83 < 2:  # §86 cap dialogues
+            if (appel_percage and len(pts) == 1 and _NB_DLG87[0] < 2  # §87 cap par cote
+                    and time.monotonic() <= _dl84):  # §87 : jamais de dialogue quand l'échéance est dépassée
                 # Appel de perçage natif (§61) : arête de l'alésage
                 # sélectionnée -> AddHoleCallout2 (dialogue OK côté
                 # utilisateur). Échec/annulation -> repli cote Ø
@@ -1837,6 +1885,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     # prise pour un plantage (« tourne en rond »).
                     _print_sur("[appel] dialogue d'appel de perçage ouvert : clique OK dans SolidWorks…", flush=True)
                     _nb_dialogues83 += 1
+                    _NB_DLG87[0] += 1
                     _dim_c = _appel_percage(model, pts[0])
                     if _dim_c is not None:
                         _val_c = None
@@ -1889,7 +1938,9 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                 # par coordonnées (§84) seulement en repli.
                 _ok_ent85, _det_ent85 = _selectionne_entite85(
                     model, vue, points[j], pts[j], append=(j > 0),
-                    vertex_dabord=vertex_dabord, deadline=_dl84)
+                    vertex_dabord=vertex_dabord, deadline=_dl84,
+                    exclure=set(id(_e85) for _e85 in _ents85_sel),
+                    _sortie_ent=_ents85_sel)
                 if _ok_ent85:
                     ok_sel, detail_sel = True, ""
                     _via_ent85 = True
@@ -1980,7 +2031,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             etat = "supprimée" if supprimee else "NON supprimable (à retirer à la main)"
             dernier_statut = "insertion"
             dernier_detail = (f"valeur relue {valeur:.2f} mm != attendue "
-                              f"{float(attendu_mm):.2f} mm — cote {etat}")
+                              f"{float(attendu_mm):.2f} mm — cote {etat} [{detail_crea}]")  # §87 : méthode de création conservée (diagnostic ×2 chanfrein)
             dernier_nb = nb
             _sig84_update("insertion", nb)  # §84 : même valeur fausse 3× -> phase exacte abandonnée
             continue
@@ -2331,11 +2382,13 @@ def _nettoie_notes_doublons(model, texte, journal) -> int:
 
     _suppr = 0
     _vus = 0
+    _notes_total87 = 0  # §87 : toutes les notes énumérées (diagnostic « nettoyage muet » test1)
     for _passe83 in range(8):  # §86 : tant qu'une passe supprime, on continue (terrain test1 : 31 notes)
         _trouvees = []
         _cles = set()
         for _o in objs:
             for _an in _notes_objets_vue83(_o):
+                _notes_total87 += 1
                 _t83 = _texte_annotation83(_an)
                 if _t83 != _cible:
                     continue
@@ -2357,6 +2410,9 @@ def _nettoie_notes_doublons(model, texte, journal) -> int:
                 _progress83 = True
         if not _progress83:
             break
+    journal.append(
+        f"[nettoyage notes §87] {_notes_total87} note(s) énumérée(s) sur les vues, "
+        f"{_vus} au texte « {texte} », {_suppr} suppression(s)")  # §87 : bilan toujours journalisé
     if _suppr:
         journal.append(
             f"[nettoyées] {_suppr} note(s) « {texte} » en double ou orpheline(s) "
@@ -2657,6 +2713,31 @@ def _tess_feuille85(vue, ent, cache):
                                           _vals85[_i85 + 2] * 1000.0))
                 if _s85 is not None:
                     _pts85.append(_s85)
+        if len(_pts85) < 2:
+            # §87 terrain : GetTessPts muet sur certaines vues (matcher
+            # tesselle toujours vide -> « aucun candidat » malgré un
+            # cache plein). Échantillonnage déterministe des cercles
+            # depuis les paramètres de courbe déjà cachés (72 points,
+            # espacés < 1 mm de feuille pour un Ø100 à 1:1).
+            _typ87, _par87 = _params_courbe85(ent, cache)
+            if _typ87 == "circle" and _par87 and len(_par87) >= 7:
+                _C87 = (_par87[0] * 1000.0, _par87[1] * 1000.0, _par87[2] * 1000.0)
+                _A87 = _unitaire((_par87[3], _par87[4], _par87[5]))
+                _R87 = float(_par87[6]) * 1000.0
+                _U87 = vecteur_perpendiculaire(_A87) if _A87 else None
+                if _A87 is not None and _U87 is not None and _R87 > 0.01:
+                    _V87 = _unitaire((_A87[1] * _U87[2] - _A87[2] * _U87[1],  # V = A × U
+                                       _A87[2] * _U87[0] - _A87[0] * _U87[2],
+                                       _A87[0] * _U87[1] - _A87[1] * _U87[0]))
+                    if _V87 is not None:
+                        for _k87 in range(72):
+                            _ang87 = 2.0 * math.pi * _k87 / 72.0
+                            _ca87, _sa87 = math.cos(_ang87), math.sin(_ang87)
+                            _p87 = tuple(_C87[_j87] + _R87 * (_ca87 * _U87[_j87] + _sa87 * _V87[_j87])
+                                         for _j87 in range(3))
+                            _s87 = vers_feuille(vue, _p87)
+                            if _s87 is not None:
+                                _pts85.append(_s87)
     except Exception:
         _pts85 = []
     cache["tess"][_cle85] = _pts85
@@ -2692,7 +2773,8 @@ def _select_entite_objet85(model, obj_vue, ent, append):
 
 
 def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
-                          vertex_dabord=False, deadline=None):
+                          vertex_dabord=False, deadline=None,
+                          exclure=None, _sortie_ent=None):
     """§85 B : sélectionne l'entité RÉELLE de la vue correspondant au
     point modèle visé — aucun picking par coordonnées. Ordre : sommets
     près (si vertex_dabord), cercles par paramètres, lignes par pied
@@ -2709,11 +2791,19 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
         P = tuple(float(x) for x in point_mm)
 
         def _sel85(_ent):
-            return _select_entite_objet85(model, obj, _ent, append)
+            _ok85 = _select_entite_objet85(model, obj, _ent, append)
+            if _ok85 and _sortie_ent is not None:
+                _sortie_ent.append(_ent)  # §87 : l'appelant exclura cette entité au point suivant
+            return _ok85
+
+        def _excl85(_ent):  # §87 anti-bascule (même arête deux fois = désélection SW)
+            return bool(exclure) and id(_ent) in exclure
 
         def _match_sommets85():
             _best, _bd = None, 1e18
             for _ev in cache["verts"]:
+                if _excl85(_ev):
+                    continue
                 _vals = _valeurs(_com_get(_ev, "GetPoint")[0])
                 if not _vals or len(_vals) < 3:
                     continue
@@ -2731,6 +2821,8 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
 
         def _match_cercles85():
             for _ent in cache["edges"]:
+                if _excl85(_ent):
+                    continue
                 if deadline is not None and time.monotonic() > deadline:
                     _budget85[0] = True
                     return None
@@ -2742,6 +2834,8 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
         def _match_lignes85():
             _best, _bd = None, 1e18
             for _ent in cache["edges"] + cache["silh"]:
+                if _excl85(_ent):
+                    continue
                 if deadline is not None and time.monotonic() > deadline:
                     _budget85[0] = True
                     return None
@@ -2749,8 +2843,12 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
                 if _typ != "line":
                     continue
                 _sc = _ligne_foot85(_par, P)
-                if _sc is None or _sc[0] > 0.5:
+                if _sc is None:
                     continue
+                # §87 terrain test5/test4 : le pied modèle peut être loin
+                # en profondeur (point calculé sur la face, arête réelle
+                # derrière) — le critère qui compte est la distance EN
+                # FEUILLE au point visé ; la valeur relue tranche ensuite.
                 _sf = vers_feuille(vue, _sc[1])
                 if _sf is None:
                     continue
@@ -2763,6 +2861,8 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
         def _match_tess85():
             _best, _bd = None, 1e18
             for _ent in cache["edges"] + cache["silh"]:
+                if _excl85(_ent):
+                    continue
                 if deadline is not None and time.monotonic() > deadline:
                     _budget85[0] = True
                     break
@@ -3035,6 +3135,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     for cote in plan.get("dimensions") or []:
         kind = cote.get("kind")
         _dl_holder84[0] = time.monotonic() + _BUDGET_COTE_S  # §84 : budget par cote, toutes vues/tentatives confondues
+        _NB_DLG87[0] = 0  # §87 : plafond dialogues par cote (pas par appel)
         # §85 C : cote déjà importée du modèle dans cette session -> ne pas reposer
         _cl85 = _classe_cote85(cote)
         _v85 = cote.get("value_mm")
@@ -3773,6 +3874,25 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         if _fait72:
                             break
                 if not _fait72:
+                    # §87 terrain test1 : le strict (position relue dans
+                    # le contour) échoue partout alors que la note est
+                    # créée — repli centre de vue (§79) sur la plus
+                    # grande vue : une bulle visible vaut mieux que rien.
+                    _vue87 = None
+                    _aire87 = -1.0
+                    for _v87 in vues or []:
+                        _o87 = _v87.get("outline_mm") if isinstance(_v87, dict) else None
+                        if _o87 and len(_o87) >= 4:
+                            _a87 = abs(float(_o87[2]) - float(_o87[0])) * abs(float(_o87[3]) - float(_o87[1]))
+                            if _a87 > _aire87:
+                                _aire87, _vue87 = _a87, _v87
+                    if _vue87 is not None and _note_texte(
+                            model, _vue87, tuple(centre_bbox), _des72,
+                            centre_vue=True):
+                        journal.append(
+                            f"[posée] Bulle profilé « {_des72} » dans « {_vue87['nom']} » (repli centre de vue §87)")
+                        _fait72 = True
+                if not _fait72:
                     echec(cote, "bulle profilé impossible (note non créée)")
 
             elif kind == "sheet_note":
@@ -3790,7 +3910,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 _vue79 = max(vues, key=_aire79) if vues else None
                 _nettoie_notes_doublons(model, _des79, journal)  # §81
                 if (_des79 and _vue79 is not None and _note_texte(
-                        model, _vue79, tuple(centre_bbox), _des79)):
+                        model, _vue79, tuple(centre_bbox), _des79,
+                        centre_vue=True)):  # §87 : §79 assumé (avant : strict, échec test5)
                     journal.append(
                         f"[posée] Note tôlerie « {_des79} » dans « {_vue79['nom']} »")
                 else:

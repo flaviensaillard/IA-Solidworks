@@ -3507,3 +3507,94 @@ annoté), ligne `[entités §85]` non vide par vue, détails
 « entité §85: … » dans les échecs de sélection, plus de « ØØ »
 à la reprise, notes profilé dédoublonnées (reliquat journalisé
 plutôt que silencieux), overalls importés non reposés.
+
+---
+
+## §87 — Run terrain §86 analysé : budgets tenus, ØØ disparu ; paires collapsées, anti-bascule, dialogues par cote
+
+**Run §86** (plans repartis de zéro : toutes les cotes
+supprimées par l'utilisateur avant le run ; l'import Model Items
+vient du modèle 3D, donc pool inchangé 14/15/17/25/22) :
+durées annotées max 12,0 s (test2) / 9,2 s (test4, contre 83,2 s
+au run §85) / 13,2 s (test5) — **le budget 20 s/cote est enfin
+tenu en cumul** (échéance vérifiée dans les matchers, caches
+pré-construits). `[entités §85]` non vide sur les 15 vues ;
+les `[diag §86]` de test4 montrent des caches CHAUDS (40 arêtes)
+sur des échecs à 0,0 s : la cause n'est pas le cache froid mais
+les dialogues d'appel (6 ouvertures avant l'échec Ø4.5 — le cap
+§86 était par appel `_pose_dimension`, pas par cote, et l'attente
+opérateur brûle l'échéance). **« ØØ » disparu** : plus aucun
+`DOUBLE_DIAMETER_SYMBOL` sur test2 (Ø4.4 reste manquant pour
+cause de sélection, plus de double symbole). §85B toujours
+inégal (test2 ×4, test3 ×4, test5 ×3, test1/test4 = 0) mais les
+détails d'entité conservés donnent enfin les motifs :
+
+- **Paires collapsées en projection** (test2 : M6, M4, Ø4.4
+  diameter_profil, chanfrein Ø4.4 — points feuille identiques
+  `(301.5, 188.3) ×2`) : les deux points opposés sont le long de
+  la normale de vue, ils se projettent au même endroit ; la
+  sélection retombe deux fois sur la même entité (bascule SW) →
+  « 1 sur 2 » systématique.
+- **« entité §85: aucun candidat »** malgré des caches pleins
+  (overall test5, 42 arêtes) : matcher ligne bloqué par le pied
+  MODÈLE > 0,5 mm (point calculé sur la face, arête réelle en
+  profondeur) et tessellation rendant toujours vide
+  (`GetTessPts` muet sur ces vues).
+- **Chanfreins ×2 inchangé** (Ø4.4→8,80, Ø26→52, Ø98→196) : les
+  points de la paire diamétrale sont justes en feuille (distances
+  26/98 exactes), la paire échoue en sélection (même arête
+  circulaire des deux côtés), et la voie point-sur-arête relit
+  exactement le double — aucune géométrie ne l'explique (un Ø98
+  ne peut pas avoir de cercle de base Ø196 sur une pièce Ø100) :
+  il manque au journal la méthode de création fautive.
+- **Bulle profilé toujours impossible** (test1) et nettoyage muet
+  (aucune ligne `[nettoyées]`, 5 notes/vue restantes à
+  l'analyse) : l'énumération du nettoyage ne voit pas les notes
+  que l'analyseur compte — aucun compteur n'existait pour le
+  prouver. Note tôlerie test5 idem (appel strict alors que le
+  §79 prévoyait le mode centre de vue).
+- **Faux amis du repli coordonnées** : test1 position 35 relue
+  1570,80 (= π/2 rad ×1000 : dimension ANGULAIRE créée entre deux
+  arêtes perpendiculaires, artefact §55 qui a survécu) ; test5
+  spacings relus faux (7→10, 3,736→38,73…) faute de sélection
+  d'entité.
+
+**Correctifs §87** (génériques, aucun cas en dur) :
+(a) `_filtre_paires_collapsees87` — les variantes dont la
+projection feuille col­lap­se deux points consécutifs (< 0,05 mm)
+sont écartées avant toute sélection (liste d'origine conservée si
+tout est écarté) ; (b) anti-bascule — `_selectionne_entite85`
+exclut les entités déjà sélectionnées pour la variante en cours
+(`exclure`/`_sortie_ent`), le 2e point d'une paire prend donc une
+AUTRE entité (génératrice opposée plutôt que le même cercle) ;
+(c) matcher ligne au critère FEUILLE seul (le pied modèle peut
+être loin en profondeur ; la valeur relue tranche) ;
+(d) tessellation de repli par échantillonnage des cercles depuis
+les paramètres de courbe cachés (72 points) quand `GetTessPts`
+ne rend rien ; (e) dialogues d'appel plafonnés PAR COTE
+(`_NB_DLG87`, remis à zéro avec le holder de budget) et jamais
+ouverts échéance dépassée ; (f) garde anti-angulaire dans
+`_cree_dimension` (Type2=3 → suppression + méthode suivante,
+hors kind `angle`) ; (g) nettoyage de notes : bilan d'énumération
+toujours journalisé (`[nettoyage notes §87]`) pour rendre le
+« muet » impossible ; note tôlerie en mode centre de vue assumé ;
+bulle profilé en repli centre de vue si le strict échoue partout
+(une bulle visible plutôt que rien) ; (h) le détail de la méthode
+de création est conservé sur les insertions refusées — le
+prochain run dira quelle méthode/variante produit le ×2 des
+chanfreins.
+
+**Vérification** : `tests/test_pose87.py` (nouveau : filtre de
+collapse, anti-bascule sur cercle unique, ligne acceptée à pied
+modèle 50 mm si feuille exacte, tessellation paramètres ≥70
+points, holder dialogues à 2 → aucun appel, Type2=3 écarté +
+supprimé, bilan nettoyage 3 énumérées/1 au texte) ; suites
+59–87 vertes (70/72 sautés : données terrain absentes).
+
+**Attendu terrain** : paires test2 sélectionnées (M6/M4/Ø4.4
+diameter_profil), chanfreins par la paire diamétrale (deux
+génératrices) si la bascule était le seul obstacle, overalls
+test5 via ligne/tessellation, Ø4.5 test4 sans rafale de
+dialogues, bulle test1 créée (repli centre de vue), et le détail
+`[AddDiameterDimension2/…]` sur les insertions chanfrein refusées
+pour clore le ×2.
