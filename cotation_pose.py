@@ -3057,12 +3057,30 @@ def _chaines_plan92(plan):
             chaines.setdefault(_axe, {"segments": [], "overall": None})["overall"] = _val
         elif _kind in _PROTEGEES92:
             protegees.append(_val)
-    return chaines, protegees
+    profil100 = {"lin": [], "radius": []}  # §100 : section de profilé écartée (§72)
+    for _c in (plan or {}).get("profile_section_dims") or []:
+        if not isinstance(_c, dict):
+            continue
+        _k100 = str(_c.get("kind") or "")
+        _v100 = _c.get("value_mm")
+        if not isinstance(_v100, (int, float)):
+            continue
+        if _k100 == "radius":
+            profil100["radius"].append(float(_v100))
+        elif _k100 in ("overall", "shoulder_pos"):
+            profil100["lin"].append(float(_v100))
+    rayons100 = [float(_c.get("value_mm"))
+                 for _c in (plan or {}).get("dimensions") or []
+                 if isinstance(_c, dict) and _c.get("kind") == "radius"
+                 and isinstance(_c.get("value_mm"), (int, float))]
+    return chaines, protegees, profil100, rayons100
 
 
 def _cibles_suppression92(plan, existantes):
     """Indices (dans `existantes` [[classe, valeur, vue], ...]) des cotes
     linéaires redondantes — règles §92, toutes vues confondues :
+    0. (§100) cote de section de profilé écartée par le planner (§72) —
+       jamais si sa valeur égale un segment/encombrement gardé ;
     1. encombrement d'un axe dont TOUS les segments sont présents ;
     2. somme de tronçons consécutifs (cumulée baseline AutoDimension)
        dont tous les tronçons sont présents ;
@@ -3070,8 +3088,8 @@ def _cibles_suppression92(plan, existantes):
     Jamais : une valeur autonome du planner (protégée), ni l'encombrement
     d'un axe incomplet (il porte la couverture). Tolérances : segment
     ±0,05 mm (pool §85), somme ±0,1 mm. Pure — testable hors COM."""
-    _chaines, _protegees = _chaines_plan92(plan)
-    if not _chaines:
+    _chaines, _protegees, _profil100, _rayons100 = _chaines_plan92(plan)
+    if not _chaines and not _profil100["lin"] and not _profil100["radius"]:
         return []
     _tol_seg, _tol_somme = 0.05, 0.1
     # Affectation gloutonne des segments attendus aux cotes existantes.
@@ -3105,12 +3123,30 @@ def _cibles_suppression92(plan, existantes):
                 return True
         return False
 
+    _valeurs_garde = list(_valeurs_segments) + list(_protegees) + [
+        _ch["overall"] for _ch in _chaines.values() if _ch["overall"] is not None]
+
+    def _valeur_dans(_v, _vals):
+        return any(abs(_v - _p) <= _tol_seg for _p in _vals)
+
     _cibles = []
     for _j, _e in enumerate(existantes):
-        if _j in _pris or not _e or _e[0] != "lin":
+        if _j in _pris or not _e:
+            continue
+        if _e[0] == "radius":  # §100 : rayon de section du profilé (congés)
+            _v = float(_e[1])
+            if _valeur_dans(_v, _profil100["radius"]) \
+                    and not _valeur_dans(_v, _rayons100):
+                _cibles.append(_j)
+            continue
+        if _e[0] != "lin":
             continue
         _v = float(_e[1])
         if _protegee(_v) or _overall_porteur(_v):
+            continue
+        if _valeur_dans(_v, _profil100["lin"]) \
+                and not _valeur_dans(_v, _valeurs_garde):
+            _cibles.append(_j)  # §100 : cote un profilé (section non cotée)
             continue
         _sup = False
         for _axe, _ch in _chaines.items():

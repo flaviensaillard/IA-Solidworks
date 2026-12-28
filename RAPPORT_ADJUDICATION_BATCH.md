@@ -4122,3 +4122,34 @@ mesure la valeur ajoutée d'Alice au-delà du natif.
 
 Tests : section j de `test_pose93` (ordre spike→suppression,
 branchements pose+GUI) ; suites **23/23 vertes**.
+
+---
+
+## §100 — Suppression des cotes de section de profilé (demande utilisateur, cas poutrelle/IPE 1201)
+
+Demande terrain : « supprimer toutes les cotes qui cotent
+un profil (dans ce cas, l'esquisse IPE 1201) » — le natif
+cote tout, y compris la section du profilé, alors que la
+règle métier §72 est de ne coter que sa longueur et les
+usinages (section en bulle).
+
+**Implémentation générique** (aucun nom/valeur en dur) :
+- Le planner (§72) exclut déjà les cotes de section
+  (encombrements des axes de section + rayons/Ø pris sur
+  les faces `is_from_profile_feature`). Il les enregistre
+  désormais dans `plan["profile_section_dims"]`.
+- La suppression §92 gagne une **règle 0** : une cote
+  linéaire (ou un rayon) dont la valeur égale une valeur
+  de section écartée est supprimée — **sauf** si cette
+  valeur égale aussi un segment, un encombrement ou une
+  valeur autonome que le planner garde (garde anti-
+  collision : ex. hauteur de profilé 140 = position 140 →
+  on garde, jamais de trou créé par la suppression).
+- Vaut pour Cotation 1 (natif seul) comme Cotation 2
+  (passe avant/après pose) ; diamètres de section non
+  touchés en v1 (classe « diam » hors suppression).
+
+Tests : section §100 de `test_pose92` (section lin+rayon
+supprimée, collisions lin/rayon gardées) ; suites **23/23**.
+Terrain : poutrelle (esquisse IPE 1201) en Cotation 1 —
+les cotes de section doivent disparaître du plan final.

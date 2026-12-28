@@ -140,4 +140,32 @@ finally:
         os.environ["ALICE_SPIKE_AUTODIM"] = _ancien
 print("défaut spike §92 OK")
 
+# ---------- §100 : cotes de section de profilé ----------
+_PLAN_P100 = {"dimensions": [
+    {"kind": "position", "axis": "X", "value_mm": 30.0},
+    {"kind": "spacing", "axis": "X", "value_mm": 39.0},
+    {"kind": "spacing", "axis": "X", "value_mm": 31.0},
+    {"kind": "overall", "axis": "X", "value_mm": 100.0},
+    {"kind": "radius", "axis": "Z", "value_mm": 5.0},
+], "profile_section_dims": [
+    {"kind": "overall", "axis": "Y", "value_mm": 140.0},
+    {"kind": "overall", "axis": "Z", "value_mm": 60.0},
+    {"kind": "radius", "axis": "Z", "value_mm": 12.0},
+]}
+_ex100 = _lin(30, 39, 31, 140, 60) + [["radius", 12.0, "V1"], ["radius", 5.0, "V1"]]
+_c = cp._cibles_suppression92(_PLAN_P100, _ex100)
+assert _c == [3, 4, 5], _c  # section 140/60 + rayon profilé 12 ; rayon planner (5) gardé
+# collision : valeur de section = valeur d'un segment/encombrement -> gardée
+_PLAN_COL100 = {"dimensions": [
+    {"kind": "position", "axis": "X", "value_mm": 140.0},
+    {"kind": "overall", "axis": "X", "value_mm": 140.0},
+], "profile_section_dims": [{"kind": "overall", "axis": "Y", "value_mm": 140.0}]}
+assert cp._cibles_suppression92(_PLAN_COL100, _lin(140)) == []
+# collision rayon : même rayon au planner et en section -> gardé
+_PLAN_R100 = {"dimensions": [
+    {"kind": "radius", "axis": "Z", "value_mm": 12.0},
+], "profile_section_dims": [{"kind": "radius", "axis": "Z", "value_mm": 12.0}]}
+assert cp._cibles_suppression92(_PLAN_R100, [["radius", 12.0, "V1"]]) == []
+print("profilé §100 OK")
+
 print("test_pose92 OK")

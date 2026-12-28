@@ -1512,6 +1512,7 @@ def build_cotation_plan(data: dict) -> dict:
     # sa longueur (axe du profilé) et les usinages. La designation va
     # dans une bulle (propriete « Description ») posee par cotation_pose.
     _profil72 = None
+    _profile_section_dims100 = []  # §100 : valeurs de section écartées (suppression natif)
     _desig_re72 = re.compile(
         r"(ipn|ipe|hea|heb|upe|upn|uap|bosch|tube|corni[èe]re|profil[ée]?)"
         r"\s*[\d][\dx×X./-]*", re.IGNORECASE)
@@ -1538,6 +1539,14 @@ def build_cotation_plan(data: dict) -> dict:
                 for e72 in _ids72)
 
         _avant72 = len(dimensions)
+        # §100 : valeurs des cotes de section écartées — cotation_pose les
+        # supprime aussi quand elles viennent du natif (AutoDimension cote
+        # tout, y compris la section du profilé : demande utilisateur).
+        _profile_section_dims100 = [d for d in dimensions if (
+            (d.get("kind") == "overall" and d.get("axis") != _axe_loc72)
+            or (d.get("kind") in ("diameter", "diameter_profil", "radius")
+                and _du_profile72(d))
+            or (d.get("kind") == "shoulder_pos" and d.get("axis") != _axe_loc72))]
         dimensions = [d for d in dimensions if not (
             (d.get("kind") == "overall" and d.get("axis") != _axe_loc72)
             or (d.get("kind") in ("diameter", "diameter_profil", "radius")
@@ -1942,6 +1951,11 @@ def build_cotation_plan(data: dict) -> dict:
         "frame": {"sizes_local_mm": {a: round(sizes_local[a], 4) for a in "XYZ"},
                   "model_axes_for_local": {a: order["XYZ".index(a)] for a in "XYZ"}},
         "dimensions": dimensions,
+        "profile_section_dims": [  # §100 : section du profilé non cotée (§72)
+            {"kind": d.get("kind"), "axis": d.get("axis"),
+             "value_mm": d.get("value_mm")}
+            for d in _profile_section_dims100
+            if isinstance(d.get("value_mm"), (int, float))],
         "notes": notes,
     }
 
