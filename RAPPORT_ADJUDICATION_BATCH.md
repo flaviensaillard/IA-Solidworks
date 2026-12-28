@@ -3008,3 +3008,93 @@ ne reçoit plus ni développement ni validation ; toute la
 chaîne lot (extraction → plan → pose → nettoyage §70 →
 analyse) passe par la méthode 2 par défaut. `test_pose71`
 mis à jour (défauts AST = 2) — vert.
+
+## §79 — Audit fabricant du lot régénéré : type de pièce, chanfrein natif, Ø de tournage, pose tôlerie/bulle réparées
+
+**Lot audité** (poussé par l'utilisateur après §77/§78) :
+60 posées / 46 non posées (test1 7/5, test2 10/8, test3 19/0,
+test4 17/21, test5 7/12 — les sources `*_cotation_src.json`
+retirées du dépôt par l'utilisateur). Lecture « fabricant »
+des 5 PNG + journaux + findings. Griefs confirmés un à un :
+
+- **test5 tôlerie « rien ne va »** : cause racine = mon oubli
+  §77 — les kinds `sheet_flange`/`sheet_note` n'existaient pas
+  dans le dispatch de pose (« type de cote inconnu » ×5 au
+  journal). Le plan §77 était mort-né côté pose. Corrigé :
+  `sheet_flange` branché sur le générique à points directs ;
+  `sheet_note` créée au centre de la plus grande vue.
+- **test1 « profilé toujours coté ; manque des cotes »** : le
+  « 17 » sur la coupe = position des trous Ø24 **du profilé**
+  (fourni percé, `is_from_profile_feature`) ajoutée par
+  l'extension §77 des positions. Règle §79 : en type profilé,
+  ces groupes n'ont ni Ø (§72) ni positions. Restent : Ø30 et
+  ses positions en sélection impossible (inchangé, cause
+  terrain non résolue en sandbox) ; bulle : le garde-fou §77
+  refusait proprement mais ne plaçait rien — mode
+  `centre_vue` §79 : vue activée + **zoomée sur son contour**
+  avant `InsertNote` (note créée au centre écran, visible par
+  construction ; relecture informative seulement).
+- **test2** : « ØØ4,4 »/« ØØ10 » sur le PNG = texte_all
+  « Øvaleur » + <MOD-DIAM> SolidWorks ; retiré par
+  `_texte_all_nettoye` (Ø pur == valeur attendue → SW affiche
+  seul). « 15 » muet = l'encombrement radial couvrant le Ø15
+  (§64) : en **tournage**, les overalls radiales égales au Ø
+  portent maintenant « Ø15 » explicite (texte_all, label) —
+  « 20 · Ø15 · Ø15 ». Chanfrein Ø7.6×45° refusé 2× (valeur
+  relue 8,80 sur les points d'embouchure) : §79 tente d'abord
+  la **vraie cote de chanfrein native**
+  (`IModelDocExtension.AddSpecificDimension`, type
+  swChamferDimension=10 : arête du chanfrein + arête d'entrée
+  sélectionnées, relecture SystemValue vs jambe axiale/
+  radiale/Ø embouchure) — repli historique sinon. Demande
+  utilisateur appliquée à tous les chanfreins (test2, test4
+  C1/C2 concernés). Doublon « 2 »/« 2 » inter-vues : deux
+  cotes légitimes de même valeur (tronçons Ø6 L2 et Ø4.4 int.
+  L2) — pas un doublon technique.
+- **test4 « rien ne va »** : « Ø4,5 A TRAVERS TOUT » ×2
+  superposés, textes « Ø8 » empilés (8 rainures, parasites Ø
+  non retirés), chanfreins C1/C2 et hors-tout absents. Le
+  nettoyage traversant ne couvrait que les parties de texte
+  1..4 : étendu à **0..7** + repli : si l'appel natif nettoyé
+  garde « traversant » ou n'est plus qu'un « R… » (trou
+  tronqué au bord : SW formate « R5 A TRAVERS TOUT »), l'appel
+  est supprimé et la cote Ø classique est posée à la place.
+- **PNG tronqués à droite (test2/4/5)** : contenu jusqu'au
+  bord (marge 0, ratio 3000×2410 ≠ A3) — le dézoom ×2 de §76
+  ne suffit plus quand la fenêtre part très zoomée (5:1).
+  §79 : dézoom ×3 crans + surcapture ×2 (6000 px), tests
+  74/75 mis à jour.
+- **Nettoyage §70** : toujours 0 suppression — vérifié :
+  **aucun doublon exact désigné** sur les 5 plans du lot (ni
+  le précédent). L'analyseur est pertinent sur les manquants
+  (l'utilisateur le constate aussi) mais nos propres plans ne
+  contiennent structurellement pas de doublon exact : la pose
+  essaie plusieurs vues pour UNE cote et s'arrête au premier
+  succès. Les « doublons » visibles sont des cotes légitimes
+  de même valeur (rainures répétées test4, tronçons test2).
+  Le nettoyage ne se déclenchera que sur un vrai doublon
+  exact (ex. plan pré-coté à la main puis relancé) — ne pas
+  l'étendre aux valeurs répétées serait une erreur (il
+  supprimerait des cotes légitimes).
+
+**Type de pièce (§79, demande utilisateur)** : `type_piece`
+calculé dans le plan — tôlerie (features SketchBend/OneBend)
+> profilé (is_weldment + profile_names) > tournage (§57
+révolution) > prismatique (défaut) — exposé dans le résumé
+(« Type de pièce : … ») et branché sur les règles : positions
+de profilé exclues, Ø d'encombrement en tournage. test4 sort
+« tournage » (base Ø100 + bossage de révolution) — étiquette
+sans effet de bord (ses overalls ne sont pas marquées).
+
+**Vérification** : `tests/test_pose79.py` (types + règles sur
+plans si sources présentes, double Ø, nettoyage 0..7,
+dispatch, bulle centre_vue simulée, chanfrein natif simulé
+succès/refus) ; test77 gardé sur sources absentes ; tests
+59/74/75 adaptés (label « Ø15 », dézoom ×3, capture 6000) ;
+suites 59-62/69/71/73/74/75/77/79 vertes avec et sans sources.
+Restes assumés : sélection impossible Ø30/positions test1 et
+positions test4 (pose COM, diagnostic terrain inchangé) ;
+lisibilité des textes superposés test4 (placement automatique
+SolidWorks, hors portée sandbox) ; profondeurs M6/M4 toujours
+dépendantes des thread_length en sélection impossible en
+coupe sur test2.

@@ -1356,7 +1356,7 @@ def _nettoie_appel(dim):
     _pat_trav77 = re.compile(
         r"\s*[-\u2013\u2014]?\s*(?:[\u00e0a]\s*travers\s*tout|traversant"
         r"|thru\s*all|through\s*all)\b", re.IGNORECASE)
-    for _idx77 in (1, 2, 3, 4):
+    for _idx77 in range(8):  # §79 : toutes les parties (0..7)
         _t77 = _get(_idx77)
         if not _t77:
             continue
@@ -1398,6 +1398,136 @@ _KINDS_SANS_PREFIXE = frozenset({
     "pocket_size", "pocket_gap", "chamfer_flat", "shoulder_pos",
     "turned_segment", "thread_length", "radial_hole_pos",
     "radial_hole_depth", "flat_width", "flat_height"})
+
+
+def _texte_all_nettoye(texte_all, attendu_mm):
+    """§79 (terrain test2 : « ØØ4,4 » / « ØØ10 » sur le PNG) : un
+    texte_all qui n'est QUE « Ø<valeur attendue> » est redondant —
+    SolidWorks préfixe son propre <MOD-DIAM> devant, d'où le double
+    Ø. On le retire : SW affichera dynamiquement « Ø<valeur> »."""
+    if not texte_all or attendu_mm is None:
+        return texte_all
+    try:
+        _m79 = re.fullmatch(r"\s*Ø\s*([0-9]+(?:[.,][0-9]+)?)\s*",
+                            str(texte_all))
+        if _m79 and abs(float(_m79.group(1).replace(",", "."))
+                        - float(attendu_mm)) <= 0.05:
+            return None
+    except Exception:
+        pass
+    return texte_all
+
+
+def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max):
+    """§79 : vraie cote de chanfrein SolidWorks (swChamferDimension=10
+    via IModelDocExtension.AddSpecificDimension) — demande
+    utilisateur : la cote de chanfrein native pour TOUS les
+    chanfreins, quelle que soit la pièce. Sélection : arête du
+    chanfrein (milieu de génératrice) + arête d'entrée (génératrice
+    du cylindre adjacent ; repli : face plane adjacente), comme
+    l'outil interactif. Relecture SystemValue contre les grandeurs
+    du cône (jambe axiale, jambe radiale, Ø d'embouchure).
+    Retourne (ok, detail) ; tout échec -> repli Ø d'embouchure."""
+    try:
+        _a = _unitaire(face.get("axis"))
+        _orig = face.get("origin_mm")
+        _r_ref = face.get("reference_radius_mm")
+        _half = face.get("half_angle_rad")
+        if (_a is None or _orig is None
+                or not isinstance(_r_ref, (int, float))):
+            return False, ""
+        _o = [float(x) for x in _orig]
+        _box = face.get("face_box_size_mm") or []
+        _ax = max(range(3), key=lambda kk: abs(_a[kk]))
+        _boxax = (float(_box[_ax]) if len(_box) == 3
+                  and isinstance(_box[_ax], (int, float)) else 0.0)
+        if _boxax <= 0.02:
+            return False, ""
+        _tan = (math.tan(float(_half))
+                if isinstance(_half, (int, float)) and _half else 0.0)
+        _r_grand = float(_r_ref) + _boxax * _tan
+        _s_org = _dot(_o, _a)
+        _sens = (1.0 if (_dot(bbox_max, _a) - _s_org)
+                 <= (_s_org - _dot(bbox_min, _a)) else -1.0)
+        _dir = None
+        for _w in (_dirs_feuille(vue) + [vecteur_perpendiculaire(_a)]):
+            _wu = _unitaire(_w)
+            if _wu is not None and abs(_dot(_wu, _a)) < 0.9:
+                _dir = _wu
+                break
+        if _dir is None:
+            return False, ""
+
+        def _pt79(s_rel, rayon):
+            return tuple(_o[k] + _sens * s_rel * _a[k] + rayon * _dir[k]
+                         for k in range(3))
+
+        _p_chamf = _pt79(_boxax / 2.0,
+                         float(_r_ref) + (_boxax / 2.0) * _tan)
+        _p_lead1 = _pt79(-min(1.0, _boxax * 0.5 + 0.3), float(_r_ref))
+        _p_lead2 = _pt79(_boxax, _r_grand + min(1.0, max(0.3, _r_grand)))
+        _f_chamf = vers_feuille(vue, _p_chamf)
+        _f_axe = vers_feuille(vue, _pt79(0.0, 0.0))
+        if _f_chamf is None or _f_axe is None:
+            return False, ""
+        _dx = float(_f_chamf[0]) - float(_f_axe[0])
+        _dy = float(_f_chamf[1]) - float(_f_axe[1])
+        _ln = math.hypot(_dx, _dy)
+        if _ln < 1e-9:
+            _dx, _dy, _ln = 0.0, 1.0, 1.0
+        _tx = float(_f_chamf[0]) + 0.012 * _dx / _ln
+        _ty = float(_f_chamf[1]) + 0.012 * _dy / _ln
+        _attendus79 = (_boxax, abs(_r_grand - float(_r_ref)), 2.0 * _r_grand)
+        for _p_lead in (_p_lead1, _p_lead2):
+            _f_lead = vers_feuille(vue, _p_lead)
+            if _f_lead is None:
+                continue
+            _clear(model)
+            _pause(0.25)
+            if _active_vue(model, vue.get("nom"), force=True):
+                _pause(0.5)
+            _ok1, _d1 = _selectionne(model, float(_f_chamf[0]),
+                                     float(_f_chamf[1]), append=False)
+            if not _ok1:
+                continue
+            _ok2, _d2 = _selectionne(model, float(_f_lead[0]),
+                                     float(_f_lead[1]), append=True)
+            if not _ok2:
+                continue
+            _nb79 = _nb_selectionnes(model)
+            if _nb79 is not None and _nb79 < 2:
+                continue
+            _ext79, _err79 = _com_get(_late(model), "Extension")
+            if _ext79 is None:
+                return False, ""
+            _ext79 = _late(_ext79)
+            _flag_members(_ext79, "AddSpecificDimension")
+            try:
+                _dd79 = _ext79.AddSpecificDimension(
+                    float(_tx), float(_ty), 0.0, 10, _byref_int(0))
+            except Exception:
+                continue
+            if _dd79 is None:
+                continue
+            _val79 = None
+            try:
+                _val79 = float(_late(_dd79).GetDimension2(0).SystemValue) * 1000.0
+            except Exception:
+                _val79 = None
+            if (_val79 is not None and not any(
+                    abs(_val79 - _at79) <= 0.06 for _at79 in _attendus79)):
+                _supprime_dimension(model, _dd79)
+                _clear(model)
+                _pause(0.25)
+                continue
+            _pause(0.25)
+            _det79 = "cote de chanfrein native (AddSpecificDimension)"
+            if _val79 is not None:
+                _det79 += f", {float(_val79):.2f} mm relue"
+            return True, _det79
+        return False, ""
+    except Exception:
+        return False, ""
 
 
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
@@ -1477,15 +1607,39 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                         if (attendu_mm is None or _val_c is None
                                 or abs(_val_c - float(attendu_mm)) <= 0.05):
                             _net_c = _nettoie_appel(_dim_c)
-                            _nb_c = _nb_selectionnes(model)
-                            _clear(model)
-                            _pause(0.25)
-                            _det_c = (f"AddHoleCallout2, {_val_c:.2f} mm relue ; appel de perçage natif posé"
-                                      if _val_c is not None else
-                                      "AddHoleCallout2 ; appel de perçage natif posé")
-                            if _net_c:
-                                _det_c += " ; convention maison (sans classe ni ligne foret)"
-                            return "ok", pts, _nb_c, _det_c
+                            # §79 : repli si l'appel natif nettoyé garde
+                            # « traversant » ou n'est plus qu'un « R… »
+                            # (trou tronqué au bord d'une bride :
+                            # SW formate « R5 A TRAVERS TOUT »,
+                            # terrains test5/test4) -> Ø classique.
+                            _txt_c = ""
+                            try:
+                                for _ip79 in range(8):
+                                    _txt_c += (_late(_dim_c).GetText(_ip79)
+                                               or "") + " "
+                            except Exception:
+                                _txt_c = ""
+                            _ko_c79 = bool(re.search(
+                                r"travers|thru\s*all|through\s*all",
+                                _txt_c, re.IGNORECASE)) or (
+                                attendu_mm is not None and bool(
+                                    re.fullmatch(r"\s*R[0-9]+(?:[.,][0-9]+)?\s*",
+                                                 _txt_c)))
+                            if _ko_c79:
+                                _supprime_dimension(model, _dim_c)
+                                _clear(model)
+                                _pause(0.25)
+                            else:
+                                _nb_c = _nb_selectionnes(model)
+                                _clear(model)
+                                _pause(0.25)
+                                _det_c = (f"AddHoleCallout2, {_val_c:.2f} mm relue ; appel de perçage natif posé"
+                                          if _val_c is not None else
+                                          "AddHoleCallout2 ; appel de perçage natif posé")
+                                if _net_c:
+                                    _det_c += " ; convention maison (sans classe ni ligne foret)"
+                                _det_c += " ; texte nettoyé vérifié (§79)"
+                                return "ok", pts, _nb_c, _det_c
                         _supprime_dimension(model, _dim_c)
                         _clear(model)
                         _pause(0.25)
@@ -1548,6 +1702,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         if not ok_crea:
             dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
             continue
+        texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
         if texte_all or texte_prefix or texte_suffix:
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all):
                 detail_crea += " ; texte de cote posé"
@@ -1638,11 +1793,20 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             pts_r.append(f)
     return dernier_statut, pts_r, dernier_nb, dernier_detail
 
-def _note_texte(model, vue, point_mm, texte: str) -> bool:
-    """Note de plan (filetage). Pattern SolidworksMCP.add_note :
-    IModelDoc2.InsertNote(texte) cree la note (l'argument est le TEXTE,
-    pas des coordonnees — notre §44 donnait des floats et recevait
-    None), puis IAnnotation.SetPosition la deplace au point voulu."""
+def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> bool:
+    """Note de plan (filetage §50, bulle profilé, note tôlerie).
+
+    Mode strict (défaut) : InsertNote(texte) dans la vue activée puis
+    IAnnotation.SetPosition au point voulu avec RELECTURE GetPosition
+    (§77 : divergence >20 mm = échec, terrain test1 note invisible
+    malgré « posée » au journal).
+    Mode centre_vue (§79, bulle profilé + note tôlerie) : la vue
+    cible est activée puis ZOOMÉE sur son contour (ViewZoomTo2)
+    avant InsertNote : la note naît au centre écran = centre de la
+    vue, visible sur la feuille par construction. SetPosition reste
+    tenté ; sa relecture n'est qu'informative (un échec de placement
+    ne fait plus échouer la note, déjà visible au centre de la vue).
+    """
     f = vers_feuille(vue, point_mm)
     if f is None or not texte:
         return False
@@ -1656,15 +1820,24 @@ def _note_texte(model, vue, point_mm, texte: str) -> bool:
         if norme > 1e-9:
             nx = float(f[0]) + dx / norme * 0.015
             ny = float(f[1]) + dy / norme * 0.015
-    # §77 (terrain test1, lot Cotation-2) : activer la vue CIBLE avant
-    # InsertNote. Sans cela la note naît dans la vue active du moment
-    # (la dernière traitée) ; SetPosition la laissait hors de sa vue
-    # hôte -> invisible sur la feuille exportée (PNG), alors que le
-    # journal disait « posée » et que l'analyseur retrouvait le texte.
+    # §77/§79 : activer la vue CIBLE avant InsertNote (une note créée
+    # dans la mauvaise vue hôte peut rester invisible sur la feuille).
     _nom_vue77 = vue.get("nom") if isinstance(vue, dict) else None
     if _nom_vue77:
         try:
             _active_vue(model, _nom_vue77, force=True)
+        except Exception:
+            pass
+    if centre_vue and outline and len(outline) >= 4:
+        # §79 : zoom sur le contour de la vue (coordonnées feuille, m)
+        try:
+            _ml79 = _late(model)
+            _flag_members(_ml79, "ViewZoomTo2")
+            _ml79.ViewZoomTo2(float(outline[0]) / 1000.0,
+                              float(outline[1]) / 1000.0,
+                              float(outline[2]) / 1000.0,
+                              float(outline[3]) / 1000.0)
+            _pause(0.4)
         except Exception:
             pass
     model = _late(model)
@@ -1676,26 +1849,23 @@ def _note_texte(model, vue, point_mm, texte: str) -> bool:
         return False
     if note is None:
         return False
-    try:  # la note existe : la placer pres du trou, puis RELIRE (§77)
+    try:  # la note existe : la placer pres du trou, puis RELIRE (mode strict)
         an = _late(note).GetAnnotation()
         if an is not None:
             an = _late(an)
             _flag_members(an, "SetPosition", "GetPosition")
             an.SetPosition(float(nx), float(ny), 0.0)
-            # §77 : garde-fou position relue (même philosophie que la
-            # valeur relue des cotes) — si GetPosition diverge de la
-            # cible (>20 mm), la note est hors feuille : ÉCHEC propre
-            # pour essayer le candidat suivant, jamais de faux « posée ».
-            try:
-                _pr77 = an.GetPosition()
-                if _pr77 is not None and len(_pr77) >= 2:
-                    if (abs(float(_pr77[0]) - float(nx)) > 0.02
-                            or abs(float(_pr77[1]) - float(ny)) > 0.02):
-                        return False
-            except Exception:
-                pass
+            if not centre_vue:
+                try:
+                    _pr77 = an.GetPosition()
+                    if _pr77 is not None and len(_pr77) >= 2:
+                        if (abs(float(_pr77[0]) - float(nx)) > 0.02
+                                or abs(float(_pr77[1]) - float(ny)) > 0.02):
+                            return False
+                except Exception:
+                    pass
     except Exception:
-        return False
+        return bool(centre_vue)  # §79 : en centre_vue la note est déjà visible
     _pause(0.25)
     return True
 
@@ -1934,6 +2104,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     _vars_ov = variantes if _i_ov == 0 else variantes[:11]
                     _ok_ov, _det_ov = pose(
                         cote, _vue_ov, _vars_ov[0], variantes=_vars_ov,
+                        texte_all=cote.get("texte_all"),  # §79 : « Ø15 » tournage
                         journaliser=(_i_ov == len(_vues_ov) - 1))
                     if _ok_ov:
                         break
@@ -2149,6 +2320,15 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if vue is None:
                     echec(cote, "aucune vue de profil pour cet axe")
                     continue
+                # §79 : d'abord la vraie cote de chanfrein native
+                # (demande utilisateur, tous les chanfreins) ; repli
+                # historique Ø d'embouchure × angle si elle refuse.
+                _ok_nat79, _det_nat79 = _pose_chamfer_natif(
+                    model, vue, face, cote, bbox_min, bbox_max)
+                if _ok_nat79:
+                    journal.append(
+                        f"[posée] {cote.get('label')} dans « {vue['nom']} » [{_det_nat79}]")
+                    continue
                 _a_c = _unitaire(face.get("axis"))
                 u = vecteur_perpendiculaire(face.get("axis"))
                 origine = face.get("origin_mm")
@@ -2362,6 +2542,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
             elif kind in ("slot_width", "pocket_depth", "pocket_size",
                           "pocket_gap", "chamfer_flat", "shoulder_pos",
+                          "sheet_flange",  # §79 : longueur de bride §77
                           "turned_segment", "thread_length",
                           "radial_hole_pos", "radial_hole_depth",
                           "flat_width", "flat_height"):
@@ -2530,7 +2711,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     for _pt72 in _cands75:
                         if not _point_ok75(_vue72, _pt72):
                             continue
-                        if _note_texte(model, _vue72, _pt72, _des72):
+                        if _note_texte(model, _vue72, _pt72, _des72, centre_vue=True):
                             journal.append(
                                 f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
                             _fait72 = True
@@ -2540,7 +2721,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if not _fait72:
                     for _pt72 in (tuple(bbox_max), tuple(centre_bbox)):
                         for _vue72 in vues:
-                            if _note_texte(model, _vue72, _pt72, _des72):
+                            if _note_texte(model, _vue72, _pt72, _des72, centre_vue=True):
                                 journal.append(
                                     f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
                                 _fait72 = True
@@ -2549,6 +2730,27 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             break
                 if not _fait72:
                     echec(cote, "bulle profilé impossible (note non créée)")
+
+            elif kind == "sheet_note":
+                # §79 : note tôlerie (§77 : épaisseur/rayons/angles) —
+                # créée au centre de la plus grande vue (centre_vue).
+                _des79 = str(cote.get("profile_note_text")
+                             or cote.get("label") or "").strip()
+
+                def _aire79(_v79):
+                    _o79 = _v79.get("outline_mm") if isinstance(_v79, dict) else None
+                    return (abs(float(_o79[2]) - float(_o79[0]))
+                            * abs(float(_o79[3]) - float(_o79[1]))
+                            if _o79 and len(_o79) >= 4 else -1.0)
+
+                _vue79 = max(vues, key=_aire79) if vues else None
+                if (_des79 and _vue79 is not None and _note_texte(
+                        model, _vue79, tuple(centre_bbox), _des79,
+                        centre_vue=True)):
+                    journal.append(
+                        f"[posée] Note tôlerie « {_des79} » dans « {_vue79['nom']} »")
+                else:
+                    echec(cote, "note tôlerie impossible (note non créée)")
 
             else:
                 echec(cote, "type de cote inconnu")

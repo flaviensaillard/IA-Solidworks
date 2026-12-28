@@ -93,13 +93,16 @@ def _zoom_feuille(doc) -> bool:
                     continue
     # §76 : SaveBMP rend la vue fenêtre ancrée en haut à gauche (terrain
     # §75 : feuille cadree puis tronquée à droite/en bas au format bitmap).
-    # On dézoome donc de deux crans : la feuille tient ENTIÈRE dans la
-    # capture, le recadrage exact sur son cadre se fait ensuite dans
-    # l'image (_finalise_png) — insensible à la fenêtre SolidWorks.
+    # On dézoome donc : la feuille tient ENTIÈRE dans la capture, le
+    # recadrage exact sur son cadre se fait ensuite dans l'image
+    # (_finalise_png) — insensible à la fenêtre SolidWorks.
+    # §79 : TROIS crans (lot Cotation-2 : test2/4/5 tronqués à droite,
+    # marge 0, ratio 3000x2410 — deux crans ne suffisaient plus quand
+    # la fenêtre partait très zoomée, ex. échelle 5:1).
     for _nom_out in ("ViewZoomout", "ViewZoomOut"):
         _fn_out = getattr(doc, _nom_out, None)
         if callable(_fn_out):
-            for _i_out in range(2):
+            for _i_out in range(3):
                 try:
                     _fn_out()
                 except Exception:
@@ -196,7 +199,9 @@ def _exporte_plan(sw, chemin: Path, cote_long: int, journal: list) -> bool:
         _zoom_feuille(doc)
         # §76 : capture surdimensionnée (feuille dézoomée dans la fenêtre),
         # recadrage sur le cadre + côté long cible dans l'image.
-        capture_long = int(round(int(cote_long) * 5.0 / 3.0))
+        # §79 : surcapture x2 (au lieu de x5/3) — compense le dézoom
+        # supplémentaire, le recadrage garde une définition pleine.
+        capture_long = int(round(int(cote_long) * 2.0))
         largeur, hauteur = _dims_depuis_outline(_outline_feuille(doc), capture_long)
         cp._flag_members(doc, "SaveBMP")
         ok_bmp = bool(doc.SaveBMP(str(bmp), int(largeur), int(hauteur)))

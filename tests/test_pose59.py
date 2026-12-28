@@ -138,8 +138,9 @@ par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
 
-assert par['15'][0][1] == "Vue de mise en plan2" or par['15'][1][1] == "Vue de mise en plan2", par['15']
-assert any(v == "Vue en coupe A-A" for (_mt, v) in par['15']), par['15']
+# §79 : les overalls radiales de tournage portent « Ø15 » (label + texte_all)
+assert par['Ø15'][0][1] == "Vue de mise en plan2" or par['Ø15'][1][1] == "Vue de mise en plan2", par['Ø15']
+assert any(v == "Vue en coupe A-A" for (_mt, v) in par['Ø15']), par['Ø15']
 assert par['M6x1.0 (prof. 3)'][0][1] == "Vue de mise en plan2", par  # §72 : format 3 déc. tronquées
 assert par['M4x0.7 prof. 8'][0][1] == "Vue en coupe A-A", par
 assert par['M4x0.7 prof. 8'][1][1] == "Vue en coupe A-A", par  # longueur §61

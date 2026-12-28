@@ -73,9 +73,9 @@ if _pil:
         doc = FakeDoc75()
         ok = ep._exporte_plan(FakeSW75(doc), plan, 3000, [])
         assert ok, doc.appels
-        # §76 : dézoom x2 après le cadrage feuille, puis redraw, puis capture
-        assert doc.appels == ["sheet", "out", "out", "redraw", "bmp"], doc.appels
-        print("export : ViewZoomToSheet -> ViewZoomout x2 -> GraphicsRedraw2 -> SaveBMP OK")
+        # §76/§79 : dézoom x3 après le cadrage feuille, puis redraw, puis capture
+        assert doc.appels == ["sheet", "out", "out", "out", "redraw", "bmp"], doc.appels
+        print("export : ViewZoomToSheet -> ViewZoomout x3 -> GraphicsRedraw2 -> SaveBMP OK")
 else:
     print("PIL absent : zoom export sauté")
 

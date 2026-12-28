@@ -11,7 +11,8 @@
    sur le PNG — SetPosition sans effet dans la mauvaise vue) ;
 4) analyseur : plus de HOLE_POSITION_MISSING/DIM_VALUE_MISMATCH pour
    les groupes de plis du test5 terrain.
-Données : Cotation-2/ du dépôt (skip propre si absent).
+Données : Cotation-2/ du dépôt (skip propre des parties plan si les
+*_cotation_src.json — retirés du dépôt par l'utilisateur — absents).
 """
 import json
 import os
@@ -22,6 +23,9 @@ sys.path.insert(0, _RAC)
 if not os.path.isdir(os.path.join(_RAC, "Cotation-2")):
     print("test_pose77 sauté : données terrain Cotation-2/ absentes du dépôt")
     sys.exit(0)
+_SRC_OK = all(os.path.isfile(os.path.join(
+    _RAC, "Cotation-2", f"pièce test {i}_cotation_src.json"))
+    for i in (2, 5))
 
 import cotation_plan as cplan
 import cotation_pose as cp
@@ -33,58 +37,61 @@ def charge_src(stem):
         return json.load(f)
 
 
-# ---------- 1) plan tôlerie test5 ----------
-src5 = charge_src("pièce test 5")
-plan5 = cplan.build_cotation_plan(src5)
-dims5 = plan5["dimensions"]
+if _SRC_OK:
+    # ---------- 1) plan tôlerie test5 ----------
+    src5 = charge_src("pièce test 5")
+    plan5 = cplan.build_cotation_plan(src5)
+    dims5 = plan5["dimensions"]
 
-notes_t = [d for d in dims5 if d["kind"] == "sheet_note"]
-assert len(notes_t) == 1, notes_t
-assert notes_t[0]["label"].startswith("Tôlerie ép. 3"), notes_t[0]["label"]
-assert "R3" in notes_t[0]["label"] and "90°" in notes_t[0]["label"], notes_t[0]["label"]
+    notes_t = [d for d in dims5 if d["kind"] == "sheet_note"]
+    assert len(notes_t) == 1, notes_t
+    assert notes_t[0]["label"].startswith("Tôlerie ép. 3"), notes_t[0]["label"]
+    assert "R3" in notes_t[0]["label"] and "90°" in notes_t[0]["label"], notes_t[0]["label"]
 
-brides5 = sorted(round(float(d["value_mm"]), 2) for d in dims5
-                 if d["kind"] == "sheet_flange")
-assert brides5 == [13.74, 42.91, 63.42, 77.18], brides5  # tangente -> bord libre
+    brides5 = sorted(round(float(d["value_mm"]), 2) for d in dims5
+                     if d["kind"] == "sheet_flange")
+    assert brides5 == [13.74, 42.91, 63.42, 77.18], brides5  # tangente -> bord libre
 
-# aucune position/espacement sur des faces de pli uniquement
-faces5 = {}
-mg5 = src5["model_geometry_evidence"]
-for cle in ("cylindrical_faces", "planar_faces", "conical_faces", "toroidal_faces"):
-    for f in mg5.get(cle) or []:
-        faces5[f.get("face_id")] = f
-
-
-def _est_pli(f):
-    t = str((f or {}).get("source_feature_type") or "")
-    n = str((f or {}).get("source_feature_name") or "").lower()
-    return t in ("SketchBend", "OneBend", "BreakCorner") or "pli" in n
+    # aucune position/espacement sur des faces de pli uniquement
+    faces5 = {}
+    mg5 = src5["model_geometry_evidence"]
+    for cle in ("cylindrical_faces", "planar_faces", "conical_faces", "toroidal_faces"):
+        for f in mg5.get(cle) or []:
+            faces5[f.get("face_id")] = f
 
 
-for d in dims5:
-    if d["kind"] in ("position", "spacing"):
-        ids = d.get("entities") or []
-        assert not (ids and all(_est_pli(faces5.get(i)) for i in ids)), d
-
-# les trous Ø10 sur brides ont leurs positions (groupes d'axe X, §77)
-pos5 = [d for d in dims5 if d["kind"] in ("position", "spacing")]
-assert pos5, "positions des Ø10 absentes du plan test5"
-diams5 = sorted({round(float(d["value_mm"]), 3) for d in dims5
-                 if d["kind"] in ("diameter", "diameter_profil")})
-assert diams5 == [10.0], diams5
-print("tôlerie §77 : note ép/R/angles, brides", brides5, ", positions Ø10 OK")
+    def _est_pli(f):
+        t = str((f or {}).get("source_feature_type") or "")
+        n = str((f or {}).get("source_feature_name") or "").lower()
+        return t in ("SketchBend", "OneBend", "BreakCorner") or "pli" in n
 
 
-# ---------- 2) traversant : aucun label, filetage borgne inchangé ----------
-for d in dims5:
-    assert "travers" not in str(d.get("label") or "").lower(), d
-src2 = charge_src("pièce test 2")
-plan2 = cplan.build_cotation_plan(src2)
-thr2 = [d for d in plan2["dimensions"] if d["kind"] == "thread"]
-assert thr2 and all(d.get("depth_mm") for d in thr2), thr2  # M6/M4 borgnes conservés
-assert any(d["kind"] == "thread_length" for d in plan2["dimensions"]), \
-    "longueur M6 borgne retirée à tort"
-print("traversant §77 : labels propres, threads borgnes inchangés OK")
+    for d in dims5:
+        if d["kind"] in ("position", "spacing"):
+            ids = d.get("entities") or []
+            assert not (ids and all(_est_pli(faces5.get(i)) for i in ids)), d
+
+    # les trous Ø10 sur brides ont leurs positions (groupes d'axe X, §77)
+    pos5 = [d for d in dims5 if d["kind"] in ("position", "spacing")]
+    assert pos5, "positions des Ø10 absentes du plan test5"
+    diams5 = sorted({round(float(d["value_mm"]), 3) for d in dims5
+                     if d["kind"] in ("diameter", "diameter_profil")})
+    assert diams5 == [10.0], diams5
+    print("tôlerie §77 : note ép/R/angles, brides", brides5, ", positions Ø10 OK")
+
+
+    # ---------- 2) traversant : aucun label, filetage borgne inchangé ----------
+    for d in dims5:
+        assert "travers" not in str(d.get("label") or "").lower(), d
+    src2 = charge_src("pièce test 2")
+    plan2 = cplan.build_cotation_plan(src2)
+    thr2 = [d for d in plan2["dimensions"] if d["kind"] == "thread"]
+    assert thr2 and all(d.get("depth_mm") for d in thr2), thr2  # M6/M4 borgnes conservés
+    assert any(d["kind"] == "thread_length" for d in plan2["dimensions"]), \
+        "longueur M6 borgne retirée à tort"
+    print("traversant §77 : labels propres, threads borgnes inchangés OK")
+else:
+    print("test_pose77 : parties plan sautées (sources absentes du dépôt)")
 
 
 # ---------- 3) nettoyage des appels natifs « A TRAVERS TOUT » ----------

@@ -217,6 +217,18 @@ def build_cotation_plan(data: dict) -> dict:
                 _axe57 = _e57
                 _pt57 = _groupe57["point"]
 
+    # --- §79 : type de pièce (demande utilisateur) ------------------------
+    # tôlerie (features de pli) > profilé (mécano-soudé + profilés
+    # standards) > tournage (révolution §57) > prismatique (fraisage).
+    # Exposé dans le plan et le résumé ; les règles propres à chaque
+    # type y référencent (positions de profilé, Ø d'encombrement...).
+    _type_piece79 = (
+        "tôlerie" if any(str(f.get("source_feature_type") or "")
+                         in ("SketchBend", "OneBend") for f in cylindres)
+        else "profilé" if (mg.get("is_weldment") and mg.get("profile_names"))
+        else "tournage" if _tourne57
+        else "prismatique")
+
     def _dist_pt_axe57(pt) -> float:
         if not _tourne57:
             return 1e18
@@ -509,6 +521,14 @@ def build_cotation_plan(data: dict) -> dict:
     _pos77 = [g for g in groupes
               if not all(_est_conge_cylindre(f) for f in g["faces"])
               and not any(g is _rg for _rg in _radial57)]
+    if _type_piece79 == "profilé":
+        # §79 : les trous venus du profilé standard (fournis percés par
+        # le fournisseur) ne sont pas cotés — ni Ø (§72) ni positions
+        # (terrain test1 : le « 17 » sur la coupe donnait l'impression
+        # d'une section de profilé cotée). Les usinages (rainure, Ø)
+        # gardent leurs positions.
+        _pos77 = [g for g in _pos77
+                  if not all(f.get("is_from_profile_feature") for f in g["faces"])]
     for _axe_g77 in ("Z", "X", "Y"):
         _gs77 = [g for g in _pos77 if g["axe_local"] == _axe_g77
                  and not (_axe_g77 != "Z" and _tourne57
@@ -1128,9 +1148,28 @@ def build_cotation_plan(data: dict) -> dict:
                     if _couvre_ext57:
                         break
                 if _couvre_ext57:
-                    notes.append(
-                        f"Ø{_fmt_cote(_dval57)} couvert par l'encombrement "
-                        f"perpendiculaire (anti-surcotation §64) : pas de Ø séparé.")
+                    if _tourne57:
+                        # §79 (terrain test2) : en tournage, l'encombrement
+                        # radial qui couvre le Ø doit PORTER le « Ø »
+                        # (un « 15 » muet se lit comme une largeur ;
+                        # l'utilisateur réclame « Ø15 » explicite).
+                        for _ov79 in dimensions:
+                            # Axes RADIAUX seulement (jamais l'axial,
+                            # qui peut valoir 15 en longueur par hasard).
+                            if (_ov79.get("kind") == "overall"
+                                    and _ov79.get("axis") != local_of_model[_A]
+                                    and abs(float(_ov79.get("value_mm") or -1)
+                                            - float(_dval57)) <= 0.01):
+                                _ov79["texte_all"] = f"Ø{_fmt_cote(_dval57)}"
+                                _ov79["label"] = f"Ø{_fmt_cote(_dval57)}"
+                        notes.append(
+                            f"Ø{_fmt_cote(_dval57)} porté par l'encombrement "
+                            f"radial coté Ø{_fmt_cote(_dval57)} (§79 tournage, "
+                            f"anti-surcotation §64 conservée).")
+                    else:
+                        notes.append(
+                            f"Ø{_fmt_cote(_dval57)} couvert par l'encombrement "
+                            f"perpendiculaire (anti-surcotation §64) : pas de Ø séparé.")
                     continue
             # Stations aux extrémités d'abord (coins sélectionnables
             # en vue de profil ; à mi-silhouette, aucun sommet — §59).
@@ -1808,6 +1847,7 @@ def build_cotation_plan(data: dict) -> dict:
 
     return {
         "schema": SCHEMA,
+        "type_piece": _type_piece79,
         "source_drawing": data.get("drawing_file_name"),
         "model_file_name": mg.get("model_file_name"),
         "frame": {"sizes_local_mm": {a: round(sizes_local[a], 4) for a in "XYZ"},
@@ -1825,6 +1865,8 @@ def render_plan_text(plan: dict) -> str:
         f"({len(dims)} cotes)",
         "",
     ]
+    if plan.get("type_piece"):
+        lignes.insert(2, f"Type de pièce : {plan['type_piece']}")
 
     def section(titre, kind):
         sel = [d for d in dims if d["kind"] == kind]
