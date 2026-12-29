@@ -6314,3 +6314,28 @@ Correctif §177 :
   diagnostic génératrice chanfrein enrichi (diagonales 45° et
   leurs rayons par vue).
 Tests R1-R4. Suite 4/4 verte.
+
+### §178 — Terrain 12/13 enregistré ; M4 seul restant : activation typée muette + désignation recalée
+
+Journal post-§177 : **12/13 posées, plan enregistré** — jambe
+chanfrein acceptée en vue principale (0,80 relue, angle au texte),
+Ø d'embouchure et R1 en coupe. Seul le filetage M4 manque :
+un candidat paire en vue principale (sélection de silhouette
+toujours refusée) et, au diagnostic, des lignes axiales à
+r=1,65 en coupe qui ne génèrent pourtant pas de paire Ø3,3.
+Cause identifiée pour les silhouettes : `create_dim` activait la
+vue via le document typé, qui ne connaît pas `ActivateView`
+(terrain §171) — la vue restait inactive pendant la sélection.
+La désignation lue « M4x0.71 » est par ailleurs un pas 0,7 bruité.
+
+Correctif §178 :
+- `_activate_view` multi-enveloppes (typée puis dynamique)
+  utilisée par create_dim, chanfrein natif, delete_dim et
+  pose_thread_length.
+- Diagnostic candidats Ø/filetage enrichi : diamètre cherché,
+  offsets transverses signés des lignes axiales par vue.
+- Désignation filetage : pas recalé sur le pas gros standard
+  (M4 -> 0,7) si l'écart lu est <= 0,06 ; les pas fins sont
+  préservés.
+Tests S1-S2, Q5/R4 alignés sur le nouveau diagnostic.
+Suite 4/4 verte.

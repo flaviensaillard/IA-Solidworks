@@ -1091,7 +1091,8 @@ _ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.
                              "label": "M4x0.7", "interne": True, "axis": "X",
                              "entities": ["cyl_0004"]}, _FACE6, [_vue], _geoms, _j)
 assert not _ok, _j.lignes
-assert any("candidats M4x0.7 (aucun retenu)" in l and "lignes axiales=2" in l
+assert any("candidats M4x0.7 (aucun retenu)" in l and "axiales=2" in l
+           and "offsets=[-7.5, 7.5]" in l
            for l in _j.lignes), _j.lignes
 print("Q5 OK §176 diagnostic candidats : rayons axiaux au journal")
 
@@ -1167,8 +1168,27 @@ _ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.
                              "label": "M4x0.7", "interne": True, "axis": "X",
                              "entities": ["cyl_0004"]}, _FACE6, [_vue], _geoms, _j)
 assert not _ok, _j.lignes
-assert any("candidats M4x0.7 (aucun retenu)" in l and "rayons=[1.65]" in l
+assert any("candidats M4x0.7 (aucun retenu)" in l and "diam=3.3" in l
+           and "offsets=[-1.65, 1.65]" in l
            for l in _j.lignes), _j.lignes
 print("R4 OK §177 diagnostic candidats journalisé même après essais")
+
+# ---------------------------------------------------------------------------
+# S) §178 Terrain 12/13 : activation de vue typée muette (silhouettes
+# refusées), désignation « M4x0.71 » à recaler sur le pas standard.
+# ---------------------------------------------------------------------------
+_des, _nom, _pas = dx._designation("M4x0.71")
+assert _des == "M4x0.7" and _pas == 0.7, (_des, _pas)
+_des, _nom, _pas = dx._designation("M6x1.0")
+assert _des == "M6x1.0" and _pas == 1.0, (_des, _pas)
+_des, _nom, _pas = dx._designation("M4x0.5")
+assert _des == "M4x0.5" and _pas == 0.5, (_des, _pas)
+print("S1 OK §178 désignation : pas standard recalé, pas fin préservé")
+
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+assert dx._activate_view(_m, "Vue de mise en plan2") is True
+assert _m.current is _vue["obj"]
+print("S2 OK §178 activation de vue multi-enveloppes")
 
 print("OK dimxpert164")

@@ -788,6 +788,10 @@ def read_model(doc_modele):
 _RE_DESIG = re.compile(r"\b([MG])\s*(\d+(?:[.,]\d+)?)\s*(?:[x×]\s*(\d+(?:[.,]\d+)?))?", re.I)
 
 
+_PAS_GROS = {3.0: 0.5, 4.0: 0.7, 5.0: 0.8, 6.0: 1.0, 8.0: 1.25, 10.0: 1.5,
+             12.0: 1.75, 16.0: 2.0, 20.0: 2.5}
+
+
 def _designation(texte):
     if not texte:
         return None, None, None
@@ -796,10 +800,18 @@ def _designation(texte):
         return None, None, None
     nominal = float(m.group(2).replace(",", "."))
     pas_txt = m.group(3).replace(",", ".") if m.group(3) else None
+    pas = float(pas_txt) if pas_txt else None
+    # Le pas lu « 0.71 » pour un M4 (terrain) est le pas standard 0,7
+    # bruité par la source (Size/nom) : recaler sur le pas gros
+    # standard si l'écart est faible, comme la désignation DimXpert.
+    std = _PAS_GROS.get(round(nominal, 3))
+    if pas is not None and std is not None and abs(pas - std) <= 0.06:
+        pas = std
+        pas_txt = ("%g" % pas) if pas != int(pas) else ("%.1f" % pas)
     des = m.group(1).upper() + m.group(2).replace(",", ".")
     if pas_txt:
         des += "x" + pas_txt
-    return des, nominal, (float(pas_txt) if pas_txt else None)
+    return des, nominal, pas
 
 
 def _angle_depuis_brut(v):
@@ -1632,6 +1644,17 @@ def _clear_sel(model):
     _call(model, "ClearSelection2", True)
 
 
+def _activate_view(model, nom):
+    """ActivateView sur le document, enveloppes typée puis dynamique.
+    Le wrapper typé IModelDoc2 (TLB 2023) ne l'expose pas (terrain
+    §171) : la vue restait inactive et les silhouettes irrécusables."""
+    for cand in (model, _dynamique(model)):
+        r = _call(cand, "ActivateView", nom)
+        if bool(r):
+            return True
+    return False
+
+
 def _select_ent(vue, ent, append, model=None):
     if bool(_call(vue["obj"], "SelectEntity", ent, bool(append))):
         return True
@@ -1738,7 +1761,7 @@ def delete_dim(model, vue, res):
     ext = _val(model, "Extension")
     sm = _val(model, "SelectionManager")
     avant = _dim_sources(vue)
-    _call(model, "ActivateView", vue.get("nom"))
+    _activate_view(model, vue.get("nom"))
     _clear_sel(model)
     seldata = _call(sm, "CreateSelectData")
     if seldata is not None:
@@ -1818,7 +1841,7 @@ def _linear_fn(model, vue, reps):
 
 def create_dim(model, vue, ents, reps, mode):
     """Sélectionne les entités dans la vue puis crée la cote du type."""
-    _call(model, "ActivateView", vue.get("nom"))
+    _activate_view(model, vue.get("nom"))
     _clear_sel(model)
     for i, ent in enumerate(ents):
         if not _select_ent(vue, ent, i > 0, model):
@@ -1989,10 +2012,16 @@ def _cands_diametre(spec, face, vues, geoms, valeur, mode, diag=None):
             continue
         la = _lignes_axiales(g, axe)
         if diag is not None:
-            rayons = sorted({round(_dist_pt_axe(L["point"], orig, axe), 2) for L in la})
+            ref_t = (1.0, 0.0, 0.0) if abs(axe[0]) < 0.9 else (0.0, 1.0, 0.0)
+            t1 = _unit((axe[1] * ref_t[2] - axe[2] * ref_t[1],
+                        axe[2] * ref_t[0] - axe[0] * ref_t[2],
+                        axe[0] * ref_t[1] - axe[1] * ref_t[0])) or (0.0, 0.0, 0.0)
+            offsets = sorted(round(_dot(_sub(L["point"],
+                                              _foot_on_axis(L["point"], orig, axe)), t1), 2)
+                             for L in la)
             cercles = sorted({round(2.0 * C["rayon"], 2) for C in g["cercles"]})
-            diag.append(f"{vue.get('nom')}: lignes axiales={len(la)} "
-                        f"rayons={rayons} cercles2R={cercles}")
+            diag.append(f"{vue.get('nom')}: diam={diam} axiales={len(la)} "
+                        f"offsets={offsets} cercles2R={cercles}")
         vdir = vue.get("dir")
         for i in range(len(la)):
             for j in range(i + 1, len(la)):
@@ -2250,7 +2279,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                 break
         if lead is None:
             continue
-        _call(model, "ActivateView", vue.get("nom"))
+        _activate_view(model, vue.get("nom"))
         _clear_sel(model)
         if not (_select_ent(vue, gen["ent"], False, model)
                 and _select_ent(vue, lead["ent"], True, model)):
@@ -2436,7 +2465,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                     sp1 = sheet_point_m(vue, p1m)
                     if sp0 is None or sp1 is None:
                         continue
-                    _call(model, "ActivateView", vue.get("nom"))
+                    _activate_view(model, vue.get("nom"))
                     _clear_sel(model)
                     if not (_pick(ext, sp0[0], sp0[1], False) and _pick(ext, sp1[0], sp1[1], True)):
                         continue
