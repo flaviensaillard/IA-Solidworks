@@ -1257,4 +1257,60 @@ assert _ok, _j.lignes
 assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
 print("U1 OK §180 filetage : foret relu sur la face cylindrique du trou")
 
+# ---------------------------------------------------------------------------
+# V) §181 Terrain : littéral « NON vérifié ('') » — GetText(0) TextAll
+# est réservé à l'écriture, le littéral se relit au préfixe (1) ;
+# SelectByID2 callout VARIANT -> exception (None).
+# ---------------------------------------------------------------------------
+class _DimPrefixe(FakeDim):
+    """Sémantique officielle : SetText(0) range dans le préfixe,
+    GetText(0) rend toujours "" (TextAll réservé à l'écriture)."""
+
+    def SetText(self, i, t):
+        if i == 0:
+            self.textes[1] = t
+        else:
+            self.textes[i] = t
+
+    def GetText(self, i):
+        if i == 0:
+            return ""
+        return self.textes.get(i, "")
+
+
+_ok_lit, _det_lit = dx.set_literal_verified(_DimPrefixe(0.0033), "M4x0.7")
+assert _ok_lit, _det_lit
+print("V1 OK §181 littéral : relu au préfixe après SetText(0)")
+
+
+class _AnnNone:
+    def __init__(self, dim):
+        self.dim = dim
+        self.model = None
+
+    def Select3(self, append=False, data=None):
+        if data is None and self.model is not None:
+            self.model.selected_dim = self.dim
+            self.model.nb = 1
+            return True
+        return False
+
+
+class _DimNone(FakeDim):
+    def GetAnnotation(self):
+        a = _AnnNone(self)
+        a.model = self.model
+        return a
+
+
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_dim = _DimNone(0.0033, name="RD2")
+_dim.model = _m
+_vue["obj"].dims.append(_dim)
+_ok_del, _det_del = dx.delete_dim(_m, _vue, _dim)
+assert _ok_del and _vue["obj"].dims == [], (_det_del, _vue["obj"].dims)
+assert "Select3(None)" in _det_del, _det_del
+print("V2 OK §181 delete : Select3 sans SelectData sélectionne l'annotation")
+
 print("OK dimxpert164")

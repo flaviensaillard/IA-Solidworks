@@ -6385,3 +6385,28 @@ Correctif §180 :
   l'Extension d'abord ; rayons des génératrices/adjacentes
   lus au milieu du segment réel (ends) quand disponible.
 Test U1 (pose M4 complète via face foret Ø3,3). Suite 4/4 verte.
+
+### §181 — Terrain : candidat M4 créé en coupe ; littéral relu au mauvais index, suppression à durcir
+
+Journal post-§180 : 12/13 à nouveau, Ø en vue principale.
+Le M4 trouve enfin sa paire de parois en coupe (foret Ø3,3
+via la face) et crée la cote — valeur conforme — mais le
+texte échoue : `littéral NON vérifié ('')`. Aide officielle
+IDisplayDimension.SetText : l'index 0 (`swDimensionTextAll`)
+est réservé à l'écriture et range le texte dans le préfixe ;
+`GetText(0)` rend toujours "" — la relecture doit se faire
+à l'index 1 (préfixe), comme pour le préfixe Ø qui fonctionne
+terrain depuis §175. La suppression de ce refus échoue aussi
+en détail : nom désormais lisible (`RD2@Vue de mise en
+plan3`, nom interne de la vue de coupe) mais `SelectByID2`
+avec callout VARIANT rend None (exception de marshaling) et
+`Select3(data)` sur annotation dynamique rend None aussi.
+
+Correctif §181 :
+- Littéral relu au préfixe (index 1) en plus de l'index 0 ;
+  le diagnostic d'échec montre les deux lectures.
+- delete_dim : `Select3(None)` tenté avant `Select3(data)` ;
+  `SelectByID2` avec callout None d'abord (patron récolte
+  §173), puis VARIANT, sur Extension typée puis dynamique ;
+  détail journal tronqué à 600 caractères.
+Tests V1-V2. Suite 4/4 verte.

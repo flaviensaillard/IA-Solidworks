@@ -1800,24 +1800,33 @@ def delete_dim(model, vue, res):
                  _cast_typed(res, "IAnnotation") if res is not None else None, res):
         if cand is not None and all(cand is not c for c in cibles_ann):
             cibles_ann.append(cand)
+    # Select3 sans SelectData d'abord (exemple officiel forum :
+    # l'annotation se sélectionne directement) ; le SelectData typé
+    # passé à une annotation dynamique faisait échouer l'appel
+    # (None terrain §180). SelectByID2 : callout None d'abord
+    # (patron éprouvé terrain à la récolte §173-§174).
     choisi = False
     for cible in cibles_ann:
-        r = _call(cible, "Select3", False, seldata)
-        diag.append(f"Select3(data) sur {_decrit(cible)} -> {r!r}")
-        if bool(r):
-            choisi = True
-            break
-        if seldata is not None:
-            r = _call(cible, "Select3", False, None)
-            diag.append(f"Select3(None) sur {_decrit(cible)} -> {r!r}")
+        for data_label, data in (("None", None), ("data", seldata)):
+            r = _call(cible, "Select3", False, data)
+            diag.append(f"Select3({data_label}) sur {_decrit(cible)} -> {r!r}")
             if bool(r):
                 choisi = True
                 break
+        if choisi:
+            break
     if not choisi and nom and ext is not None:
-        r = _call(ext, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
-                  False, 0, _callout_null(), 0)
-        diag.append(f"SelectByID2 DIMENSION {nom!r} -> {r!r}")
-        choisi = bool(r)
+        for ext_label, ext_c in (("extension", ext),
+                                 ("extension dynamique", _dynamique(ext))):
+            if choisi:
+                break
+            for co_label, co in (("None", None), ("callout", _callout_null())):
+                r = _call(ext_c, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
+                          False, 0, co, 0)
+                diag.append(f"SelectByID2 DIMENSION {nom!r} via {ext_label}({co_label}) -> {r!r}")
+                if bool(r):
+                    choisi = True
+                    break
     if not choisi and ann is not None:
         r = _call(ann, "Select2", False, seldata)
         diag.append(f"annotation Select2(data) -> {r!r}")
@@ -1893,9 +1902,16 @@ def set_literal_verified(res, txt):
     sa = _call(ann, "GetSpecificAnnotation") if ann is not None else None
     if sa is not None:
         cibles.append(sa)
+    # Aide officielle IDisplayDimension.SetText : l'index 0
+    # (swDimensionTextAll) place le texte dans le préfixe et est
+    # réservé à l'écriture ; la relecture se fait donc à l'index 1
+    # (préfixe) — GetText(0) rend toujours "" (terrain §180).
+    def _relu():
+        return _dim_text(res, 0).strip() or _dim_text(res, 1).strip()
+
     for cible in cibles:
         _set_dim_text(cible, 0, txt)
-        if _dim_text(res, 0).strip() == txt:
+        if _relu() == txt:
             return True, "littéral direct vérifié"
     for cible in cibles:
         try:
@@ -1904,9 +1920,10 @@ def set_literal_verified(res, txt):
             pass
     for cible in cibles:
         _set_dim_text(cible, 0, txt)
-        if _dim_text(res, 0).strip() == txt:
+        if _relu() == txt:
             return True, "littéral forcé et relu"
-    return False, f"littéral NON vérifié ({_dim_text(res, 0)!r})"
+    return False, (f"littéral NON vérifié (texte={_dim_text(res, 0)!r}, "
+                   f"préfixe={_dim_text(res, 1)!r})")
 
 
 def apply_text(res, spec, cand):
@@ -2348,7 +2365,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             return (True, vue, refus)
         sup, det_sup = delete_dim(model, vue, res)
         refus.append(f"{vue.get('nom')}[natif]: valeur relue {val}, textes {nums} "
-                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:300]}")
+                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:600]}")
         journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
         if not sup:
             journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
@@ -2420,7 +2437,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
             refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: valeur relue {val} != {attendu} ; "
-                         f"supprimée={sup} ; {det_sup[:300]}")
+                         f"supprimée={sup} ; {det_sup[:600]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote fausse NON supprimable en "
                                f"« {vue.get('nom')} » — {refus[-1]} — arrêt global.")
@@ -2431,7 +2448,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
             refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: {det_t} ; "
-                         f"supprimée={sup} ; {det_sup[:300]}")
+                         f"supprimée={sup} ; {det_sup[:600]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote au texte refusé NON supprimable "
                                f"en « {vue.get('nom')} » — {refus[-1]} — arrêt global.")
@@ -2523,7 +2540,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                         sup, det_sup = delete_dim(model, vue, res)
                         _clear_sel(model)
                         refus.append(f"{vue.get('nom')}[cosmétique via {fn}]: valeur relue {val} != {valeur} ; "
-                                     f"supprimée={sup} ; {det_sup[:300]}")
+                                     f"supprimée={sup} ; {det_sup[:600]}")
                         if not sup:
                             journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
                                            f"{refus[-1]} — arrêt global.")
