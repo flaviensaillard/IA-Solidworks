@@ -2098,6 +2098,359 @@ def _filtre_paires_collapsees87(vue, toutes):
     return _ok87 if _ok87 else list(toutes or [])
 
 
+def _applique_texte_pose141(cree, vue, kind, attendu_mm, texte_prefix,
+                            texte_suffix, texte_all, litteral):  # §141 : bloc texte extrait tel quel de _pose_dimension
+    """Application du texte d'une cote créée (§81/§83/§128/§138) — partagée par
+    la boucle historique de _pose_dimension et le moteur entités §141.
+    Retourne le suffixe de détail à journaliser."""
+    _det141 = ""
+    # §81 : intention Ø explicite de l'appelant (texte_all « Ø15 »
+    # tournage, préfixe « Ø » des Ø en profil) — capturée AVANT le
+    # nettoyage §79 qui retire le texte_all redondant : §79 se
+    # contredisait (« Ø15 » voulu, retiré, puis traqué comme
+    # parasite ; ØØ4,4/ØØ10 jamais relus, terrain test2).
+    _veut_diam81 = bool(
+        (texte_all and str(texte_all).strip().startswith("Ø"))
+        or (texte_prefix and str(texte_prefix).strip() == "Ø"))
+    texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
+    if litteral and texte_all and _set_text_litteral138(cree, texte_all):  # §138 : désignation littérale (foret)
+        _det141 += " ; texte de cote posé (littéral §138)"
+    elif texte_all or texte_prefix or texte_suffix:
+        if str(kind or "") == "thread":  # §128 : linéaire AVANT le texte (journal-15 : « M Ø6x1.0 prof. 3 » malgré le forçage après coup — le rendu Ø de la valeur se décide à la création/au texte)
+            _force_lineaire138(cree, vue, attendu_mm)  # §138 : cast direct d'abord (relève §131)
+        if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all,
+                       attendu_mm=attendu_mm):
+            _det141 += " ; texte de cote posé"
+        if str(kind or "") == "thread":  # §128 : relecture du préfixe — un Ø résiduel y est retiré une fois, la relecture est journalisée ; §138 : cast direct relu, repli littéral si illisible
+            _det138 = _force_lineaire138(cree, vue, attendu_mm)
+            _det141 += _det138
+            _lit138 = False
+            if "NON retiré" in _det138 and texte_all and _set_text_litteral138(cree, texte_all):
+                _det141 += " ; texte littéral §138 (DisplayAsLinear illisible)"
+                _lit138 = True
+            if not _lit138:
+                try:
+                    _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
+                    _pf128 = _disp_t128.GetText(1) or ""
+                    if "Ø" in _pf128:
+                        _disp_t128.SetText(1, _pf128.replace("Ø", ""))
+                        _det141 += f" ; Ø retiré du préfixe relu « {_pf128} »"
+                except Exception:
+                    pass
+        if _veut_diam81:
+            _det141 += _verifie_diam_unique(cree, attendu_mm)
+    elif kind in _KINDS_SANS_PREFIXE and _veut_diam81:
+        # §81 : Ø VOULU par le plan (encombrement radial tournage
+        # « Ø15 » §79, retiré par _texte_all_nettoye) — on l'impose
+        # et on le RELIT au lieu de le traquer comme parasite
+        # (terrain test2 : « 15 » muet au PNG).
+        _det141 += _verifie_diam_unique(cree, attendu_mm, imposer=True)
+    elif kind in _KINDS_SANS_PREFIXE:
+        # Préfixe Ø parasite (§60/§61 terrain : SetText(1, "")
+        # seul est RÉGÉNÉRÉ par SW au rechargement — le Ø était
+        # toujours rendu malgré le journal « retiré » §61).
+        # §63 : DisplayAsLinear via cast IDisplayDimension PUIS
+        # RELU (le forçage doit tenir) ; repli texte entier
+        # littéral (valeur masquée, prouvé §60) sinon.
+        _disp = _cast(cree, "IDisplayDimension")
+        if _disp is None:
+            _disp = _late(cree)
+        _pfx0 = ""
+        try:
+            _pfx0 = _disp.GetText(1) or ""
+        except Exception:
+            _pfx0 = ""
+        _lin = False
+        if _pfx0:
+            try:
+                _disp.DisplayAsLinear = True
+            except Exception:
+                pass
+            try:
+                _lin = bool(_late(cree).DisplayAsLinear)
+            except Exception:
+                _lin = False
+        if _pfx0 and _lin:
+            try:
+                _disp.SetText(1, "")
+            except Exception:
+                pass
+            _pfx2 = "?"
+            try:
+                _pfx2 = _disp.GetText(1) or ""
+            except Exception:
+                _pfx2 = "?"
+            if not _pfx2:
+                _det141 += " ; Ø parasite retiré (DisplayAsLinear)"
+                _pfx0 = ""
+        if _pfx0:
+            # §83 : plus de repli « texte entier littéral » — il
+            # figeait la valeur <DIM> (interdit, demande
+            # utilisateur). DisplayAsLinear + SetText(1) ci-dessus
+            # sont les seuls correctifs paramétriques ; sinon on
+            # le signale honnêtement (§63).
+            _det141 += " ; Ø parasite NON retiré (à corriger à la main)"
+        # sinon préfixe déjà propre : rien à faire ni à journaliser
+    elif kind == "radius":
+        # §72 (terrain : « certains rayons cotés avec des Ø ») : un
+        # rayon ne s'affiche jamais en Ø. Si SW a rendu un préfixe Ø
+        # malgré AddRadialDimension2, on force « R » et on RELIT —
+        # revendiqué seulement si la relecture le confirme (§63).
+        _disp72 = _cast(cree, "IDisplayDimension")
+        if _disp72 is None:
+            _disp72 = _late(cree)
+        _pfx72 = ""
+        try:
+            _pfx72 = _disp72.GetText(1) or ""
+        except Exception:
+            _pfx72 = ""
+        if "Ø" in _pfx72:
+            try:
+                _disp72.SetText(1, "R")
+            except Exception:
+                pass
+            _pfx72b = "?"
+            try:
+                _pfx72b = _disp72.GetText(1) or ""
+            except Exception:
+                _pfx72b = "?"
+            _det141 += (" ; préfixe R forcé (était Ø)" if "Ø" not in _pfx72b
+                            else " ; préfixe Ø NON retiré d'un rayon (à corriger à la main)")
+    return _det141
+
+
+def _geom_entites141(model, vue):
+    """Géométrie MODÈLE (mm) des entités visibles de la vue (§141) : cercles
+    (centre/axe/rayon), lignes (point/direction, extrémités bornées si
+    silhouette), sommets (point) — depuis les params de courbe, les
+    extrémités de silhouette et GetPoint, tous en espace modèle (vérifié
+    terrain §133 : brutes m = stations modèle). Aucune projection : le
+    plan parle en modèle, les entités aussi. Cache sur la vue."""
+    if not isinstance(vue, dict):
+        return None
+    cache141 = vue.get("_geom141")
+    if cache141 is not None:
+        return cache141
+    if vue.get("objet") is None:
+        return None  # pas d'objet COM (tests) : aucun candidat, repli historique
+    cache = _entites_vue85(model, vue)
+    cercles, lignes, sommets = [], [], []
+    for ent in (cache.get("edges") or []) + (cache.get("silh") or []):
+        typ, par = _params_courbe85(ent, cache)
+        if typ == "circle" and par and len(par) >= 7 and par[6] > 0:
+            cercles.append({"ent": ent,
+                            "centre": (par[0] * 1000.0, par[1] * 1000.0, par[2] * 1000.0),
+                            "axe": _unitaire((par[3], par[4], par[5])),
+                            "rayon": float(par[6]) * 1000.0})
+        elif typ == "line" and par and len(par) >= 6:
+            d = _unitaire((par[3], par[4], par[5]))
+            if d is None:
+                continue
+            ends = _extremites_silh85(ent, cache)
+            if ends:
+                e0 = (ends[0][0] * 1000.0, ends[0][1] * 1000.0, ends[0][2] * 1000.0)
+                e1 = (ends[1][0] * 1000.0, ends[1][1] * 1000.0, ends[1][2] * 1000.0)
+                d_e = _unitaire(tuple(e1[k] - e0[k] for k in range(3)))
+                if d_e is not None:
+                    lignes.append({"ent": ent, "point": e0, "dir": d_e, "ends": (e0, e1)})
+                    continue
+            lignes.append({"ent": ent,
+                           "point": (par[0] * 1000.0, par[1] * 1000.0, par[2] * 1000.0),
+                           "dir": d, "ends": None})
+    for ent in cache.get("verts") or []:
+        vals = _valeurs(_com_get(ent, "GetPoint")[0])
+        if vals and len(vals) >= 3:
+            sommets.append({"ent": ent,
+                            "point": (float(vals[0]) * 1000.0, float(vals[1]) * 1000.0,
+                                      float(vals[2]) * 1000.0)})
+    cache141 = {"cercles": cercles, "lignes": lignes, "sommets": sommets}
+    vue["_geom141"] = cache141
+    return cache141
+
+
+def _candidats_entites141(geom, points_mm, attendu_mm, kind):
+    """Candidats §141 (score, [entités], [points]) triés par score croissant.
+
+    Appariement par la VALEUR mesurée SUR les entités réelles de la vue
+    (±0,06 mm — la valeur que SolidWorks relira) ; les points du plan ne
+    servent qu'à départager (distance modèle aux entités, rejet > 10 mm).
+    C'est l'inversion du moteur historique (points projetés cherchant une
+    entité à 2 mm feuille) : une station intermédiaire ou un rayon nominal
+    ne font plus échouer la sélection. Retourne au plus 3 candidats."""
+    cand = []
+    if geom is None or attendu_mm is None:
+        return cand
+    try:
+        att = float(attendu_mm)
+        pts = [tuple(float(x) for x in p) for p in (points_mm or [])
+               if p is not None and len(p) >= 3]
+    except Exception:
+        return cand
+    if att <= 0 or not pts:
+        return cand
+
+    def _d_pt_droite(P, L):
+        if L.get("dir") is None:
+            return 1e18
+        rel = tuple(P[k] - L["point"][k] for k in range(3))
+        t = _dot(rel, L["dir"])
+        return math.sqrt(max(0.0, _dot(rel, rel) - t * t))
+
+    def _d_pt_cercle(P, C):
+        if C.get("axe") is None:
+            return 1e18
+        rel = tuple(P[k] - C["centre"][k] for k in range(3))
+        s_ = _dot(rel, C["axe"])
+        rad = math.sqrt(max(0.0, _dot(rel, rel) - s_ * s_))
+        # §141 : écart AXIAL sans effet en projection (station libre) —
+        # seul l'écart radial départage ; axial en faible tie-break.
+        return abs(rad - C["rayon"]) + 0.1 * abs(s_)
+
+    _vus = set()
+
+    def _ajoute(score, ents, pts_m):
+        cle = tuple(id(e) for e in ents)
+        if cle not in _vus and score <= 10.0:
+            _vus.add(cle)
+            cand.append((float(score), list(ents), [tuple(p) for p in pts_m]))
+
+    if len(pts) == 1:
+        _P = pts[0]
+        for C in geom["cercles"]:
+            _val = C["rayon"] if kind == "radius" else 2.0 * C["rayon"]
+            if abs(_val - att) <= 0.06:
+                _ajoute(_d_pt_cercle(_P, C), [C["ent"]], [_P])
+    if len(pts) >= 2 and kind != "radius":
+        _P0, _P1 = pts[0], pts[1]
+        _lignes = geom["lignes"]
+        # (a) paires de lignes parallèles : Ø en profil (deux génératrices)
+        for _i in range(len(_lignes)):
+            _L1 = _lignes[_i]
+            if _L1.get("dir") is None:
+                continue
+            for _j in range(_i + 1, len(_lignes)):
+                _L2 = _lignes[_j]
+                if _L2.get("dir") is None or abs(_dot(_L1["dir"], _L2["dir"])) < 0.998:
+                    continue
+                _rel = tuple(_L2["point"][k] - _L1["point"][k] for k in range(3))
+                _t = _dot(_rel, _L1["dir"])
+                _sep = math.sqrt(max(0.0, _dot(_rel, _rel) - _t * _t))
+                if abs(_sep - att) > 0.06:
+                    continue
+                _s_a = _d_pt_droite(_P0, _L1) + _d_pt_droite(_P1, _L2)
+                _s_b = _d_pt_droite(_P0, _L2) + _d_pt_droite(_P1, _L1)
+                _ajoute(min(_s_a, _s_b), [_L1["ent"], _L2["ent"]], [_P0, _P1])
+        # (b) paires mesurées le long de la direction visée : profondeurs,
+        # longueurs axiales, encombrements (lignes perpendiculaires + sommets)
+        _axe = _unitaire(tuple(_P1[k] - _P0[k] for k in range(3)))
+        if _axe is not None:
+            _items = []
+            for _L in _lignes:
+                if _L.get("dir") is not None and abs(_dot(_L["dir"], _axe)) < 0.3:
+                    _items.append((_dot(_L["point"], _axe), _L["ent"]))
+            for _S in geom["sommets"]:
+                _items.append((_dot(_S["point"], _axe), _S["ent"]))
+            _a0, _a1 = _dot(_P0, _axe), _dot(_P1, _axe)
+            _amid = (_a0 + _a1) / 2.0
+            for _i in range(len(_items)):
+                for _j in range(_i + 1, len(_items)):
+                    if abs(abs(_items[_i][0] - _items[_j][0]) - att) > 0.06:
+                        continue
+                    _score = (abs((_items[_i][0] + _items[_j][0]) / 2.0 - _amid)
+                              + 0.25 * (abs(_items[_i][0] - _a0) + abs(_items[_j][0] - _a1)))
+                    _ajoute(_score, [_items[_i][1], _items[_j][1]], [_P0, _P1])
+    cand.sort(key=lambda c: c[0])
+    return cand[:3]
+
+
+def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
+                      texte_prefix, texte_suffix, texte_all,
+                      methode_forcee, litteral, deadline):
+    """§141 — moteur « entités d'abord » : trouve les entités RÉELLES de la
+    vue dont la valeur mesurée égale la valeur attendue, les sélectionne
+    par l'objet (SelectData.View), crée la cote et la vérifie par
+    relecture (±0,05 mm, sinon suppression — doctrine inchangée).
+    Retourne ("ok"/"budget", pts_feuille, nb, détail) ou None si aucun
+    candidat (la boucle historique de _pose_dimension prend le relais)."""
+    if attendu_mm is None or not points_mm:
+        return None
+    if not isinstance(vue, dict) or vue.get("objet") is None:
+        return None
+    try:
+        geom = _geom_entites141(model, vue)
+    except Exception:
+        return None
+    if not geom or not (geom["cercles"] or geom["lignes"] or geom["sommets"]):
+        return None
+    _diams141 = sorted(round(2.0 * _c["rayon"], 2) for _c in geom["cercles"])
+    if not vue.get("_diag141"):
+        vue["_diag141"] = True
+        _print_sur(f"[diag entités §141] « {vue.get('nom')} » : cercles Ø{_diams141[:14]} ; "
+                   f"{len(geom['lignes'])} lignes ; {len(geom['sommets'])} sommets")
+    cand = _candidats_entites141(geom, points_mm, attendu_mm, kind)
+    if not cand:
+        _print_sur(f"[entités §141] {kind} valeur {float(attendu_mm):.2f} dans "
+                   f"« {vue.get('nom')} » : aucun candidat entité à ±0,06 mm "
+                   f"(cercles Ø{_diams141[:10]}) — repli moteur historique")
+        return None
+    obj = vue.get("objet")
+    for _score141, _ents141, _pts141 in cand:
+        if deadline is not None and time.monotonic() > deadline:
+            return ("budget", [], None,
+                    "budget temps par cote atteint (§141 entités)")
+        _clear(model)
+        _pause(0.25)
+        if _active_vue(model, vue.get("nom")):
+            _pause(0.5)
+        _ok141 = True
+        for _j141, _ent141 in enumerate(_ents141):
+            if not _select_entite_objet85(model, obj, _ent141, append=(_j141 > 0)):
+                _ok141 = False
+                break
+        if not _ok141:
+            continue
+        _nb141 = _nb_selectionnes(model)
+        if _nb141 is not None and _nb141 < len(_ents141):
+            continue
+        _pts_f141 = []
+        _proj141 = True
+        for _p141 in _pts141:
+            _f141 = vers_feuille(vue, _p141)
+            if _f141 is None:
+                _proj141 = False
+                break
+            _pts_f141.append(_f141)
+        if not _proj141:
+            continue
+        _cx141, _cy141 = _place_texte(vue, _pts_f141, rang)
+        _okc, _detc, _val, _cree = _cree_dimension(
+            model, kind, _pts_f141, _cx141, _cy141, methode_forcee=methode_forcee)
+        if not _okc:
+            continue
+        if _val is not None and abs(_val - float(attendu_mm)) > 0.05:
+            _sup141 = _supprime_dimension(model, _cree)
+            if not _sup141:
+                try:
+                    _sup141 = _supprime_annotation(model, _late(_cree).GetAnnotation())
+                except Exception:
+                    pass
+            _clear(model)
+            _pause(0.25)
+            continue
+        _clear(model)
+        _pause(0.25)
+        _det141 = _detc + _applique_texte_pose141(
+            _cree, vue, kind, attendu_mm, texte_prefix, texte_suffix,
+            texte_all, litteral)
+        _det141 += " ; sélection par entité de vue (§85B) ; moteur entités §141"
+        _DERNIERE_DIM_CREE[0] = _cree
+        return ("ok", _pts_f141, _nb141, _det141)
+    _print_sur(f"[entités §141] {kind} valeur {float(attendu_mm):.2f} dans "
+               f"« {vue.get('nom')} » : candidats sélectionnés/créés refusés "
+               f"— repli moteur historique")
+    return None
+
+
 def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
                     texte_prefix=None, texte_suffix=None, texte_all=None,
@@ -2153,6 +2506,12 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             _skip_exact84 = True
         return _skip_exact84
 
+    if not appel_percage:  # §141 : moteur entités d'abord (None -> boucle historique)
+        _res141 = _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
+                                    texte_prefix, texte_suffix, texte_all,
+                                    methode_forcee, litteral, _dl84)
+        if _res141 is not None:
+            return _res141
     for points, _avec_dec84 in _seq84:
         if _skip_exact84 and not _avec_dec84:
             continue  # §84 : phase exacte abandonnée -> repli décalages
@@ -2365,118 +2724,9 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             dernier_statut, dernier_detail, dernier_nb = "insertion", detail_crea, nb
             _sig84_update("insertion", nb)  # §84
             continue
-        # §81 : intention Ø explicite de l'appelant (texte_all « Ø15 »
-        # tournage, préfixe « Ø » des Ø en profil) — capturée AVANT le
-        # nettoyage §79 qui retire le texte_all redondant : §79 se
-        # contredisait (« Ø15 » voulu, retiré, puis traqué comme
-        # parasite ; ØØ4,4/ØØ10 jamais relus, terrain test2).
-        _veut_diam81 = bool(
-            (texte_all and str(texte_all).strip().startswith("Ø"))
-            or (texte_prefix and str(texte_prefix).strip() == "Ø"))
-        texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
-        if litteral and texte_all and _set_text_litteral138(cree, texte_all):  # §138 : désignation littérale (foret)
-            detail_crea += " ; texte de cote posé (littéral §138)"
-        elif texte_all or texte_prefix or texte_suffix:
-            if str(kind or "") == "thread":  # §128 : linéaire AVANT le texte (journal-15 : « M Ø6x1.0 prof. 3 » malgré le forçage après coup — le rendu Ø de la valeur se décide à la création/au texte)
-                _force_lineaire138(cree, vue, attendu_mm)  # §138 : cast direct d'abord (relève §131)
-            if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all,
-                           attendu_mm=attendu_mm):
-                detail_crea += " ; texte de cote posé"
-            if str(kind or "") == "thread":  # §128 : relecture du préfixe — un Ø résiduel y est retiré une fois, la relecture est journalisée ; §138 : cast direct relu, repli littéral si illisible
-                _det138 = _force_lineaire138(cree, vue, attendu_mm)
-                detail_crea += _det138
-                _lit138 = False
-                if "NON retiré" in _det138 and texte_all and _set_text_litteral138(cree, texte_all):
-                    detail_crea += " ; texte littéral §138 (DisplayAsLinear illisible)"
-                    _lit138 = True
-                if not _lit138:
-                    try:
-                        _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
-                        _pf128 = _disp_t128.GetText(1) or ""
-                        if "Ø" in _pf128:
-                            _disp_t128.SetText(1, _pf128.replace("Ø", ""))
-                            detail_crea += f" ; Ø retiré du préfixe relu « {_pf128} »"
-                    except Exception:
-                        pass
-            if _veut_diam81:
-                detail_crea += _verifie_diam_unique(cree, attendu_mm)
-        elif kind in _KINDS_SANS_PREFIXE and _veut_diam81:
-            # §81 : Ø VOULU par le plan (encombrement radial tournage
-            # « Ø15 » §79, retiré par _texte_all_nettoye) — on l'impose
-            # et on le RELIT au lieu de le traquer comme parasite
-            # (terrain test2 : « 15 » muet au PNG).
-            detail_crea += _verifie_diam_unique(cree, attendu_mm, imposer=True)
-        elif kind in _KINDS_SANS_PREFIXE:
-            # Préfixe Ø parasite (§60/§61 terrain : SetText(1, "")
-            # seul est RÉGÉNÉRÉ par SW au rechargement — le Ø était
-            # toujours rendu malgré le journal « retiré » §61).
-            # §63 : DisplayAsLinear via cast IDisplayDimension PUIS
-            # RELU (le forçage doit tenir) ; repli texte entier
-            # littéral (valeur masquée, prouvé §60) sinon.
-            _disp = _cast(cree, "IDisplayDimension")
-            if _disp is None:
-                _disp = _late(cree)
-            _pfx0 = ""
-            try:
-                _pfx0 = _disp.GetText(1) or ""
-            except Exception:
-                _pfx0 = ""
-            _lin = False
-            if _pfx0:
-                try:
-                    _disp.DisplayAsLinear = True
-                except Exception:
-                    pass
-                try:
-                    _lin = bool(_late(cree).DisplayAsLinear)
-                except Exception:
-                    _lin = False
-            if _pfx0 and _lin:
-                try:
-                    _disp.SetText(1, "")
-                except Exception:
-                    pass
-                _pfx2 = "?"
-                try:
-                    _pfx2 = _disp.GetText(1) or ""
-                except Exception:
-                    _pfx2 = "?"
-                if not _pfx2:
-                    detail_crea += " ; Ø parasite retiré (DisplayAsLinear)"
-                    _pfx0 = ""
-            if _pfx0:
-                # §83 : plus de repli « texte entier littéral » — il
-                # figeait la valeur <DIM> (interdit, demande
-                # utilisateur). DisplayAsLinear + SetText(1) ci-dessus
-                # sont les seuls correctifs paramétriques ; sinon on
-                # le signale honnêtement (§63).
-                detail_crea += " ; Ø parasite NON retiré (à corriger à la main)"
-            # sinon préfixe déjà propre : rien à faire ni à journaliser
-        elif kind == "radius":
-            # §72 (terrain : « certains rayons cotés avec des Ø ») : un
-            # rayon ne s'affiche jamais en Ø. Si SW a rendu un préfixe Ø
-            # malgré AddRadialDimension2, on force « R » et on RELIT —
-            # revendiqué seulement si la relecture le confirme (§63).
-            _disp72 = _cast(cree, "IDisplayDimension")
-            if _disp72 is None:
-                _disp72 = _late(cree)
-            _pfx72 = ""
-            try:
-                _pfx72 = _disp72.GetText(1) or ""
-            except Exception:
-                _pfx72 = ""
-            if "Ø" in _pfx72:
-                try:
-                    _disp72.SetText(1, "R")
-                except Exception:
-                    pass
-                _pfx72b = "?"
-                try:
-                    _pfx72b = _disp72.GetText(1) or ""
-                except Exception:
-                    _pfx72b = "?"
-                detail_crea += (" ; préfixe R forcé (était Ø)" if "Ø" not in _pfx72b
-                                else " ; préfixe Ø NON retiré d'un rayon (à corriger à la main)")
+        detail_crea += _applique_texte_pose141(
+            cree, vue, kind, attendu_mm, texte_prefix, texte_suffix,
+            texte_all, litteral)  # §141 : bloc texte factorisé (inchangé)
         if _via_ent85:
             detail_crea += " ; sélection par entité de vue (§85B)"
         _DERNIERE_DIM_CREE[0] = cree  # §112 : cote créée (Ø de perçage nu à retirer si texte impossible)
@@ -3366,9 +3616,15 @@ def _tess_feuille85(vue, ent, cache):
 
 
 def _select_entite_objet85(model, obj_vue, ent, append):
-    """Sélectionne une entité de vue par son handle (§85 B) :
-    IView.SelectEntity d'abord, Entity.Select4 sinon ; constat par le
-    compteur de sélection quand il est lisible."""
+    """Sélectionne une entité de vue par son handle (§85 B).
+
+    §141 : voie officielle Dassault D'ABORD — ISelectionMgr.CreateSelectData
+    avec View = la vue de dessin, puis IEntity.Select4 (les exemples
+    officiels « GetVisibleComponents and Entities » sélectionnent ainsi
+    les entités de GetVisibleEntities2 ; sans SelectData.View, le contexte
+    de vue est ambigu en liaison tardive). Replis inchangés :
+    IView.SelectEntity, Select4 sans data, cast ISilhouetteEdge.
+    Constat par le compteur quand il est lisible."""
     _avant85 = None
     try:
         _avant85 = _nb_selectionnes(model)
@@ -3376,9 +3632,32 @@ def _select_entite_objet85(model, obj_vue, ent, append):
         _avant85 = None
     _ok85 = False
     try:
-        _ok85 = bool(_late(obj_vue).SelectEntity(ent, bool(append)))
+        _sm141, _ = _com_get(_late(model), "SelectionManager")
+        _sel_data141 = None
+        if _sm141 is not None:
+            _fn_sd141 = getattr(_late(_sm141), "CreateSelectData", None)
+            if callable(_fn_sd141):
+                _sel_data141 = _fn_sd141()
+                if _sel_data141 is not None and obj_vue is not None:
+                    try:
+                        _late(_sel_data141).View = obj_vue
+                    except Exception:
+                        pass
+        if _sel_data141 is not None:
+            _sil141 = _cast(ent, "ISilhouetteEdge")
+            _cible141 = _sil141 if _sil141 is not None else _late(ent)
+            _fn_sel141 = getattr(_cible141, "Select4", None)
+            if not callable(_fn_sel141):
+                _fn_sel141 = getattr(_cible141, "Select2", None)
+            if callable(_fn_sel141):
+                _ok85 = bool(_fn_sel141(bool(append), _sel_data141))
     except Exception:
         _ok85 = False
+    if not _ok85:
+        try:
+            _ok85 = bool(_late(obj_vue).SelectEntity(ent, bool(append)))
+        except Exception:
+            _ok85 = False
     if not _ok85:
         try:
             _ok85 = bool(_late(ent).Select4(bool(append), None))
@@ -3397,7 +3676,6 @@ def _select_entite_objet85(model, obj_vue, ent, append):
         except Exception:
             pass
     return _ok85
-
 
 def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
                           vertex_dabord=False, deadline=None,

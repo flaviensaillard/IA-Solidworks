@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""§141 : moteur « entités d'abord » — appariement par la VALEUR mesurée sur
+les entités réelles de la vue (cercles, paires de génératrices, paires
+axiales), sélection par l'objet via SelectData.View. Rejoue les échecs
+terrain V139 : point à station intermédiaire hors plan du cercle (Ø10
+face), points décalés de 0,8 mm des génératrices (M6 profil, « plus
+proche à 4,0 mm »), profondeur axiale jamais sélectionnable (M4 « 8 »)."""
+import sys
+import time
+import types
+
+sys.path.insert(0, ".")
+import cotation_pose as cp
+
+
+class FakeDim141:
+    def __init__(self, v_m):
+        self._v = v_m
+        self.textes = {}
+
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=self._v)
+
+    def GetText(self, i):
+        return self.textes.get(i, "")
+
+    def SetText(self, i, t):
+        self.textes[i] = t
+
+
+class FakeEnt141:
+    def __init__(self, model):
+        self.model = model
+        self.sel4 = []
+
+    def Select4(self, append, data):
+        self.sel4.append((append, data))
+        self.model.nb += 1
+        return True
+
+
+class FakeVert141(FakeEnt141):
+    def __init__(self, model, pt_m):
+        super().__init__(model)
+        self._pt = pt_m
+
+    def GetPoint(self):
+        return list(self._pt)
+
+
+class _SM141:
+    def __init__(self, parent):
+        self.parent = parent
+
+    def GetSelectedObjectCount2(self, m=-1):
+        return self.parent.nb
+
+    def CreateSelectData(self):
+        return types.SimpleNamespace()
+
+
+class FakeView141:
+    def __init__(self):
+        self.sel_entity = []
+
+    def SelectEntity(self, ent, append):
+        self.sel_entity.append((ent, append))
+        return False
+
+
+class FakeModel141:
+    def __init__(self):
+        self.nb = 0
+        self.created = []
+        self.val_m = 0.0
+        self.dims = []
+        self.SelectionManager = _SM141(self)
+        self.Extension = types.SimpleNamespace(SelectByID2=lambda *a: False)
+
+    def ClearSelection2(self, a=True):
+        self.nb = 0
+
+    def ActivateView(self, nom):
+        pass
+
+    def DeleteSelection2(self, opt):
+        return True
+
+    def _mk(self, nom):
+        self.created.append(nom)
+        d = FakeDim141(self.val_m)
+        self.dims.append(d)
+        return d
+
+    def AddDiameterDimension2(self, x, y, z):
+        return self._mk("AddDiameterDimension2")
+
+    def AddRadialDimension2(self, x, y, z):
+        return self._mk("AddRadialDimension2")
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return self._mk("AddHorizontalDimension2")
+
+    def AddVerticalDimension2(self, x, y, z):
+        return self._mk("AddVerticalDimension2")
+
+    def AddDimension2(self, x, y, z):
+        return self._mk("AddDimension2")
+
+
+def vue141(edges, verts, silh, params):
+    v = {"nom": "V141", "objet": FakeView141(),
+         "mtv": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], "mtv_directe": True,
+         "mode_projection": "actuel", "outline_mm": (-30.0, -30.0, 30.0, 30.0)}
+    v["_ent85"] = {"edges": edges, "verts": verts, "silh": silh,
+                   "tess": {}, "params": params}
+    return v
+
+
+def _dl():
+    return time.monotonic() + 30.0
+
+
+# A) Ø10 en face : point visé à station intermédiaire (hors plan du cercle
+#    de 3 mm — _cercle_touche85 exigeait ±0,15 mm) -> cercle trouvé par Ø.
+m = FakeModel141()
+m.val_m = 0.010
+e_cercle = FakeEnt141(m)
+params = {id(e_cercle): ("circle", [-0.009, 0.0, 0.0, 1.0, 0.0, 0.0, 0.005])}
+vue = vue141([e_cercle], [], [], params)
+st, pts, nb, det = cp._pose_dimension(
+    m, vue, [(-12.0, 0.0, 5.0)], 0, kind="diameter_profil", attendu_mm=10.0,
+    texte_prefix="Ø", methode_forcee="AddDiameterDimension2", deadline=_dl())
+assert st == "ok" and "moteur entités §141" in det, (st, det)
+assert m.created == ["AddDiameterDimension2"], m.created
+assert e_cercle.sel4 and e_cercle.sel4[0][1] is not None, e_cercle.sel4
+assert getattr(e_cercle.sel4[0][1], "View", None) is vue["objet"], e_cercle.sel4
+print("A OK Ø10 cercle par valeur, SelectData.View : ", det)
+
+# B) M6 en profil : points du plan décalés de 0,8 mm des génératrices
+#    (journal-23 : « plus proche à 4,0 mm ») -> paire de génératrices à 6,00.
+m = FakeModel141()
+m.val_m = 0.006
+l1, l2 = FakeEnt141(m), FakeEnt141(m)
+params = {id(l1): ("line", [0.0, 0.0, 0.003, 1.0, 0.0, 0.0]),
+          id(l2): ("line", [0.0, 0.0, -0.003, 1.0, 0.0, 0.0])}
+vue = vue141([], [], [l1, l2], params)
+st, pts, nb, det = cp._pose_dimension(
+    m, vue, [(-9.0, 0.0, 3.8), (-9.0, 0.0, -3.8)], 0, kind="thread",
+    attendu_mm=6.0, texte_all="M6x1.0", litteral=True,
+    methode_forcee="AddVerticalDimension2", deadline=_dl())
+assert st == "ok" and "littéral §138" in det and "moteur entités §141" in det, (st, det)
+assert m.created == ["AddVerticalDimension2"], m.created
+assert l1.sel4 and l2.sel4, (l1.sel4, l2.sel4)
+assert m.dims[0].textes.get(0) == "M6x1.0", m.dims[0].textes
+print("B OK M6 génératrices par valeur + littéral : ", det)
+
+# C) Profondeur axiale « 8 » : sommets réels à 0 et -8 (leurre à -10,5 =
+#    fond de foret) ; points du plan décalés de 0,7 mm -> paire à 8,00.
+m = FakeModel141()
+m.val_m = 0.008
+v0 = FakeVert141(m, (0.0, 0.0, 0.00165))
+v1 = FakeVert141(m, (-0.008, 0.0, 0.00165))
+vX = FakeVert141(m, (-0.0105, 0.0, 0.00165))
+vue = vue141([], [v0, v1, vX], [], {})
+st, pts, nb, det = cp._pose_dimension(
+    m, vue, [(0.7, 0.0, 1.65), (-7.3, 0.0, 1.65)], 0, kind="thread_length",
+    attendu_mm=8.0, deadline=_dl())
+assert st == "ok" and "moteur entités §141" in det, (st, det)
+assert v0.sel4 and v1.sel4 and not vX.sel4, (v0.sel4, v1.sel4, vX.sel4)
+print("C OK profondeur 8 entre sommets réels : ", det, m.created)
+
+# D) Aucune entité à la valeur demandée -> essai None (repli historique).
+m = FakeModel141()
+e = FakeEnt141(m)
+params = {id(e): ("circle", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.005])}
+vue = vue141([e], [], [], params)
+res = cp._essai_entites141(m, vue, [(0.0, 0.0, 5.0)], 0, "diameter_profil", 7.77,
+                           None, None, None, None, False, _dl())
+assert res is None, res
+print("D OK aucun candidat -> repli moteur historique")
+
+print("OK §141")
