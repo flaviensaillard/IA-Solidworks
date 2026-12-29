@@ -6281,3 +6281,36 @@ Correctif §176 :
 - Filetage/diamètres : si aucun candidat n'est généré, les rayons
   axiaux et cercles relevés par vue sont journalisés.
 Tests Q1-Q5. Suite 4/4 verte.
+
+### §177 — Terrain : jambe chanfrein juste mais attendue fausse ; identification de cote à élargir
+
+Journal post-§176 : récolte complète des deux vues (6 cercles +
+12 lignes silhouettes en principale), 9/13 posées (axiales en
+principale, Ø en coupe après refus de sélection des paires de
+silhouettes en principale). M4 : un seul candidat (paire en vue
+principale, sélection refusée), aucun en coupe — diagnostic
+candidats non émis car un essai avait eu lieu. Chanfrein natif :
+sélection refusée en principale (génératrice silhouette), aucune
+génératrice relevée en coupe. Repli jambe : valeur relue
+0,7999... = la jambe juste, mais comparée à l'embouchure 4,4 par
+défaut -> traitée comme fausse, suppression impossible (nom et
+annotation illisibles sur res et sur les cotes existantes ;
+les totaux multi-enveloppes fonctionnent : source cast = 6).
+
+Correctif §177 :
+- Valeur attendue explicite par candidat chanfrein : jambe ->
+  leg_ax, embouchure -> mouth (plus de défaut global pour le
+  chanfrein).
+- Sélection d'entité : rejeu en liaison dynamique de l'objet COM
+  brut (`Select4`/`Select2` avec SelectData, `SelectEntity` sur
+  vue dynamique) — les wrappers castés perdent les méthodes des
+  silhouettes.
+- delete_dim : annotation relue via cast IDisplayDimension,
+  et `Select3` tenté aussi sur la cote elle-même (une
+  DisplayDimension EST une IAnnotation côté COM) ; noms de cotes
+  relus via cast IDisplayDimension par élément ; détail préfixé
+  `res=… ann=… nom=…` et tronqué à 300 caractères au journal.
+- Diagnostic candidats Ø/filetage émis à chaque échec complet ;
+  diagnostic génératrice chanfrein enrichi (diagonales 45° et
+  leurs rayons par vue).
+Tests R1-R4. Suite 4/4 verte.

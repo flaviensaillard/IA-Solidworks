@@ -1095,4 +1095,80 @@ assert any("candidats M4x0.7 (aucun retenu)" in l and "lignes axiales=2" in l
            for l in _j.lignes), _j.lignes
 print("Q5 OK §176 diagnostic candidats : rayons axiaux au journal")
 
+# ---------------------------------------------------------------------------
+# R) §177 Terrain : jambe chanfrein mesurée 0,8 juste mais attendue
+# 4,4 (attendu par défaut = embouchure) ; identification de cote
+# muette sur toutes les enveloppes ; diagnostic candidats trop discret.
+# ---------------------------------------------------------------------------
+
+# R1) Candidats chanfrein : attendu explicite par candidat.
+_spec_ch = {"kind": "chamfer", "value_mm": 4.4, "mouth_diameter_mm": 4.4,
+            "leg_mm": 0.8, "axial_mm": 0.8, "angle_deg": 45.0,
+            "label": "0,8 × 45°", "axis": "X", "interne": False}
+_vuech = {"obj": FakeView("VueCh"), "nom": "VueCh", "dir": (0.0, 0.0, 1.0), "rang": 0}
+_gch = {"cercles": [
+            {"ent": object(), "centre": (0.0, 0.0, 0.0), "axe": (1.0, 0.0, 0.0),
+             "rayon": 2.2, "silh": False},
+            {"ent": object(), "centre": (-0.8, 0.0, 0.0), "axe": (1.0, 0.0, 0.0),
+             "rayon": 3.0, "silh": False}],
+        "sommets": [], "lignes": []}
+_cands_ch = dx._cands_chanfrein_fallback(_spec_ch, _face_cone, [_vuech],
+                                         {id(_vuech): _gch})
+_jambe = [c for c in _cands_ch if c["tag"] == "chanfrein-jambe"]
+assert _jambe and abs(_jambe[0]["attendu"] - 0.8) <= 1e-9, _cands_ch
+print("R1 OK §177 chanfrein : attendu jambe = 0,8 explicite par candidat")
+
+# R2) Pose jambe de repli : valeur 0,8 relue conforme, angle au texte.
+_m = FakeModel()
+_m.val_m = 0.0008
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_vo = _vue["obj"]
+_g2 = {"cercles": _gch["cercles"], "sommets": [], "lignes": [],
+       "_brut": {}, "_silh_sans": 0}
+_j = JournalCap()
+_ok, _vo_ok = dx.pose_spec(_m, _spec_ch, _face_cone, [_vue], {id(_vue): _g2}, _j)
+assert _ok and _vo_ok is _vue, _j.lignes
+assert "45°" in _vue["obj"].dims[-1].textes.get(2, ""), _vue["obj"].dims[-1].textes
+print("R2 OK §177 jambe posée : 0,8 relue + « × 45° » au texte")
+
+# R3) delete_dim : annotation absente mais la cote elle-même sélectionnable.
+class _DimAnn(FakeDim):
+    def GetAnnotation(self):
+        return None
+
+    def Select3(self, append=False, data=None):
+        if self.model is not None:
+            self.model.selected_dim = self
+            self.model.nb = 1
+            return True
+        return False
+
+
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_dim = _DimAnn(0.0044, name="D7")
+_dim.model = _m
+_vue["obj"].dims.append(_dim)
+_ok_del, _det_del = dx.delete_dim(_m, _vue, _dim)
+assert _ok_del and _vue["obj"].dims == [], (_det_del, _vue["obj"].dims)
+assert _det_del.startswith("res="), _det_del
+print("R3 OK §177 delete_dim : Select3 sur la cote elle-même, en-tête diagnostique")
+
+# R4) Diagnostic candidats aussi quand des essais ont échoué (filetage).
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_vue["obj"].SelectEntity = lambda e, a: False
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, 0.0, -1.65), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e2, (-4.0, 0.0, 1.65), (1.0, 0.0, 0.0), silh=False)]}}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
+                             "drill_diameter_mm": 3.3, "designation": "M4x0.7",
+                             "label": "M4x0.7", "interne": True, "axis": "X",
+                             "entities": ["cyl_0004"]}, _FACE6, [_vue], _geoms, _j)
+assert not _ok, _j.lignes
+assert any("candidats M4x0.7 (aucun retenu)" in l and "rayons=[1.65]" in l
+           for l in _j.lignes), _j.lignes
+print("R4 OK §177 diagnostic candidats journalisé même après essais")
+
 print("OK dimxpert164")

@@ -1652,7 +1652,20 @@ def _select_ent(vue, ent, append, model=None):
         return True
     if bool(_call(ent, "Select2", bool(append), 0)):
         return True
-    return bool(_call(ent, "Select4", bool(append), None))
+    if bool(_call(ent, "Select4", bool(append), None)):
+        return True
+    # Rejeu en liaison dynamique : les wrappers castés IEdge perdent
+    # Select2/Select4 des silhouettes (terrain §176, refus en vue
+    # principale) ; l'objet COM brut les expose par nom.
+    dyn = _dynamique(ent)
+    if dyn is not None and dyn is not ent:
+        if bool(_call(dyn, "Select4", bool(append), seldata)):
+            return True
+        if bool(_call(dyn, "Select2", bool(append), seldata)):
+            return True
+        if bool(_call(_dynamique(vue.get("obj")), "SelectEntity", dyn, bool(append))):
+            return True
+    return False
 
 
 def _dim_value(res):
@@ -1678,12 +1691,10 @@ def _set_dim_text(res, i, txt):
 def _dim_name(res):
     if res is None:
         return None
-    n = _texte(_call(res, "GetNameForSelection"))
-    if n:
-        return n
-    dyn = _dynamique(res)
-    if dyn is not None and dyn is not res:
-        return _texte(_call(dyn, "GetNameForSelection"))
+    for cand in (res, _cast_typed(res, "IDisplayDimension"), _dynamique(res)):
+        n = _texte(_call(cand, "GetNameForSelection"))
+        if n:
+            return n
     return None
 
 
@@ -1735,21 +1746,33 @@ def delete_dim(model, vue, res):
             seldata.View = vue.get("obj")
         except Exception:
             pass
-    ann = _call(res, "GetAnnotation") if res is not None else None
+    ann = None
+    for cand in (res, _cast_typed(res, "IDisplayDimension"), _dynamique(res)):
+        ann = _call(cand, "GetAnnotation")
+        if ann is not None:
+            break
     if ann is None and res is not None:
-        dyn = _dynamique(res)
-        if dyn is not None and dyn is not res:
-            ann = _call(dyn, "GetAnnotation")
+        ann = _cast_typed(res, "IAnnotation")
+    # La cote DisplayDimension EST une annotation côté COM : à défaut
+    # d'objet annotation séparé, Select3 se tente aussi sur la cote.
+    cibles_ann = []
+    for cand in (ann, _cast_typed(ann, "IAnnotation") if ann is not None else None,
+                 _cast_typed(res, "IAnnotation") if res is not None else None, res):
+        if cand is not None and all(cand is not c for c in cibles_ann):
+            cibles_ann.append(cand)
     choisi = False
-    if ann is not None:
-        r = _call(ann, "Select3", False, seldata)
-        diag.append(f"annotation Select3(data) -> {r!r}")
+    for cible in cibles_ann:
+        r = _call(cible, "Select3", False, seldata)
+        diag.append(f"Select3(data) sur {_decrit(cible)} -> {r!r}")
         if bool(r):
             choisi = True
-        elif seldata is not None:
-            r = _call(ann, "Select3", False, None)
-            diag.append(f"annotation Select3(None) -> {r!r}")
-            choisi = bool(r)
+            break
+        if seldata is not None:
+            r = _call(cible, "Select3", False, None)
+            diag.append(f"Select3(None) sur {_decrit(cible)} -> {r!r}")
+            if bool(r):
+                choisi = True
+                break
     if not choisi and nom and ext is not None:
         r = _call(ext, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
                   False, 0, _callout_null(), 0)
@@ -1762,6 +1785,10 @@ def delete_dim(model, vue, res):
     if not choisi and ann is not None:
         r = _call(ann, "Select2", seldata, 0)
         diag.append(f"annotation Select2(data,0) -> {r!r}")
+        choisi = bool(r)
+    if not choisi and res is not None:
+        r = _call(res, "Select3", False, seldata)
+        diag.append(f"cote Select3(data) -> {r!r}")
         choisi = bool(r)
     if choisi and ext is not None:
         r = _call(ext, "DeleteSelection2", 0)
@@ -1777,7 +1804,8 @@ def delete_dim(model, vue, res):
         ok = any(tb < ta for (_na, ta), (_nb, tb) in zip(avant, apres))
     diag.append(f"re-scan sources avant={[(len(a), t) for a, t in avant]} "
                 f"après={[(len(b), t) for b, t in apres]} ; nom {nom!r}")
-    return (bool(ok), "; ".join(diag))
+    entete = f"res={_decrit(res)} ann={_decrit(ann)} nom={nom!r}"
+    return (bool(ok), entete + " ; " + "; ".join(diag))
 
 def _linear_fn(model, vue, reps):
     p0 = sheet_point_m(vue, reps[0]) if reps else None
@@ -2106,7 +2134,8 @@ def _cands_chanfrein_fallback(spec, face, vues, geoms):
     out = []
 
     def silh1(L):
-        return {"tag": tag, "vue": vue, "ents": ents, "silh": silh, "reps": reps, "mode": mode}
+        return {"tag": tag, "vue": vue, "ents": ents, "silh": silh, "reps": reps,
+                "mode": mode, "attendu": attendu}
 
     for vue in _view_order(vues, bool(spec.get("interne")), axe):
         g = geoms.get(id(vue))
@@ -2126,6 +2155,7 @@ def _cands_chanfrein_fallback(spec, face, vues, geoms):
                     silh = [bool(profils[i].get("silh")), bool(profils[j].get("silh"))]
                     reps = [profils[i]["centre"], profils[j]["centre"]]
                     mode = "lineaire_axial"
+                    attendu = float(leg_ax)
                     out.append(silh1(None))
         # (2) embouchure entre génératrices
         mouth = 2.0 * (rmin if not spec.get("interne") else rmax)
@@ -2142,6 +2172,7 @@ def _cands_chanfrein_fallback(spec, face, vues, geoms):
                     reps = [_foot_on_axis(gen[i]["point"], orig, axe),
                             _foot_on_axis(gen[j]["point"], orig, axe)]
                     mode = "lineaire_radial"
+                    attendu = float(mouth)
                     out.append(silh1(None))
     return out
 
@@ -2195,8 +2226,13 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                 gen = L
                 break
         if gen is None:
+            diag45 = [round(_dist_pt_axe(L["point"], orig, axe), 2)
+                      for L in g["lignes"] if L.get("dir") is not None
+                      and abs(abs(_dot(L["dir"], axe)) - cos_h) <= 0.08]
             journal.append(f"[dimxpert maison] chanfrein natif refusé : "
-                           f"aucune génératrice au demi-angle en « {vue.get('nom')} »")
+                           f"aucune génératrice au demi-angle en « {vue.get('nom')} » "
+                           f"(lignes={len(g['lignes'])}, diagonales45 rayons={diag45[:8]}, "
+                           f"bande {rmin}..{rmax})")
             continue
         cible_r = rmin if spec.get("interne") else rmax
         lead = None
@@ -2244,7 +2280,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             return (True, vue, refus)
         sup, det_sup = delete_dim(model, vue, res)
         refus.append(f"{vue.get('nom')}[natif]: valeur relue {val}, textes {nums} "
-                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:160]}")
+                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:300]}")
         journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
         if not sup:
             journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
@@ -2312,7 +2348,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
             refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: valeur relue {val} != {attendu} ; "
-                         f"supprimée={sup} ; {det_sup[:160]}")
+                         f"supprimée={sup} ; {det_sup[:300]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote fausse NON supprimable en "
                                f"« {vue.get('nom')} » — {refus[-1]} — arrêt global.")
@@ -2323,7 +2359,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
             refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: {det_t} ; "
-                         f"supprimée={sup} ; {det_sup[:160]}")
+                         f"supprimée={sup} ; {det_sup[:300]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote au texte refusé NON supprimable "
                                f"en « {vue.get('nom')} » — {refus[-1]} — arrêt global.")
@@ -2336,7 +2372,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
         if refus:
             journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:6])})")
         return (True, vue)
-    if essais == 0 and _diag_c:
+    if _diag_c:
         journal.append(f"[dimxpert maison] candidats {label} (aucun retenu) : "
                        + " ; ".join(_diag_c)[:500])
     journal.append(f"[dimxpert maison] non posée : {label} — "
@@ -2415,7 +2451,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                         sup, det_sup = delete_dim(model, vue, res)
                         _clear_sel(model)
                         refus.append(f"{vue.get('nom')}[cosmétique via {fn}]: valeur relue {val} != {valeur} ; "
-                                     f"supprimée={sup} ; {det_sup[:160]}")
+                                     f"supprimée={sup} ; {det_sup[:300]}")
                         if not sup:
                             journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
                                            f"{refus[-1]} — arrêt global.")
