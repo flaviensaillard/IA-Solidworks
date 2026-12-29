@@ -4961,3 +4961,44 @@ R1 en un seul exemplaire, tronçons intérieurs posés en coupe.
 Reste connu : trait d'axe absent en coupe (création de
 centerline, chantier séparé). Dossier « code piece test 1 »
 intact (analyseur consigné non resynchronisé, comme §114).
+
+---
+
+## §119 — Version de pose visible (titre + journal) : les runs journaux-8/9 tournaient l'ancien exe
+
+Terrain test2 post-§118 (journal-9 / extraction-17 / PNG-13) :
+« plein de doublons, plein de manquantes, c'est nul ». Lecture du
+journal : `[spike autodim §88]` (+5/+21), `[suppression
+§92/natif seul]` (20 suppressions), mini-plans §§111-113
+(`[filetages §111]`, `[gorge §112]`, `[extérieurs §113]`,
+`[encombrements §113]`) — autrement dit **toujours l'ancien
+pipeline natif-seul**, ni le §117 (planner seul) ni le §118
+(notes placées/relues, analyseur-notes, chanfrein consommé). Le
+plan joint est celui de ce vieux code : chanfrein doublé
+« 3,11 × 45° » (natif AutoDimension survivant) + « 0,8 × 45° »
+(planner reposé par le mini-plan), R1 doublé RD17+RD6, Ø10/Ø15
+loin des vues (natives AutoDimension), tronçons intérieurs
+absents (construction natif-seul §99), notes non reconnues par
+l'ancien analyseur embarqué. L'exe du poste
+(`dist\Alice\Alice.exe`) n'a pas été reconstruit après les
+git pull §§117-118 : trois runs ont donc testé l'ancien
+programme.
+
+Correctif §119 (`cotation_pose.py`, `alice_app.py`,
+`tests/test_pose119.py`, suites **39/39**) : marquage de version
+anti-confusion —
+- constante `_ALICE_POSE_VERSION = "§119"` dans cotation_pose ;
+- titre de la fenêtre Alice : « Alice SolidWorks Assistante —
+  pose §119 » ;
+- tête de journal de pose : `[pose] démarrage (Alice pose
+  §119)…` puis `[version pose §119] si ce journal montre
+  [spike autodim §88], l'exe est ancien : reconstruire
+  Alice.exe avant de juger le résultat`.
+
+Procédure de mise à jour terrain (rappelée dans le journal) :
+bouton MAJ d'Alice (git pull + reconstruction) **ou** manuel —
+`git pull` puis `py -3.11 -m PyInstaller --clean --noconfirm
+alice.spec` (voir PACKAGING_EXE.md), relancer
+`dist\Alice\Alice.exe`, vérifier le titre « pose §119 », cocher
+« Repartir propre », Cotation 1 une fois. Dossier « code piece
+test 1 » intact.

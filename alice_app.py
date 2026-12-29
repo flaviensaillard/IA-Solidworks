@@ -52,6 +52,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from cotation_plan import build_cotation_plan, render_plan_text
+from cotation_pose import _ALICE_POSE_VERSION  # §119 : version visible en titre (exe reconstruit ?)
 
 APP_DIR = (
     Path(sys.executable).resolve().parent
@@ -292,7 +293,7 @@ class AliceApp(ctk.CTk):
         ctk.set_appearance_mode("system")
         ctk.set_default_color_theme("blue")
 
-        self.title("Alice SolidWorks Assistante")
+        self.title(f"Alice SolidWorks Assistante — pose {_ALICE_POSE_VERSION}")  # §119
         self.geometry("820x660")
         self.minsize(700, 560)
         # Icône native de la fenêtre (barre des tâches / Alt+Tab) : logo Alice.

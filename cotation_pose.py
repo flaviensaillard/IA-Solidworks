@@ -30,6 +30,12 @@ import sys
 import time
 from pathlib import Path
 
+# §119 : version de la pose, affichée en titre (Alice) et en tête de
+# chaque journal de pose. Terrain journal-9 : trois runs §§117-118
+# ont en fait tourné l'ancien exe non reconstruit — le journal seul
+# (« [spike autodim] ») trahissait le code réellement exécuté.
+_ALICE_POSE_VERSION = "§119"
+
 
 # ----------------------------------------------------------------------
 # Fonctions pures (testables hors SolidWorks)
@@ -5968,7 +5974,8 @@ def main(argv=None) -> int:
 
     # §67 : ligne flushée AVANT la connexion COM — si SolidWorks est
     # figé (dialogue resté ouvert), le streamé s'arrête juste après.
-    _print_sur("[pose] démarrage — connexion à SolidWorks…", flush=True)
+    _print_sur(f"[pose] démarrage (Alice pose {_ALICE_POSE_VERSION}) — connexion à SolidWorks…", flush=True)
+    journal.append(f"[version pose {_ALICE_POSE_VERSION}] si ce journal montre [spike autodim §88], l'exe est ancien : reconstruire Alice.exe (git pull puis PyInstaller) avant de juger le résultat")
     sw, err = _connecter()
     if sw is None:
         _print_sur(err, flush=True)
