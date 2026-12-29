@@ -15,7 +15,7 @@ _rac = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _src = open(os.path.join(_rac, "cotation_pose.py"), encoding="utf-8").read()
 
 assert "filetage en linéaire forcé (DisplayAsLinear relu)" in _src  # §131 : claim vérifié en relecture (journal-17 : l'ancien claim était faux)
-assert "[appel filetage §126]" in _src
+assert "[note taraudage §132]" in _src  # §132 : repli §126 « · Ø3,3 » retiré (inscription hors référence) ; assert "[appel filetage §126]" not in _src
 assert "time.monotonic() + 6.0" in _src
 assert "[essai §126]" in _src
 _i = _src.find("# §126 (terrain journal-14 : « Ø10 qui ne fait rien »")

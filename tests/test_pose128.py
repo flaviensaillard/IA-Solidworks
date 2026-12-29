@@ -21,7 +21,7 @@ _i = _src.find('if str(kind or "") == "thread":  # §128 : linéaire AVANT le te
 _j = _src.find("_texte_cote(cree, texte_prefix", _i)
 assert _i > 0 and _j > _i, "linéaire forcé doit précéder le texte"
 assert "Ø retiré du préfixe relu" in _src
-assert 'texte_prefix=f"{_appel112} · ",' in _src
+assert '{_appel112} · ' not in _src  # §132 : préfixe « M4x0.7 · Ø3,3 » retiré (référence : « M4x0.7 » nu au nominal)
 assert "_span128" in _src and 'kind == "thread_length" and len(variantes) > 1' in _src
 print("garde-fous §128 OK")
 print("OK")

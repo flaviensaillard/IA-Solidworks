@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN) - 1, (len(a), len(GEN), nonposees)  # §126 : -1 Ø4.4 de profil consommé (§121/§89) par le repli chanfrein posé en vue de face (§125) ; M4 : appel porté par la cote du perçage en repli texte (§126, plus de Ø nu créé-puis-supprimé) ; §123/§124 : schéma nettoie le plan en amont
+assert len(a) == len(GEN), (len(a), len(GEN), nonposees)  # §132 : M4 coté au nominal en coupe (plus de Ø du foret créé-puis-supprimé §112 ni de repli §126) ; §123/§124 : schéma nettoie le plan en amont
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
@@ -146,13 +146,12 @@ assert par['Ø15'] and any(v == "Vue en coupe A-A" for (_mt, v) in par['Ø15']),
 # (§113 strict restauré), intérieur en coupe.
 def _posée_dans125(libelle, vue_nom):
     return any(_l.startswith(f"[posée] {libelle} dans « {vue_nom} »") for _l in journal)
-assert _posée_dans125("M6x1.0 (prof. 3)", "Vue de mise en plan2"), journal  # §72 : format 3 déc. tronquées ; §125 extérieur hors coupe
-# §113 : aucun Ø de perçage créé pour le M4 interne — le comptage ci-dessus
-# le prouve (-1) ; le label M4 du zip absorbe l'artefact chanfrein
-# (créé puis supprimé, comme les Ø10). Preuve directe : l'appel complet
-# part en note (le fake n'a pas InsertNote -> repli journalisé).
-assert any('M4x0.7, prof. 8' in _l for _l in journal), journal
-# §112 : pas de 2e création M4 — longueur §61 remplacée par l'appel en note quand le texte Ø est impossible.
+assert _posée_dans125("M6x1.0", "Vue de mise en plan2"), journal  # §132 : inscription nue (référence) ; §125 extérieur hors coupe
+# §132 : M4 interne coté au NOMINAL en coupe (« M4x0.7 » nu, 4,00 relue)
+# + profondeur axiale 8,00 posée — plus de Ø du foret créé-puis-supprimé
+# (§112) ni de repli préfixe (§126). Preuve : les deux [posée] M4 ci-dessus.
+assert _posée_dans125("M4x0.7", "Vue en coupe A-A"), journal
+assert _posée_dans125("M4x0.7 prof. 8", "Vue en coupe A-A"), journal
 assert _posée_dans125("Ø4.4 × 45°", "Vue de mise en plan2"), journal  # §125 : chanfrein extérieur hors coupe d'abord (§113 strict)
 assert _posée_dans125("R1", "Vue de mise en plan2"), journal  # §125 : congé extérieur hors coupe d'abord (§113 strict)
 assert not any("Tronçon intérieur Ø3.3 L5" in _l and "[posée]" in _l for _l in journal), journal  # §127 : tronçon intérieur couvert par l'appel M4 + profondeur (plan de référence test2) — pas de cote de longueur propre

@@ -5228,3 +5228,17 @@ intact.
 **Reste non prouvé terrain** : la sélection d'une silhouette identifiée (`SelectEntity`/`Select4` typé) n'a jamais réussi en face — si l'identification passe (« ligne §85 »/« segment feuille §85 » au journal) mais pas la sélection, le prochain pas sera le pick coordonnée sur silhouette. Le « prof. 3 » du M6 est conservé tant que thread_length ne pose pas en dimension (le retirer perdrait la profondeur).
 
 **Vérification.** `tests/test_pose131.py` créé (faux COM fonctionnels : DisplayAsLinear relu/refusé, extrémités→droite synthétique, pied mi-ligne ≈ 0), `test_pose126` réaligné ; suite 48/48.
+
+## §132 — Inscriptions filetage/taraudage alignées sur la référence : « M6x1.0 » / « M4x0.7 » nus, profondeurs en cotes axiales
+
+**Retour utilisateur (run V131 en cours).** « à aucun moment le taraudage et le filetage ne sont inscrit comme ça sur le plan de ref, donc pour moi ce n'est pas validé » — vérifié sur `Pièces-ref/pièce test 2 ref.PNG` (zoom coupe/face) : référence = « M6x1.0 » nu en face (valeur linéaire sans Ø, aucun « prof. ») avec la longueur filetée en cote axiale « 3 » séparée ; « M4x0.7 » nu en coupe avec la profondeur en cote axiale « 8 » séparée. Nos inscriptions « M Ø6x1.0 prof. 3 » et « M4x0.7 prof. 8 · Ø3,3 » sont donc hors référence — rejet utilisateur acté.
+
+**Correctifs §132.**
+- **Planner** : taraudage interne coté au diamètre **nominal** (points au rayon nominal, §57 : `_rr57 = nominal/2` quand la passe est intérieure) ; drapeau `profondeur_en_longueur` + libellé nu quand la profondeur part en cote axiale (taraudage borgne, et filetage extérieur dès que la `thread_length` est générée). Le « prof. » ne subsiste que si aucune cote axiale ne porte la profondeur.
+- **Pose, filetage extérieur** : suffixe « prof. » supprimé quand `profondeur_en_longueur` — inscription « M6x1.0 » (préfixe M + valeur linéaire vérifiée §131 + suffixe x1.0).
+- **Pose, taraudage interne** : essai en coupe au **nominal** (`attendu=nominal`, inscription décomposée autour de 4,0 → « M4x0.7 »), profondeur axiale sur les génératrices du foret (`_points_longueur_thread(..., rayon_cible=rayon)`, bloc §112 existant enfin déclenché) ; replis §112 (note « M4x0.7, prof. 8 » + suppression du Ø nu) et §126 (préfixe « … · Ø » sur le Ø du foret) **retirés** ; dernier recours = note exacte « M4x0.7 » centrée en coupe + essai de profondeur axiale, journalisé `[note taraudage §132]`.
+- **Helpers** : `_points_longueur_thread` accepte `rayon_cible` (recalibrage radial des paires au rayon du foret).
+
+**Preuve en simulation** (journal fake de `test_pose59`, réaligné) : `[posée] M6x1.0 en face [6.00 relue ; texte posé ; DisplayAsLinear relu]`, `[posée] M4x0.7 en coupe [4.00 relue …]`, `[posée] M4x0.7 prof. 8 en coupe [8.00 relue]` (libellé de journal de la cote axiale, pas l'inscription du plan). `tests/test_thread132.py` créé ; `test_pose126/128/59` réalignés ; suite 49/49.
+
+**Reste à prouver terrain** : l'existence de lignes de filetage cosmétique au Ø nominal dans la cache d'entités de la coupe (la paire au nominal y est mesurée à 4,00 si elles existent ; sinon repli note exacte §132, inscription toujours conforme au format de référence). Le run V131 en cours reste valide pour les silhouettes (§131-A) et DisplayAsLinear relu (§131-B).

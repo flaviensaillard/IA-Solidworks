@@ -1401,7 +1401,7 @@ def _appel_percage(model, pt_m):
     return None
 
 
-def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max, vue=None):
+def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max, vue=None, rayon_cible=None):  # §132 : rayon_cible = rayon du foret (arêtes réelles) quand les paires du plan sont au nominal
     """Paires axiales entrée -> fond fileté pour la cote de longueur
     d'un taraudage interne en coupe (§61) : mêmes génératrices que
     les paires Ø du plan ; station d'entrée = extrémité du tronçon
@@ -1434,6 +1434,10 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max,
         if not _var:
             continue
         _rad_v = _rad_rel(_var[0])
+        if rayon_cible:  # §132 : ramener la génératrice au rayon du foret (les paires au nominal flotteraient hors matière)
+            _nl132 = math.sqrt(sum(x * x for x in _rad_v))
+            if _nl132 > 1e-9:
+                _rad_v = tuple(x * float(rayon_cible) / _nl132 for x in _rad_v)
         _cle = tuple(round(x, 3) for x in _rad_v)
         if _cle in _vus:
             continue
@@ -1445,7 +1449,7 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max,
     # §63 : paires alignées feuille en tête (terrain test2 : les
     # génératrices du plan projetaient sur l'axe de la coupe).
     if vue is not None and _pairs:
-        _r_l = math.sqrt(sum(x * x for x in _rad_rel(pts_profil[0][0])))
+        _r_l = float(rayon_cible) if rayon_cible else math.sqrt(sum(x * x for x in _rad_rel(pts_profil[0][0])))
         _s_fin = _s_entree + _sens_in * float(profondeur_mm)
         _pv = _paires_vue(vue, o, a, _r_l,
                           min(_s_entree, _s_fin), max(_s_entree, _s_fin))
@@ -4958,7 +4962,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 desig = cote.get("designation") or ""
                 appel_hw = cote.get("thread_callout_literal") or None
                 suffixe = ""
-                if cote.get("depth_mm"):
+                if cote.get("depth_mm") and not cote.get("profondeur_en_longueur"):  # §132 : profondeur en cote axiale séparée (référence : « M6x1.0 »/« M4x0.7 » nus) — « prof. » seulement si aucune cote axiale ne la porte
                     prof_txt = _fmt_val(cote["depth_mm"]).replace(".", ",")
                     suffixe = f" prof. {prof_txt}"
                 # Secours profil (§57 : plans tournés sans vue de face) :
@@ -4989,12 +4993,13 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # se décompose jamais (§83) — on ne crée pas le Ø nu du
                 # tout, l'appel complet part directement en note.
                 _DERNIERE_DIM_CREE[0] = None
-                _pf113, _sf113 = _decompose_texte83(_court_p or appel_hw or "", rayon * 2.0)
+                _att113 = float(nominal) if (cote.get("interne") and nominal) else rayon * 2.0  # §132 : « M4x0.7 » se décompose autour du nominal 4,0 (M + 4 + x0.7)
+                _pf113, _sf113 = _decompose_texte83(_court_p or appel_hw or "", _att113)
                 _appel_sans_texte113 = bool(cote.get("interne")) and bool(_court_p or appel_hw) and _pf113 is None
                 vue = choisit_vue(vues, face.get("axis"), "face")
                 ok_pose, det_pose = False, ""
                 pt = None
-                if vue is not None and not _appel_sans_texte113:  # §113 : pas de Ø de perçage nu en face non plus
+                if vue is not None and not _appel_sans_texte113 and not cote.get("section_only"):  # §113 : pas de Ø de perçage nu en face non plus ; §132 : taraudage au nominal = coupe uniquement (référence)
                     pts_cercle = _points_sur_cercle(face, rayon)
                     if pts_cercle:
                         pt = pts_cercle[0]
@@ -5021,7 +5026,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             # d'appel de perçage en coupe.
                             ok_pose, det_pose = pose(
                                 cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
-                                attendu=rayon * 2.0,
+                                attendu=float(nominal) if nominal else rayon * 2.0,  # §132 : paire au diamètre nominal (points du plan au rayon nominal)
                                 texte_all=_court_p or None,
                                 vertex_dabord=True,
                                 methode_forcee=_methode_depuis_mesure(
@@ -5030,7 +5035,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             if ok_pose and cote.get("depth_mm") and "texte de cote posé" in (det_pose or ""):  # §112 : sans texte, l'appel en note (§112 ci-dessous) porte la profondeur — pas de thread_length vouée à l'échec
                                 _pts_long = _points_longueur_thread(
                                     face, _pts_profil, float(cote["depth_mm"]),
-                                    bbox_min, bbox_max, _vue_p)
+                                    bbox_min, bbox_max, _vue_p, rayon_cible=rayon)  # §132 : arêtes réelles du foret en coupe
                                 if _pts_long:
                                     _cote_long = dict(cote)
                                     _cote_long["kind"] = "thread_length"
@@ -5056,51 +5061,39 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             break
                     if ok_pose and cote.get("interne") and \
                             "texte de cote posé" not in (det_pose or ""):
-                        # §112 (terrain test2) : le Ø de perçage nu ne se
-                        # cote jamais (§111) — son texte ne se décompose
-                        # pas autour de la valeur créée (3,3 ≠ nominal 4,
-                        # §83). On supprime la cote créée et on pose
-                        # l'appel complet en note (« M4x0,7, prof. 8 »).
-                        _appel112 = desig + suffixe.replace(" prof.", ", prof.")
-                        _vf112 = locals().get("_vue_p") or vue
-                        _pt112 = None
-                        try:
-                            _pt112 = _pts_profil[0][0] if _pts_profil else None
-                        except Exception:
-                            _pt112 = None
-                        _dim112 = _DERNIERE_DIM_CREE[0]
-                        _suppr112 = _dim112 is None or "relue" not in (det_pose or "") \
-                            or _supprime_dimension(model, _dim112)  # §113 : rien à supprimer si le Ø n'a jamais été créé
-                        if _suppr112 and _vf112 is not None and _pt112 is not None \
-                                and _note_txt122(model, _vf112, _pt112, _appel112, centre_vue=True):  # §114 : centre_vue sans déplacement (visible au centre de la coupe)
-                            det_pose = (det_pose or "") + " ; texte de cote posé (note §112)"  # pas de double note au repli generique
-                            journal.append(
-                                f"[note filetage §112] « {_appel112} » dans « {_vf112.get('nom')} » "
-                                "(Ø de perçage nu supprimé, jamais coté §111)")
-                        else:
-                            # §126 (terrain journal-14 : note impossible -> plus RIEN sur le plan, analyseur : M4 + profondeur manquants) :
-                            # dernier recours — l'appel complet en préfixe de la cote du Ø de perçage
-                            # (valeur dynamique conservée, jamais de Ø nu seul : le texte porte l'appel).
-                            _replie126 = False
-                            if _vf112 is not None and _pts_profil:
-                                _okf126, _detf126 = pose(
-                                    cote, _vf112, _pts_profil[0], variantes=_pts_profil,
-                                    attendu=rayon * 2.0,
-                                    texte_prefix=f"{_appel112} · ",  # §128 : pas de Ø final — la valeur se rend Ø3,3 (journal-15 : « ØØ3,3 »)
-                                    vertex_dabord=True,
-                                    methode_forcee=_methode_depuis_mesure(
-                                        _vf112, cote.get("measure_dir_mm")),
-                                    journaliser=False)
-                                if _okf126:
-                                    _replie126 = True
-                                    det_pose = (det_pose or "") + " ; texte de cote posé"
-                                    journal.append(
-                                        f"[appel filetage §126] « {_appel112} » porté par la cote du perçage "
-                                        f"dans « {_vf112.get('nom')} » (note impossible sur ce poste — repli texte)")
-                            if not _replie126:
-                                journal.append(
-                                    f"  (Ø de perçage nu « {cote.get('label')} » suivi d'un appel "
-                                    f"« {_appel112} » non ajoutée : à écrire à la main)")
+                        # §132 : Ø nominal créé sans texte (SetText COM en échec) — jamais de Ø nu seul : on supprime, le repli note ci-dessous prend alors l'inscription exacte.
+                        _dim132 = _DERNIERE_DIM_CREE[0]
+                        if _dim132 is not None and "relue" in (det_pose or ""):
+                            _supprime_dimension(model, _dim132)
+                        ok_pose = False
+                        det_pose = (det_pose or "") + " ; Ø nominal sans texte supprimé (§132)"
+                    if not ok_pose and cote.get("interne") and _a_profil and _court_p:
+                        # §132 (référence test2 + demande utilisateur : ni « prof. », ni « · Ø3,3 » — les replis §112/§126 « M4x0.7, prof. 8 » / préfixe sur le Ø du foret sont RETIRÉS) : repli inscription exacte « M4x0.7 » en note centrée en coupe + profondeur axiale essayée sur les génératrices du foret.
+                        _vf132 = _vues_prof[0] if _vues_prof else vue
+                        _pt132 = _pts_profil[0][0] if _pts_profil else None
+                        _fait132 = False
+                        if _vf132 is not None and _pt132 is not None \
+                                and _note_txt122(model, _vf132, _pt132, _court_p, centre_vue=True):  # §114 : centre_vue sans déplacement (visible au centre de la coupe)
+                            journal.append(f"[note taraudage §132] « {_court_p} » dans « {_vf132.get('nom')} » (cote au nominal refusée partout — inscription de référence en note)")
+                            _fait132 = True
+                        if cote.get("depth_mm") and _vf132 is not None:
+                            _pts_long132 = _points_longueur_thread(
+                                face, _pts_profil, float(cote["depth_mm"]),
+                                bbox_min, bbox_max, _vf132, rayon_cible=rayon)
+                            if _pts_long132:
+                                _cote_long132 = dict(cote)
+                                _cote_long132["kind"] = "thread_length"
+                                _cote_long132["label"] = f"{_court_p} prof. {_fmt_val(cote['depth_mm'])}"
+                                pose(_cote_long132, _vf132, _pts_long132[0],
+                                     variantes=_pts_long132,
+                                     attendu=float(cote["depth_mm"]),
+                                     vertex_dabord=True,
+                                     methode_forcee=_methode_depuis_mesure(
+                                         _vf132, face.get("axis")),
+                                     journaliser=True)
+                        if _fait132:
+                            ok_pose = True
+                            det_pose = (det_pose or "") + " ; texte de cote posé (note §132)"
                     pt = _pts_profil[0][0]
                 if not ok_pose:
                     if _a_profil and not _vues_prof:

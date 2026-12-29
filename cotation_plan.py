@@ -401,6 +401,10 @@ def build_cotation_plan(data: dict) -> dict:
                             if _faces61 and nominal else None))
         _dim_f["interne"] = bool(
             _choisie61 is not None and float(_choisie61["diameter_mm"]) < float(nominal) - 0.02)
+        if _dim_f.get("interne") and prof and not _travers77:
+            # §132 (référence test2 : « M4x0.7 » nu en coupe, profondeur en cote axiale « 8 ») : plus de « prof. » dans l'inscription du taraudage — la profondeur part en cote axiale à la pose (cotation_pose, bloc profondeur §112/§132).
+            _dim_f["profondeur_en_longueur"] = True
+            _dim_f["label"] = designation
         dimensions.append(_dim_f)
         if g is None:
             notes.append(f"Filetage {designation or '?'} non rattaché à un cylindre "
@@ -1364,6 +1368,9 @@ def build_cotation_plan(data: dict) -> dict:
                 continue
             _r57 = float(_fc57["diameter_mm"]) / 2.0
             _vars57 = _variantes_axe57(_sa57, _sa57 + _val57, _r57)
+            # §132 (référence test2 : « M6x1.0 » nu, longueur filetée en cote axiale « 3 ») : la profondeur est portée par cette cote axiale — plus de « prof. » dans l'appel du filetage extérieur ni dans son libellé.
+            _dim["profondeur_en_longueur"] = True
+            _dim["label"] = _dim.get("designation") or _dim["label"]
             dimensions.append({
                 "kind": "thread_length", "axis": local_of_model[_A],
                 "value_mm": round(float(_val57), 4),
@@ -1512,6 +1519,9 @@ def build_cotation_plan(data: dict) -> dict:
                         break
             if _run57 is None:
                 continue
+            if _interne57:
+                # §132 : taraudage interne coté au diamètre NOMINAL (génératrices au rayon nominal) — l'inscription « M4x0.7 » se décompose autour de 4,0 (§83) ; les génératrices du foret Ø3,3 ne portaient qu'un Ø nu sans texte (§112/§113).
+                _rr57 = float(_nom57) / 2.0
             _sts57 = [_run57[0], _run57[1], (_run57[0] + _run57[1]) / 2.0]
             _vars57 = []
             for _s57 in _sts57:
