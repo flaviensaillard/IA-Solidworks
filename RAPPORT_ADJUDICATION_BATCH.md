@@ -4754,3 +4754,54 @@ coupe (M6, Ø4,4 gorge, R1, chanfrein — un seul), linéaires et
 sans erreur hors-tout 20. Les deux notes orphelines du run §113
 restent sur le fichier : à supprimer à la main une fois (clic bas
 à gauche) ou repartir d'une copie propre du plan.
+
+---
+
+## §115 — Chanfrein dédoublonné, tronçons extérieurs reposés hors coupe (signature radiale)
+
+Retour terrain test2 post-§114 (journal-7 / extraction-15 / capture) :
+l'utilisateur remarque qu'Alice supprime les cotes extérieures de la
+vue non coupée puis les remet en coupe, « mais pas toutes ». Faits
+établis au journal : en vue non coupée, 3 suppressions seulement —
+Ø4,4 (`§112`, cercle de chanfrein inutile), Ø6 (`§111`, nominal
+remplacé par l'appel), Ø13 (`§110`, dérivé Ø15−2R1) — toutes deux
+des remplacements demandés ; Ø10, Ø15 et les natives de la vue
+extérieure sont conservées. Les vrais défauts du run : chanfrein en
+TRIPLE exemplaire (« 0,8 × 45° » natif gardé + « 5,09 × 45° » créé
+sur mauvaise arête + repli « Ø4,4 × 45° » doublant la gorge Ø4,4) et
+tronçons extérieurs Ø10/Ø15 L5 jamais reposés hors coupe
+(consommés par les lin 5 de coupe, valeur ambiguë ext/int).
+
+Corrections (`cotation_pose.py`, `tests/test_pose115.py`, suites
+35/35) :
+
+1. **Chanfrein consommé par classe** : `_consomme_existant89`
+   consomme une native de classe `chamfer` pour un chanfrein du
+   planner (sa valeur relue est l'angle ×1000 — 2356,194 =
+   135° — incomparable au Ø d'embouchure) : plus de repose quand
+   le natif est déjà sur le plan.
+2. **Jambe vérifiée** : `_pose_chamfer_natif` exige la valeur lue
+   conforme (jambe axiale/radiale, Ø d'embouchure OU angle
+   supplémentaire ×1000) ET la jambe lue dans le texte de la cote
+   créée égale à celle du cône ; rejet avec réactivation de vue
+   avant suppression (le « 5,09 × 45° » de terrain est refusé).
+3. **Signature radiale des linéaires** : `_dims_objets92` lit les
+   points attachés (§105 déjà en place) et signe chaque linéaire
+   par sa distance transverse max à l'axe de tournage
+   (`_axe_tourne_et_centre`). La doctrine coupe/extérieur tranche
+   l'ambiguïté de valeur : rattaché à un générateur extérieur ->
+   supprimé en coupe (reposée hors coupe) ; intérieur ou illisible
+   -> gardé. Contrôle avant le garde-fou `_pris` (un segment
+   extérieur affecté en coupe n'est plus invisible à la doctrine).
+4. **Préférence de vue du registre §89** : une cote extérieure ne
+   consomme plus une native située en coupe (et inversement) quand
+   les noms de coupes sont fournis — elle est reposée dans la
+   bonne vue au lieu d'être « déjà présente » au mauvais endroit.
+
+Simulation extraction post-§114 avec signatures : le lin 5
+extérieur (r 7,5) est ciblé, le lin 5 intérieur/ambigu (r 3,0)
+gardé ; Ø10/Ø15/(20)/tronçon 2 hors coupe intacts. Attendu terrain :
+un seul chanfrein (le natif 0,8 × 45°), Ø4,4 de gorge unique,
+tronçons Ø10/Ø15 L5 reposés sur la vue non coupée, tronçon
+intérieur Ø6 L5 seul en coupe. Dossier « code piece test 1 »
+intact.

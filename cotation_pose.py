@@ -1680,7 +1680,11 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=Non
             _dx, _dy, _ln = 0.0, 1.0, 1.0
         _tx = float(_f_chamf[0]) + 0.012 * _dx / _ln
         _ty = float(_f_chamf[1]) + 0.012 * _dy / _ln
-        _attendus79 = (_boxax, abs(_r_autre79 - float(_r_ref)), 2.0 * _r_grand)  # §81
+        _ang79 = cote.get("angle_deg") if isinstance(cote, dict) else None
+        if not isinstance(_ang79, (int, float)):
+            _ang79 = math.degrees(float(_half)) if isinstance(_half, (int, float)) else 45.0
+        _attendus79 = (_boxax, abs(_r_autre79 - float(_r_ref)), 2.0 * _r_grand,
+                       math.radians(180.0 - float(_ang79)) * 1000.0)  # §81 + §115 : angle supplémentaire relu (2356 = 135°)
         for _p_lead in (_p_lead1, _p_lead2):
             if deadline is not None and time.monotonic() > deadline:
                 return False, ""  # §84 : budget de la cote épuisé
@@ -1727,8 +1731,29 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=Non
                 _val79 = float(_late(_dd79).GetDimension2(0).SystemValue) * 1000.0
             except Exception:
                 _val79 = None
-            if (_val79 is not None and not any(
-                    abs(_val79 - _at79) <= 0.06 for _at79 in _attendus79)):
+            # §115 (terrain test2 : « 5,09 × 45° » acceptée sur mauvaise
+            # arête) : l'angle seul ne suffit pas (même 135°) — la jambe
+            # lue dans le texte de la cote créée doit être celle du cône.
+            _jambe79 = None
+            try:
+                _txt79 = ""
+                for _ip79 in range(3):
+                    _txt79 += (str(_late(_dd79).GetText(_ip79) or "") + " ")
+                _m79 = re.search(r"([0-9]+(?:[.,][0-9]+)?)", _txt79)
+                if _m79:
+                    _jambe79 = float(_m79.group(1).replace(",", "."))
+            except Exception:
+                _jambe79 = None
+            _ok79 = _val79 is not None and any(
+                abs(_val79 - _at79) <= 0.06 for _at79 in _attendus79)
+            if _ok79 and _jambe79 is not None:
+                _ok79 = any(abs(_jambe79 - _jb79) <= 0.06
+                            for _jb79 in (_boxax, abs(_r_autre79 - float(_r_ref))))
+            if not _ok79:
+                try:
+                    _active_vue(model, vue.get("nom"), force=True)
+                except Exception:
+                    pass
                 _supprime_dimension(model, _dd79)
                 _clear(model)
                 _pause(0.25)
@@ -3047,18 +3072,47 @@ def _callout88():
         return None
 
 
-def _consomme_existant89(registre, cote):
+def _consomme_existant89(registre, cote, vues_coupe=None):
     """§89 : consomme une cote du planner contre le registre des
     cotes DÉJÀ sur le plan (classes/valeurs lues par
     _dims_existantes85) — créé par AutoDimension (§88) ou posé
     avant la session. Même sémantique que le pool §85/§86
     (multi-ensemble ±0,05 mm, croisement overall lin↔diam) ;
-    None si le kind n'est pas consommable ou rien ne correspond."""
-    _cl89 = _classe_cote85(cote)
-    _v89 = cote.get("value_mm") if isinstance(cote, dict) else None
-    if not _cl89 or not isinstance(_v89, (int, float)) or not registre:
+    None si le kind n'est pas consommable ou rien ne correspond.
+    §115 : le chanfrein se consomme PAR CLASSE (sa valeur relue est
+    l'angle x1000, incomparable au Ø d'embouchure du planner —
+    sinon il était reposé en double) ; avec `vues_coupe`, une cote
+    extérieure ne consomme pas une native de coupe (et inversement)
+    — elle sera reposée dans la bonne vue (doctrine §113)."""
+    if not isinstance(cote, dict) or not registre:
         return None
-    return _pool_pour_cote85(registre, cote, _cl89, float(_v89))
+    _kind89 = str(cote.get("kind") or "")
+    if _kind89 == "chamfer":
+        for _i89, _e89 in enumerate(registre):
+            if _e89 and _e89[0] == "chamfer":
+                return registre.pop(_i89)
+        return None
+    _cl89 = _classe_cote85(cote)
+    _v89 = cote.get("value_mm")
+    if not _cl89 or not isinstance(_v89, (int, float)):
+        return None
+    _classes89 = [_cl89]
+    if _kind89 == "overall":
+        _classes89.append("diam" if _cl89 == "lin" else "lin")
+    _cands89 = [(_i89, _e89) for _i89, _e89 in enumerate(registre)
+                if _e89 and _e89[0] in _classes89
+                and isinstance(_e89[1], (int, float))
+                and abs(float(_e89[1]) - float(_v89)) <= 0.05]
+    if not _cands89:
+        return None
+    if vues_coupe is not None:
+        _interieur89 = bool(cote.get("section_only")) or bool(cote.get("interne"))
+        _pref89 = [(_i89, _e89) for _i89, _e89 in _cands89
+                   if (str(_e89[2]) in vues_coupe) == _interieur89]
+        if not _pref89:
+            return None
+        _cands89 = _pref89
+    return registre.pop(_cands89[0][0])
 
 
 # ---------------------------------------------------------------------------
@@ -3388,6 +3442,29 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
                    if str(_c113.get("kind") or "") == "turned_segment"
                    and _c113.get("section_only")
                    and isinstance(_c113.get("value_mm"), (int, float))]
+    # §115 : rayons (distance transverse max des points) des tronçons
+    # extérieurs/intérieurs du planner — la signature radiale d'une
+    # native linéaire tranche l'ambiguïté de valeur (les deux « 5 »).
+    _idx_r115, _centre_r115 = _axe_tourne_et_centre(plan)
+    _rayons_ext115, _rayons_int115 = [], []
+    if _idx_r115 is not None and _centre_r115 is not None:
+        _trans_r115 = [k for k in range(3) if k != _idx_r115]
+        for _c115 in _dims109:
+            if str(_c115.get("kind") or "") != "turned_segment":
+                continue
+            _pr115 = []
+            for _src115 in (_c115.get("points_mm"), *[_v for _v in (_c115.get("points_variantes_mm") or [])]):
+                if isinstance(_src115, (list, tuple)):
+                    for _p115 in _src115:
+                        if isinstance(_p115, (list, tuple)) and len(_p115) >= 3 \
+                                and all(isinstance(_p115[k], (int, float)) for k in range(3)):
+                            _pr115.append(_p115)
+            if not _pr115:
+                continue
+            _ray115 = max(math.hypot(float(_p115[_trans_r115[0]]) - _centre_r115[_trans_r115[0]],
+                                     float(_p115[_trans_r115[1]]) - _centre_r115[_trans_r115[1]])
+                          for _p115 in _pr115)
+            (_rayons_int115 if _c115.get("section_only") else _rayons_ext115).append(round(float(_ray115), 3))
     # §109 : cotes radiales LINÉAIRES en tournage — l'AutoDimension de
     # coupe les crée en positions depuis la silhouette (14, 12.5, 9.7…)
     # alors que la pièce tournée se cote en Ø. Valeurs suspectes :
@@ -3431,10 +3508,20 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
     _sizes_rad109 = [float(_v109) for _k109, _v109 in
                      ((((plan or {}).get("frame") or {}).get("sizes_local_mm") or {}).items())
                      if _k109 != _axial109 and isinstance(_v109, (int, float))]
-    def _ext_lin_couverte113(_v113, _ax113):
+    def _ext_lin_couverte113(_v113, _ax113, _sig113=None):
         # §113 : couverte = valeur d'encombrement/tronçon extérieur du
         # planner OU station axiale dérivée de ses tronçons (§110) —
         # jamais une valeur aussi portée par un tronçon intérieur.
+        # §115 : la signature radiale (générateur attaché) tranche
+        # l'ambiguïté : rattachée à un rayon extérieur -> couverte ;
+        # à un rayon intérieur -> jamais supprimée ici.
+        if _sig113 is not None and _rayons_ext115 and _rayons_int115:
+            _sig_ext115 = _valeur_dans(float(_sig113), _rayons_ext115)
+            _sig_int115 = _valeur_dans(float(_sig113), _rayons_int115)
+            if _sig_ext115 and not _sig_int115:
+                return True
+            if _sig_int115 and not _sig_ext115:
+                return False
         if _valeur_dans(_v113, _int_lin113):
             return False
         if _stations109 and _valeur_dans(_v113, _stations109):
@@ -3445,6 +3532,10 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
                    for _ve113, _axe113 in _ext_lin113)
     _cibles = []
     for _j, _e in enumerate(existantes):
+        if _e and _e[0] == "lin" and natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) \
+                and _ext_lin_couverte113(float(_e[1]), _axe_de(_e), _e[4] if len(_e) > 4 else None):
+            _cibles.append(_j)  # §115 : linéaire extérieure en coupe (signature radiale décisive) — même si segment affecté (_pris), elle sera reposée hors coupe par le mini-plan extérieurs
+            continue
         if _j in _pris or not _e:
             continue
         if _e[0] == "radius":  # §100 : rayon de section du profilé (congés) ; §105 : bout de rainure (remplacé par la largeur)
@@ -3507,7 +3598,7 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
         _v = float(_e[1])
         _ax_c = _axe_de(_e)
         if natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) \
-                and _ext_lin_couverte113(_v, _ax_c):
+                and _ext_lin_couverte113(_v, _ax_c, _e[4] if len(_e) > 4 else None):  # §115 : signature radiale
             _cibles.append(_j)  # §113 : longueur/position extérieure en coupe -> reposée hors coupe
             continue
         if _protegee(_v):
@@ -3702,6 +3793,38 @@ def _axe_depuis_points92(points, valeur_mm, inv_axes):
     return (inv_axes or {}).get(_k)
 
 
+def _axe_tourne_et_centre(plan):
+    """§115 : (idx_modele, centre) de l'axe de tournage du planner —
+    axe dominant des tronçons tournés et centre transverse déduit de
+    leurs points (milieu min/max). (None, None) si indéterminable."""
+    _comptes115 = {}
+    _pts115 = []
+    for _c115 in ((plan or {}).get("dimensions") or []):
+        if not isinstance(_c115, dict) or str(_c115.get("kind") or "") != "turned_segment":
+            continue
+        _a115 = str(_c115.get("axis") or "")
+        _comptes115[_a115] = _comptes115.get(_a115, 0) + 1
+        for _src115 in (_c115.get("points_mm"), *[_v for _v in (_c115.get("points_variantes_mm") or [])]):
+            if isinstance(_src115, (list, tuple)):
+                for _p115 in _src115:
+                    if isinstance(_p115, (list, tuple)) and len(_p115) >= 3 \
+                            and all(isinstance(_p115[k], (int, float)) for k in range(3)):
+                        _pts115.append(_p115)
+    if not _comptes115 or not _pts115:
+        return None, None
+    _axloc115 = max(_comptes115, key=lambda _a: _comptes115[_a])
+    _idx115 = (((plan or {}).get("frame") or {}).get("model_axes_for_local") or {}).get(_axloc115)
+    if not isinstance(_idx115, int) or not (0 <= _idx115 <= 2):
+        return None, None
+    _centre115 = [0.0, 0.0, 0.0]
+    for _k115 in range(3):
+        if _k115 == _idx115:
+            continue
+        _vals115 = [float(_p115[_k115]) for _p115 in _pts115]
+        _centre115[_k115] = (min(_vals115) + max(_vals115)) / 2.0
+    return _idx115, tuple(_centre115)
+
+
 def _dims_objets92(vues, plan=None):
     """Comme _dims_existantes85 mais garde l'objet IDisplayDimension
     (suppression §92) + axe local lu (§104) :
@@ -3712,6 +3835,8 @@ def _dims_objets92(vues, plan=None):
             _inv[int(_idx)] = _loc
         except Exception:
             pass
+    _idx_ax115, _centre115 = _axe_tourne_et_centre(plan)  # §115 : signature radiale des linéaires
+    _trans115 = [k for k in range(3) if k != _idx_ax115] if _idx_ax115 is not None else []
     out = []
     for vue in vues or []:
         if not isinstance(vue, dict):
@@ -3730,9 +3855,14 @@ def _dims_objets92(vues, plan=None):
             if _tv is not None:
                 _t2, _e2 = _com_get(_disp, "Type2")
                 _axe = _axe_local_cote92(_t2, vue, _inv) if _e2 is None else None
-                if _axe is None and _tv[0] == "lin":
+                _sig115 = None
+                if _tv[0] == "lin":
                     # §105 : Type2 muet (SW2026 rend 2 pour H et V) ->
                     # axe déduit des entités attachées (annotation).
+                    # §115 : même lecture -> signature radiale (distance
+                    # transverse max des points attachés à l'axe de
+                    # tournage) : classe extérieur/intérieur un linéaire
+                    # de valeur ambiguë (les deux « 5 » de test2).
                     _ann, _ea = _com_get(_disp, "GetAnnotation")
                     if _ann is not None and _ea is None:
                         _pts = []
@@ -3740,8 +3870,14 @@ def _dims_objets92(vues, plan=None):
                             _pt = _point_entite92(_ent)
                             if _pt is not None:
                                 _pts.append(_pt)
-                        _axe = _axe_depuis_points92(_pts, float(_tv[1]), _inv)
-                out.append([_tv[0], _tv[1], nom, _disp, _axe])
+                        if _axe is None:
+                            _axe = _axe_depuis_points92(_pts, float(_tv[1]), _inv)
+                        if _centre115 is not None and len(_trans115) == 2 and _pts:
+                            _sig115 = max(
+                                math.hypot(float(_pt[_trans115[0]]) - _centre115[_trans115[0]],
+                                           float(_pt[_trans115[1]]) - _centre115[_trans115[1]])
+                                for _pt in _pts)
+                out.append([_tv[0], _tv[1], nom, _disp, _axe, _sig115])
     return out
 
 
@@ -3754,7 +3890,8 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
     _n = 0
     try:
         _objs = _dims_objets92(vues, plan)
-        _plaines = [[_o[0], _o[1], _o[2], _o[4] if len(_o) > 4 else None] for _o in _objs]
+        _plaines = [[_o[0], _o[1], _o[2], _o[4] if len(_o) > 4 else None,
+                     _o[5] if len(_o) > 5 else None] for _o in _objs]  # §115 : + signature radiale
         # §103 : diagnostic terrain (« aucun changement » après §102) —
         # le journal montre ce que le planner a écarté comme section de
         # profilé et comment les cotes natives ont été classées.
@@ -4000,6 +4137,10 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     # importées ensuite ne sont pas dans ce registre (dédup §85 les
     # écarte si elles doublent celles-ci) -> ensembles disjoints.
     _pool_existant89 = _dims_existantes85(vues)
+    _noms_coupe89 = {str(_v89.get("nom") or "") for _v89 in (vues or [])
+                     if isinstance(_v89, dict)
+                     and ("coupe" in str(_v89.get("nom") or "").lower()
+                          or "section" in str(_v89.get("nom") or "").lower())}  # §115 : doctrine §89
     if spike_autodim:
         journal.append(f"[registre §89] {len(_pool_existant89)} cote(s) existante(s) sur le plan (consommables sans reposage)")
     # §85 C : socle Model Items, consommé par la boucle — désactivable
@@ -4111,7 +4252,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 continue
             # §89 : cote du planner déjà couverte par une cote sur le
             # plan (AutoDimension ou préexistante) -> ne pas reposer.
-            _e89 = _consomme_existant89(_pool_existant89, cote)
+            _e89 = _consomme_existant89(_pool_existant89, cote, vues_coupe=_noms_coupe89)  # §115 : préférence de vue (doctrine)
             if _e89 is not None:
                 _src89 = f" en « {_e89[2]} »" if len(_e89) > 2 and _e89[2] else ""
                 journal.append(f"[déjà présente] {cote.get('label')} — cote existante sur le plan (§89 registre : {_e89[0]} {_e89[1]:.2f} mm{_src89}, non reposée)")
