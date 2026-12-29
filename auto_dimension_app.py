@@ -31,6 +31,7 @@ class AutoDimensionApp:
         self.output_var = tk.StringVar()
         self.scheme_var = tk.StringVar(value="baseline")
         self.strict_var = tk.BooleanVar(value=True)
+        self.in_place_var = tk.BooleanVar(value=False)
         self._build()
 
     def _build(self) -> None:
@@ -44,7 +45,7 @@ class AutoDimensionApp:
         ).pack(anchor="w")
         ttk.Label(
             container,
-            text="Plans .SLDDRW et pièces .SLDPRT — traitement sur une copie",
+            text="Plans .SLDDRW et pièces .SLDPRT — copie par défaut, mode direct pour test jetable",
         ).pack(anchor="w", pady=(4, 14))
 
         source_frame = ttk.Frame(container)
@@ -63,12 +64,10 @@ class AutoDimensionApp:
         ttk.Label(output_frame, text="Copie de sortie (laissée vide pour un nom automatique)").grid(
             row=0, column=0, sticky="w"
         )
-        ttk.Entry(output_frame, textvariable=self.output_var).grid(
-            row=1, column=0, columnspan=2, sticky="ew", pady=(3, 8)
-        )
-        ttk.Button(output_frame, text="Choisir…", command=self._pick_output).grid(
-            row=1, column=2, padx=(8, 0), pady=(3, 8)
-        )
+        self.output_entry = ttk.Entry(output_frame, textvariable=self.output_var)
+        self.output_entry.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(3, 8))
+        self.output_button = ttk.Button(output_frame, text="Choisir…", command=self._pick_output)
+        self.output_button.grid(row=1, column=2, padx=(8, 0), pady=(3, 8))
         output_frame.columnconfigure(0, weight=1)
 
         options = ttk.Frame(container)
@@ -86,6 +85,12 @@ class AutoDimensionApp:
             text="Bloquer l’enregistrement en cas de doublon possible",
             variable=self.strict_var,
         ).grid(row=0, column=2, sticky="w")
+        ttk.Checkbutton(
+            options,
+            text="Modifier directement le source (test jetable, sans copie)",
+            variable=self.in_place_var,
+            command=self._update_mode,
+        ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         self.start_button = ttk.Button(container, text="Lancer la cotation automatique", command=self._start)
         self.start_button.pack(fill="x", pady=(4, 10))
@@ -106,6 +111,12 @@ class AutoDimensionApp:
             foreground="#8a4b00",
         ).pack(anchor="w", pady=(8, 0))
         self.root.protocol("WM_DELETE_WINDOW", self._close)
+        self._update_mode()
+
+    def _update_mode(self) -> None:
+        state = "disabled" if self.in_place_var.get() else "normal"
+        self.output_entry.configure(state=state)
+        self.output_button.configure(state=state)
 
     def _pick_source(self) -> None:
         path = filedialog.askopenfilename(
@@ -119,7 +130,7 @@ class AutoDimensionApp:
         )
         if path:
             self.source_var.set(path)
-            if not self.output_var.get():
+            if not self.output_var.get() and not self.in_place_var.get():
                 source = Path(path)
                 self.output_var.set(str(source.with_name(f"{source.stem}_cote_auto{source.suffix}")))
             self.status_var.set("Document sélectionné. Fermez-le dans SolidWorks avant de lancer.")
@@ -162,7 +173,8 @@ class AutoDimensionApp:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
-        output = self.output_var.get().strip() or None
+        in_place = self.in_place_var.get()
+        output = None if in_place else self.output_var.get().strip() or None
         scheme = self.scheme_var.get()
         strict = self.strict_var.get()
 
@@ -177,6 +189,7 @@ class AutoDimensionApp:
                     scheme=scheme,
                     strict_duplicates=strict,
                     progress=progress,
+                    in_place=in_place,
                 )
             except Exception as exc:  # surfaced on the Tk thread below
                 self.root.after(0, self._on_error, exc)
@@ -200,9 +213,14 @@ class AutoDimensionApp:
             f"Rapport : {report.get('report', 'non disponible')}"
         )
         if report.get("output"):
+            title = (
+                "Document source modifié — inspection requise"
+                if report.get("mode") == "in_place"
+                else "Copie créée — inspection requise"
+            )
             messagebox.showinfo(
-                "Copie créée — inspection requise",
-                report.get("message", "La copie a été créée.")
+                title,
+                report.get("message", "Le document a été traité.")
                 + "\n\n"
                 + "Ouvrez le rapport JSON et vérifiez la cotation dans SolidWorks avant utilisation.",
             )

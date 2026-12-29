@@ -12,10 +12,16 @@ from solidworks_auto import SolidWorksAutoError, run_automatic_dimensioning
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Cotation automatique SolidWorks 2023 SP5 sur une copie .SLDDRW/.SLDPRT"
+        description="Cotation automatique SolidWorks 2023 SP5 sur une copie ou directement sur un document de test"
     )
     parser.add_argument("input", type=Path, help="Document source .SLDDRW ou .SLDPRT")
     parser.add_argument("--output", type=Path, help="Copie de sortie (nom automatique si omis)")
+    parser.add_argument(
+        "--in-place",
+        "--direct",
+        action="store_true",
+        help="Modifier directement le fichier source, sans copie ni sauvegarde de secours (test jetable uniquement)",
+    )
     parser.add_argument(
         "--scheme",
         choices=("baseline", "ordinate", "chain"),
@@ -39,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
             scheme=args.scheme,
             strict_duplicates=not args.allow_duplicates,
             progress=progress,
+            in_place=args.in_place,
         )
     except Exception as exc:
         print(f"Erreur : {exc}", file=sys.stderr)
@@ -50,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         key: report.get(key)
         for key in (
             "status",
+            "mode",
             "input",
             "output",
             "report",

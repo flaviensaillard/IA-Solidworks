@@ -1,9 +1,12 @@
-"""Automatic SolidWorks 2023 dimensioning on a copy of a document.
+"""Automatic SolidWorks 2023 dimensioning on a copy or an explicit test source.
 
-Target: Windows + SOLIDWORKS 2023 SP5.0 + pywin32.  The source document is
-never opened for editing.  Drawings use IDrawingDoc.AutoDimension and parts use
-IDimXpertPart.AutoDimensionScheme.  The operation is deliberately all-or-nothing:
-an API failure discards the temporary copy instead of saving a partial result.
+Target: Windows + SOLIDWORKS 2023 SP5.0 + pywin32.  Copy mode never opens the
+source for editing.  ``in_place=True`` is an explicit opt-in for a disposable
+test document and may modify that source.  Drawings use
+IDrawingDoc.AutoDimension and parts use IDimXpertPart.AutoDimensionScheme.
+Copy mode discards the temporary copy after an API failure instead of saving a
+partial result.  In-place mode never deletes the source; a failure after a save
+is reported with the modified source path.
 
 This module is a prototype, not a certification engine.  The independent checks
 in dimension_quality.py can find useful warning cases, but cannot prove design
@@ -33,7 +36,7 @@ from solidworks_probe import (
     extract_probe,
 )
 
-APP_VERSION = "0.1.4"
+APP_VERSION = "0.1.5"
 TARGET_SOLIDWORKS = "2023 SP5.0"
 _MAX_ANNOTATIONS = 10_000
 _MAX_VIEWS = 1_000
@@ -376,66 +379,113 @@ class SolidWorksSession:
         return VARIANT(self.pythoncom.VT_BYREF | self.pythoncom.VT_I4, 0)
 
     def activate_document(self, document: Any, path: Path) -> Any:
-        """Make the copied document active and verify its identity."""
-        title = _text(_call(document, "GetTitle")) or path.name
-        # The raw application dispatch accepts ByRef out-parameters more
-        # reliably than the generated early-bound ISldWorks wrapper.
-        activation_target = self.api
-        if self.sw is not None:
+        """Activate the requested document and verify the active document identity.
+
+        ``pythoncom.GetActiveObject`` can return a ``PyIUnknown``.  Such an
+        object cannot be late-bound directly; always query ``IDispatch`` or use
+        the already generated ``ISldWorks`` wrapper.  In particular, never fall
+        back to calling ``ActivateDoc*`` on the raw unknown object.
+        """
+        document_title = _text(_call(document, "GetTitle"))
+        title = document_title or path.name
+        # GetTitle() normally includes the sheet name (for example
+        # "Drawing - Sheet1"), and is the form used by SolidWorks examples.
+        # Keep the filename as a fallback for installations with a different
+        # title convention.
+        names = [title]
+        if path.name not in names:
+            names.append(path.name)
+
+        targets: list[Any] = []
+        if self.api is not None:
+            targets.append(self.api)
+        if self.sw is not None and all(self.sw is not target for target in targets):
             try:
-                activation_target = self.dynamic_dispatch(self.sw)
+                raw_dispatch = _as_idispatch(self.sw, self.pythoncom)
+                late_target = self.dynamic_dispatch(raw_dispatch)
+                if late_target is not None and all(
+                    late_target is not target for target in targets
+                ):
+                    targets.append(late_target)
             except Exception:
-                activation_target = self.sw
-        errors = self._byref_int()
+                # The generated wrapper remains usable.  Do not use self.sw as
+                # a fallback: it may be only a PyIUnknown.
+                pass
+        if not targets:
+            raise SolidWorksAutoError("L’interface ISldWorks SolidWorks est indisponible.")
+
         rebuild_option = _document_constant(self, "swRebuildActiveDoc", 2)
-        activated, error = _try_call(
-            activation_target,
-            "ActivateDoc3",
-            title,
-            False,
-            rebuild_option,
-            errors,
-        )
-        if error:
-            # ActivateDoc2 is obsolete but still present on some 2023 SP5
-            # installations and has a simpler late-binding signature.
-            errors = self._byref_int()
-            activated, error = _try_call(
-                activation_target, "ActivateDoc2", title, True, errors
-            )
-        if error:
+        failures: list[str] = []
+        identity_failure: str | None = None
+        attempts = [
+            (method, use_variant)
+            for method in ("ActivateDoc3", "ActivateDoc2")
+            for use_variant in (True, False)
+        ]
+        for method, use_variant in attempts:
+            for target in targets:
+                for name in names:
+                    if use_variant:
+                        try:
+                            errors = self._byref_int()
+                        except Exception as exc:
+                            failures.append(f"VARIANT ByRef indisponible : {exc}")
+                            continue
+                    else:
+                        # Generated early-bound wrappers commonly expose ByRef
+                        # out-parameters as an integer placeholder (0).
+                        errors = 0
+                    if method == "ActivateDoc3":
+                        activated, error = _try_call(
+                            target, method, name, False, rebuild_option, errors
+                        )
+                    else:
+                        # ActivateDoc2 is obsolete, but its documented signature
+                        # is (Name, Silent, ByRef Errors).
+                        activated, error = _try_call(target, method, name, True, errors)
+                    if error:
+                        failures.append(f"{method}({name!r}) : {error}")
+                        continue
+                    activated_document = (
+                        activated[0]
+                        if isinstance(activated, (tuple, list)) and activated
+                        else activated
+                    )
+                    # ActiveDoc is checked independently of the return value.
+                    active = _call(target, "ActiveDoc")
+                    if active is None and target is not self.api:
+                        active = _call(self.api, "ActiveDoc")
+                    if active is None:
+                        active = activated_document
+                    if active is None:
+                        identity_failure = (
+                            f"SolidWorks n’a retourné aucun document actif pour {path.name}."
+                        )
+                        continue
+                    active_path = _text(_call(active, "GetPathName"))
+                    if active_path:
+                        if _same_path(Path(active_path), path):
+                            return active
+                        identity_failure = (
+                            f"Le document actif ({active_path}) n’est pas le document attendu ({path})."
+                        )
+                        continue
+                    active_title = _text(_call(active, "GetTitle"))
+                    if active_title in {path.name, path.stem, document_title}:
+                        return active
+                    identity_failure = (
+                        f"Impossible de confirmer que {path.name} est le document actif "
+                        f"(titre retourné={active_title!r})."
+                    )
+
+        detail = "; ".join(failures[-4:])
+        if identity_failure:
             raise SolidWorksAutoError(
-                f"Impossible d’activer la copie {path.name} ({title}) : {error}"
+                identity_failure + (f" Détail des appels : {detail}." if detail else "")
             )
-        activated_document = (
-            activated[0]
-            if isinstance(activated, (tuple, list)) and activated
-            else activated
+        raise SolidWorksAutoError(
+            f"Impossible d’activer {path.name} : {detail or 'aucun appel COM valide'}"
         )
-        # Read ActiveDoc independently: a returned dispatch alone does not
-        # prove which document SolidWorks brought to the foreground.
-        active = _call(activation_target, "ActiveDoc")
-        if active is None:
-            active = activated_document
-        if active is None:
-            raise SolidWorksAutoError(
-                f"SolidWorks n’a retourné aucun document actif pour {path.name} "
-                f"(code={getattr(errors, 'value', None)})."
-            )
-        active_path = _text(_call(active, "GetPathName"))
-        if active_path:
-            if not _same_path(Path(active_path), path):
-                raise SolidWorksAutoError(
-                    f"Le document actif ({active_path}) n’est pas la copie attendue ({path})."
-                )
-        else:
-            active_title = _text(_call(active, "GetTitle"))
-            if active_title != path.name:
-                raise SolidWorksAutoError(
-                    f"Impossible de confirmer que {path.name} est le document actif "
-                    f"(titre retourné={active_title!r})."
-                )
-        return active
 
     def ensure_not_open(self, path: Path) -> None:
         existing, error = _try_call(self.api, "GetOpenDocumentByName", str(path))
@@ -1276,12 +1326,14 @@ def run_automatic_dimensioning(
     scheme: str = "baseline",
     strict_duplicates: bool = True,
     progress: Callable[[str, int], None] | None = None,
+    in_place: bool = False,
 ) -> dict[str, Any]:
-    """Run automatic dimensioning on a new copy and return a JSON report.
+    """Run automatic dimensioning on a copy, or directly in place on request.
 
-    The input is never opened for editing.  A duplicate candidate in the same
-    view blocks saving when ``strict_duplicates`` is true.  Other findings are
-    retained as warnings; every successful output still requires human review.
+    Copy mode never opens the input for editing.  In-place mode is an explicit
+    opt-in for disposable test documents: it does not create a backup and the
+    source may be modified after a successful save.  A duplicate candidate in
+    the same view blocks saving when ``strict_duplicates`` is true.
     """
     if scheme not in _SCHEME_CONSTANTS:
         raise ValueError(f"Schéma inconnu : {scheme}")
@@ -1293,17 +1345,25 @@ def run_automatic_dimensioning(
     if suffix not in (".slddrw", ".sldprt"):
         raise SolidWorksAutoError("Formats acceptés : .SLDDRW (plan) et .SLDPRT (pièce).")
     kind = "drawing" if suffix == ".slddrw" else "part"
-    destination = Path(output_file).expanduser().resolve() if output_file else _default_output(source)
-    if _same_path(source, destination):
-        raise SolidWorksAutoError("La sortie doit être une nouvelle copie ; le fichier source ne peut pas être la destination.")
-    if destination.exists():
-        raise SolidWorksAutoError(f"La sortie existe déjà : {destination}. Choisissez un autre nom.")
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    if in_place:
+        if output_file is not None:
+            raise SolidWorksAutoError(
+                "Le mode direct ne prend pas de fichier de sortie : le document source est modifié."
+            )
+        destination = source
+    else:
+        destination = Path(output_file).expanduser().resolve() if output_file else _default_output(source)
+        if _same_path(source, destination):
+            raise SolidWorksAutoError("La sortie doit être une nouvelle copie ; le fichier source ne peut pas être la destination.")
+        if destination.exists():
+            raise SolidWorksAutoError(f"La sortie existe déjà : {destination}. Choisissez un autre nom.")
+        destination.parent.mkdir(parents=True, exist_ok=True)
     source_hash_before = _hash_file(source)
     report: dict[str, Any] = {
         "status": "en_cours",
         "application_version": APP_VERSION,
         "target_solidworks": TARGET_SOLIDWORKS,
+        "mode": "in_place" if in_place else "copy",
         "input": str(source),
         "output_candidate": str(destination),
         "document_type": kind,
@@ -1313,6 +1373,10 @@ def run_automatic_dimensioning(
         "source_sha256_before": source_hash_before,
         "warnings": [],
     }
+    if in_place:
+        report["warnings"].append(
+            "Mode direct activé : aucune copie de secours sera créée et le fichier source peut être modifié."
+        )
     session = SolidWorksSession()
     model: Any = None
     copied = False
@@ -1324,10 +1388,13 @@ def run_automatic_dimensioning(
         report["solidworks_revision"] = session.revision
         report["warnings"].extend(session.warnings)
         session.ensure_not_open(source)
-        session.ensure_not_open(destination)
-        notify("Copie du fichier source…", 8)
-        shutil.copy2(source, destination)
-        copied = True
+        if in_place:
+            notify("Ouverture du document source en mode direct…", 8)
+        else:
+            session.ensure_not_open(destination)
+            notify("Copie du fichier source…", 8)
+            shutil.copy2(source, destination)
+            copied = True
         document_type = _document_constant(
             session,
             "swDocDRAWING" if kind == "drawing" else "swDocPART",
@@ -1379,7 +1446,12 @@ def run_automatic_dimensioning(
             report["output"] = None
             report["message"] = (
                 f"Enregistrement bloqué : {len(quality['blocking_findings'])} candidat(s) de doublon "
-                "dans la même vue. Le fichier source est intact."
+                "dans la même vue. "
+                + (
+                    "Le document source n’a pas été enregistré."
+                    if in_place
+                    else "Le fichier source est intact."
+                )
             )
             report["warnings"].extend(session.discard_document(model))
             model = None
@@ -1387,30 +1459,40 @@ def run_automatic_dimensioning(
             report["source_unchanged"] = source_hash_before == report["source_sha256_after"]
             if not report["source_unchanged"]:
                 raise SolidWorksAutoError("L’empreinte du fichier source a changé pendant le contrôle.")
-            if destination.exists():
+            if not in_place and destination.exists():
                 destination.unlink()
             report_path = _report_path(destination, "rapport_refuse")
             report["report"] = str(report_path)
             _write_report(report_path, report)
             notify(report["message"], 90)
             return report
-        notify("Enregistrement de la copie cotée…", 90)
+        notify(
+            "Enregistrement du document source…" if in_place else "Enregistrement de la copie cotée…",
+            90,
+        )
         report["warnings"].extend(_save_document(model))
         saved = True
         session.close_document(model)
         model = None
         if not destination.is_file() or destination.stat().st_size == 0:
-            raise SolidWorksAutoError("La copie cotée est absente ou vide après enregistrement.")
+            raise SolidWorksAutoError(
+                "Le document source est absent ou vide après enregistrement."
+                if in_place
+                else "La copie cotée est absente ou vide après enregistrement."
+            )
         source_hash_after = _hash_file(source)
         report["source_sha256_after"] = source_hash_after
         report["source_unchanged"] = source_hash_before == source_hash_after
-        if not report["source_unchanged"]:
+        if not in_place and not report["source_unchanged"]:
             raise SolidWorksAutoError("L’empreinte du fichier source a changé ; opération annulée.")
         report["output"] = str(destination)
         report["output_sha256"] = _hash_file(destination)
-        report["status"] = "copie_creee_a_verifier"
+        report["status"] = "document_modifie_a_verifier" if in_place else "copie_creee_a_verifier"
         report["message"] = (
-            "Copie cotée créée. Le rapport signale les points à vérifier ; "
+            "Document source modifié directement. Aucune copie de secours n’a été créée ; "
+            "le rapport signale les points à vérifier."
+            if in_place
+            else "Copie cotée créée. Le rapport signale les points à vérifier ; "
             "la cotation automatique ne certifie pas l’intention de fabrication."
         )
         report_path = _report_path(destination, "rapport")
@@ -1422,7 +1504,7 @@ def run_automatic_dimensioning(
         if model is not None:
             report["warnings"].extend(session.discard_document(model))
             model = None
-        if copied and not saved and destination.exists():
+        if copied and not saved and not in_place and destination.exists():
             try:
                 destination.unlink()
             except OSError as cleanup_error:
@@ -1430,10 +1512,22 @@ def run_automatic_dimensioning(
         try:
             report["source_sha256_after"] = _hash_file(source)
             report["source_unchanged"] = source_hash_before == report["source_sha256_after"]
+            if in_place and not report["source_unchanged"]:
+                report["warnings"].append(
+                    "Le fichier source a été modifié malgré l’erreur ; aucune copie de secours n’a été créée."
+                )
         except Exception as hash_error:
             report["warnings"].append(f"Empreinte source finale indisponible : {hash_error}")
         report["status"] = "erreur"
-        report["output"] = str(destination) if saved and destination.exists() else None
+        if in_place:
+            source_may_have_been_saved = saved or report.get("source_unchanged") is False
+            report["output"] = (
+                str(destination)
+                if source_may_have_been_saved and destination.exists()
+                else None
+            )
+        else:
+            report["output"] = str(destination) if saved and destination.exists() else None
         report["message"] = str(exc)
         if report_path is None:
             report_path = _report_path(destination, "erreur")

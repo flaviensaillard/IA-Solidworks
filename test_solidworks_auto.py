@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import os
 import sys
 import tempfile
@@ -9,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import auto_dimension_cli
 import solidworks_auto as auto
 from solidworks_auto import SolidWorksSession
 from solidworks_auto import (
@@ -53,7 +55,8 @@ class _ActivationDocument:
         return self.path
 
     def GetTitle(self) -> str:
-        return Path(self.path).name
+        # SolidWorks can expose a window title rather than the file name.
+        return f"{Path(self.path).stem} - Feuille1"
 
 
 class ActivationTests(unittest.TestCase):
@@ -80,8 +83,73 @@ class ActivationTests(unittest.TestCase):
         self.assertIs(document, self.document)
         self.assertEqual(self.api.open_arguments[1:4], (3, 1, ""))
         self.assertEqual(self.api.open_arguments[4:], (0, 0))
-        self.assertEqual(self.api.activate_arguments[:3], (self.path.name, False, 2))
+        self.assertEqual(self.api.activate_arguments[:3], (self.document.GetTitle(), False, 2))
         self.assertIsInstance(self.api.activate_arguments[3], _ByRefInt)
+
+    def test_activation_queries_idispatch_before_late_binding(self) -> None:
+        unknown_application = object()
+        self.session.sw = unknown_application
+        fake_client = types.SimpleNamespace(
+            VARIANT=lambda kind, value: _ByRefInt(kind, value)
+        )
+        with (
+            patch("solidworks_auto._as_idispatch", return_value="raw-dispatch") as as_dispatch,
+            patch.object(self.session, "dynamic_dispatch", return_value=self.api) as dynamic,
+            patch.dict(sys.modules, {"win32com": types.SimpleNamespace(client=fake_client), "win32com.client": fake_client}),
+        ):
+            self.session.activate_document(self.document, self.path)
+        as_dispatch.assert_called_once_with(unknown_application, self.session.pythoncom)
+        dynamic.assert_called_once_with("raw-dispatch")
+        self.assertEqual(self.api.activate_arguments[0], self.document.GetTitle())
+
+    def test_activation_does_not_fall_back_to_raw_unknown(self) -> None:
+        unknown_application = object()
+        self.session.sw = unknown_application
+        fake_client = types.SimpleNamespace(
+            VARIANT=lambda kind, value: _ByRefInt(kind, value)
+        )
+        with (
+            patch("solidworks_auto._as_idispatch", side_effect=RuntimeError("no dispatch")),
+            patch.object(self.session, "dynamic_dispatch") as dynamic,
+            patch.dict(sys.modules, {"win32com": types.SimpleNamespace(client=fake_client), "win32com.client": fake_client}),
+        ):
+            active = self.session.activate_document(self.document, self.path)
+        self.assertIs(active, self.document)
+        dynamic.assert_not_called()
+
+    def test_activation_retries_byref_zero_for_generated_wrapper(self) -> None:
+        class StrictApi(_ActivationApi):
+            def ActivateDoc3(self, *args: object) -> object:
+                if isinstance(args[-1], _ByRefInt):
+                    raise TypeError("generated wrapper expects an integer ByRef placeholder")
+                return super().ActivateDoc3(*args)
+
+        self.api = StrictApi(self.document, self.document)
+        self.session.api = self.api
+        fake_client = types.SimpleNamespace(
+            VARIANT=lambda kind, value: _ByRefInt(kind, value)
+        )
+        with patch.dict(sys.modules, {"win32com": types.SimpleNamespace(client=fake_client), "win32com.client": fake_client}):
+            active = self.session.activate_document(self.document, self.path)
+        self.assertIs(active, self.document)
+        self.assertEqual(self.api.activate_arguments[-1], 0)
+
+    def test_activation_falls_back_to_filename_when_title_is_rejected(self) -> None:
+        class TitleRejectingApi(_ActivationApi):
+            def ActivateDoc3(self, *args: object) -> object:
+                if args[0] == self.document.GetTitle():
+                    raise TypeError("title rejected")
+                return super().ActivateDoc3(*args)
+
+        self.api = TitleRejectingApi(self.document, self.document)
+        self.session.api = self.api
+        fake_client = types.SimpleNamespace(
+            VARIANT=lambda kind, value: _ByRefInt(kind, value)
+        )
+        with patch.dict(sys.modules, {"win32com": types.SimpleNamespace(client=fake_client), "win32com.client": fake_client}):
+            active = self.session.activate_document(self.document, self.path)
+        self.assertIs(active, self.document)
+        self.assertEqual(self.api.activate_arguments[0], self.path.name)
 
     def test_activation_refuses_a_different_active_document(self) -> None:
         other = _ActivationDocument(str(self.path.with_name("autre.SLDDRW")))
@@ -90,7 +158,7 @@ class ActivationTests(unittest.TestCase):
             VARIANT=lambda kind, value: _ByRefInt(kind, value)
         )
         with patch.dict(sys.modules, {"win32com": types.SimpleNamespace(client=fake_client), "win32com.client": fake_client}):
-            with self.assertRaisesRegex(SolidWorksAutoError, "pas la copie attendue"):
+            with self.assertRaisesRegex(SolidWorksAutoError, "document attendu"):
                 self.session.activate_document(self.document, self.path)
 
 
@@ -487,6 +555,103 @@ class FullRunWithFakeSessionTests(unittest.TestCase):
         self.assertFalse(destination.exists())
         self.assertTrue(Path(report["report"]).exists())
         self.assertEqual(source.read_bytes(), b"source")
+
+    def _run_direct(self, dimensions: list[dict], *, apply_error: bool = False):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        source = Path(temporary.name) / "pièce test 3.SLDDRW"
+        source.write_bytes(b"original-source")
+        session = _FakeRunSession()
+        snapshots = [
+            {"dimensions": [], "features": [], "dimxpert_annotations": [], "warnings": []},
+            {"dimensions": dimensions, "features": [], "dimxpert_annotations": [], "warnings": []},
+        ]
+        save_calls: list[bool] = []
+
+        def apply_drawing(*_args, **_kwargs):
+            if apply_error:
+                raise SolidWorksAutoError("erreur simulée")
+            return []
+
+        def save_document(_model):
+            save_calls.append(True)
+            source.write_bytes(b"saved-source")
+            return []
+
+        with (
+            patch.object(auto, "SolidWorksSession", return_value=session),
+            patch.object(auto, "_snapshot", side_effect=snapshots),
+            patch.object(auto, "_apply_drawing", side_effect=apply_drawing),
+            patch.object(auto, "_save_document", side_effect=save_document),
+            patch.object(Path, "unlink", side_effect=AssertionError("Le mode direct ne doit jamais supprimer un fichier")),
+        ):
+            try:
+                report = run_automatic_dimensioning(
+                    source,
+                    strict_duplicates=True,
+                    in_place=True,
+                )
+            except SolidWorksAutoError as exc:
+                report = exc.report
+                if report is None:
+                    raise
+        return source, report, save_calls
+
+    def test_in_place_success_keeps_source_and_marks_it_modified(self) -> None:
+        source, report, save_calls = self._run_direct([_run_dim("A")])
+        self.assertEqual(report["status"], "document_modifie_a_verifier")
+        self.assertEqual(report["mode"], "in_place")
+        self.assertEqual(report["output"], str(source))
+        self.assertEqual(save_calls, [True])
+        self.assertTrue(source.is_file())
+        self.assertEqual(source.read_bytes(), b"saved-source")
+        self.assertFalse(report["source_unchanged"])
+        self.assertTrue(Path(report["report"]).is_file())
+        self.assertFalse(list(source.parent.glob("*_cote_auto.SLDDRW")))
+
+    def test_in_place_duplicate_never_unlinks_or_saves_source(self) -> None:
+        source, report, save_calls = self._run_direct([_run_dim("A"), _run_dim("B")])
+        self.assertEqual(report["status"], "bloque_doublons")
+        self.assertIsNone(report["output"])
+        self.assertEqual(save_calls, [])
+        self.assertTrue(source.is_file(), "Le source ne doit jamais être supprimé en mode direct")
+        self.assertEqual(source.read_bytes(), b"original-source")
+        self.assertTrue(report["source_unchanged"])
+        self.assertTrue(Path(report["report"]).is_file())
+
+    def test_in_place_api_error_never_unlinks_source(self) -> None:
+        source, report, save_calls = self._run_direct([], apply_error=True)
+        self.assertEqual(report["status"], "erreur")
+        self.assertEqual(save_calls, [])
+        self.assertTrue(source.is_file(), "Une erreur API ne doit pas supprimer le source")
+        self.assertEqual(source.read_bytes(), b"original-source")
+        self.assertIsNone(report["output"])
+        self.assertTrue(Path(report["report"]).is_file())
+
+    def test_in_place_rejects_a_separate_output_before_connecting(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "piece.SLDPRT"
+            source.write_bytes(b"source")
+            with self.assertRaisesRegex(SolidWorksAutoError, "ne prend pas de fichier de sortie"):
+                run_automatic_dimensioning(source, Path(directory) / "sortie.SLDPRT", in_place=True)
+            self.assertEqual(source.read_bytes(), b"source")
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_direct_mode_flags_are_forwarded_to_the_engine(self) -> None:
+        for flag, expected in (([], False), (["--in-place"], True), (["--direct"], True)):
+            with self.subTest(flag=flag):
+                with (
+                    patch.object(
+                        auto_dimension_cli,
+                        "run_automatic_dimensioning",
+                        return_value={"status": "document_modifie_a_verifier"},
+                    ) as run,
+                    patch("sys.stdout", new=io.StringIO()),
+                ):
+                    result = auto_dimension_cli.main(["pièce test 3.SLDDRW", *flag])
+                self.assertEqual(result, 0)
+                self.assertIs(run.call_args.kwargs["in_place"], expected)
 
 
 if __name__ == "__main__":
