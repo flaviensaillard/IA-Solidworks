@@ -1166,20 +1166,41 @@ def build_schema(data):
 # ---------------------------------------------------------------------------
 
 def _enregistrer(doc, chemin, journal):
-    res = _call(doc, "Save3", 1, _byref_int(), _byref_int())
+    if doc is None:
+        journal.append("[dimxpert maison] ENREGISTREMENT DU PLAN IMPOSSIBLE : document absent.")
+        return False
+    voies = []
+    doc_t = _cast_typed(doc, "IModelDoc2") or doc
+    for etiquette, cible in (("doc", doc), ("doc typé", doc_t)):
+        for nom_meth in ("Save3", "Save"):
+            try:
+                if nom_meth == "Save3":
+                    res = cible.Save3(1, _byref_int(), _byref_int())
+                else:
+                    res = cible.Save()
+                detail = f"{nom_meth} via {etiquette} -> {_decrit(res)}"
+            except Exception as exc:
+                res = None
+                detail = f"{nom_meth} via {etiquette} -> exception {type(exc).__name__}: {str(exc)[:100]}"
+            voies.append(detail)
+            if res not in (None, False):
+                journal.append(f"[dimxpert maison] plan enregistré ({detail}).")
+                return True
+    ext_brute = _val(doc, "Extension")
+    ext = _cast_typed(ext_brute, "IModelDocExtension") or ext_brute
+    try:
+        res = ext.SaveAs(str(chemin), 0, 1, "", _byref_int(), _byref_int())
+        detail = f"Extension.SaveAs -> {_decrit(res)}"
+    except Exception as exc:
+        res = None
+        detail = f"Extension.SaveAs -> exception {type(exc).__name__}: {str(exc)[:100]}"
+    voies.append(detail)
     if res not in (None, False):
-        journal.append("[dimxpert maison] plan enregistré (Save3).")
-        return True
-    res = _call(doc, "Save")
-    if res not in (None, False):
-        journal.append("[dimxpert maison] plan enregistré (Save).")
-        return True
-    ext = _val(doc, "Extension")
-    res = _call(ext, "SaveAs", str(chemin), 0, 1, "", _byref_int(), _byref_int())
-    if res not in (None, False):
-        journal.append("[dimxpert maison] plan enregistré (Extension.SaveAs).")
+        journal.append(f"[dimxpert maison] plan enregistré ({detail}).")
         return True
     journal.append("[dimxpert maison] ENREGISTREMENT DU PLAN IMPOSSIBLE par les voies API tentées.")
+    for v in voies:
+        journal.append(f"[dimxpert maison] enregistrement : {v}")
     return False
 
 
@@ -1324,16 +1345,56 @@ def _vertex_point(v):
     return tuple(pts[k] * 1000.0 for k in range(3))
 
 
-def harvest(vue):
+# Aide officielle 2024 (swViewEntityType_e) : Edge=1, Vertex=2,
+# Face=3, SilhouetteEdge=4.
+_TYPES_VUE = (("aretes", 1), ("sommets", 2), ("silhouettes", 4))
+
+
+def harvest(vue, model=None):
     obj = vue["obj"]
-    comps = _seq(_call(obj, "GetVisibleComponents"))
-    comp = comps[0] if comps else None
-    brut = {}
-    par_type = {}
-    for typ in (1, 2, 4):
-        lst = _seq(_call(obj, "GetVisibleEntities2", comp, typ))
-        par_type[typ] = lst
-        brut[typ] = len(lst)
+    diag = []
+    if model is not None:
+        try:
+            res_act = model.ActivateView(str(vue.get("nom") or ""))
+            diag.append(f"ActivateView -> {_decrit(res_act)}")
+        except Exception as exc:
+            diag.append(f"ActivateView -> exception {type(exc).__name__}: {str(exc)[:100]}")
+    comps_brut, comps_exc = None, None
+    try:
+        comps_brut = obj.GetVisibleComponents()
+    except Exception as exc:
+        comps_exc = f"{type(exc).__name__}: {str(exc)[:100]}"
+    comps = _seq(comps_brut)
+    diag.append("GetVisibleComponents -> " + _decrit(comps_brut)
+                + (f" exception {comps_exc}" if comps_exc else ""))
+    comp = None
+    if comps:
+        comp = _cast_typed(comps[0], "IComponent2") or comps[0]
+
+    def lire(comp_arg, methode, etiquette):
+        listes = {}
+        for cle, typ in _TYPES_VUE:
+            try:
+                brut_v = getattr(obj, methode)(comp_arg, typ)
+                lst = _seq(brut_v)
+                diag.append(f"{methode}({etiquette}, {cle}={typ}) -> {_decrit(brut_v)}")
+            except Exception as exc:
+                lst = []
+                diag.append(f"{methode}({etiquette}, {cle}={typ}) -> exception "
+                            f"{type(exc).__name__}: {str(exc)[:100]}")
+            listes[cle] = lst
+        return listes
+
+    par_type = lire(comp, "GetVisibleEntities2", "comp")
+    if not any(par_type.values()):
+        alt = lire(None, "GetVisibleEntities2", "None")
+        if any(alt.values()):
+            par_type = alt
+    if not any(par_type.values()):
+        alt2 = lire(comp, "GetVisibleEntities", "comp-legacy")
+        if any(alt2.values()):
+            par_type = alt2
+    brut = {cle: len(par_type.get(cle, [])) for cle, _t in _TYPES_VUE}
     cercles, lignes, sommets = [], [], []
     refs = []
     silh_sans = 0
@@ -1361,7 +1422,7 @@ def harvest(vue):
                 return {"ent": ent, "point": point, "dir": direc, "ends": ends, "silh": silh}
         return None
 
-    for ent_brute in par_type.get(1, []):
+    for ent_brute in par_type.get("aretes", []):
         ent = _cast_typed(ent_brute, "IEdge") or ent_brute
         refs.append(ent)
         cur = courbe_de(ent)
@@ -1379,7 +1440,7 @@ def harvest(vue):
         rec = ligne_de(ent, False)
         if rec:
             lignes.append(rec)
-    for ent_brute in par_type.get(4, []):
+    for ent_brute in par_type.get("silhouettes", []):
         ent = _cast_typed(ent_brute, "IEdge") or ent_brute
         refs.append(ent)
         rec = ligne_de(ent, True)
@@ -1391,14 +1452,14 @@ def harvest(vue):
             lignes.append({"ent": ent, "point": pt, "dir": None, "ends": None, "silh": True})
         else:
             silh_sans += 1
-    for ent_brute in par_type.get(2, []):
+    for ent_brute in par_type.get("sommets", []):
         ent = _cast_typed(ent_brute, "IVertex") or ent_brute
         refs.append(ent)
         pt = _vertex_point(ent)
         if pt is not None:
             sommets.append({"ent": ent, "point": pt})
     return {"cercles": cercles, "lignes": lignes, "sommets": sommets,
-            "_brut": brut, "_silh_sans": silh_sans, "_refs": refs}
+            "_brut": brut, "_silh_sans": silh_sans, "_refs": refs, "_diag": diag}
 
 
 # ---------------------------------------------------------------------------
@@ -2189,14 +2250,16 @@ def main(argv=None):
 
     geoms = {}
     for v in vues:
-        g = harvest(v)
+        g = harvest(v, doc_plan)
         geoms[id(v)] = g
         journal.append(f"[dimxpert maison] entités « {v.get('nom')} » : {len(g['cercles'])} cercles, "
                        f"{len(g['lignes'])} lignes ({sum(1 for L in g['lignes'] if L.get('silh'))} silhouettes), "
-                       f"{len(g['sommets'])} sommets (bruts SW : arêtes={g['_brut'].get(1)}, "
-                       f"sommets={g['_brut'].get(2)}, silhouettes={g['_brut'].get(4)}"
+                       f"{len(g['sommets'])} sommets (bruts SW : arêtes={g['_brut'].get('aretes')}, "
+                       f"sommets={g['_brut'].get('sommets')}, silhouettes={g['_brut'].get('silhouettes')}"
                        + (f" ; {g['_silh_sans']} silhouette(s) sans courbe" if g.get("_silh_sans") else "")
                        + ")")
+        for d in g.get("_diag") or []:
+            journal.append(f"[dimxpert maison] récolte « {v.get('nom')} » : {d}")
 
     posees = 0
     vue_par_filetage = {}

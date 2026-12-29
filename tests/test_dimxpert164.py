@@ -811,4 +811,55 @@ assert _ok_x and "GetXformPos" in _det_x and "centre" in _det_x, _det_x
 dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve2
 print("N OK §167 transform brut : diagnostic séparé, cast IMathTransform vérifié")
 
+
+# ---------------------------------------------------------------------------
+# O) §171 Récolte : composants illisibles -> repli comp=None, activation
+# de vue tentée, diagnostics journalisés dans _diag.
+# ---------------------------------------------------------------------------
+
+class _EntRecolte:
+    def GetCurve(self):
+        return None
+
+    def GetCurve2(self):
+        return None
+
+
+class _VueRecolte:
+    def __init__(self):
+        self.appels = []
+
+    def GetName2(self):
+        return "VueRec"
+
+    def GetVisibleComponents(self):
+        raise RuntimeError("composants illisibles simulé")
+
+    def GetVisibleEntities2(self, comp, typ):
+        self.appels.append((comp, typ))
+        if comp is None and typ == 1:
+            return [_EntRecolte()]
+        return []
+
+    def GetVisibleEntities(self, comp, typ):
+        return []
+
+
+class _ModeleRecolte:
+    def __init__(self):
+        self.active = []
+
+    def ActivateView(self, nom):
+        self.active.append(nom)
+        return True
+
+
+_modele_rec = _ModeleRecolte()
+_g_rec = dx.harvest({"obj": _VueRecolte(), "nom": "VueRec"}, _modele_rec)
+assert _modele_rec.active == ["VueRec"], _modele_rec.active
+assert _g_rec["_brut"]["aretes"] == 1, _g_rec["_brut"]
+assert any("GetVisibleComponents" in d and "exception" in d for d in _g_rec["_diag"]), _g_rec["_diag"]
+assert any("ActivateView" in d for d in _g_rec["_diag"]), _g_rec["_diag"]
+print("O OK §171 récolte : activation + repli comp=None + diagnostics")
+
 print("OK dimxpert164")

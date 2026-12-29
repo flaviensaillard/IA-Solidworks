@@ -6094,3 +6094,32 @@ Correctif §170 : candidats feuille = `ModelToView` seul
 seuils inchangés ; gagnant journalisé. Test N : cas GetXformPos
 gagnant sur translation ModelToView volontairement fausse.
 Suite 4/4 verte.
+
+### §171 — Terrain : projection vérifiée (0,00 mm) ; récolte à 0 — diagnostic complet
+
+Relance après §170 : les deux vues sont désormais
+« projection vérifiée par centre (contour illisible), écart
+centre 0.00 mm (source ModelToView/Rt) ». La récolte, elle,
+rend 0 brut partout (arêtes/sommets/silhouettes) sur les deux
+vues — les 13 poses sont donc refusées « aucune entité mesurée
+à la valeur », et l'enregistrement final échoue.
+
+Enum vérifié dans l'aide officielle 2024 (`swViewEntityType_e` :
+Edge=1, Vertex=2, Face=3, SilhouetteEdge=4) : mes valeurs
+étaient bonnes. La cause est donc en amont — composant non
+résolu ou vue non activée/non graphique (même famille que le
+`GetOutline` None du §168 ; un forum public décrit les
+silhouettes « non chargées » tant que la vue n'est pas rendue,
+et contourne avec `GetVisibleEntities2(Nothing, ...)`).
+
+Correctif §171 : `harvest(vue, modèle)` active d'abord la vue
+(`ActivateView`), cast le composant en `IComponent2`, lit avec
+exceptions capturées dans un champ `_diag` journalisé par main
+(compteur de composants, chaque appel type par type), replis
+`comp=None` puis méthode legacy `GetVisibleEntities`. Types
+renommés en clés sémantiques (aretes/sommets/silhouettes).
+Enregistrement réécrit en voies diagnostiquées une à une
+(document brut puis casté `IModelDoc2` : Save3/Save ; extension
+castée `IModelDocExtension` : SaveAs) avec résultat/exception
+de chaque voie au journal. Test O (activation + repli comp=None
++ diagnostics). Suite 4/4 verte.
