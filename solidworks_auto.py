@@ -33,7 +33,7 @@ from solidworks_probe import (
     extract_probe,
 )
 
-APP_VERSION = "0.1.3"
+APP_VERSION = "0.1.4"
 TARGET_SOLIDWORKS = "2023 SP5.0"
 _MAX_ANNOTATIONS = 10_000
 _MAX_VIEWS = 1_000
@@ -369,6 +369,74 @@ class SolidWorksSession:
 
         return dynamic.Dispatch(obj)
 
+    def _byref_int(self) -> Any:
+        """Create the COM holder required by SolidWorks out-parameters."""
+        from win32com.client import VARIANT
+
+        return VARIANT(self.pythoncom.VT_BYREF | self.pythoncom.VT_I4, 0)
+
+    def activate_document(self, document: Any, path: Path) -> Any:
+        """Make the copied document active and verify its identity."""
+        title = _text(_call(document, "GetTitle")) or path.name
+        # The raw application dispatch accepts ByRef out-parameters more
+        # reliably than the generated early-bound ISldWorks wrapper.
+        activation_target = self.api
+        if self.sw is not None:
+            try:
+                activation_target = self.dynamic_dispatch(self.sw)
+            except Exception:
+                activation_target = self.sw
+        errors = self._byref_int()
+        rebuild_option = _document_constant(self, "swRebuildActiveDoc", 2)
+        activated, error = _try_call(
+            activation_target,
+            "ActivateDoc3",
+            title,
+            False,
+            rebuild_option,
+            errors,
+        )
+        if error:
+            # ActivateDoc2 is obsolete but still present on some 2023 SP5
+            # installations and has a simpler late-binding signature.
+            errors = self._byref_int()
+            activated, error = _try_call(
+                activation_target, "ActivateDoc2", title, True, errors
+            )
+        if error:
+            raise SolidWorksAutoError(
+                f"Impossible d’activer la copie {path.name} ({title}) : {error}"
+            )
+        activated_document = (
+            activated[0]
+            if isinstance(activated, (tuple, list)) and activated
+            else activated
+        )
+        # Read ActiveDoc independently: a returned dispatch alone does not
+        # prove which document SolidWorks brought to the foreground.
+        active = _call(activation_target, "ActiveDoc")
+        if active is None:
+            active = activated_document
+        if active is None:
+            raise SolidWorksAutoError(
+                f"SolidWorks n’a retourné aucun document actif pour {path.name} "
+                f"(code={getattr(errors, 'value', None)})."
+            )
+        active_path = _text(_call(active, "GetPathName"))
+        if active_path:
+            if not _same_path(Path(active_path), path):
+                raise SolidWorksAutoError(
+                    f"Le document actif ({active_path}) n’est pas la copie attendue ({path})."
+                )
+        else:
+            active_title = _text(_call(active, "GetTitle"))
+            if active_title != path.name:
+                raise SolidWorksAutoError(
+                    f"Impossible de confirmer que {path.name} est le document actif "
+                    f"(titre retourné={active_title!r})."
+                )
+        return active
+
     def ensure_not_open(self, path: Path) -> None:
         existing, error = _try_call(self.api, "GetOpenDocumentByName", str(path))
         if error:
@@ -384,6 +452,9 @@ class SolidWorksSession:
 
     def open_document(self, path: Path, document_type: int) -> Any:
         self.ensure_not_open(path)
+        # Keep the proven pywin32 call used by the existing extractor.  Some
+        # generated wrappers accept 0 for these two out-parameters, while a
+        # VARIANT can be rejected by the early-bound wrapper on 2023 SP5.
         opened, error = _try_call(
             self.api,
             "OpenDoc6",
@@ -399,7 +470,11 @@ class SolidWorksSession:
         document = opened[0] if isinstance(opened, (tuple, list)) and opened else opened
         if document is None:
             raise SolidWorksAutoError(f"SolidWorks a retourné aucun document pour {path.name}.")
-        return document
+        try:
+            return self.activate_document(document, path)
+        except Exception:
+            self.discard_document(document)
+            raise
 
     def close_document(self, document: Any) -> None:
         if document is None or self.api is None:
@@ -746,18 +821,136 @@ def _drawing_views(session: SolidWorksSession, model: Any) -> list[dict[str, Any
     return views
 
 
-def _selection_count(model: Any) -> int | None:
-    """Return the current selection count when the API exposes it."""
-    manager = _call(model, "SelectionManager")
-    if manager is None:
+def _refresh_view_info(
+    session: SolidWorksSession, model: Any, view_info: dict[str, Any]
+) -> dict[str, Any]:
+    """Get a fresh IView handle after a rebuild, when SolidWorks permits it."""
+    try:
+        for candidate in _drawing_views(session, model):
+            if candidate["key"] == view_info["key"]:
+                return candidate
+    except Exception:
+        # The original handle is still a useful fallback for the diagnostic.
+        pass
+    return view_info
+
+
+def _selection_count(session: SolidWorksSession, model: Any) -> int | None:
+    """Return the current selection count when the API exposes it.
+
+    Some pywin32 type-library wrappers expose ``SelectionManager`` only as a
+    getter, while late binding exposes it as a property.  Try both forms and
+    both count methods; a missing diagnostic must not hide the actual error.
+    """
+    def read(target: Any) -> int | None:
+        manager = None
+        for member_name in ("SelectionManager", "get_SelectionManager"):
+            candidate, _error = _try_call(target, member_name)
+            if candidate is not None:
+                manager = candidate
+                break
+        if manager is None:
+            return None
+        for method_name, args in (
+            ("GetSelectedObjectCount2", (-1,)),
+            ("GetSelectedObjectCount", ()),
+        ):
+            count, error = _try_call(manager, method_name, *args)
+            if error:
+                continue
+            result = _integer(count)
+            if result is not None:
+                return result
         return None
-    count, error = _try_call(manager, "GetSelectedObjectCount2", -1)
-    if error:
-        count, _error = _try_call(manager, "GetSelectedObjectCount")
-    return _integer(count)
+
+    result = read(model)
+    if result is not None:
+        return result
+    try:
+        dynamic_model = session.dynamic_dispatch(model)
+        if dynamic_model is not model:
+            return read(dynamic_model)
+    except Exception:
+        pass
+    return None
 
 
-def _select_drawing_view(session: SolidWorksSession, model: Any, view_info: dict[str, Any]) -> None:
+def _view_dimension_count(session: SolidWorksSession, view_info: dict[str, Any]) -> int | None:
+    """Read the target view's display-dimension count through early or late binding."""
+    view = view_info.get("view")
+
+    def read(target: Any) -> int | None:
+        value, error = _try_call(target, "GetDisplayDimensionCount")
+        if error:
+            return None
+        return _integer(value)
+
+    result = read(view)
+    if result is not None:
+        return result
+    try:
+        dynamic_view = session.dynamic_dispatch(view)
+        if dynamic_view is not view:
+            return read(dynamic_view)
+    except Exception:
+        pass
+    return None
+
+
+def _drawing_view_name(view: Any) -> str | None:
+    """Read a drawing view name through the common COM binding shapes."""
+    if view is None:
+        return None
+    for member_name in ("GetName2", "GetName", "Name"):
+        value, error = _try_call(view, member_name)
+        if not error:
+            name = _text(value)
+            if name:
+                return name
+    return None
+
+
+def _verify_drawing_view_selection(
+    model: Any,
+    drawing: Any,
+    view_info: dict[str, Any],
+) -> dict[str, str | None]:
+    """Return observed view identities and reject a wrong active selection."""
+    expected = view_info["name"]
+    observed: dict[str, str | None] = {
+        "active_view": None,
+        "selected_view": None,
+    }
+    active_view, active_error = _try_call(drawing, "ActiveDrawingView")
+    if not active_error and active_view is not None:
+        actual = _drawing_view_name(active_view)
+        observed["active_view"] = actual
+        if actual is not None and actual != expected:
+            raise SolidWorksAutoError(
+                f"La vue active est '{actual}' au lieu de '{expected}' après activation ; "
+                "AutoDimension ne sera pas appelé."
+            )
+    manager = _call(model, "SelectionManager")
+    if manager is not None:
+        selected, selected_error = _try_call(
+            manager, "GetSelectedObjectsDrawingView2", 1, -1
+        )
+        if isinstance(selected, (tuple, list)) and selected:
+            selected = selected[0]
+        if not selected_error and selected is not None:
+            actual = _drawing_view_name(selected)
+            observed["selected_view"] = actual
+            if actual is not None and actual != expected:
+                raise SolidWorksAutoError(
+                    f"L’objet sélectionné est '{actual}' au lieu de la vue '{expected}' ; "
+                    "AutoDimension ne sera pas appelé."
+                )
+    return observed
+
+
+def _select_drawing_view(
+    session: SolidWorksSession, model: Any, view_info: dict[str, Any]
+) -> dict[str, str | None]:
     drawing = session.typed(model, "IDrawingDoc")
     name = view_info["name"]
     sheet = view_info.get("sheet")
@@ -795,6 +988,7 @@ def _select_drawing_view(session: SolidWorksSession, model: Any, view_info: dict
         selected, error = _try_call(extension, "SelectByID2", *args)
     if error or _bool_result(selected) is not True:
         raise SolidWorksAutoError(f"Impossible de sélectionner la vue '{name}' : {error or 'sélection refusée'}.")
+    return _verify_drawing_view_selection(model, drawing, view_info)
 
 
 def _rebuild(model: Any) -> bool:
@@ -805,6 +999,63 @@ def _rebuild(model: Any) -> bool:
     return False
 
 
+def _autodimension_attempt(
+    session: SolidWorksSession,
+    model: Any,
+    target: Any,
+    view_info: dict[str, Any],
+    mode: str,
+    entities_mode: int,
+    scheme_value: int,
+    horizontal_above: int,
+    vertical_right: int,
+) -> dict[str, Any]:
+    """Run one view operation and measure its observable effect."""
+    current_view_info = _refresh_view_info(session, model, view_info)
+    name = current_view_info["name"]
+    dimensions_before = _view_dimension_count(session, current_view_info)
+    selection_diagnostics = _select_drawing_view(session, model, current_view_info)
+    selection_count = _selection_count(session, model)
+    autodimension_args = (
+        entities_mode,
+        scheme_value,
+        horizontal_above,
+        scheme_value,
+        vertical_right,
+    )
+    status, error = _try_call(target, "AutoDimension", *autodimension_args)
+    if error:
+        raise SolidWorksAutoError(f"AutoDimension a échoué sur '{name}' ({mode}) : {error}")
+    status_code = _integer(status)
+    if status_code is None:
+        raise SolidWorksAutoError(f"Statut AutoDimension illisible sur '{name}' ({mode}).")
+
+    # Some SolidWorks builds have returned 1 while still adding dimensions.
+    # Rebuild and measure the target view rather than trusting that status.
+    rebuilt = _rebuild(model)
+    current_view_info = _refresh_view_info(session, model, current_view_info)
+    dimensions_after = _view_dimension_count(session, current_view_info)
+    if not rebuilt:
+        raise SolidWorksAutoError(f"Reconstruction SolidWorks impossible après '{name}' ({mode}).")
+    dimensions_added = (
+        dimensions_after - dimensions_before
+        if dimensions_before is not None and dimensions_after is not None
+        else None
+    )
+    return {
+        "mode": mode,
+        "view_key": current_view_info["key"],
+        "sheet": current_view_info.get("sheet"),
+        "status_code": status_code,
+        "arguments": autodimension_args,
+        "selection_count": selection_count,
+        "selection_diagnostics": selection_diagnostics,
+        "dimensions_before": dimensions_before,
+        "dimensions_after": dimensions_after,
+        "dimensions_added": dimensions_added,
+    }
+
+
 def _apply_drawing(
     session: SolidWorksSession,
     model: Any,
@@ -813,10 +1064,10 @@ def _apply_drawing(
 ) -> list[dict[str, Any]]:
     views = _drawing_views(session, model)
     drawing = session.typed(model, "IDrawingDoc")
-    # Match the official drawing example. BasedOnPreselect dimensions all
-    # entities when no entities have been explicitly marked for selection.
     scheme_value = _constant(session, _SCHEME_CONSTANTS[scheme])
-    entities_mode = _constant(session, "swAutodimEntitiesBasedOnPreselect")
+    # With no explicitly marked entities, All=1 is the unambiguous documented
+    # mode.  BasedOnPreselect is unnecessary for this automatic whole-view run.
+    entities_mode = _constant(session, "swAutodimEntitiesAll")
     horizontal_above = _constant(session, "swAutodimHorizontalPlacementAbove")
     vertical_right = _constant(session, "swAutodimVerticalPlacementRight")
     success = _constant(session, "swAutodimStatusSuccess")
@@ -826,46 +1077,93 @@ def _apply_drawing(
         autodimension_target._FlagAsMethod("AutoDimension")
     except Exception:
         pass
+
+    def result_report(result: dict[str, Any], status: str, warning: str | None = None) -> dict[str, Any]:
+        report = {
+            "view": result["view_key"],
+            "status": status,
+            "status_code": result["status_code"],
+            "dimensions_before": result["dimensions_before"],
+            "dimensions_after": result["dimensions_after"],
+            "dimensions_added": result["dimensions_added"],
+        }
+        if warning:
+            report["warning"] = warning
+        report["attempts"] = [
+            {
+                "mode": result["mode"],
+                "arguments": result["arguments"],
+                "status_code": result["status_code"],
+                "selection_count": result["selection_count"],
+                "selection_diagnostics": result["selection_diagnostics"],
+                "dimensions_before": result["dimensions_before"],
+                "dimensions_after": result["dimensions_after"],
+                "dimensions_added": result["dimensions_added"],
+            }
+        ]
+        return report
+
+    def failure(name: str, result: dict[str, Any], reason: str) -> SolidWorksAutoError:
+        status_label = "option invalide" if result["status_code"] == 1 else "statut SolidWorks"
+        diagnostics = result["selection_diagnostics"]
+        return SolidWorksAutoError(
+            f"{reason} sur '{name}' ; All=1: statut {result['status_code']} "
+            f"({status_label}), arguments {result['arguments']}, cotes avant/après="
+            f"{result['dimensions_before']}/{result['dimensions_after']}, "
+            f"sélection={result['selection_count'] if result['selection_count'] is not None else 'indisponible'}, "
+            f"vue_active={diagnostics.get('active_view')}, "
+            f"objet_sélectionné={diagnostics.get('selected_view')} ; "
+            "la copie partielle n’est pas enregistrée."
+        )
+
     reports: list[dict[str, Any]] = []
     for index, view_info in enumerate(views, start=1):
         name = view_info["name"]
         progress(f"Vue {index}/{len(views)} : {name}", 10 + int(65 * index / len(views)))
         try:
-            _select_drawing_view(session, model, view_info)
-            selection_count = _selection_count(model)
-            autodimension_args = (
+            result = _autodimension_attempt(
+                session,
+                model,
+                autodimension_target,
+                view_info,
+                "All",
                 entities_mode,
                 scheme_value,
                 horizontal_above,
-                scheme_value,
                 vertical_right,
             )
-            status, error = _try_call(
-                autodimension_target,
-                "AutoDimension",
-                *autodimension_args,
-            )
-            if error:
-                raise SolidWorksAutoError(f"AutoDimension a échoué sur '{name}' : {error}")
-            status_code = _integer(status)
-            if status_code is None:
-                raise SolidWorksAutoError(f"Statut AutoDimension illisible sur '{name}'.")
+            status_code = result["status_code"]
             if status_code != success:
-                status_label = "option invalide" if status_code == 1 else "statut SolidWorks"
-                selection_detail = (
-                    f" ; feuille={view_info.get('sheet')}"
-                    f" ; nombre d’éléments sélectionnés={selection_count}"
-                    if selection_count is not None
-                    else f" ; feuille={view_info.get('sheet')}"
+                raise failure(name, result, "AutoDimension a échoué")
+
+            dimensions_added = result["dimensions_added"]
+            dimensions_before = result["dimensions_before"]
+            dimensions_after = result["dimensions_after"]
+            if dimensions_added is not None and dimensions_added < 0:
+                raise failure(name, result, "Le nombre de cotes a diminué")
+            warning: str | None = None
+            if dimensions_added == 0:
+                if dimensions_before == 0 and dimensions_after == 0:
+                    raise failure(
+                        name,
+                        result,
+                        "AutoDimension a retourné le statut 0 sans créer de cote",
+                    )
+                warning = (
+                    f"AutoDimension a retourné le statut 0 sur '{name}' sans gain de cote "
+                    "mesuré ; la vue était peut-être déjà cotée. Contrôle manuel obligatoire."
                 )
-                raise SolidWorksAutoError(
-                    f"AutoDimension a retourné le statut {status_code} ({status_label}) sur '{name}' "
-                    f"avec les arguments {autodimension_args}{selection_detail} ; "
-                    "la copie partielle n’est pas enregistrée."
+            elif dimensions_added is None:
+                warning = (
+                    f"AutoDimension a retourné le statut 0 sur '{name}', mais le delta de cotes "
+                    "est indisponible ; résultat non vérifié, contrôle manuel obligatoire."
                 )
-            if not _rebuild(model):
-                raise SolidWorksAutoError(f"Reconstruction SolidWorks impossible après '{name}'.")
-            reports.append({"view": view_info["key"], "status": "success", "status_code": status_code})
+            accepted = result_report(
+                result,
+                "success_with_warning" if warning else "success",
+                warning,
+            )
+            reports.append(accepted)
         finally:
             _call(model, "ClearSelection2", True)
     return reports
@@ -1048,6 +1346,11 @@ def run_automatic_dimensioning(
             view_reports = _apply_drawing(session, model, scheme, notify)
             report["method"] = "IDrawingDoc.AutoDimension"
             report["views"] = view_reports
+            report["warnings"].extend(
+                view_report["warning"]
+                for view_report in view_reports
+                if view_report.get("warning")
+            )
             report["datums"] = "défaut SolidWorks : entités les plus à gauche et en bas ; aucune face choisie"
         else:
             part_warnings, options_report = _apply_part(session, model, notify)

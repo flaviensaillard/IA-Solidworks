@@ -3,6 +3,8 @@
 Ce prototype cible **Windows 64 bits + SolidWorks 2023 SP5.0 + pywin32**. Il accepte les documents **`.SLDDRW`** et **`.SLDPRT`**, pas les assemblages `.SLDASM`.
 
 > **Important :** ce n’est pas encore un livrable certifié « cotation complète sans sous-cotation ni sur-cotation ». L’API automatique ne connaît pas l’intention de fabrication et peut avoir besoin de datums ou d’options spécifiques. Le programme crée une copie et fournit un rapport de contrôle ; **l’inspection dans SolidWorks reste obligatoire**. Aucun `.exe` n’a été compilé ou testé dans le conteneur Linux.
+>
+> **Version 0.1.4 — build de diagnostic non validé :** les versions v4 et v5 ont échoué sur le PC Windows avec `AutoDimension` statut `1`. Ce build utilise `All=1`, active explicitement la copie et ajoute des diagnostics de sélection. Les tests Python et la compilation ne valent pas validation COM. Il faut refaire un essai sur SolidWorks 2023 SP5.0 avant de considérer le prototype comme fonctionnel.
 
 ## Fichiers
 
@@ -52,9 +54,13 @@ Avant de construire l’`.exe`, il faut faire un essai de bout en bout sur Windo
 ### Plans `.SLDDRW`
 
 - Énumération des vues modèles via `IDrawingDoc.GetViews`.
-- Activation et sélection de chaque vue avec `ActivateView` et `SelectByID2(..., "DRAWINGVIEW", ...)`.
-- Appel à `IDrawingDoc.AutoDimension` avec les constantes lues dans la bibliothèque `swconst` 2023.
+- Ouverture de la copie avec `OpenDoc6`, puis activation du document avec `ActivateDoc3` et vérification de `ActiveDoc`.
+- Activation de la feuille et de chaque vue avec `ActivateSheet`/`ActivateView`, puis sélection avec `SelectByID2(..., "DRAWINGVIEW", ...)`.
+- Lecture de `ActiveDrawingView` et, lorsqu’elle est disponible, de `GetSelectedObjectsDrawingView2` pour détecter une mauvaise vue avant l’appel de cotation.
+- Appel à `IDrawingDoc.AutoDimension` avec `swAutodimEntitiesAll` (`All=1`) et les constantes lues dans la bibliothèque `swconst` 2023. Une seule tentative est faite par vue pour éviter les doubles cotations.
 - Schéma au choix : `baseline`, `ordinate` ou `chain` ; placement horizontal au-dessus et vertical à droite.
+- Nombre de cotes affiché mesuré avant/après avec `IView.GetDisplayDimensionCount`, reconstruction puis nouvelle lecture de la vue.
+- Tout statut `AutoDimension` différent de `swAutodimStatusSuccess` (`0`) bloque l’enregistrement, y compris le statut `1` (`BadOptionValue`). Un statut `0` avec une vue initialement sans cote qui reste à `0/0` bloque également. Les autres cas d’absence de gain ou de compteurs indisponibles sont signalés comme avertissements à contrôler manuellement.
 - Sans datum sélectionné, SolidWorks utilise ses datums par défaut (entités les plus à gauche et en bas). Les noms de vues dupliqués sont refusés car la sélection serait ambiguë.
 
 ### Pièces `.SLDPRT`
@@ -67,7 +73,7 @@ Avant de construire l’`.exe`, il faut faire un essai de bout en bout sur Windo
 
 ## Contrôles et limites
 
-Le rapport JSON contient les cotes lues avant/après, les features DimXpert, les options utilisées, les avertissements et les empreintes des fichiers. Les contrôles indépendants signalent notamment :
+Le rapport JSON contient les cotes lues avant/après, les features DimXpert, les options utilisées, les avertissements et les empreintes des fichiers. Pour chaque vue, le rapport contient aussi le mode `All=1`, les cinq arguments, le statut, le nombre d’éléments sélectionnés et les identités de vue active/sélectionnée lorsqu’elles sont lisibles. Les contrôles indépendants signalent notamment :
 
 - candidats de doublons dans la même vue ;
 - répétitions entre vues, classées comme avertissements ;
@@ -87,9 +93,25 @@ python -m unittest -v test_dimension_quality.py test_solidworks_auto.py
 
 Ces tests ne remplacent pas le test COM/SolidWorks. Dans le conteneur Linux de développement, ils vérifient la logique déterministe et la protection des chemins, sans ouvrir SolidWorks.
 
+## Protocole de validation sur le PC Windows
+
+1. Extraire le ZIP dans un dossier de test et fermer le document source dans SolidWorks.
+2. Avec Python 64 bits et `pywin32`, lancer par exemple :
+
+   ```bat
+   python auto_dimension_cli.py "C:\chemin\piece test.SLDDRW" --scheme baseline
+   ```
+
+3. Noter le code de sortie, le message et le chemin du rapport JSON. En cas d’erreur, conserver le rapport : il contient les arguments, les comptes de cotes et les diagnostics de sélection.
+4. Si une copie est créée, la fermer puis la rouvrir dans SolidWorks 2023 SP5.0. Contrôler visuellement toutes les vues, les datums et l’absence de doublons. Vérifier aussi que le SHA-256 du source est inchangé dans le rapport.
+5. Ne pas utiliser la copie pour la fabrication tant que cette inspection n’a pas été faite. Ce build ne doit pas être appelé « validé » avant le résultat de cet essai réel.
+
 ## Références API 2023
 
 - `IDrawingDoc.AutoDimension` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~Solidworks.Interop.sldworks.IDrawingDoc~AutoDimension.html
-- Exemple de sélection d’une vue : https://help.solidworks.com/2024/English/api/sldworksapi/Autodimension_Selected_Drawing_View_Example_VB.htm
+- `ISldWorks.ActivateDoc3` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISldWorks~ActivateDoc3.html
+- `IDrawingDoc.ActiveDrawingView` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.IDrawingDoc~ActiveDrawingView.html
+- `ISelectionMgr.GetSelectedObjectsDrawingView2` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISelectionMgr~GetSelectedObjectsDrawingView2.html
+- Exemple de sélection d’une vue : https://help.solidworks.com/2023/english/api/sldworksapi/Autodimension_Selected_Drawing_View_Example_VB.htm
 - `IDimXpertPart.AutoDimensionScheme` : https://help.solidworks.com/2023/english/api/swdimxpertapi/SOLIDWORKS.Interop.swdimxpert~SolidWorks.Interop.swdimxpert.IDimXpertPart~AutoDimensionScheme.html
 - Options DimXpert et filtre `8191` : https://help.solidworks.com/2023/english/api/swdimxpertapi/SOLIDWORKS.Interop.swdimxpert~SolidWorks.Interop.swdimxpert.IDimXpertAutoDimSchemeOption~FeatureFilters.html

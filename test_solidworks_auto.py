@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import solidworks_auto as auto
+from solidworks_auto import SolidWorksSession
 from solidworks_auto import (
     SolidWorksAutoError,
     _apply_drawing,
@@ -16,6 +19,79 @@ from solidworks_auto import (
     _same_path,
     run_automatic_dimensioning,
 )
+
+
+class _ByRefInt:
+    def __init__(self, _kind: int, _value: int) -> None:
+        self.value = 0
+
+
+class _ActivationApi:
+    def __init__(self, document: object, active: object) -> None:
+        self.document = document
+        self.ActiveDoc = active
+        self.open_arguments = None
+        self.activate_arguments = None
+
+    def GetOpenDocumentByName(self, _path: str) -> None:
+        return None
+
+    def OpenDoc6(self, *args: object) -> object:
+        self.open_arguments = args
+        return self.document
+
+    def ActivateDoc3(self, *args: object) -> object:
+        self.activate_arguments = args
+        return self.document
+
+
+class _ActivationDocument:
+    def __init__(self, path: str) -> None:
+        self.path = path
+
+    def GetPathName(self) -> str:
+        return self.path
+
+    def GetTitle(self) -> str:
+        return Path(self.path).name
+
+
+class ActivationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_directory = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp_directory.name) / "copie.SLDDRW"
+        self.path.write_bytes(b"copy")
+        self.document = _ActivationDocument(str(self.path))
+        self.api = _ActivationApi(self.document, self.document)
+        self.session = SolidWorksSession()
+        self.session.api = self.api
+        self.session.pythoncom = SimpleNamespace(
+            VT_BYREF=0x4000, VT_I4=3
+        )
+
+    def tearDown(self) -> None:
+        self.temp_directory.cleanup()
+
+    def test_open_activates_the_copy_with_byref_error_holder(self) -> None:
+        fake_variant = lambda kind, value: _ByRefInt(kind, value)
+        fake_client = types.SimpleNamespace(VARIANT=fake_variant)
+        with patch.dict(sys.modules, {"win32com": types.SimpleNamespace(client=fake_client), "win32com.client": fake_client}):
+            document = self.session.open_document(self.path, 3)
+        self.assertIs(document, self.document)
+        self.assertEqual(self.api.open_arguments[1:4], (3, 1, ""))
+        self.assertEqual(self.api.open_arguments[4:], (0, 0))
+        self.assertEqual(self.api.activate_arguments[:3], (self.path.name, False, 2))
+        self.assertIsInstance(self.api.activate_arguments[3], _ByRefInt)
+
+    def test_activation_refuses_a_different_active_document(self) -> None:
+        other = _ActivationDocument(str(self.path.with_name("autre.SLDDRW")))
+        self.api.ActiveDoc = other
+        fake_client = types.SimpleNamespace(
+            VARIANT=lambda kind, value: _ByRefInt(kind, value)
+        )
+        with patch.dict(sys.modules, {"win32com": types.SimpleNamespace(client=fake_client), "win32com.client": fake_client}):
+            with self.assertRaisesRegex(SolidWorksAutoError, "pas la copie attendue"):
+                self.session.activate_document(self.document, self.path)
 
 
 class PathTests(unittest.TestCase):
@@ -57,17 +133,27 @@ class PathTests(unittest.TestCase):
 
 
 class _FakeView:
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, dimension_count: int = 0) -> None:
         self.name = name
+        self.dimension_count = dimension_count
 
     def GetName2(self) -> str:
         return self.name
 
+    def GetDisplayDimensionCount(self) -> int:
+        return self.dimension_count
+
 
 class _FakeDrawing:
-    def __init__(self, views: list[_FakeView], status: int = 0) -> None:
+    def __init__(
+        self,
+        views: list[_FakeView],
+        status: int = 0,
+        added_dimensions: int = 0,
+    ) -> None:
         self.views = views
         self.status = status
+        self.added_dimensions = added_dimensions
         self.calls: list[tuple] = []
 
     def GetViews(self) -> list[list[_FakeView]]:
@@ -78,6 +164,8 @@ class _FakeDrawing:
 
     def AutoDimension(self, *args: int) -> int:
         self.calls.append(args)
+        if self.views:
+            self.views[0].dimension_count += self.added_dimensions
         return self.status
 
 
@@ -157,7 +245,7 @@ class FakeComOrchestrationTests(unittest.TestCase):
                     session._validate_revision()
 
     def test_drawing_calls_five_argument_autodimension(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")])
+        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
         model = _FakeModel()
         # The fake model is also the drawing for this small orchestration test.
         model.GetViews = drawing.GetViews
@@ -166,13 +254,37 @@ class FakeComOrchestrationTests(unittest.TestCase):
         session = _FakeSession()
         reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
         self.assertEqual(len(drawing.calls), 1)
-        self.assertEqual(drawing.calls[0], (0, 1, 1, 1, 1))
+        self.assertEqual(drawing.calls[0], (1, 1, 1, 1, 1))
         self.assertEqual(session.dynamic_calls, [model])
         self.assertEqual(model.activated_sheets, ["Feuille 1"])
         self.assertEqual(reports[0]["status"], "success")
 
-    def test_drawing_selection_retries_none_after_callout_conversion_error(self) -> None:
+    def test_drawing_rejects_wrong_active_view_before_autodimension(self) -> None:
         drawing = _FakeDrawing([_FakeView("Vue 1")])
+        model = _FakeModel()
+        model.ActiveDrawingView = _FakeView("Autre vue")
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        with self.assertRaisesRegex(SolidWorksAutoError, "au lieu de 'Vue 1'"):
+            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertEqual(drawing.calls, [])
+
+    def test_drawing_rejects_wrong_selected_object(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1")])
+        model = _FakeModel()
+        model.SelectionManager = SimpleNamespace(
+            GetSelectedObjectsDrawingView2=lambda _index, _mark: _FakeView("Autre vue")
+        )
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        with self.assertRaisesRegex(SolidWorksAutoError, "objet sélectionné"):
+            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertEqual(drawing.calls, [])
+
+    def test_drawing_selection_retries_none_after_callout_conversion_error(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
         model = _FakeModel()
         extension = _CalloutSensitiveExtension()
         model.Extension = extension
@@ -196,7 +308,57 @@ class FakeComOrchestrationTests(unittest.TestCase):
         with self.assertRaises(SolidWorksAutoError) as raised:
             _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
         self.assertIn("option invalide", str(raised.exception))
-        self.assertIn("(0, 1, 1, 1, 1)", str(raised.exception))
+        self.assertIn("(1, 1, 1, 1, 1)", str(raised.exception))
+        self.assertIn("cotes avant/après=0/0", str(raised.exception))
+        self.assertEqual(len(drawing.calls), 1)
+
+    def test_drawing_status_one_with_added_dimensions_is_blocking(self) -> None:
+        drawing = _FakeDrawing(
+            [_FakeView("Vue 1")], status=1, added_dimensions=2
+        )
+        model = _FakeModel()
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        with self.assertRaises(SolidWorksAutoError) as raised:
+            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertIn("cotes avant/après=0/2", str(raised.exception))
+        self.assertEqual(len(drawing.calls), 1)
+
+    def test_drawing_status_zero_without_initial_or_new_dimensions_blocks(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1")], status=0)
+        model = _FakeModel()
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        with self.assertRaisesRegex(SolidWorksAutoError, "sans créer de cote"):
+            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertEqual(len(drawing.calls), 1)
+
+    def test_drawing_status_zero_on_existing_dimensions_is_a_warning(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1", dimension_count=2)], status=0)
+        model = _FakeModel()
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        reports = _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertEqual(reports[0]["status"], "success_with_warning")
+        self.assertEqual(reports[0]["dimensions_added"], 0)
+        self.assertIn("déjà cotée", reports[0]["warning"])
+
+    def test_drawing_does_not_retry_when_dimension_count_is_unknown(self) -> None:
+        class NoCountView(_FakeView):
+            def GetDisplayDimensionCount(self) -> int:
+                raise RuntimeError("count unavailable")
+
+        drawing = _FakeDrawing([NoCountView("Vue 1")], status=1)
+        model = _FakeModel()
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        with self.assertRaises(SolidWorksAutoError):
+            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertEqual(len(drawing.calls), 1)
 
     def test_part_uses_documented_all_feature_filter(self) -> None:
         options = SimpleNamespace(ScopeAllFeature=False, FeatureFilters=0)
