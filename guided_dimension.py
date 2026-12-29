@@ -322,14 +322,49 @@ def read_active_selection(session: SolidWorksSession, model: Any) -> list[dict[s
     return _read_selection_snapshot(session, model)["records"]
 
 
+def _read_active_document(session: SolidWorksSession) -> Any:
+    """Read ActiveDoc without choosing a document or hiding COM errors.
+
+    Some pywin32 generated wrappers expose the getter as ``get_ActiveDoc`` or
+    return None for the general COM object.  Try the early-bound wrapper first,
+    then late-bound dispatches of both the API and the raw application object.
+    """
+    targets: list[tuple[str, Any]] = [("early", session.api)]
+    for label, source in (
+        ("api", session.api),
+        ("application", getattr(session, "sw", None)),
+    ):
+        if source is None:
+            continue
+        dynamic = _dynamic_fallback(session, source)
+        if dynamic is not None and all(dynamic is not target for _, target in targets):
+            targets.append((f"late-{label}", dynamic))
+
+    errors: list[str] = []
+    for label, target in targets:
+        for member in ("ActiveDoc", "get_ActiveDoc"):
+            value, error = _try_call(target, member)
+            if error:
+                errors.append(f"{label}.{member}: {error}")
+                continue
+            if value is not None:
+                return value
+            errors.append(f"{label}.{member}: None")
+
+    detail = "; ".join(errors[-4:])
+    message = (
+        "SolidWorks ne retourne aucun document actif. Ouvrez le plan .SLDDRW "
+        "et activez sa fenêtre dans SolidWorks avant de relancer le guidage."
+    )
+    if detail:
+        message += f" Détail COM : {detail}"
+    raise SolidWorksAutoError(message)
+
+
 def _active_drawing(session: SolidWorksSession) -> tuple[Any, Any, Path]:
     if session.api is None:
         raise SolidWorksAutoError("SolidWorks n’est pas connecté ; aucun document n’a été modifié.")
-    active = _call(session.api, "ActiveDoc")
-    if active is None:
-        raise SolidWorksAutoError(
-            "Ouvrez un plan .SLDDRW dans SolidWorks avant de lancer le mode guidé."
-        )
+    active = _read_active_document(session)
     path_text = _text(_call(active, "GetPathName"))
     if not path_text:
         raise SolidWorksAutoError("Le chemin du document actif est indisponible.")

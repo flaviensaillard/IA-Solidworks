@@ -306,6 +306,28 @@ class _Session:
         return None
 
 
+class ActiveDocumentReadTests(unittest.TestCase):
+    def test_late_bound_active_document_is_used_when_early_bound_is_null(self) -> None:
+        document = object()
+        late_api = SimpleNamespace(ActiveDoc=document)
+        session = SimpleNamespace(
+            api=SimpleNamespace(ActiveDoc=None),
+            sw=None,
+            pythoncom=object(),
+            dynamic_dispatch=lambda _obj: late_api,
+        )
+        self.assertIs(guided._read_active_document(session), document)
+
+    def test_active_document_getter_is_supported(self) -> None:
+        document = object()
+        session = SimpleNamespace(
+            api=SimpleNamespace(get_ActiveDoc=lambda: document),
+            sw=None,
+            pythoncom=None,
+        )
+        self.assertIs(guided._read_active_document(session), document)
+
+
 class GuidedComWorkflowTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
