@@ -1421,4 +1421,55 @@ _paires_y3 = [c for c in dx._cands_diametre({"axis": "X"}, _FACE6, [_vuey],
 assert [c["ents"] for c in _paires_y3] == [[_ea, _ec]], _paires_y3
 print("Y3 OK §184 paire diamétrale : stations disjointes rejetées, même tronçon retenu")
 
+# ---------------------------------------------------------------------------
+# Z) §185 Terrain : natif §183 à sélection simple rend (code, None)
+# sans cote créée (re-scan stable) — l'ancien _flex_dim prenait
+# l'entier pour une cote insupprimable et avortait le run.
+# ---------------------------------------------------------------------------
+_dim_z = FakeDim(0.0008)
+assert dx._flex_dim((0, None)) is None
+assert dx._flex_dim(0) is None
+assert dx._flex_dim((None, _dim_z)) is _dim_z
+assert dx._flex_dim((_dim_z, 0)) is _dim_z
+
+
+class _DimSansDimension(FakeDim):
+    def GetDimension2(self, i):
+        return None
+
+
+_dim_z2 = _DimSansDimension(0.0008, name="DZ2")
+assert dx._flex_dim((0, _dim_z2)) is _dim_z2
+print("Z1 OK §185 _flex_dim : tuple d'échec -> None, cote par nom si GetDimension2 muet")
+
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [
+                         _ligne(_eg, (0.0, 2.2, 0.0), (-0.7071, 0.7071, 0.0),
+                                ends=((0.0, 2.2, 0.0), (-0.8, 3.0, 0.0)), silh=False),
+                         _ligne(_el, (-4.0, 3.0, 0.0), (-1.0, 0.0, 0.0),
+                                ends=((-0.8, 3.0, 0.0), (-8.0, 3.0, 0.0)), silh=False)]}}
+_m.Extension.AddSpecificDimension = lambda x, y, z, t, e: (0, None)
+_m.AddSpecificDimension = lambda *a: (0, None)
+_j = JournalCap()
+_ok_nat, _vue_nat, _refus_nat = dx.try_native_chamfer(_m, _spec_ch, _face_cone,
+                                                      [_vue], _geoms, _j, "0,8 × 45°")
+assert not _ok_nat and _vue_nat is None, (_ok_nat, _vue_nat, _j.lignes)
+assert any("sans cote" in r for r in _refus_nat), _refus_nat
+assert _vue["obj"].dims == [], _vue["obj"].dims
+print("Z2 OK §185 natif : création refusée dégradée en repli, aucun arrêt")
+
+_ok_scal, _det_scal = dx.delete_dim(_m, _vue, 0)
+assert not _ok_scal and "scalaire" in _det_scal, _det_scal
+print("Z3 OK §185 delete_dim : res scalaire refusé sans exception ni voie parasite")
+
+_diag_z = dx._diag_threads([{"type": "Revolution", "name": "Rev1", "params": {},
+                             "subfeatures": []},
+                            {"type": "HoleWzd", "name": "Trou1", "params": {},
+                             "subfeatures": []}])
+assert len(_diag_z) == 1 and "aucun type thread" in _diag_z[0] \
+    and "Revolution:Rev1" in _diag_z[0] and "HoleWzd:Trou1" in _diag_z[0], _diag_z
+print("Z4 OK §185 diagnostic arbre : sans thread lu, l'arbre lu est listé")
+
 print("OK dimxpert164")

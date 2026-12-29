@@ -6483,3 +6483,34 @@ recouvrement axial (même tronçon, pas deux faces de même Ø
 en stations disjointes). C'est la même garde par rayon que
 celle éprouvée pour l'embouchure de chanfrein (§177).
 Tests Y1-Y3. Suite 4/4 verte.
+
+### §185 — Terrain : §184 validé (M4 à 3,30 avec Ø10) ; natif §183 refusé sans cote créée — ne doit plus avorter
+
+Journal post-§184 : **M4x0.7 posée en coupe, 3,30 relue**
+avec le Ø10 revenu — la fausse paire (Ø10−Ø3,3)/2 est
+écartée, la paire du foret seule est candidate : §184
+validé terrain. En revanche le chanfrein natif à arête
+seule (§183) échoue autrement : le refus journalise
+`res=int`, valeur None — `AddSpecificDimension` a rendu un
+tuple (code, None) **sans créer de cote** (re-scan de la
+vue principale stable à 9 avant/après : aucune cote
+parasite). Mais `_flex_dim` prenait le premier élément non
+None (l'entier) pour la cote, `delete_dim` a tenté de
+supprimer un entier (cast IAnnotation parasite inclus), et
+le PoseAbort a arrêté le run avant la jambe/embouchure/R1
+— alors que le repli jambe est prouvé depuis §177. Le
+diagnostic arbre §183 n'a rien rendu non plus : aucun
+feature de type thread dans l'arbre lu, le M6 reste à
+prouver.
+
+Correctif §185 :
+- `_flex_dim` : seuls les éléments exposant la cote
+  (GetDimension2, nom de sélection ou annotation) sont
+  retenus ; scalaire ou tuple (code, None) → None =
+  création refusée → refus dégradé vers le repli jambe,
+  jamais d'arrêt (retour brut journalisé au refus).
+- `delete_dim` : res scalaire refusé net, sans voie parasite.
+- `_diag_threads` : si aucun type thread n'est lu, la ligne
+  de diagnostic liste toutes les features lues (type:nom)
+  pour prouver si les sous-features cosmétiques sont atteintes.
+Tests Z1-Z4. Suite 4/4 verte.

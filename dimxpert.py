@@ -696,15 +696,22 @@ def _diag_threads(arbre):
     diagnostic M6 externe (terrain §182 : seul le M4 interne est
     relevé, le cosmétique externe reste à prouver)."""
     out = []
+    vus = []
     pile = list(arbre or [])
     while pile:
         rec = pile.pop(0)
+        vus.append(f"{rec.get('type')}:{rec.get('name')}")
         if "thread" in str(rec.get("type") or "").lower():
             prm = rec.get("params") or {}
             out.append(f"{rec.get('type')} nom={rec.get('name')} "
                        f"appel={prm.get('ThreadCallout')!r} taille={prm.get('Size')!r} "
                        f"diam_mm={prm.get('Diameter_mm')}")
         pile.extend(rec.get("subfeatures") or [])
+    if not out and vus:
+        # Terrain §185 : aucun type thread dans l'arbre lu (M6
+        # toujours absent) — lister ce qui a été lu pour prouver
+        # si les sous-features cosmétiques sont atteintes.
+        out.append("aucun type thread ; features lues : " + ", ".join(vus[:60]))
     return out
 
 
@@ -1742,14 +1749,29 @@ def _flex_dim(res):
     """Retour typé pywin32 en tuple (objet + sorties byref) -> la cote.
 
     Terrain §181 : AddSpecificDimension via l'Extension typée rend
-    tuple[2] ; la cote est l'élément qui expose GetDimension2."""
+    tuple[2] ; la cote est l'élément qui expose GetDimension2.
+    Terrain §185 : quand la création est refusée, le tuple vaut
+    (code_erreur, None) — aucun élément n'expose la cote et le
+    repli « premier élément » prenait l'entier pour une cote
+    insupprimable (PoseAbort à tort, alors que le re-scan de la
+    vue montrait qu'aucune cote n'avait été créée). Seul un
+    élément exposant la cote (GetDimension2, nom de sélection ou
+    annotation) est retenu ; sinon None = création refusée."""
     if isinstance(res, (list, tuple)):
         for el in res:
-            if el is not None and _call(el, "GetDimension2", 0) is not None:
+            if el is None or isinstance(el, (int, float, bool, str)):
+                continue
+            if _call(el, "GetDimension2", 0) is not None:
                 return el
         for el in res:
-            if el is not None:
+            if el is None or isinstance(el, (int, float, bool, str)):
+                continue
+            if _texte(_call(el, "GetNameForSelection")) or \
+                    _call(el, "GetAnnotation") is not None:
                 return el
+        return None
+    if isinstance(res, (int, float, bool, str)):
+        return None
     return res
 
 
@@ -1818,6 +1840,9 @@ def delete_dim(model, vue, res):
     Le retour de DeleteSelection2 est non probant à lui seul :
     seul le re-scan des noms de cotes de la vue fait foi.
     Retourne (ok, détail des voies tentées)."""
+    if isinstance(res, (int, float, bool, str)):
+        return (False, f"res scalaire {res!r} : aucune cote à supprimer "
+                       f"(création refusée, pas une fausse cote)")
     diag = []
     nom = _dim_name(res)
     ext = _val(model, "Extension")
@@ -2400,13 +2425,21 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             continue
         # AddSpecificDimension appartient à IModelDocExtension (aide
         # officielle), pas à IModelDoc2 : Extension d'abord.
-        res = _flex_dim(_call(_val(model, "Extension"), "AddSpecificDimension",
-                              pt[0], pt[1], 0.0, 10, 0))
+        # Terrain §185 : à sélection simple, le retour vaut
+        # (code, None) sans cote créée — refus dégradé vers le
+        # repli jambe, jamais d'arrêt (le re-scan restait stable).
+        brut_ext = _call(_val(model, "Extension"), "AddSpecificDimension",
+                         pt[0], pt[1], 0.0, 10, 0)
+        res = _flex_dim(brut_ext)
+        brut_doc = None
         if res is None:
-            res = _flex_dim(_call(model, "AddSpecificDimension",
-                                  pt[0], pt[1], 0.0, 10, 0))
+            brut_doc = _call(model, "AddSpecificDimension",
+                             pt[0], pt[1], 0.0, 10, 0)
+            res = _flex_dim(brut_doc)
         if res is None:
-            refus.append(f"{vue.get('nom')}[natif]: AddSpecificDimension a rendu None")
+            refus.append(f"{vue.get('nom')}[natif]: AddSpecificDimension sans cote "
+                         f"(brut ext={_decrit(brut_ext)} doc={_decrit(brut_doc)} ; "
+                         f"création refusée, repli ensuite)")
             journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
             continue
         val = _dim_value(res)
