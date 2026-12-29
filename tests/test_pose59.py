@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN) - 2, (len(a), len(GEN), nonposees)  # §112/§113 : -1 Ø M4 non créé ; §121 : -1 Ø4.4 de profil consommé par le repli chanfrein déjà posé (registre de session)
+assert len(a) == len(GEN) - 3, (len(a), len(GEN), nonposees)  # §112/§113 : -1 Ø M4 non créé ; §121 : -1 Ø4.4 de profil consommé par le repli chanfrein déjà posé (registre de session) ; §123 : -1 doublon retiré du plan par le schéma DimXpert maison (il se posait deux fois avant)
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)

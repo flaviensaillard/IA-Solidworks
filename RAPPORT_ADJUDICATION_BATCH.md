@@ -5126,3 +5126,20 @@ intact.
 **Honnêteté.** §122 ne réintroduit ni AutoDimension ni DimXpert par défaut : la recherche confirme que notre planner par features + datums fonctionnels (§57/§107, doctrine Turned de DimXpert) est la bonne architecture ; les échecs du journal-12 étaient des défauts d'exécution (registres absents, suppression silencieuse, import trop large), pas de doctrine. AutoDimension pré-sélectionné+datum et DimXpert COM restent des pistes opt-in à valider terrain avant branchement.
 
 **Vérification.** 42/42 suites vertes (`test_pose122` nouveau : registre pose sur overall doublé → 1 seul appel COM ; registre notes sur bulle doublée → 1 seul `_note_texte` ; garde fantôme chanfrein par lecture de source ; `test_pose85` aligné sur les types marquées). Dossier consigné « code piece test 1 » intact (`git diff 259841f`).
+
+## §123 — Module « schéma DimXpert maison » (features → schéma → réconciliation)
+
+**Contexte.** Le §122 ne suffit pas sur le terrain : doublons et cotes manquantes persistent. DimXpert est absent du poste utilisateur (confirmé) et hors licence. Décision utilisateur : créer notre propre module type DimXpert dans Alice.
+
+**Architecture §123** (nouveau module `schema_dimxpert.py`, branché à la fin de `build_cotation_plan`, rapport dans `plan["schema_123"]` et notes du plan) — les 3 couches de DimXpert :
+1. **Reconnaissance de features** : tronçons tournés reconstruits depuis les cotes `turned_segment` du plan (stations le long de `measure_dir`, entités faces) + rayons via les cylindres de l'évidence modèle.
+2. **Schéma requis** : chaque tronçon exige une longueur axiale + un diamètre ; chanfreins et filetages une seule cote. Couverture §64 respectée : un Ø extérieur égal à l'encombrement radial est déjà défini par lui — le schéma ne le réclame pas (anti-surcotation conservée, vérifié par le fixture test2/test_pose59).
+3. **Réconciliation** : appariement plan ↔ schéma par (kind, valeur, entités[, stations/intérieur]). Seconde cote sur le même item = doublon retiré du plan (journalisé dans les notes). Item sans cote = manque → cote synthétisée si la géométrie le permet (paires de génératrices opposées présentes dans les variantes du tronçon, distance ≈ 2r à la même station) ; sinon **signalé au rapport, jamais inventé**.
+
+**Correctif de sélection associé** : `_variantes_axe57` (générateur de points des tronçons) réordonne l'essai des variantes : **rentré → halo → coin** (avant : coin d'abord). Le point de coin exact est partagé entre deux tronçons adjacents — la sélection y est ambiguë et SolidWorks peut accrocher l'arête du voisin (cause probable RD5/RD7 du journal-12 : deux tronçons de 5 mm posés sur les mêmes arêtes). `points_mm` (premier essai) devient donc un point strictement intérieur au tronçon.
+
+**Packaging** : `schema_dimxpert` ajouté aux hiddenimports de `alice.spec` (import paresseux dans `cotation_plan`).
+
+**Vérification.** 43/43 suites vertes : `test_schema123` nouveau (plan synthétique type test2 : doublon de tronçon retiré, Ø15 manquant synthétisé, chanfrein/filetage dédoublonnés, overall hors schéma intouché ; manque sans géométrie signalé sans invention ; ordre des variantes par lecture de source) ; `test_pose59` aligné (GEN−3 : le schéma retire un doublon qui se posait deux fois) ; `test_pose62` aligné (points rentrés d'abord, variante coin conservée en repli). Dossier consigné intact.
+
+**Limites assumées (§124 et suivantes).** Le schéma §123 opère au niveau plan ; l'assignation d'arêtes en pose reste par points/variantes (le réordonnancement ci-dessus lève l'ambiguïté des coins, mais un appariement feature→arêtes par entité reste le raffinement suivant si le terrain le réclame encore). Couverture v1 : pièces tournées (tronçons/Ø/chanfrein/filetage) ; trous en patterns, rainures et poches restent au planner historique.

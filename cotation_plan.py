@@ -1137,26 +1137,27 @@ def build_cotation_plan(data: dict) -> dict:
             return _ids
 
         def _variantes_axe57(_s0, _s1, _r):
-            _vars = [[_pt_ax57(_s0, _r, _u), _pt_ax57(_s1, _r, _u)] for _u in (_eB57, _eC57)]
-            _vars += [[_pt_ax57(_s0, -_r, _u), _pt_ax57(_s1, -_r, _u)] for _u in (_eB57, _eC57)]
-            # Halo de coin (§62 terrain test2) : stations à 0,15 mm des
-            # extrémités — dans la tolérance de sélection sommet de SW
-            # sans retomber sur le coin lui-même.
-            _halo57 = 0.15
-            if _s1 - _s0 > 2.0 * _halo57 + 0.05:
-                _vars += [[_pt_ax57(_s0 + _halo57, _r, _u), _pt_ax57(_s1 - _halo57, _r, _u)]
-                          for _u in (_eB57, _eC57)]
-                _vars += [[_pt_ax57(_s0 + _halo57, -_r, _u), _pt_ax57(_s1 - _halo57, -_r, _u)]
-                          for _u in (_eB57, _eC57)]
-            # Stations rentrées : les points exactement aux coins de
-            # section peuvent être mal sélectionnés (§59 terrain test2,
-            # tronçon intérieur Ø3.3 en coupe).
+            # §123 (terrain journal-12 RD5/RD7 : deux tronçons de 5 mm
+            # posés sur les MÊMES arêtes) : ordre d'essai rentré -> halo
+            # -> coin. Le point de coin EXACT est partagé par les deux
+            # tronçons adjacents — la sélection y est ambiguë et SW
+            # peut accrocher l'arête du voisin ; un point rentré dans
+            # le tronçon est sans ambiguïté. Le coin reste en repli.
+            _vars = []
             _ins57 = min(0.6, 0.15 * (_s1 - _s0))
             if _s1 - _s0 > 2.0 * _ins57 + 0.05:
                 _vars += [[_pt_ax57(_s0 + _ins57, _r, _u), _pt_ax57(_s1 - _ins57, _r, _u)]
                           for _u in (_eB57, _eC57)]
                 _vars += [[_pt_ax57(_s0 + _ins57, -_r, _u), _pt_ax57(_s1 - _ins57, -_r, _u)]
                           for _u in (_eB57, _eC57)]
+            _halo57 = 0.15
+            if _s1 - _s0 > 2.0 * _halo57 + 0.05:
+                _vars += [[_pt_ax57(_s0 + _halo57, _r, _u), _pt_ax57(_s1 - _halo57, _r, _u)]
+                          for _u in (_eB57, _eC57)]
+                _vars += [[_pt_ax57(_s0 + _halo57, -_r, _u), _pt_ax57(_s1 - _halo57, -_r, _u)]
+                          for _u in (_eB57, _eC57)]
+            _vars += [[_pt_ax57(_s0, _r, _u), _pt_ax57(_s1, _r, _u)] for _u in (_eB57, _eC57)]
+            _vars += [[_pt_ax57(_s0, -_r, _u), _pt_ax57(_s1, -_r, _u)] for _u in (_eB57, _eC57)]
             return _vars
 
         # Tronçons extérieurs (gorges incluses : tronçon de rayon localement
@@ -2035,6 +2036,19 @@ def build_cotation_plan(data: dict) -> dict:
                 _t81["label"] = f"{_t81.get('label')} (×{_t81['count']})"
         dimensions = _garde81
 
+    # §123 : schéma DimXpert maison — features tournées définies une
+    # seule fois, doublons retirés, manques synthétisés ou signalés.
+    _schema123_rapport = None
+    try:
+        import schema_dimxpert as _sd123
+        _cyls123 = {f.get("face_id"): f for f in cylindres if f.get("face_id")}
+        _rec123 = _sd123.reconcilie(dimensions, _cyls123)
+        dimensions = _rec123["dimensions"]
+        _schema123_rapport = _rec123["rapport"]
+        notes.extend(_rec123["notes"])
+    except Exception as _e123:  # jamais bloquer le plan pour le schéma
+        notes.append(f"Schéma §123 non appliqué ({_e123}) : plan conservé tel quel.")
+
     notes.append("Vue de pose de chaque cote : à déterminer en session "
                  "SolidWorks (matrices modèle→vue absentes des JSON d'extraction).")
 
@@ -2046,6 +2060,7 @@ def build_cotation_plan(data: dict) -> dict:
         "frame": {"sizes_local_mm": {a: round(sizes_local[a], 4) for a in "XYZ"},
                   "model_axes_for_local": {a: order["XYZ".index(a)] for a in "XYZ"}},
         "dimensions": dimensions,
+        "schema_123": _schema123_rapport,  # §123 : rapport du schéma DimXpert maison
         "profile_section_dims": [  # §100 : section du profilé non cotée (§72)
             {"kind": d.get("kind"), "axis": d.get("axis"),
              "value_mm": d.get("value_mm")}

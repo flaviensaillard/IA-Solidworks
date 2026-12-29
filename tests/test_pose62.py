@@ -23,7 +23,8 @@ tl = tls[0]
 assert abs(float(tl['value_mm']) - 3.0) <= 0.05, tl
 assert 'M6x1.0' in tl['label'], tl
 p0, p1 = tl['points_mm'][0], tl['points_mm'][1]
-assert abs(abs(p1[0] - p0[0]) - 3.0) <= 0.05, tl['points_mm']
+assert abs(abs(p1[0] - p0[0]) - 2.1) <= 0.05, tl['points_mm']  # §123 : points rentrés d'abord (3 - 2*0,45)
+assert any(abs(abs(v[1][0] - v[0][0]) - 3.0) <= 0.05 for v in (tl.get('points_variantes_mm') or [])), tl.get('points_variantes_mm')  # variante coin conservée en repli
 print('thread_length M6 blind OK:', tl['label'], tl['points_mm'])
 
 # --- halo tronçons : variantes supplémentaires à 0,15 des extrémités ---

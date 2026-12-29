@@ -31,6 +31,7 @@ _hidden = [
     "solidworks_model_geometry",
     "analyze_drawing",
     "cotation_plan",
+    "schema_dimxpert",  # §123 : schéma DimXpert maison (import paresseux dans cotation_plan)
     "cotation_pose",
     "cotation_extraction",
     "customtkinter",
