@@ -881,6 +881,232 @@ def _extract_model_cosmetic_threads(
     return threads
 
 
+# §134 Phase A (workflow « arbre de création » validé par l'utilisateur) :
+# dump LECTURE SEULE de l'arbre de features du modèle — définitions
+# (profondeurs, diamètres, angles, specs HoleWizard/filetages), cotes
+# AFFICHÉES de chaque feature (GetFirstDisplayDimension) et cotes des
+# esquisses rattachées (GetDimensions2/GetDimensions). Aucune pose ici :
+# la Phase A sert à comparer hors ligne, sur pièces réelles, ce que
+# l'arbre donne vs le plan inféré B-Rep actuel. Entiers bruts SI
+# (mètres/radians) conservés tels quels pour les cotes d'esquisse ;
+# conversions mm/degrés appliquées seulement aux propriétés nommées.
+_LONG_PROPS134 = ("Depth", "Depth2", "HoleDepth", "DrillDepth", "ThreadDepth",
+                  "BlindDepth", "Diameter", "Radius", "Distance", "Distance2")
+_ANGLE_PROPS134 = ("Angle", "Angle2", "DraftAngle", "ChamferAngle")
+_STR_PROPS134 = ("ThreadCallout", "Size", "ThreadDesignation")
+_INT_PROPS134 = ("EndCondition", "ThreadType", "DiameterType", "ChamferType")
+
+
+def _def_val134(defn, nom, *args):
+    try:
+        _v = getattr(defn, nom)
+        return _v(*args) if callable(_v) else _v
+    except Exception:
+        return None
+
+
+def _params_definition134(defn):
+    """Propriétés nommées d'une définition de feature (lecture seule)."""
+    params: dict[str, Any] = {}
+    if defn is None:
+        return params
+    for _nom in _LONG_PROPS134:
+        _v = _def_val134(defn, _nom)
+        if isinstance(_v, (int, float)) and not isinstance(_v, bool):
+            params[f"{_nom}_mm"] = round(float(_v) * 1000.0, 4)
+        elif isinstance(_v, (list, tuple)):
+            _vals = [round(float(x) * 1000.0, 4) for x in _v if isinstance(x, (int, float))]
+            if _vals:
+                params[f"{_nom}_mm"] = _vals
+    for _nom in _ANGLE_PROPS134:
+        _v = _def_val134(defn, _nom)
+        if isinstance(_v, (int, float)) and not isinstance(_v, bool):
+            params[f"{_nom}_deg"] = round(math.degrees(float(_v)), 4)
+    for _nom in _STR_PROPS134:
+        _v = _def_val134(defn, _nom)
+        if isinstance(_v, str) and _v:
+            params[_nom] = _v
+        elif isinstance(_v, (int, float)) and not isinstance(_v, bool):
+            params[_nom] = _v
+    for _nom in _INT_PROPS134:
+        _v = _def_val134(defn, _nom)
+        if isinstance(_v, int) and not isinstance(_v, bool):
+            params[_nom] = _v
+    return params
+
+
+def _display_dims134(feat):
+    """Cotes affichées d'une feature (chaîne GetFirstDisplayDimension :
+    même voie que machining_depths, valeurs SI brutes + Type2)."""
+    out: list[dict[str, Any]] = []
+    try:
+        dd = _com_value(feat, "GetFirstDisplayDimension")
+    except Exception:
+        return out
+    seen = 0
+    while dd is not None and seen < 40:
+        seen += 1
+        try:
+            dim = dd.GetDimension2(0)
+        except Exception:
+            dim = None
+        if dim is not None:
+            _sv = _def_val134(dim, "SystemValue")
+            _t2 = _def_val134(dim, "Type2")
+            out.append({
+                "name": str(_def_val134(dim, "Name") or ""),
+                "full_name": str(_def_val134(dim, "FullName") or ""),
+                "system_value": float(_sv) if isinstance(_sv, (int, float)) else None,
+                "type2": int(_t2) if isinstance(_t2, int) else None,
+            })
+        try:
+            dd = feat.GetNextDisplayDimension(dd)
+        except Exception:
+            break
+    return out
+
+
+def _sketch_dims134(sketch):
+    """Cotes d'une esquisse : GetDimensions2 (count byref) sinon
+    GetDimensions ; retourne (dims, source). Valeurs SI brutes."""
+    dims: list[dict[str, Any]] = []
+    source = None
+    seq = None
+    try:  # voie moderne : tableau + compteur byref
+        import pythoncom
+        from win32com.client import VARIANT
+
+        _cnt = VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+        _raw = sketch.GetDimensions2(_cnt)
+        if _raw is not None:
+            seq = list(_raw)
+            source = "GetDimensions2"
+    except Exception:
+        seq = None
+    if not seq:
+        try:
+            _raw = _com_value(sketch, "GetDimensions")
+            if _raw is not None:
+                seq = list(_raw)
+                source = "GetDimensions"
+        except Exception:
+            seq = []
+    for dim in seq or []:
+        if dim is None:
+            continue
+        _sv = _def_val134(dim, "SystemValue")
+        _t2 = _def_val134(dim, "Type2")
+        _ds = _def_val134(dim, "DrivenState")
+        dims.append({
+            "name": str(_def_val134(dim, "Name") or ""),
+            "full_name": str(_def_val134(dim, "FullName") or ""),
+            "system_value": float(_sv) if isinstance(_sv, (int, float)) else None,
+            "type2": int(_t2) if isinstance(_t2, int) else None,
+            "driven_state": int(_ds) if isinstance(_ds, int) else None,
+        })
+    return dims, source
+
+
+def _sketch_count134(sketch, noms):
+    for _nom in noms:
+        _v = _def_val134(sketch, _nom)
+        if isinstance(_v, int) and not isinstance(_v, bool):
+            return _v
+    return None
+
+
+def _extract_feature_tree(model_doc, warnings, *, typed=None):
+    """§134 Phase A : arbre de création du modèle en lecture seule —
+    chaque feature (nom, type, supprimée, paramètres de définition,
+    cotes affichées, sous-features) et, pour les esquisses, leurs
+    cotes + compteurs. Ordre de l'arbre conservé (l'esquisse d'un
+    solide est usuellement la feature précédente)."""
+    features: list[dict[str, Any]] = []
+    try:
+        feat = _cast(typed, _com_value(model_doc, "FirstFeature"), "IFeature")
+    except Exception:
+        return features
+    seen = 0
+    while feat is not None and seen < 5000:
+        seen += 1
+        rec: dict[str, Any] = {"index": len(features)}
+        try:
+            rec["name"] = str(_com_value(feat, "Name") or "")
+            rec["type"] = str(_com_value(feat, "GetTypeName2") or "")
+        except Exception:
+            pass
+        _supp = _def_val134(feat, "IsSuppressed")
+        rec["suppressed"] = bool(_supp) if isinstance(_supp, (int, bool)) else None
+        try:
+            defn = _com_value(feat, "GetDefinition")
+        except Exception:
+            defn = None
+        params = _params_definition134(defn)
+        for _iface in ("IWizardHoleFeatureData2", "IExtrudeFeatureData2",
+                       "IRevolveFeatureData", "ICosmeticThreadFeatureData",
+                       "IFilletFeatureData", "IChamferFeatureData"):
+            if defn is None:
+                break
+            try:
+                _cd = _cast(typed, defn, _iface)
+                if _cd is not None and _cd is not defn:
+                    for _k, _v in _params_definition134(_cd).items():
+                        params.setdefault(_k, _v)
+            except Exception:
+                pass
+        rec["params"] = params
+        rec["display_dimensions"] = _display_dims134(feat)
+        _type_low = str(rec.get("type") or "").lower()
+        if "sketch" in _type_low:
+            _sk = None
+            try:
+                _sk = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
+            except Exception:
+                pass
+            if _sk is None and defn is not None:
+                try:
+                    _sk = _cast(typed, defn, "ISketch")
+                except Exception:
+                    pass
+            if _sk is not None:
+                _dims, _src = _sketch_dims134(_sk)
+                rec["sketch"] = {
+                    "dimensions": _dims,
+                    "dimension_source": _src,
+                    "point_count": _sketch_count134(_sk, ("GetSketchPointsCount2", "GetPointCount")),
+                    "segment_count": _sketch_count134(_sk, ("GetSegmentCount2", "GetSegmentCount")),
+                }
+        _subs: list[dict[str, Any]] = []
+        try:
+            _sub = _cast(typed, _com_value(feat, "GetFirstSubFeature"), "IFeature")
+            _ss = 0
+            while _sub is not None and _ss < 200:
+                _ss += 1
+                _srec: dict[str, Any] = {}
+                try:
+                    _srec["name"] = str(_com_value(_sub, "Name") or "")
+                    _srec["type"] = str(_com_value(_sub, "GetTypeName2") or "")
+                    _srec["params"] = _params_definition134(_com_value(_sub, "GetDefinition"))
+                    _srec["display_dimensions"] = _display_dims134(_sub)
+                except Exception:
+                    pass
+                _subs.append(_srec)
+                try:
+                    _sub = _cast(typed, _com_value(_sub, "GetNextSubFeature"), "IFeature")
+                except Exception:
+                    break
+        except Exception:
+            pass
+        if _subs:
+            rec["subfeatures"] = _subs
+        features.append(rec)
+        try:
+            feat = _cast(typed, _com_value(feat, "GetNextFeature"), "IFeature")
+        except Exception:
+            break
+    return features
+
+
 def extract_model_geometry_evidence(
     model_doc: Any, model_file_name: str = "", *, typed: Any = None
 ) -> dict[str, Any]:
@@ -894,6 +1120,7 @@ def extract_model_geometry_evidence(
         model_doc, warnings, typed=typed
     )
     machining_depths = _extract_machining_depths(model_doc, warnings, typed=typed)
+    feature_tree = _extract_feature_tree(model_doc, warnings, typed=typed)  # §134 Phase A
     custom_props = _extract_custom_properties(model_doc, warnings, typed=typed, config_name="")
     materials, config_props = _extract_material_and_config_props(model_doc, part_doc, warnings, typed=typed)
 
@@ -915,7 +1142,7 @@ def extract_model_geometry_evidence(
         pass
 
     return {
-        "schema_version": "1.5.0",
+        "schema_version": "1.6.0",  # §134 : + feature_tree (arbre de création)
         "model_file_name": model_file_name,
         "active_configuration": active_cfg,
         "configuration_names": cfg_names,
@@ -942,6 +1169,8 @@ def extract_model_geometry_evidence(
         "config_custom_properties": config_props,
         # Features whose depth is geometry-defined (ThroughAll / ThroughNext /
         # UpToSurface …) → no depth cote required on the plan.
+        "feature_tree_count": len(feature_tree),  # §134 Phase A
+        "feature_tree": feature_tree,
         "through_machining_features": [
             str(md.get("feature_name") or "")
             for md in machining_depths
