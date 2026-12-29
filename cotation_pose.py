@@ -1508,6 +1508,45 @@ def _appel_percage(model, pt_m):
     return None
 
 
+def _paires_generatrices_face140(face, rayon, vue):
+    """§140 : paires de génératrices opposées aux stations RÉELLES de
+    la face (origine ± boîte axiale et milieu), directions feuille de
+    la vue projetées dans le plan ⟂ axe — variantes Ø/filetage dont
+    les points sont physiquement DANS la face (les stations §57,
+    assignées par optimisation, peuvent flotter hors face :
+    journal-23 Ø10 face « plus proche à 12,5 mm », M6 face flaky)."""
+    a = _unitaire(face.get("axis")) if face else None
+    origine = face.get("origin_mm") if face else None
+    if a is None or not origine or not isinstance(rayon, (int, float)) or rayon <= 0:
+        return []
+    o = [float(x) for x in origine]
+    _box140 = face.get("face_box_size_mm") or []
+    _ax140 = max(range(3), key=lambda kk: abs(a[kk]))
+    _lax140 = float(_box140[_ax140]) if len(_box140) == 3 and isinstance(_box140[_ax140], (int, float)) else 0.0
+    _dirs140 = _dirs_feuille(vue) or [vecteur_perpendiculaire(a)]
+    _stats140 = [0.0]
+    if _lax140 > 0.05:
+        _stats140 += [_lax140, -_lax140, _lax140 / 2.0, -_lax140 / 2.0]
+    _out140 = []
+    for _w140 in _dirs140:
+        if _w140 is None:
+            continue
+        _wu140 = _unitaire(_w140)
+        if _wu140 is None:
+            continue
+        _coef140 = _dot(_wu140, a)
+        if abs(_coef140) > 0.5:
+            continue  # direction axiale feuille : pas une génératrice
+        _wr140 = _unitaire(tuple(_wu140[k] - _coef140 * a[k] for k in range(3)))
+        if _wr140 is None:
+            continue
+        for _s140 in _stats140:
+            _c140 = tuple(o[k] + _s140 * a[k] for k in range(3))
+            _out140.append([tuple(_c140[k] + rayon * _wr140[k] for k in range(3)),
+                            tuple(_c140[k] - rayon * _wr140[k] for k in range(3))])
+    return _out140
+
+
 def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max, vue=None, rayon_cible=None):  # §132 : rayon_cible = rayon du foret (arêtes réelles) quand les paires du plan sont au nominal
     """Paires axiales entrée -> fond fileté pour la cote de longueur
     d'un taraudage interne en coupe (§61) : mêmes génératrices que
@@ -1535,24 +1574,38 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max,
     _sens_in = 1.0 if abs(_s_entree - _smin_b) <= abs(_s_entree - _smax_b) else -1.0
     if max(_stats) - min(_stats) > 0.01:
         _sens_in = 1.0 if abs(_s_entree - min(_stats)) < 1e-9 else -1.0
+    # §140 : entrées candidates = station §57 + extrémités RÉELLES de
+    # la face (origine ± boîte axiale, dans la bbox) — les stations
+    # assignées par optimisation peuvent flotter hors de la face
+    # physique (profondeur M4 en budget, journal-23).
+    _box140 = face.get("face_box_size_mm") or []
+    _ax140 = max(range(3), key=lambda kk: abs(a[kk]))
+    _lax140 = float(_box140[_ax140]) if len(_box140) == 3 and isinstance(_box140[_ax140], (int, float)) else 0.0
+    _entrees140 = [_s_entree]
+    for _s140 in (_lax140, -_lax140):
+        if _lax140 > 0.05 and _smin_b - 0.1 <= _s140 <= _smax_b + 0.1 \
+                and all(abs(_s140 - _e140) > 0.01 for _e140 in _entrees140):
+            _entrees140.append(_s140)
     _pairs = []
     _vus = set()
-    for _var in pts_profil:
-        if not _var:
-            continue
-        _rad_v = _rad_rel(_var[0])
-        if rayon_cible:  # §132 : ramener la génératrice au rayon du foret (les paires au nominal flotteraient hors matière)
-            _nl132 = math.sqrt(sum(x * x for x in _rad_v))
-            if _nl132 > 1e-9:
-                _rad_v = tuple(x * float(rayon_cible) / _nl132 for x in _rad_v)
-        _cle = tuple(round(x, 3) for x in _rad_v)
-        if _cle in _vus:
-            continue
-        _vus.add(_cle)
-        _p1 = tuple(o[k] + _s_entree * a[k] + _rad_v[k] for k in range(3))
-        _p2 = tuple(o[k] + (_s_entree + _sens_in * float(profondeur_mm)) * a[k]
-                    + _rad_v[k] for k in range(3))
-        _pairs.append([_p1, _p2])
+    for _s_e140 in _entrees140:
+        _sens140 = _sens_in if abs(_s_e140 - _s_entree) < 1e-9 else (
+            1.0 if abs(_s_e140 - _smin_b) <= abs(_s_e140 - _smax_b) else -1.0)
+        for _var in pts_profil:
+            if not _var:
+                continue
+            _rad_v = _rad_rel(_var[0])
+            if rayon_cible:  # §132 : ramener la génératrice au rayon du foret (les paires au nominal flotteraient hors matière)
+                _nl132 = math.sqrt(sum(x * x for x in _rad_v))
+                if _nl132 > 1e-9:
+                    _rad_v = tuple(x * float(rayon_cible) / _nl132 for x in _rad_v)
+            _cle = (tuple(round(x, 3) for x in _rad_v), round(float(_s_e140), 3))
+            if _cle in _vus:
+                continue
+            _vus.add(_cle)
+            _p1 = tuple(o[k] + _s_e140 * a[k] + _rad_v[k] for k in range(3))
+            _p2 = tuple(o[k] + (_s_e140 + _sens140 * float(profondeur_mm)) * a[k] + _rad_v[k] for k in range(3))
+            _pairs.append([_p1, _p2])
     # §63 : paires alignées feuille en tête (terrain test2 : les
     # génératrices du plan projetaient sur l'axe de la coupe).
     if vue is not None and _pairs:
@@ -2105,7 +2158,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             continue  # §84 : phase exacte abandonnée -> repli décalages
         if time.monotonic() > _dl84:
             return ("budget", [], dernier_nb,
-                    f"budget temps par cote atteint ({max(0.0, _dl84 - _t0_84):.0f} s, §84)")
+                    f"budget temps par cote atteint ({max(0.0, _dl84 - _t0_84):.0f} s, §84) ; points modèle essai courant : {[[round(float(_x), 2) for _x in _p] for _p in (points or [])[:2]]}")  # §140 diag
         pts = []
         projection_ok = True
         for p in points:
@@ -5057,6 +5110,13 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     re.IGNORECASE))
                 _vues_prof = _doctrine_vues(_vues_prof, _interne_d113,
                                             coupe_defaut=False)  # §125 : §113 strict — Ø extérieur hors coupe d'abord (retour demande utilisateur)
+                _gen140d = _paires_generatrices_face140(  # §140 : stations réelles de la face en tête
+                    face,
+                    float(cote["value_mm"]) / 2.0 if isinstance(cote.get("value_mm"), (int, float)) else _rayon_face(face),
+                    _vues_prof[0] if _vues_prof else None)
+                if _gen140d:
+                    _pts_profil = _gen140d + _pts_profil
+                    _a_profil = True
                 vue = choisit_vue(vues, face.get("axis"), "face")
                 if _interne_d113 and any(_est_coupe(_v) for _v in _vues_prof):
                     vue = None  # §113 : pas de tentative en face pour un alésage intérieur
@@ -5182,6 +5242,13 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
                 _vues_prof = _doctrine_vues(_vues_prof, bool(cote.get("interne")),
                                             coupe_defaut=False)  # §125 : §113 strict — Ø de filetage extérieur hors coupe d'abord
+                _r140t = rayon  # §140 : paires aux stations réelles de la face en tête
+                if cote.get("interne") and isinstance(cote.get("drill_diameter_mm"), (int, float)):
+                    _r140t = float(cote["drill_diameter_mm"]) / 2.0
+                _gen140t = _paires_generatrices_face140(face, _r140t, _vues_prof[0] if _vues_prof else None)
+                if _gen140t:
+                    _pts_profil = _gen140t + _pts_profil
+                    _a_profil = True
                 _court_p = desig
                 for _pref61 in ("Trou taraudé ", "Filetage ", "Taraudage "):
                     if _court_p.startswith(_pref61):

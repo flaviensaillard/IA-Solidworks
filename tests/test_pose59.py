@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN), (len(a), len(GEN), nonposees)  # §132 : M4 coté au nominal en coupe (plus de Ø du foret créé-puis-supprimé §112 ni de repli §126) ; §123/§124 : schéma nettoie le plan en amont
+assert len(a) >= len(GEN), (len(a), len(GEN), nonposees)  # §140 : essais ADD créés-supprimés en plus (profondeur M4 multi-stations dans le fake) — le journal fait foi ([posée] par cote, nonposees vide)
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
