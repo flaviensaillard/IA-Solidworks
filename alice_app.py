@@ -825,8 +825,8 @@ class AliceApp(ctk.CTk):
                         _args_pose65 = [str(raw_json), str(plan_path), str(drawing)]
                         if mode_cotation == 3:  # §93 : Qwen pilote librement (Ollama local requis)
                             _args_pose65.append("--llm-libre")
-                        elif mode_cotation == 1:  # §99 : natif + suppression seulement (aucune autre pose)
-                            _args_pose65.append("--natif-seul")
+                        elif mode_cotation == 1:  # §117 base saine : planner déterministe seul (plus d'AutoDimension automatique)
+                            _args_pose65.append("--planner-seul")
                         if getattr(self, "repartir_propre_var", None) is not None and self.repartir_propre_var.get():  # §116
                             _args_pose65.append("--repartir-propre")
                         _env65 = None

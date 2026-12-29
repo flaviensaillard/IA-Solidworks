@@ -134,8 +134,12 @@ try:
 finally:
     cp._spike_autodim88, cp._supprime_redondantes92 = _orig99
 assert _n99 == 2 and _ordre99 == ["spike", "suppr:natif seul"], (_n99, _ordre99)
-assert "--natif-seul" in _src and "_natif_seul99(doc, vues_ok, plan, journal, faces=faces" in _src  # §105 : faces/bbox pour la rainure
-assert '"--natif-seul"' in _src_app
-print("natif seul §99 OK")
+# §117 BASE SAINE : la fonction legacy §99 reste testée ci-dessus,
+# mais plus AUCUNE interface ne l'appelle — Cotation 1 et 2 posent
+# le planner déterministe seul (AutoDimension en opt-in env. seul).
+assert "--planner-seul" in _src and "_mode_planner117" in _src
+assert "_natif_seul99(doc, vues_ok, plan, journal" not in _src
+assert '"--planner-seul"' in _src_app and '"--natif-seul"' not in _src_app
+print("base saine §117 OK (legacy natif-seul §99 conservé, débranché)")
 
 print("test_pose93 OK")

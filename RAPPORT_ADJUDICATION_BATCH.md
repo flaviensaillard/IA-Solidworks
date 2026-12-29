@@ -4844,3 +4844,62 @@ journal doit ouvrir sur `[repartir propre §116] ... feuille
 vierge`), vérifier le plan résultant. Alternative manuelle
 équivalente : fermer le plan SANS enregistrer et en créer un
 neuf depuis la pièce. Dossier « code piece test 1 » intact.
+
+---
+
+## §117 — BASE SAINE : retour à la pose planner déterministe seule (reversal §92)
+
+Retour utilisateur post-§116 : « en repartant propre, ça a enlevé
+les cotes déjà présentes — très bien — mais je pense qu'il faut
+repartir de bases saines, car là les cotes insérées c'est
+n'importe quoi ». Le nettoyage §116 fonctionne donc, mais même
+sur feuille vierge les cotes créées sont incohérentes : la cause
+n'est ni le plan ni les couches des runs passés, c'est la méthode
+elle-même. AutoDimension (§88, défaut §92) impose en bloc ses
+chaînes baseline toutes vues — radiales en coupe, doublons
+inter-vues, cotes sans rapport avec la chaîne du planner — et
+les §§109→115 ont passé sept runs (préfixe Ø relu, garde axiale,
+Ø dérivé, filetages, doctrine coupe/extérieur, signature radiale,
+jambe de chanfrein) à supprimer et réparer ces dégâts sur la
+pièce tournée test2, sans jamais y arriver complètement.
+
+Décision §117 : on repart de la base qui a fait ses preuves —
+la pose déterministe du planner (Cotation 2 d'origine §71,
+terrain test1 « cotation parfaite » §107, test4 meilleur SANS
+spike au bilan §91). Chaque cote y est choisie sur les entités
+de la vue, sa valeur est relue après création et la cote retirée
+si elle est fausse ; les doctrines acquises §§113-115 (intérieur
+en coupe / extérieur hors coupe, M4 sans Ø nu, jambe de
+chanfrein vérifiée, préférence de vue du registre) vivent dans
+la boucle du planner et s'appliquent donc telles quelles.
+
+Changements (`cotation_pose.py`, `alice_app.py`,
+`tests/test_pose92/93.py` alignés, `tests/test_pose117.py`
+nouveau, suites **37/37**) :
+
+1. **Cotation 1 = `--planner-seul`** : pose planner déterministe
+   seule (`spike_autodim=False`), sans nettoyage RD — le filet
+   historique §71. `--natif-seul` (§99) est conservé comme alias
+   déprécié routé vers cette même branche saine.
+2. **Cotation 2** : planner seul par défaut + nettoyage RD §70
+   inchangé. `_spike_defaut92()` ne vaut plus True qu'en opt-in
+   explicite `ALICE_SPIKE_AUTODIM=1` (pipeline §92 complet
+   conservé en dépannage/comparaison) ; l'outil LLM
+   `cotation_complete` suit le même défaut.
+3. **`_natif_seul99` débranchée** de toute interface (conservée
+   pour référence et les tests des mini-plans §§105-113) ;
+   Cotation 3 inchangée (AutoDimension uniquement à la demande
+   explicite du LLM via son outil dédié).
+4. Journal : la branche Cotation 1 ouvre sur
+   `[base saine §117] Cotation 1 : pose déterministe du planner
+   seule — aucun AutoDimension automatique...`.
+
+Protocole terrain : cocher « Repartir propre » (§116), lancer
+**Cotation 1 une seule fois** sur la pièce test 2. Attendu : le
+journal s'ouvre sur le nettoyage puis `[base saine §117]`, zéro
+ligne `[spike]`/`[suppression §92]`, et un plan dont chaque cote
+vient du planner (tronçons, Ø, chanfrein vérifié, appels M4/M6,
+encore ouvert : trait d'axe — chantier séparé inchangé).
+Honnêteté de la base : si une cote du planner ne peut pas être
+posée, elle est journalisée `[non posée]` plutôt que remplacée
+par du bruit natif. Dossier « code piece test 1 » intact.

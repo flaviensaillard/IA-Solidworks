@@ -3116,8 +3116,9 @@ def _consomme_existant89(registre, cote, vues_coupe=None):
 
 
 # ---------------------------------------------------------------------------
-# §92 : pipeline natif par défaut (décision utilisateur après le bilan
-# spike 5 pièces §91) — AutoDimension d'abord, suppression des
+# §92 : pipeline natif EN OPT-IN depuis §117 (ALICE_SPIKE_AUTODIM=1
+# seul ; décision utilisateur après bilan spike §91 puis reversal
+# terrain test2 §§109-116) — AutoDimension d'abord, suppression des
 # redondances/surcotations TOUTES VUES (chaînes du planner : segments
 # consécutifs + encombrement), réanalyse implicite (registre rafraîchi),
 # puis pose des seuls manques. Une cote existante n'est supprimée que si
@@ -3132,9 +3133,19 @@ _PROTEGEES92 = ("shoulder_pos", "pocket_depth", "pocket_size",
 
 
 def _spike_defaut92() -> bool:
-    """§92 : AutoDimension natif actif PAR DÉFAUT ; ALICE_SPIKE_AUTODIM=0
-    pour revenir à la pose classique seule (ancien défaut §88)."""
-    return os.environ.get("ALICE_SPIKE_AUTODIM", "1") != "0"
+    """§117 BASE SAINE (reversal du défaut §92, décision utilisateur
+    terrain test2 : « même en repartant propre, les cotes insérées
+    sont n'importe quoi ») : AutoDimension n'est PLUS jamais
+    automatique — il crée des chaînes baseline illisibles (radiales
+    en coupe, doublons inter-vues) que sept runs de suppression
+    (§§109-115) n'ont jamais fini de rattraper. La base saine est
+    la pose déterministe du planner seule (chaque cote choisie sur
+    les entités de la vue, valeur relue, supprimée si fausse).
+    AutoDimension reste joignable en OPT-IN explicite uniquement :
+    ALICE_SPIKE_AUTODIM=1 (pipeline §92 complet de poser_cotes),
+    ou outil `autodimension` de Cotation 3 à la demande du LLM.
+    Nom conservé : point de branchement unique (main, outil LLM)."""
+    return os.environ.get("ALICE_SPIKE_AUTODIM", "") == "1"
 
 
 def _chaines_plan92(plan):
@@ -5555,7 +5566,12 @@ def _plan_overalls113(plan, vues):
 
 def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
                   bbox_max=None, sauvegarde=None) -> int:
-    """§99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
+    """§117 DÉPRÉCIÉE — plus aucune interface ne l'appelle (main route
+    Cotation 1 vers la pose planner seule) : conservée pour référence
+    et pour les tests des mini-plans §§105-113 ; ne pas rebrancher
+    sans décision explicite (c'est ce pipeline qui a produit le
+    désordre test2 §§109-115).
+    §99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
     Alice appelle la fonction native qui met les cotes (AutoDimension
     sur toutes les vues), puis supprime UNIQUEMENT les cotes
     redondantes et les surcotations (règles §92, toutes vues). Elle
@@ -5735,8 +5751,8 @@ def _execute_outil93(nom, args, model, vues, plan, faces, bbox_min, bbox_max,
             return "plan de cotation indisponible pour ce plan", False
         poser_cotes(model, vues, plan, faces, bbox_min, bbox_max, journal,
                     sauvegarde=sauvegarde, spike_autodim=_spike_defaut92())
-        return ("Pipeline déterministe complet exécuté (§92 : natif + "
-                "suppression du trop + pose des manques)."), False
+        return ("Pipeline déterministe complet exécuté (§117 base saine : "
+                "planner seul — AutoDimension seulement si ALICE_SPIKE_AUTODIM=1)."), False
     if nom == "terminer":
         return str(args.get("resume") or ""), True
     return f"outil inconnu : {nom}", False
@@ -5879,11 +5895,13 @@ def main(argv=None) -> int:
     _mode_llm93 = "--llm-libre" in argv
     if _mode_llm93:
         argv = [a for a in argv if a != "--llm-libre"]
-    # §99 EXPÉRIMENTAL : "--natif-seul" (bouton Cotation 1) — natif +
-    # suppression du trop seulement, AUCUNE autre pose.
-    _mode_natif99 = "--natif-seul" in argv
-    if _mode_natif99:
-        argv = [a for a in argv if a != "--natif-seul"]
+    # §117 BASE SAINE : "--planner-seul" (bouton Cotation 1) — pose
+    # déterministe du planner SEULE, aucun AutoDimension automatique.
+    # "--natif-seul" (§99) reste accepté comme alias déprécié, routé
+    # vers la même branche saine (jamais vers l'ancien natif-seul).
+    _mode_planner117 = "--planner-seul" in argv or "--natif-seul" in argv
+    if _mode_planner117:
+        argv = [a for a in argv if a not in ("--planner-seul", "--natif-seul")]
     # §116 : "--repartir-propre" — efface cotes + notes des vues avant
     # cotation (bases saines ; case GUI « Repartir propre »).
     _mode_propre116 = "--repartir-propre" in argv
@@ -6008,8 +6026,10 @@ def main(argv=None) -> int:
                 "[nettoyage] suppression des doublons désignés par l'analyse : "
                 + ", ".join(_cibles_nettoyage))
             nettoyage_cotes(doc, _cibles_nettoyage, journal)
-        elif _mode_natif99:  # §99 expérimental : natif + suppression du trop seulement
-            _natif_seul99(doc, vues_ok, plan, journal, faces=faces, bbox_min=bbox_min, bbox_max=bbox_max, sauvegarde=_checkpoint)
+        elif _mode_planner117:  # §117 base saine : Cotation 1 = planner déterministe seul (filet §71, sans nettoyage RD)
+            journal.append("[base saine §117] Cotation 1 : pose déterministe du planner seule — aucun AutoDimension automatique ; chaque cote est choisie sur les entités de la vue et vérifiée (valeur relue, retirée si fausse)")
+            poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal,
+                        sauvegarde=_checkpoint, spike_autodim=False)
         elif _mode_llm93:  # §93 expérimental : Qwen pilote librement les outils natifs
             _pilote_llm93(doc, vues_ok, plan, journal, faces=faces,
                           bbox_min=bbox_min, bbox_max=bbox_max,
@@ -6017,7 +6037,7 @@ def main(argv=None) -> int:
         else:
             poser_cotes(doc, vues_ok, plan, faces, bbox_min, bbox_max, journal,
                         sauvegarde=_checkpoint,
-                        spike_autodim=_spike_defaut92())  # §92 : natif par défaut (ALICE_SPIKE_AUTODIM=0 pour désactiver)
+                        spike_autodim=_spike_defaut92())  # §117 : planner seul par défaut ; AutoDimension seulement en opt-in ALICE_SPIKE_AUTODIM=1
     except _ComMort as exc:
         journal.append(
             f"[arrêt pose] SolidWorks ne répond plus ({exc}) : les cotes restant "

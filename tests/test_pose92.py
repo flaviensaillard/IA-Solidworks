@@ -123,22 +123,26 @@ finally:
     cp._dims_objets92, cp._supprime_dimension = _orig92
 print("wrapper suppression §92 OK")
 
-# ---------- défaut env du spike (§92 : natif par défaut) ----------
+# ---------- défaut env du spike (§117 BASE SAINE : reversal §92) ----------
+# Décision utilisateur terrain test2 post-§116 : même en repartant
+# propre, les cotes AutoDimension insérées sont « n'importe quoi » —
+# la base saine est la pose planner déterministe seule ; le natif
+# n'est plus qu'un opt-in explicite == "1".
 _ancien = os.environ.pop("ALICE_SPIKE_AUTODIM", None)
 try:
-    assert cp._spike_defaut92() is True           # non défini -> actif
+    assert cp._spike_defaut92() is False          # non défini -> INACTIF (§117)
     os.environ["ALICE_SPIKE_AUTODIM"] = "1"
-    assert cp._spike_defaut92() is True
+    assert cp._spike_defaut92() is True           # opt-in explicite seul
     os.environ["ALICE_SPIKE_AUTODIM"] = "0"
-    assert cp._spike_defaut92() is False          # opt-out explicite
+    assert cp._spike_defaut92() is False
     os.environ["ALICE_SPIKE_AUTODIM"] = "oui"
-    assert cp._spike_defaut92() is True           # tout sauf "0" -> actif
+    assert cp._spike_defaut92() is False          # tout sauf "1" exact -> inactif
 finally:
     if _ancien is None:
         os.environ.pop("ALICE_SPIKE_AUTODIM", None)
     else:
         os.environ["ALICE_SPIKE_AUTODIM"] = _ancien
-print("défaut spike §92 OK")
+print("défaut spike §117 (base saine, opt-in seul) OK")
 
 # ---------- §100 : cotes de section de profilé ----------
 _PLAN_P100 = {"dimensions": [
