@@ -648,6 +648,20 @@ _DEFS_PAR_INTERFACE = {
 }
 _CLES_MM = {"Distance", "Distance2", "Diameter", "BlindDepth", "ThreadDepth",
             "HoleDepth", "Radius", "Depth"}
+_DEFS_PAR_INTERFACE["IChamferFeatureData2"] = _DEFS_PAR_INTERFACE["IChamferFeatureData"]
+_DEFS_PAR_INTERFACE["ISimpleFilletFeatureData2"] = _DEFS_PAR_INTERFACE["IFilletFeatureData"]
+_DEFS_PAR_INTERFACE["IExtrudeFeatureData2"] = _DEFS_PAR_INTERFACE["IExtrudeFeatureData"]
+# §191 : interface dirigée par le type de feature lu (GetTypeName2).
+# La boucle générique laissait fuiter les clés d'une mauvaise
+# interface (ex. cosmétique lisant Diameter sur un HoleWzd avant
+# IWizardHoleFeatureData2 -> ThreadDepth jamais lu, terrain §190).
+_TYPE_VERS_INTERFACE = {
+    "HoleWzd": ("IWizardHoleFeatureData2",),
+    "Chamfer": ("IChamferFeatureData2", "IChamferFeatureData"),
+    "Fillet": ("ISimpleFilletFeatureData2", "IFilletFeatureData"),
+    "Revolution": ("IRevolveFeatureData",),
+    "Extrude": ("IExtrudeFeatureData2", "IExtrudeFeatureData"),
+}
 
 
 def _thread_edge_info(data_obj):
@@ -695,11 +709,16 @@ def _params_cosmetique(feat, doc):
         if cand is not None and all(cand is not c for c in candidats):
             candidats.append(cand)
     sorts = {}
-    for obj in candidats:
+    # Sonde §191 : le journal doit dire/publier pourquoi chaque
+    # candidat ne rend rien (erreur AccessSelections, valeurs).
+    parties = [f"raw={type(raw).__name__}/{_decrit(raw)} cast={_decrit(casted)}"]
+    for idx, obj in enumerate(candidats):
         acces = False
+        err_acc = "doc=None"
         if doc is not None:
             for comp in (None, _callout_null()):
                 r, err = _essai(obj, "AccessSelections", doc, comp)
+                err_acc = err
                 if err is None and r is not None:
                     acces = True
                     break
@@ -718,10 +737,16 @@ def _params_cosmetique(feat, doc):
         lus.update(_thread_edge_info(obj))
         if acces:
             _call(obj, "ReleaseSelectionAccess")
+        parties.append(
+            f"c{idx}:{type(obj).__name__} acc_err={err_acc!r:.64} "
+            f"TC={_val(obj, 'ThreadCallout')!r:.40} Size={_val(obj, 'Size')!r:.40} "
+            f"BD={_val(obj, 'BlindDepth')!r:.24} D={_val(obj, 'Diameter')!r:.24} "
+            f"Edge={_decrit(_val(obj, 'Edge'))}")
         for k, v in lus.items():
             sorts.setdefault(k, v)
         if sorts.get("ThreadCallout") or sorts.get("Size"):
             break
+    sorts["_probe"] = " | ".join(parties)[:300]
     return sorts
 
 
@@ -732,7 +757,18 @@ def _params_definition(feat, doc=None, feat_type=None):
     if raw is None:
         return {}
     module = _module_sw()
-    for interface, cles in _DEFS_PAR_INTERFACE.items():
+    interfaces_dirigees = _TYPE_VERS_INTERFACE.get(feat_type or "")
+    if interfaces_dirigees:
+        cles_dir = []
+        boucle = []
+        for _iface in interfaces_dirigees:
+            if _iface in _DEFS_PAR_INTERFACE:
+                boucle.append((_iface, _DEFS_PAR_INTERFACE[_iface]))
+                cles_dir.extend(_DEFS_PAR_INTERFACE[_iface])
+    else:
+        cles_dir = []
+        boucle = list(_DEFS_PAR_INTERFACE.items())
+    for interface, cles in boucle:
         obj = _cast_typed(raw, interface)
         if obj is None:
             if module is not None:
@@ -760,6 +796,27 @@ def _params_definition(feat, doc=None, feat_type=None):
                 _call(obj, "ReleaseSelectionAccess")
         if sorts:
             return sorts
+    if interfaces_dirigees:
+        # Interface dirigée illisible en cast : lecture dynamique
+        # par noms sur l'objet brut — sans retomber sur les autres
+        # interfaces (lectures croisées §190).
+        dyn = _dynamique(raw)
+        if dyn is not None:
+            sorts = {}
+            for cle in cles_dir:
+                v = _val(dyn, cle)
+                if v is None:
+                    continue
+                if isinstance(v, str):
+                    if v.strip():
+                        sorts[cle] = v
+                elif cle in _CLES_MM and isinstance(v, (int, float)):
+                    sorts[f"{cle}_mm"] = round(float(v) * 1000.0, 6)
+                elif isinstance(v, (int, float, bool)):
+                    sorts[cle] = v
+            if sorts:
+                return sorts
+        return {}
     # Repli cosmétique : les champs texte lus en dynamique sur
     # l'objet brut (le cast typé peut ne rien rendre).
     dyn = _dynamique(raw)
@@ -799,6 +856,8 @@ def _diag_threads(arbre):
             if prm.get("EdgeRadius_mm") is not None:
                 ligne += (f" arête_r={prm.get('EdgeRadius_mm')} "
                           f"centre={prm.get('EdgeCentre_mm')}")
+            if prm.get("_probe"):
+                ligne += f" probe={prm.get('_probe')}"
             out.append(ligne)
         pile.extend(rec.get("subfeatures") or [])
     if not out and vus:

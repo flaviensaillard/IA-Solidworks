@@ -6677,3 +6677,30 @@ Correctif §190 :
   nominal absents, et bilan « sans sélection » (r,
   stations, nombre de sélections réussies) avant repli.
 Tests AE1-AE3. Suite 4/4 verte.
+
+### §191 — Terrain §190 : profondeur du taraudage jamais lue (boucle court-circuitée) ; interfaces dirigées + sonde cosmétique
+
+Journal post-§190 : les paramètres cosmétiques sont
+toujours tous None malgré la lecture isolée, et le picking
+M4 dit enfin pourquoi il ne tente rien : `profondeur=
+None`. Chaîne complète : `Faits.thread.depth_mm` vient de
+`ThreadDepth` (HoleWzd) ou `BlindDepth` (cosmétique), deux
+propriétés jamais lues — la boucle générique de
+`_params_definition` retournait les premières clés lisibles
+via une mauvaise interface (le cosmétique lisant
+`Diameter` sur l'objet HoleWzd avant le wizard), sans
+jamais atteindre `ThreadDepth`. Même famille de fuite que
+le §190, côté HoleWzd cette fois.
+
+Correctif §191 :
+- Sélection d'interface **dirigée par le type** lu
+  (HoleWzd -> IWizardHoleFeatureData2 seul ; Chamfer ->
+  IChamferFeatureData2/Data ; Fillet -> ISimpleFillet…
+  ; Revolution/Extrude idem) avec lecture dynamique par
+  noms en repli du cast — un type connu n'est plus jamais
+  relu par les autres interfaces.
+- Sonde cosmétique journalisée : raw/cast décrits, erreur
+  AccessSelections, et valeurs brutes ThreadCallout/Size/
+  BlindDepth/Diameter/Edge par candidat — le prochain
+  journal dira exactement ce qui refuse côté COM.
+Tests AF1-AF3. Suite 4/4 verte.

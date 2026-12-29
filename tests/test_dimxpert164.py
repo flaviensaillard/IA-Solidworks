@@ -1788,4 +1788,32 @@ assert not _ok190 and any("profondeur absente" in l or "profondeur=None" in l
                           for l in _j.lignes), _j.lignes
 print("AE3 OK §190 picking : profondeur absente diagnostiquée au journal")
 
+# ---------------------------------------------------------------------------
+# AF) §191 Terrain §190 : ThreadDepth jamais lu (boucle générique
+# court-circuitée par une mauvaise interface) -> sélection
+# d'interface dirigée par le type ; sonde cosmétique au journal.
+# ---------------------------------------------------------------------------
+_def191 = types.SimpleNamespace(
+    Diameter=0.0033, HoleDepth=0.0115, ThreadDepth=0.008,
+    ThreadCallout="M4x0.7", BlindDepth=99.0, Distance=9.0)
+_prm191 = dx._params_definition(
+    types.SimpleNamespace(GetDefinition=lambda: _def191), None, "HoleWzd")
+assert abs(_prm191.get("ThreadDepth_mm") - 8.0) <= 1e-9 and \
+    abs(_prm191.get("HoleDepth_mm") - 11.5) <= 1e-9 and \
+    abs(_prm191.get("Diameter_mm") - 3.3) <= 1e-9, _prm191
+assert "BlindDepth_mm" not in _prm191 and "Distance_mm" not in _prm191, _prm191
+print("AF1 OK §191 dirigé : HoleWzd -> wizard seul (ThreadDepth lu, zéro fuite)")
+
+_prm191b = dx._params_definition(
+    types.SimpleNamespace(GetDefinition=lambda: _def190), _doc190, "CosmeticThread")
+assert _prm191b.get("ThreadCallout") == "M6x1.0", _prm191b
+assert "_probe" in _prm191b and "M6x1.0" in _prm191b["_probe"] \
+    and "raw=" in _prm191b["_probe"], _prm191b
+print("AF2 OK §191 cosmétique : sonde de lecture consignée dans les paramètres")
+
+_diag191 = dx._diag_threads([{"type": "CosmeticThread", "name": "C1",
+                              "params": {"_probe": "sondeAF"}}])
+assert len(_diag191) == 1 and "probe=sondeAF" in _diag191[0], _diag191
+print("AF3 OK §191 diagnostic : la sonde du cosmétique est journalisée")
+
 print("OK dimxpert164")
