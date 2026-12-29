@@ -38,8 +38,8 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-ext
         from cotation_pose import main as _pose_main
 
         raise SystemExit(_pose_main(sys.argv[2:]))
-    if sys.argv[1] == "--alice-cotation-pose-dx":  # §146 : moteur dimxpert maison (Cotation 1)
-        from pose_dimxpert import main as _dx_main
+    if sys.argv[1] == "--alice-cotation-pose-dx":  # §152 : moteur dimxpert réécrit à zéro (Cotation 1) — ne plus pointer l'ancien moteur
+        from pose_zero152 import main as _dx_main
 
         raise SystemExit(_dx_main(sys.argv[2:]))
     if sys.argv[1] == "--alice-export-png":
@@ -796,11 +796,11 @@ class AliceApp(ctk.CTk):
                     )
                     # Phase 2 : pose des cotes dans SolidWorks + enregistrement copie
                     self._set_status(f"{prefix}Pose des cotes dans SolidWorks : {drawing.name}…")
-                    if mode_cotation == 1:  # §146 : Cotation 1 = moteur dimxpert maison (reconstruction complète, workflow DimXpert)
+                    if mode_cotation == 1:  # §152 : Cotation 1 = moteur dimxpert ZÉRO (pose_zero152.py, zéro import ancien moteur)
                         _pose_cmd = (
                             [py_exe, "--alice-cotation-pose-dx"]
                             if getattr(sys, "frozen", False)
-                            else [py_exe, str(APP_DIR / "pose_dimxpert.py")]
+                            else [py_exe, str(APP_DIR / "pose_zero152.py")]
                         )
                     else:
                         _pose_cmd = (

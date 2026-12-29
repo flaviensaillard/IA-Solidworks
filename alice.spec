@@ -53,7 +53,7 @@ _hidden = [
     "arbre_modele",  # §136 Phase B : lecteur arbre de création (import paresseux dans cotation_plan)
     "cotation_pose",
     "cotation_extraction",
-    "pose_dimxpert",
+    "pose_zero152",  # §152 : moteur dimxpert zéro (Cotation 1)
     "customtkinter",
     "PIL.Image",
     "darkdetect",

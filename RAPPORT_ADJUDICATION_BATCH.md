@@ -5623,3 +5623,54 @@ Test C : assertion « littéral direct vérifié ». Suite complète
 verte. Terrain : titre V151 exigé (sinon exe non rebuild = aucun
 changement de code n'a tourné) + journal du run précédent (V150)
 bienvenu pour comparaison.
+
+### §152 — Reprise à zéro EXIGÉE et livrée : nouveau moteur de pose pose_zero152.py (zéro import ancien moteur)
+
+Retour utilisateur : refus de relancer V151 — « tu as peut-être bien
+utilisé la méthode, mais le moteur qui pose les cotes tu l'as
+réutilisé. tu n'es donc pas reparti de 0… soit tu fais ce que je te
+demande en repartant ENTIÈREMENT de 0, soit on arrête ». Constat
+exact : le §146 avait reconstruit l'ordonnancement en importan­t
+20+ fonctions de l'ancien moteur (connexion, vues, calibration §69,
+suppressions §145, extrémités silhouettes §131, littéral §138,
+native chanfrein §149…). Les §§149-151 patchaient ce moteur-là.
+
+§152 : nouveau fichier `pose_zero152.py`, écrit de zéro —
+`from cotation_pose`, `pose_dimxpert` et même `cotation_plan`
+absents du fichier (garde test Z0 par lecture de source ; imports =
+stdlib + win32com uniquement). Réécrits dans ce fichier : connexion/
+ouverture du plan, énumération des vues, projection modèle→feuille,
+récolte des entités, sélection, création par type, texte, suppression
+vérifiée, répartition propre, picking cosmétique, main.
+
+Différences structurelles (pas des replâtres) :
+- **Projection** : `IView.ModelToViewTransform` officiel
+  (MathTransform, ArrayData rotation/translation/échelle) +
+  `GetXform`, puis auto-vérification par le contour `GetOutline` :
+  la variante retenue est celle dont la boîte modèle projetée épouse
+  le contour (écart journalisé) ; >10 mm → vue ÉCARTÉE, zéro pose
+  aveugle. Fini le calibrage §69 hérité.
+- **Procédure DimXpert** (aide Dassault) : par fonction, sélection de
+  l'entité modèle dans la vue (`SelectEntity`), création de la cote
+  du type de la fonction, vérification valeur+texte, suppression
+  revérifiée par re-scan en cas de refus ; orphelin non supprimable →
+  arrêt de la fonction journalisé (plus jamais d'essai en cascade).
+- **Chanfrein** : vraie cote native `AddSpecificDimension(10)` sur
+  entités SÉLECTIONNÉES (génératrice + arête d'entrée — l'ancien
+  moteur pickait par coordonnées), vérifiée valeur fraction +
+  jambe/angle relus dans le texte ; replis jambe-cercles puis
+  embouchure-littéral.
+- Filetages en linéaire radial (séquence §138 validée) + littéral
+  direct vérifié, retry force seulement ; silhouettes perdues
+  comptées au diag ; refus journalisés avec méthode.
+
+Câblage : Cotation 1 (dev + exe gelé) pointe `pose_zero152` ;
+`alice.spec` à jour ; l'ancien `pose_dimxpert.py` n'est plus appelé
+par la production (conservé au dépôt pour l'historique/tests).
+Tests : nouveau `test_pose_zero152.py` (A projection vérifiée +
+vue incohérente écartée, B diamètre, C filetage radial direct,
+D chanfrein natif entités, E natif faux supprimé revérifié → jambe,
+F cosmétique, G silhouette comptée, Z0 zéro-import). Suite 59/59.
+Non validé terrain (pas de SolidWorks ici) : le journal du premier
+run dira d'abord la projection choisie par vue et les comptes
+bruts/récoltés — diagnostic avant toute cote.
