@@ -5475,3 +5475,19 @@ Tests A-D (récolte m->mm, paire silhouettes -> SelectEntity x2 ->
 AddDiameter, taraudage foret+littéral, segment axial par stations) ;
 suite complète verte. Câblage alice_app (mode Cotation 1 -> pose_dimxpert,
 dev + exe gelé `--alice-cotation-pose-dx`) et alice.spec.
+
+
+### §147 — Correctif ouverture du plan (run V146 n°1 : arrêt immédiat)
+
+Run V146 n°1 (journal-27, PNG-32 vierge) : le nouveau moteur s'arrêtait
+avant toute pose — `[erreur] plan illisible ou absent`. Cause : mon
+`main()` appelait `_document_ouvert` (qui ne cherche QUE les documents
+déjà ouverts) sans le repli d'ouverture éprouvé de l'ancien moteur.
+Correctif (§147, copie des séquences terrain-prouvées de cotation_pose) :
+`_ouvre_plan` si absent (avec liste des documents ouverts vus en cas
+d'échec), cast IModelDoc2, `_active_le_plan`, coupure de la préférence
+swInputDimValOnCreate pendant la pose (restaurée en fin), filtre des
+vues à matrice exploitable, `_faces_par_id`/`_bbox` éprouvés,
+`calibre_vues` (§69 — sans quoi `vers_feuille` part hors feuille),
+ForceRebuild3 avant récolte, fermeture seulement si Alice a ouvert.
+Bug cosmétique associé corrigé : le journal s'imprimait en repr de liste.

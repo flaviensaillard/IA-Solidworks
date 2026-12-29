@@ -52,6 +52,8 @@ from cotation_pose import (
     _document_ouvert, _dot, _items, _late, _nb_selectionnes,
     _notes_objets_vue83, _pause, _print_sur, _supprime_annotation,
     _supprime_dimension, _unitaire, _valeurs, _vues_plan, vers_feuille,
+    _active_le_plan, _bbox, _documents_ouverts, _faces_par_id,
+    _flag_members, _ouvre_plan, calibre_vues,  # §147 : ouverture/calibration éprouvées (run V146 : plan non ouvert -> arrêt)
 )
 
 _TOL = 0.06       # appariement entité <-> valeur du schéma (mm)
@@ -64,7 +66,7 @@ class _JournalDX(list):
     def append(self, item):
         super().append(item)
         try:
-            _print_sur([item])
+            _print_sur(item)
         except Exception:
             pass
         try:
@@ -982,21 +984,53 @@ def main(argv=None):
         _print_sur(err, flush=True)
         return 1
     doc = _document_ouvert(sw, chemin_plan)
-    if doc is None:
-        journal.append(f"[erreur] plan illisible ou absent : {chemin_plan}")
-        return 1
+    plan_ouvert_par_alice = False
+    if doc is None:  # §147 : _document_ouvert ne cherche que les documents OUVERTS — ouverture propre éprouvée sinon (run V146 : arrêt immédiat, plan vierge)
+        _print_sur(f"Plan pas encore ouvert : Alice l'ouvre elle-même ({chemin_plan.name})...", flush=True)
+        doc, err_open = _ouvre_plan(sw, chemin_plan)
+        if doc is None:
+            journal.append(f"[erreur] ouverture du plan par Alice impossible ({err_open})")
+            visibles = [f"{t or '?'} ({c or 'sans chemin'})" for _d, t, c in _documents_ouverts(sw)]
+            if visibles:
+                journal.append("Documents ouverts vus par la pose : " + " ; ".join(visibles))
+            return 1
+        plan_ouvert_par_alice = True
+    titre, _ = _com_get(doc, "GetTitle")
+    journal.append(f"Document : {titre or chemin_plan.name}")
+    doc = _cast(doc, "IModelDoc2")
     model = _late(doc)
+    act_ok, act_detail = _active_le_plan(sw, sw, titre, chemin_plan)
+    journal.append("Activation du plan : " + act_detail[:600])
+    journal.append("Document actif après activation : " + ("oui" if act_ok else "NON"))
+    pref_avant = None  # swInputDimValOnCreate (10) coupé pendant la pose (dialogue de valeur bloquant, pattern éprouvé)
     try:
-        model.ForceRebuild3(False)
+        _flag_members(sw, "SetUserPreferenceToggle", "GetUserPreferenceToggle")
+        _getter_pref = getattr(sw, "GetUserPreferenceToggle", None)
+        if callable(_getter_pref):
+            _val_pref = _getter_pref(10)
+            if isinstance(_val_pref, bool):
+                pref_avant = _val_pref
+        sw.SetUserPreferenceToggle(10, False)
+        _pause(0.25)
     except Exception:
         pass
 
+    def _restaure_pref():
+        try:
+            sw.SetUserPreferenceToggle(10, True if pref_avant is None else pref_avant)
+        except Exception:
+            pass
+
     vues, erreurs_vues = _vues_plan(doc)
+    vues_ok = [v for v in vues
+               if v.get("mtv") is not None and (v.get("mtv_directe") or v.get("vue_xform") is not None)]
     for e in erreurs_vues:
         journal.append(f"[diag vues] {e}")
-    if not vues:
-        journal.append("[erreur] aucune vue sur le plan")
+    if not vues_ok:
+        journal.append("[arrêt] aucune vue avec matrice exploitable : pose impossible.")
+        _restaure_pref()
         return 1
+    vues = vues_ok
     journal.append(f"[dimxpert] {len(vues)} vue(s) : " + ", ".join(str(v.get("nom")) for v in vues))
     journal.append("[dimxpert] profondeurs axiales des taraudages internes non dimensionnées "
                    "(demande utilisateur §145 — désignation nue seule)")
@@ -1005,8 +1039,14 @@ def main(argv=None):
         _repartir_propre_dx(model, vues, journal)
         _sauve(model)
 
-    faces = _faces_extraction(extraction)
-    bbox_min, bbox_max = _bbox_extraction(extraction)
+    faces = _faces_par_id(extraction)  # §147 : lecture éprouvée des faces (clés extraction connues)
+    bbox_min, bbox_max = _bbox(extraction)
+    for _ligne_cal in calibre_vues(vues, bbox_min, bbox_max):  # §147 : repères de projection calibrés sur les contours réels (sans quoi vers_feuille part hors feuille, terrain §68)
+        journal.append(_ligne_cal)
+    try:  # vues tessellées avant énumération des entités visibles (terrain SW2026 : sinon récolte incomplète)
+        model.ForceRebuild3(False)
+    except Exception:
+        pass
     geoms = {}
     for vue in vues:
         g = _recolte_vue(model, vue)
@@ -1039,12 +1079,13 @@ def main(argv=None):
                     _dernier_save = time.monotonic()
     journal.append("[dimxpert] pose terminée")
     _sauve(model)
-    try:
-        titre = model.GetTitle()
-        _late(sw).CloseDoc(titre)
-        journal.append("[fermé par Alice] plan fermé après enregistrement.")
-    except Exception:
-        pass
+    _restaure_pref()
+    if plan_ouvert_par_alice:  # §147 : on ne ferme que ce qu'Alice a ouvert
+        try:
+            _late(sw).CloseDoc(titre)
+            journal.append("[fermé par Alice] plan fermé après enregistrement.")
+        except Exception:
+            pass
     return 0
 
 
