@@ -19,8 +19,8 @@ assert "[appel filetage §126]" in _src
 assert "time.monotonic() + 6.0" in _src
 assert "[essai §126]" in _src
 _i = _src.find("# §126 (terrain journal-14 : « Ø10 qui ne fait rien »")
-_i2 = _src.find("AddDiameterDimension2", _i)
 _i3 = _src.find("_methode_depuis_mesure", _i)
+_i2 = _src.find('methode_forcee="AddDiameterDimension2"', _i3)
 assert _i > 0 and _i3 > _i and _i2 > _i3, "paire de génératrices doit précéder le 1pt"
 print("garde-fous §126 OK")
 print("OK")
