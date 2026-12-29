@@ -1,0 +1,640 @@
+# -*- coding: utf-8 -*-
+"""§164 : procédure DimXpert réimplémentée (dimxpert.py, plus d'add-in
+DimXpert requis) — schéma par fonction sur géométrie synthétique
+façon pièce test2, pose par sélection d'entités à fakes durs
+(diamètre, filetage radial+littéral, rejet supprimé revérifié,
+chanfrein natif sur entités), lecture faces/arbre factice, gardes
+UI et documents. Zéro ancien moteur, zéro API DimXpert officielle."""
+import ast
+import math
+import sys
+import types
+
+sys.path.insert(0, ".")
+import dimxpert as dx
+
+_src = open("dimxpert.py", encoding="utf-8").read()
+for _interdit in ("cotation_extraction", "cotation_plan", "schema_dimxpert",
+                  "arbre_modele", "solidworks_model_geometry", "cotation_pose",
+                  "pose_dimxpert", "pose_zero152", "amont_zero153", "export_png",
+                  "DimXpertManager", "AutoDimensionScheme"):
+    assert _interdit not in _src, f"réutilisation/voie officielle interdite : {_interdit}"
+_mods = set()
+for _n in ast.walk(ast.parse(_src)):
+    if isinstance(_n, ast.Import):
+        _mods.update(a.name.split(".")[0] for a in _n.names)
+    elif isinstance(_n, ast.ImportFrom) and _n.module:
+        _mods.add(_n.module.split(".")[0])
+assert _mods <= {"math", "re", "sys", "time", "pathlib", "ctypes",
+                 "win32com", "pythoncom", "__future__"}, _mods
+print("Z0 OK procédure maison : zéro ancien moteur, zéro API DimXpert :", sorted(_mods))
+
+
+class JournalCap:
+    def __init__(self):
+        self.lignes = []
+
+    def append(self, t):
+        self.lignes.append(t)
+
+
+# ---------------------------------------------------------------------------
+# A) Schéma par fonction (synthèse façon pièce test2)
+# ---------------------------------------------------------------------------
+
+def _cyl(fid, dia, bmin, bmax, src, styp, aire):
+    return {"face_id": fid, "diameter_mm": dia, "radius_mm": dia / 2.0,
+            "axis": [-1.0, 0.0, 0.0], "origin_mm": [bmax[0], 0.0, 0.0],
+            "face_box_size_mm": [round(bmax[k] - bmin[k], 6) for k in range(3)],
+            "box_min_mm": bmin, "box_max_mm": bmax, "area_m2": aire,
+            "source_feature_name": src, "source_feature_type": styp}
+
+
+def _data_test2():
+    arbre = [
+        {"name": "Révolution1", "type": "Revolution", "params": {},
+         "display_dimensions": [], "sketch_dimensions": [],
+         "subfeatures": [{"name": "Représentation de filetage1", "type": "CosmeticThread",
+                          "params": {"ThreadCallout": "M6x1.0", "BlindDepth_mm": 3.0,
+                                     "EndCondition": 0},
+                          "display_dimensions": [], "sketch_dimensions": [], "subfeatures": []}]},
+        {"name": "Chanfrein1", "type": "Chamfer",
+         "params": {"Distance_mm": 0.8, "Angle": math.pi / 4, "ChamferType": 1},
+         "display_dimensions": [{"name": "D1", "system_value": 0.0008}],
+         "sketch_dimensions": [], "subfeatures": []},
+        {"name": "Congé1", "type": "Fillet", "params": {},
+         "display_dimensions": [{"name": "D1", "system_value": 0.001}],
+         "sketch_dimensions": [], "subfeatures": []},
+        {"name": "Trou taraudé M4x0.71", "type": "HoleWzd",
+         "params": {"ThreadDepth_mm": 8.0, "HoleDepth_mm": 11.5, "Diameter_mm": 3.3,
+                    "EndCondition": 0},
+         "display_dimensions": [], "sketch_dimensions": [],
+         "subfeatures": [{"name": "Filetage de perçage1", "type": "CosmeticThread",
+                          "params": {"ThreadCallout": "Trou taraudé M4x0.7", "BlindDepth_mm": 8.0},
+                          "display_dimensions": [], "sketch_dimensions": [], "subfeatures": []},
+                         {"name": "Esquisse3", "type": "ProfileFeature", "params": {},
+                          "display_dimensions": [],
+                          "sketch_dimensions": [
+                              {"name": "Diamètre du trou pour taraudage", "system_value": 0.0033},
+                              {"name": "Profondeur du trou pour taraudage", "system_value": 0.0115}],
+                          "subfeatures": []}]},
+    ]
+    return {
+        "bbox_min_mm": [-20.0, -7.5, -7.5], "bbox_max_mm": [0.0, 7.5, 7.5],
+        "cylindrical_faces": [
+            _cyl("cyl_0001", 6.0, [-2.0, -3.0, -3.0], [-0.8, 3.0, 3.0], "Révolution1", "Revolution", 1e-4),
+            _cyl("cyl_0002", 10.0, [-8.0, -5.0, -5.0], [-2.0, 5.0, 5.0], "Révolution1", "Revolution", 2e-4),
+            _cyl("cyl_0003", 15.0, [-20.0, -7.5, -7.5], [-8.0, 7.5, 7.5], "Révolution1", "Revolution", 5e-4),
+            _cyl("cyl_0004", 3.3, [-9.49, -1.65, -1.65], [-8.0, 1.65, 1.65],
+                 "Trou taraudé M4x0.71", "HoleWzd", 3e-5),
+        ],
+        "conical_faces": [{
+            "face_id": "con_0001", "origin_mm": [-0.8, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0],
+            "half_angle_rad": math.pi / 4, "reference_radius_mm": 3.0,
+            "face_box_size_mm": [0.8, 6.0, 6.0],
+            "box_min_mm": [-0.8, -3.0, -3.0], "box_max_mm": [0.0, 3.0, 3.0],
+            "source_feature_name": "Chanfrein1", "source_feature_type": "Chamfer"}],
+        "toroidal_faces": [{
+            "face_id": "tor_0001", "origin_mm": [-20.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0],
+            "minor_radius_mm": 1.0, "major_radius_mm": 6.5,
+            "face_box_size_mm": [1.0, 15.0, 15.0],
+            "box_min_mm": [-20.0, -7.5, -7.5], "box_max_mm": [-19.0, 7.5, 7.5],
+            "source_feature_name": "Congé1", "source_feature_type": "Fillet"}],
+        "planar_faces": [
+            {"face_id": f"pln_{i+1:04d}", "normal": [-1.0, 0.0, 0.0],
+             "origin_mm": [x, 0.0, 0.0], "signed_offset_mm": -x}
+            for i, x in enumerate((0.0, -2.0, -8.0, -20.0))],
+        "feature_tree": arbre,
+    }
+
+
+_schema = dx.build_schema(_data_test2())
+_dims = _schema["dimensions"]
+assert len(_dims) == 12, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]
+assert [d["value_mm"] for d in _dims if d["kind"] == "overall"] == [20.0]
+assert sorted(d["value_mm"] for d in _dims if d["kind"] == "turned_segment") == [2.0, 6.0, 12.0]
+assert sorted(d["value_mm"] for d in _dims if d["kind"] == "diameter_profil") == [4.4, 10.0, 15.0]
+_m6 = [d for d in _dims if d["kind"] == "thread" and d["designation"] == "M6x1.0"][0]
+assert _m6["interne"] is False and _m6["nominal_mm"] == 6.0, _m6
+_tl = [d for d in _dims if d["kind"] == "thread_length"]
+assert len(_tl) == 1 and _tl[0]["value_mm"] == 3.0 and _tl[0]["nominal_mm"] == 6.0, _tl
+_m4 = [d for d in _dims if d["kind"] == "thread" and d["designation"] == "M4x0.7"][0]
+assert _m4["interne"] is True and _m4["drill_diameter_mm"] == 3.3, _m4
+assert not any(d["kind"] in ("turned_segment", "overall", "thread_length") and d["value_mm"] == 8.0 for d in _dims)
+_ch = [d for d in _dims if d["kind"] == "chamfer"][0]
+assert _ch["leg_mm"] == 0.8 and abs(_ch["angle_deg"] - 45.0) < 0.01 and _ch["mouth_diameter_mm"] == 4.4, _ch
+assert [d["value_mm"] for d in _dims if d["kind"] == "radius"] == [1.0]
+print("A OK schéma 12 cotes : overall 20, tronçons 2/6/12, Ø15/Ø10/Ø4,4, M6+3, M4 foret, chanfrein, R1, pas de « 8 »")
+
+
+# ---------------------------------------------------------------------------
+# Fakes COM pour la pose
+# ---------------------------------------------------------------------------
+
+class FakeAnn:
+    def __init__(self, dim):
+        self.dim = dim
+        self.model = None
+
+    def Select2(self, sm, mark):
+        if self.model is not None:
+            self.model.selected_dim = self.dim
+            self.model.nb = 1
+        return True
+
+
+class FakeDim:
+    def __init__(self, val_m, textes=None, name="D1"):
+        self._v = val_m
+        self.textes = dict(textes or {})
+        self._name = name
+        self.model = None
+
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=self._v)
+
+    def GetText(self, i):
+        return self.textes.get(i, "")
+
+    def SetText(self, i, t):
+        self.textes[i] = t
+
+    def GetNameForSelection(self):
+        return self._name
+
+    def GetAnnotation(self):
+        a = FakeAnn(self)
+        a.model = self.model
+        return a
+
+
+class _SM:
+    def __init__(self, parent):
+        self.parent = parent
+
+    def GetSelectedObjectCount2(self, m=-1):
+        return self.parent.nb
+
+
+class FakeExt:
+    def __init__(self, model):
+        self.model = model
+        self.specific_calls = []
+
+    def SelectByID2(self, *a):
+        return True
+
+    def DeleteSelection2(self, opt):
+        m = self.model
+        dim = getattr(m, "selected_dim", None)
+        if dim is not None and m.current is not None and dim in m.current.dims:
+            m.current.dims.remove(dim)
+            m.selected_dim = None
+            m.nb = 0
+            return True
+        return False
+
+    def AddSpecificDimension(self, x, y, typ, err):
+        self.specific_calls.append((x, y, typ))
+        d = self.model.specific_dim
+        if d is not None and self.model.current is not None:
+            self.model.current.dims.append(d)
+            self.model.selected_dim = d
+            self.model.nb = 1
+        return d
+
+
+class FakeView:
+    def __init__(self, nom):
+        self._nom = nom
+        self.dims = []
+        self.sel = []
+        self.model = None
+
+    def GetName2(self):
+        return self._nom
+
+    def GetOutline(self):
+        return [-0.02, -0.0075, 0.0, 0.0075]
+
+    def GetXform(self):
+        return [0.0, 0.0, 1.0]
+
+    @property
+    def ModelToViewTransform(self):
+        return types.SimpleNamespace(
+            ArrayData=[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0])
+
+    def GetVisibleEntities2(self, comp, typ):
+        return []
+
+    def SelectEntity(self, ent, append):
+        self.sel.append((ent, append))
+        if self.model is not None:
+            self.model.nb += 1
+        return True
+
+    def GetDisplayDimensions(self):
+        return list(self.dims)
+
+
+class FakeModel:
+    def __init__(self):
+        self.nb = 0
+        self.views = {}
+        self.current = None
+        self.created = []
+        self.val_m = 0.0
+        self.specific_dim = None
+        self.selected_dim = None
+        self.specific_calls = []
+        self.SelectionManager = _SM(self)
+        self.Extension = FakeExt(self)
+
+    def ClearSelection2(self):
+        self.nb = 0
+        self.selected_dim = None
+
+    def ActivateView(self, nom):
+        self.current = self.views.get(nom)
+        return True
+
+    def Save3(self, *a):
+        return True
+
+    def _mk(self, nom):
+        self.created.append(nom)
+        d = FakeDim(self.val_m, name=f"D{len(self.created)}")
+        d.model = self
+        if self.current is not None:
+            self.current.dims.append(d)
+        return d
+
+    def AddDiameterDimension2(self, x, y, z):
+        return self._mk("AddDiameterDimension2")
+
+    def AddRadialDimension2(self, x, y, z):
+        return self._mk("AddRadialDimension2")
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return self._mk("AddHorizontalDimension2")
+
+    def AddVerticalDimension2(self, x, y, z):
+        return self._mk("AddVerticalDimension2")
+
+    def AddDimension2(self, x, y, z):
+        return self._mk("AddDimension2")
+
+    def AddSpecificDimension(self, x, y, z, typ, err):
+        self.specific_calls.append((x, y, typ))
+        d = self.specific_dim
+        if d is not None and self.current is not None:
+            self.current.dims.append(d)
+            self.selected_dim = d
+            self.nb = 1
+        return d
+
+
+def _mkvue(model, nom):
+    vo = FakeView(nom)
+    vo.model = model
+    model.views[nom] = vo
+    v = {"obj": vo, "nom": nom, "rang": 0}
+    ok, det = dx.build_projection(v, (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
+    assert ok, det
+    return v
+
+
+def _ligne(ent, point, direc, ends=None, silh=True):
+    return {"ent": ent, "point": point, "dir": direc, "ends": ends, "silh": silh}
+
+
+_FACE6 = {"face_id": "cyl_0001", "diameter_mm": 6.0, "axis": [-1.0, 0.0, 0.0],
+          "origin_mm": [0.0, 0.0, 0.0]}
+
+# B) Diamètre en profil : paire de génératrices sélectionnées.
+_m = FakeModel()
+_m.val_m = 0.006
+_e1, _e2 = object(), object()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, 0.0, -3.0), (1.0, 0.0, 0.0)),
+                                _ligne(_e2, (-4.0, 0.0, 3.0), (1.0, 0.0, 0.0))]}}
+_spec = {"kind": "diameter_profil", "value_mm": 6.0, "axis": "X", "label": "Ø6",
+         "entities": ["cyl_0001"]}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, _spec, _FACE6, [_vue], _geoms, _j)
+assert _ok and _vo is _vue, _j.lignes
+assert _m.created == ["AddDiameterDimension2"], _m.created
+assert _vue["obj"].sel == [(_e1, False), (_e2, True)], _vue["obj"].sel
+assert _vue["obj"].dims[-1].textes.get(1) == "Ø", _vue["obj"].dims[-1].textes
+print("B OK diamètre : SelectEntity x2 -> AddDiameter, Ø relu :", _j.lignes[-1][:80])
+
+# C) Taraudage interne : linéaire radial + littéral direct vérifié.
+_m = FakeModel()
+_m.val_m = 0.0033
+_e3, _e4 = object(), object()
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e3, (-16.0, -1.65, 0.0), (1.0, 0.0, 0.0)),
+                                _ligne(_e4, (-16.0, 1.65, 0.0), (1.0, 0.0, 0.0))]}}
+_spec = {"kind": "thread", "value_mm": 3.3, "nominal_mm": 4.0, "drill_diameter_mm": 3.3,
+         "designation": "M4x0.7", "label": "M4x0.7", "interne": True, "axis": "X",
+         "entities": ["cyl_0004"]}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, _spec, _FACE6, [_vue], _geoms, _j)
+assert _ok, _j.lignes
+assert _m.current.dims[-1].textes.get(0) == "M4x0.7", _m.current.dims[-1].textes
+assert any("littéral direct vérifié" in l for l in _j.lignes), _j.lignes
+print("C OK taraudage : radial + littéral direct relu :", _j.lignes[-1][:80])
+
+# D) Valeur fausse (7,2) : suppression revérifiée, rien ne reste.
+_m = FakeModel()
+_m.val_m = 0.0072
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, 0.0, -3.0), (1.0, 0.0, 0.0)),
+                                _ligne(_e2, (-4.0, 0.0, 3.0), (1.0, 0.0, 0.0))]}}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, {"kind": "diameter_profil", "value_mm": 6.0, "axis": "X",
+                             "label": "Ø6", "entities": ["cyl_0001"]}, _FACE6, [_vue], _geoms, _j)
+assert not _ok and _vue["obj"].dims == [], (_j.lignes, _vue["obj"].dims)
+assert any("supprimée=True" in l for l in _j.lignes), _j.lignes
+print("D OK valeur fausse supprimée et revérifiée au re-scan")
+
+# E) Chanfrein natif sur entités sélectionnées (génératrice + arête).
+_m = FakeModel()
+_eg, _el = object(), object()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [
+                         _ligne(_eg, (0.0, 2.2, 0.0), (-0.7071, 0.7071, 0.0),
+                                ends=((0.0, 2.2, 0.0), (-0.8, 3.0, 0.0)), silh=False),
+                         _ligne(_el, (-4.0, 3.0, 0.0), (-1.0, 0.0, 0.0),
+                                ends=((-0.8, 3.0, 0.0), (-8.0, 3.0, 0.0)), silh=False)]}}
+_face_cone = {"face_id": "con_0001", "axis": [-1.0, 0.0, 0.0], "origin_mm": [-0.8, 0.0, 0.0],
+              "face_box_size_mm": [0.8, 6.0, 6.0], "half_angle_rad": math.pi / 4,
+              "reference_radius_mm": 3.0}
+_m.specific_dim = FakeDim(0.0008, textes={0: "0,8 × 45°"}, name="DNAT")
+_m.specific_dim.model = _m
+_spec = {"kind": "chamfer", "value_mm": 4.4, "mouth_diameter_mm": 4.4, "leg_mm": 0.8,
+         "axial_mm": 0.8, "angle_deg": 45.0, "label": "0,8 × 45°", "axis": "X",
+         "entities": ["con_0001", "cyl_0001"], "interne": False}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, _spec, _face_cone, [_vue], _geoms, _j)
+assert _ok and _vo is _vue, _j.lignes
+assert _m.specific_calls and _m.specific_calls[0][2] == 10, _m.specific_calls
+assert _vue["obj"].sel == [(_eg, False), (_el, True)], _vue["obj"].sel
+print("E OK chanfrein natif : entités sélectionnées -> AddSpecificDimension(10)")
+
+# F) Enregistrement du plan via Save3.
+class _DocSave:
+    def Save3(self, *a):
+        return True
+
+
+_j = JournalCap()
+assert dx._enregistrer(_DocSave(), "x.SLDDRW", _j) is True
+print("F OK enregistrement Save3")
+
+# G) UI §154/§164 : Cotation DimXpert (procédure maison), Analyser, MAJ, IA conservés.
+_gui = open("alice_app.py", encoding="utf-8").read()
+for _mort in ("Cotation 1", "Cotation 2", "Cotation 3", "PNG des plans",
+              "Exporter le rapport", "alice-cotation", "Repartir propre",
+              "cotation_pose", "cotation_plan", "pose_zero152", "amont_zero153",
+              "pose_dimxpert", "cotation_extraction", "export_png"):
+    assert _mort not in _gui, f"reste de l'ancien monde dans l'UI : {_mort}"
+for _vivant in ("Cotation DimXpert", "--alice-dimxpert", "Mettre à jour Alice",
+                "Modèle IA (Ollama local)", "def _run_pipeline", "Vérification MAJ"):
+    assert _vivant in _gui, f"élément conservé manquant dans l'UI : {_vivant}"
+assert "import time\n" in _gui
+print("G OK UI conservée ; bouton unique Cotation DimXpert")
+
+# H) Document ouvert retrouvé par titre malgré un chemin différent (§156).
+class _DocFake:
+    def __init__(self, titre, chemin):
+        self._titre, self._chemin = titre, chemin
+
+    def GetTitle(self):
+        return self._titre
+
+    def GetPathName(self):
+        return self._chemin
+
+
+_doc_ouvert = _DocFake("pièce test 2.SLDDRW", "D:\\ailleurs\\pièce test 2.SLDDRW")
+_sw_fake = types.SimpleNamespace(
+    GetDocuments=lambda: [_doc_ouvert],
+    GetOpenDocumentByName=lambda p: None,
+    ActiveDoc=None,
+)
+assert dx._trouver_doc(_sw_fake, "C:\\plans\\pièce test 2.SLDDRW") is _doc_ouvert
+print("H OK doc ouvert retrouvé par titre")
+
+# I) Ouverture typée d'abord, échec détaillé sinon (§158).
+class _SWOpen:
+    def __init__(self, ok=True):
+        self.ok = ok
+        self.appels = []
+
+    def OpenDoc6(self, chemin, typ, opt, cfg, e1, e2):
+        self.appels.append((chemin, typ, e1, e2))
+        if not self.ok:
+            raise RuntimeError("refus simulé")
+        return _DocFake("x.SLDDRW", chemin)
+
+
+_sw2 = _SWOpen(True)
+assert dx._ouvrir_doc(_sw2, "C:\\plans\\x.SLDDRW", 3) is not None
+assert "from win32com.client import VARIANT" in _src
+assert "ISldWorks" in _src and "EnsureModule" in _src
+assert "_ouvrir_doc(sw, chemin_plan, 3" in _src
+_j = JournalCap()
+assert dx._ouvrir_doc(_SWOpen(False), "C:\\plans\\x.SLDDRW", 3, _j) is None
+assert any("OpenDoc6 refusé" in l for l in _j.lignes), _j.lignes
+print("I OK ouverture typée + échec détaillé")
+
+# J) Vues : feuille écartée, repli GetViews (§160/§161).
+class _VueFake:
+    def __init__(self, nom, ref):
+        self._nom, self.ReferencedDocument = nom, ref
+        self._next = None
+
+    def GetName2(self):
+        return self._nom
+
+    def GetNextView(self):
+        return self._next
+
+
+class _PlanFake:
+    def __init__(self, premiere):
+        self._premiere = premiere
+
+    def GetFirstView(self):
+        return self._premiere
+
+
+_ref_modele = object()
+_vf = _VueFake("Feuille1", None)
+_v1 = _VueFake("Vue de mise en plan2", _ref_modele)
+_v2 = _VueFake("Vue en coupe A-A", _ref_modele)
+_vf._next, _v1._next = _v1, _v2
+assert [v["nom"] for v in dx._vues_du_plan(_PlanFake(_vf))] == ["Vue de mise en plan2", "Vue en coupe A-A"]
+
+
+class _PlanGetViews:
+    def __init__(self, feuille, vm):
+        self._f, self._vm = feuille, vm
+
+    def GetFirstView(self):
+        return self._f
+
+    def GetViews(self):
+        return [[self._f, self._vm[0]], [self._vm[1]]]
+
+
+_j = JournalCap()
+_vues_j = dx._vues_du_plan(_PlanGetViews(_VueFake("Feuille1", None),
+                                         [_VueFake("VueA", _ref_modele), _VueFake("VueB", _ref_modele)]), _j)
+assert [v["nom"] for v in _vues_j] == ["VueA", "VueB"], (_vues_j, _j.lignes)
+print("J OK vues : chaîne GetFirstView + repli GetViews journalisé")
+
+# K) Lecture des faces factice (paramètres de surface).
+class _SurfCyl:
+    def IsCylinder(self):
+        return True
+
+    IsPlane = False
+    IsCone = False
+    IsToroid = False
+    CylinderParams = [0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003]
+
+
+class _SurfCone:
+    IsCylinder = False
+    IsPlane = False
+    IsCone = True
+    IsToroid = False
+    ConeParams = [-0.0008, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003, math.pi / 4]
+
+
+class _FaceF:
+    def __init__(self, surf, box_m, nom, typ):
+        self._surf = surf
+        self._box = box_m
+        self._feat = types.SimpleNamespace(Name=nom, GetTypeName2=lambda: typ)
+
+    def GetSurface(self):
+        return self._surf
+
+    def GetBox(self):
+        return list(self._box)
+
+    def GetArea(self):
+        return 0.0001
+
+    def GetFeature(self):
+        return self._feat
+
+
+class _CorpsF:
+    def __init__(self, faces):
+        self._faces = faces
+
+    def GetFaces(self):
+        return list(self._faces)
+
+
+class _PieceF:
+    def __init__(self, corps):
+        self._corps = corps
+
+    def GetBodies2(self, a, b):
+        return list(self._corps)
+
+
+_faces, _bmin, _bmax, _avert = dx.read_faces(_PieceF([_CorpsF([
+    _FaceF(_SurfCyl(), (-0.002, -0.003, -0.003, -0.0008, 0.003, 0.003), "Révolution1", "Revolution"),
+    _FaceF(_SurfCone(), (-0.0008, -0.003, -0.003, 0.0, 0.003, 0.003), "Chanfrein1", "Chamfer"),
+])]))
+assert _faces["cylindrical_faces"][0]["diameter_mm"] == 6.0, _faces
+assert _faces["conical_faces"][0]["reference_radius_mm"] == 3.0, _faces
+assert _bmin == [-2.0, -3.0, -3.0] and _bmax == [0.0, 3.0, 3.0], (_bmin, _bmax)
+print("K OK lecture faces : cylindre Ø6 + cône lus, boîte union")
+
+# L) Arbre factice : parasites écartés par les listes blanches.
+class _DimF:
+    def __init__(self, nom, val):
+        self.Name = nom
+        self.FullName = f"{nom}@X"
+        self.SystemValue = val
+        self.Type2 = 1
+        self.DrivenState = 0
+
+
+class _DispF:
+    def __init__(self, dim):
+        self._dim = dim
+
+    def GetDimension2(self, i):
+        return self._dim
+
+
+class _FeatF:
+    def __init__(self, nom, typ, defn=None, subs=(), disp=()):
+        self.Name = nom
+        self._type = typ
+        self._defn = defn
+        self._subs = list(subs)
+        self._disp = list(disp)
+        self._next = None
+
+    def GetTypeName2(self):
+        return self._type
+
+    def GetDefinition(self):
+        return self._defn
+
+    def GetSpecificFeature2(self):
+        return None
+
+    def GetFirstSubFeature(self):
+        return self._subs[0] if self._subs else None
+
+    def GetNextSubFeature(self, sub):
+        i = self._subs.index(sub)
+        return self._subs[i + 1] if i + 1 < len(self._subs) else None
+
+    def GetFirstDisplayDimension(self):
+        return _DispF(self._disp[0]) if self._disp else None
+
+    def GetNextDisplayDimension(self, dd):
+        i = self._disp.index(dd._dim)
+        return _DispF(self._disp[i + 1]) if i + 1 < len(self._disp) else None
+
+    def GetNextFeature(self):
+        return self._next
+
+
+_cos_defn = types.SimpleNamespace(ThreadCallout="M6x1.0", BlindDepth=0.003,
+                                  Diameter=0.004891, EndCondition=0, DiameterType=3)
+_cham_defn = types.SimpleNamespace(Distance=0.0008, Angle=0.7853981633974483,
+                                   ChamferType=1, Diameter=1.0, BlindDepth=1.0)
+_rev = _FeatF("Révolution1", "Revolution",
+              types.SimpleNamespace(Angle=1.5707963, Diameter=3.0),
+              subs=[_FeatF("Représentation de filetage1", "CosmeticThread", _cos_defn)],
+              disp=[_DimF("D1", 6.2831853071796)])
+_cham = _FeatF("Chanfrein1", "Chamfer", _cham_defn,
+               disp=[_DimF("D1", 0.0008), _DimF("D2", 0.7853981633974483)])
+_rev._next = _cham
+_arbre = dx.read_feature_tree(types.SimpleNamespace(FirstFeature=_rev))
+assert [f["name"] for f in _arbre] == ["Révolution1", "Chanfrein1"], _arbre
+assert _arbre[0]["subfeatures"][0]["params"]["BlindDepth_mm"] == 3.0, _arbre
+assert "Diameter_mm" not in _arbre[1]["params"], _arbre[1]["params"]
+_faits = dx.faits_arbre(_arbre)
+assert _faits["threads"][0]["designation"] == "M6x1.0" and _faits["threads"][0]["depth_mm"] == 3.0, _faits
+assert _faits["chamfers"][0]["distance_mm"] == 0.8, _faits
+print("L OK arbre : parasites écartés, faits M6x1.0 + chanfrein 0,8 lus")
+
+print("OK dimxpert164")

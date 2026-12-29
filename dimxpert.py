@@ -1,29 +1,25 @@
 # -*- coding: utf-8 -*-
-"""Alice — Cotation par la méthode DimXpert officielle (API Dassault).
+"""Alice — Cotation par la procédure DimXpert réimplémentée (§164).
 
-Feuille vierge (§154) : ce module ne réutilise AUCUN ancien moteur de
-cotation. Il applique, par l'API officielle SolidWorks/DIMXPERT, la
-procédure de l'outil interactif en deux temps :
+SolidWorks n'a pas d'add-in DimXpert sur la machine cible (le manager
+officiel y rend None) : ce module recrée donc nous-mêmes, avec l'API
+standard SolidWorks, la méthode exacte de l'outil interactif :
 
-1. MODÈLE — `IModelDocExtension.DimXpertManager("Default", True)` puis
-   `IDimXpertPart.AutoDimensionScheme(optionParDéfaut)` : SolidWorks
-   reconnaît les fonctions manufacturières du modèle (trous, cylindres,
-   congés, chanfreins…) et arme leur schéma de cotes taille+position.
-   Si un schéma existe déjà, on ne le rejoue pas (pas de doublons).
-2. PLAN — pour chaque vue : équivalent API des cases « Importer les
-   annotations » + « Annotations DimXpert » du PropertyManager de vue
-   (propriétés d'import, sinon InsertModelAnnotations), reconstruction,
-   comptage des cotes affichées avant/après, enregistrement DU PLAN.
+pour chaque fonction manufacturière du modèle (tronçon tourné,
+filetage, chanfrein, congé), sélectionner son entité dans la vue du
+plan puis appliquer ses cotes associées DANS CETTE VUE — une fonction
+à la fois, valeur et texte relus après création, suppression vérifiée
+par re-scan en cas de refus, plan enregistré au fil de l'eau.
 
-Le modèle n'est jamais enregistré par ce module : le schéma DimXpert
-reste en mémoire dans la pièce (visible au DimXpertManager) ; seul le
-plan coté est sauvegardé sur lui-même.
+Le modèle n'est jamais enregistré ; seul le plan est sauvegardé.
 
 Usage : python dimxpert.py <plan.sldrw>
-Journal sur stdout, préfixe [dimxpert officiel].
+Journal sur stdout, préfixe [dimxpert maison].
 """
 from __future__ import annotations
 
+import math
+import re
 import sys
 import time
 from pathlib import Path
@@ -73,6 +69,19 @@ def _seq(v):
         return list(v)
     except Exception:
         return [v]
+
+
+def _floats(v, n=None):
+    """Liste de flottants depuis un variant COM, ou None si illisible."""
+    out = []
+    for x in _seq(v):
+        try:
+            out.append(float(x))
+        except Exception:
+            return None
+    if n is not None and len(out) < n:
+        return None
+    return out
 
 
 def _texte(v):
@@ -424,206 +433,1557 @@ def _modele_depuis_vues(vues):
 
 
 # ---------------------------------------------------------------------------
-# Étape 1 (modèle) : schéma DimXpert officiel
+# Procédure DimXpert réimplémentée (§164) : lecture du modèle par
+# fonctions manufacturières, puis — comme l'outil interactif — pour
+# chaque fonction : sélection de son entité dans la vue et application
+# de ses cotes dans cette vue, relues et vérifiées une à une.
+# Aucun add-in DimXpert n'est requis (API standard SolidWorks seule).
 # ---------------------------------------------------------------------------
 
-def _nom_configuration(doc_modele):
-    cfg = _call(doc_modele, "GetActiveConfiguration")
-    nom = _texte(_val(cfg, "Name")) if cfg is not None else None
-    if nom:
-        return nom
-    return _texte(_val(doc_modele, "ActiveConfigurationName"))
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
-def _manager_dimxpert(doc_modele, journal=None):
-    """(manager, partie DimXpert) ou (None, None) si l'API est absente.
+def _unit(v):
+    n = math.sqrt(_dot(v, v))
+    if n <= 0:
+        return None
+    return (v[0] / n, v[1] / n, v[2] / n)
 
-    Voies successives journalisées (les erreurs avalées rendaient le
-    terrain V161 illisible) : extension en liaison dynamique d'abord
-    (Invoke par nom, indépendante des enveloppes makepy), puis
-    propriété Extension de l'objet tel quel, puis cast typé
-    IModelDocExtension. Schéma essayé : « Default », puis le nom de la
-    configuration active (les deux formes vues dans les exemples
-    officiels de l'aide API).
-    """
-    def note(texte):
-        if journal is not None:
-            journal.append(texte)
 
-    noms_schema = ["Default"]
-    cfg = _nom_configuration(doc_modele)
-    note(f"[dimxpert officiel] manager : configuration active = {cfg or '(illisible)'}")
-    if cfg and cfg not in noms_schema:
-        noms_schema.append(cfg)
+def _sub(a, b):
+    return tuple(a[k] - b[k] for k in range(3))
 
-    voies = []
-    dyn = _dynamique(doc_modele)
-    ext_dyn = _val(dyn, "Extension") if dyn is not None else None
-    if ext_dyn is not None:
-        voies.append(("dynamique", ext_dyn))
-    ext_brut = _val(doc_modele, "Extension")
-    if ext_brut is not None and all(ext_brut is not v for _e, v in voies):
-        voies.append(("propriété", ext_brut))
-    ext_cast = _cast_typed(doc_modele, "IModelDocExtension")
-    if ext_cast is not None:
-        voies.append(("castée", ext_cast))
-    if not voies:
-        note("[dimxpert officiel] manager : aucune Extension accessible sur le modèle")
+
+def _station(p, axe):
+    return _dot(p, axe)
+
+
+def _point_sur_axe(axe, ref, s):
+    d = s - _dot(ref, axe)
+    return tuple(ref[k] + axe[k] * d for k in range(3))
+
+
+def _dist_pt_axe(p, orig, axe):
+    q = _point_sur_axe(axe, orig, _dot(p, axe))
+    return math.sqrt(_dot(_sub(p, q), _sub(p, q)))
+
+
+def _foot_on_axis(p, orig, axe):
+    return _point_sur_axe(axe, orig, _dot(p, axe))
+
+
+def _fmt(v):
+    return ("%g" % float(v)).replace(".", ",")
+
+
+def _intervalle_axial(face, axe):
+    """(s_min, s_max) de la boîte de la face le long de l'axe principal."""
+    mn, mx = face.get("box_min_mm"), face.get("box_max_mm")
+    if not mn or not mx:
+        origine = face.get("origin_mm") or [0.0, 0.0, 0.0]
+        s = _station(tuple(float(x) for x in origine), axe)
+        return s, s
+    coins = [(x, y, z) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
+    sts = [_station(c, axe) for c in coins]
+    return min(sts), max(sts)
+
+
+# ---------------------------------------------------------------------------
+# Lecture du modèle : faces B-Rep
+# ---------------------------------------------------------------------------
+
+def _boite_face(face):
+    b = _floats(_call(face, "GetBox"), 6)
+    if b is None:
+        return None
+    mn = tuple(b[k] * 1000.0 for k in range(3))
+    mx = tuple(b[k + 3] * 1000.0 for k in range(3))
+    return mn, mx, tuple(abs(mx[k] - mn[k]) for k in range(3))
+
+
+def _feature_source(face):
+    f = _cast_typed(_call(face, "GetFeature"), "IFeature") or _call(face, "GetFeature")
+    if f is None:
         return None, None
+    nom = _texte(_val(f, "Name"))
+    typ = _texte(_call(f, "GetTypeName2")) or _texte(_val(f, "GetTypeName2"))
+    return nom, typ
 
-    for etiquette, ext in voies:
-        for nom_schema in noms_schema:
-            schema, err = _essai(ext, "DimXpertManager", nom_schema, True)
-            if schema is None:
-                note(f"[dimxpert officiel] manager[{etiquette} « {nom_schema} »] -> {err or 'None'}")
+
+def read_faces(part_doc):
+    """Faces du modèle par paramètres de surface officiels + boîte globale."""
+    faces = {"cylindrical_faces": [], "planar_faces": [],
+             "conical_faces": [], "toroidal_faces": []}
+    avert = []
+    part = _cast_typed(part_doc, "IPartDoc") or part_doc
+    corps = _seq(_call(part, "GetBodies2", 0, True))
+    if not corps:
+        corps = _seq(_call(part, "GetBodies2", 0, False))
+    if not corps:
+        avert.append("GetBodies2 n'a rendu aucun corps solide")
+        return faces, None, None, avert
+    gmin = [math.inf] * 3
+    gmax = [-math.inf] * 3
+    compteurs = {"cylindrical_faces": 0, "planar_faces": 0,
+                 "conical_faces": 0, "toroidal_faces": 0}
+
+    def drapeau(surf, nom):
+        v = _val(surf, nom)
+        return bool(v) if v is not None else False
+
+    for corps_i, corps_obj in enumerate(corps):
+        for face_raw in _seq(_call(corps_obj, "GetFaces")):
+            surf = _cast_typed(_call(face_raw, "GetSurface"), "ISurface") or _call(face_raw, "GetSurface")
+            if surf is None:
                 continue
-            partie = _val(schema, "DimXpertPart")
-            if partie is None:
-                partie, err2 = _essai(schema, "GetDimXpertPart")
-                if partie is None:
-                    note(f"[dimxpert officiel] manager[{etiquette} « {nom_schema} »] schéma ok, "
-                         f"mais DimXpertPart illisible ({err2})")
+            boite = _boite_face(face_raw)
+            src_nom, src_type = _feature_source(face_raw)
+            aire = _nombre(_call(face_raw, "GetArea"))
+            base = {"source_feature_name": src_nom, "source_feature_type": src_type}
+            if boite:
+                base["box_min_mm"] = [round(x, 6) for x in boite[0]]
+                base["box_max_mm"] = [round(x, 6) for x in boite[1]]
+                base["face_box_size_mm"] = [round(x, 6) for x in boite[2]]
+                for k in range(3):
+                    gmin[k] = min(gmin[k], boite[0][k])
+                    gmax[k] = max(gmax[k], boite[1][k])
+            if aire is not None:
+                base["area_m2"] = aire
+            if drapeau(surf, "IsCylinder"):
+                p = _floats(_val(surf, "CylinderParams"), 7)
+                if p is None:
                     continue
-            note(f"[dimxpert officiel] manager[{etiquette} « {nom_schema} »] schéma + partie DimXpert obtenus")
-            return schema, partie
-    return None, None
-
-
-def _nb_features_dimxpert(partie):
-    n = _nombre(_call(partie, "GetFeatureCount"))
-    if n is None:
-        n = _nombre(_val(partie, "FeatureCount"))
-    return int(n) if n is not None else 0
-
-
-def _active_le_modele(sw, doc_modele, journal):
-    """Affiche le modèle dans la session (l'add-in MBD ne s'attache
-    qu'au document actif : terrain V162, DimXpertManager rendait None
-    sur un modèle jamais activé). Journalise le résultat."""
-    if sw is None:
-        return
-    chemin = _texte(_val(doc_modele, "GetPathName"))
-    titre = _texte(_val(doc_modele, "GetTitle"))
-    app = _app_typee(sw)
-    if app is not None and chemin:
-        res, err = _essai(app, "ActivateDoc3", chemin, False, 0, 0, 0)
-        journal.append(f"[dimxpert officiel] activation du modèle (typé) : "
-                       f"{'ok' if res is not None else err or 'None'}")
-    elif titre:
-        res = _call(sw, "ActivateDoc2", titre)
-        journal.append(f"[dimxpert officiel] activation du modèle (ActivateDoc2) : {res}")
-    actif = _val(sw, "ActiveDoc")
-    titre_actif = _texte(_val(actif, "GetTitle")) if actif is not None else None
-    journal.append(f"[dimxpert officiel] document actif après activation : {titre_actif or '(aucun)'}")
-    time.sleep(0.5)
-
-
-def appliquer_schema_dans_modele(doc_modele, journal, sw=None):
-    """AutoDimensionScheme officiel si aucun schéma n'existe encore.
-
-    Retourne (ok, nb_features) ; journalise la liste DimXpert relue.
-    """
-    _active_le_modele(sw, doc_modele, journal)
-    schema, partie = _manager_dimxpert(doc_modele, journal)
-    if partie is None:
-        journal.append("[dimxpert officiel] DimXpertManager/DimXpertPart injoignables "
-                       "sur ce document (add-in MBD absent ou version sans l'API) : arrêt, "
-                       "aucune cote posée au jugé.")
-        return False, 0
-    nb = _nb_features_dimxpert(partie)
-    journal.append(f"[dimxpert officiel] schéma DimXpert du modèle : {nb} fonction(s) avant")
-    if nb == 0:
-        option = _val(partie, "GetAutoDimSchemeOption")
-        if option is None:
-            option = _call(partie, "GetAutoDimSchemeOption")
-        if option is None:
-            journal.append("[dimxpert officiel] GetAutoDimSchemeOption illisible : "
-                           "AutoDimensionScheme non lancé (rien n'est deviné).")
-            return False, 0
-        ok = _call(partie, "AutoDimensionScheme", option)
-        journal.append(f"[dimxpert officiel] AutoDimensionScheme(option par défaut) -> {ok}")
-        if ok is False:
-            journal.append("[dimxpert officiel] le schéma a été refusé par SolidWorks : arrêt.")
-            return False, 0
-        nb = _nb_features_dimxpert(partie)
-        journal.append(f"[dimxpert officiel] schéma DimXpert du modèle : {nb} fonction(s) après")
-    if nb == 0:
-        journal.append("[dimxpert officiel] aucune fonction manufacturière reconnue par DimXpert "
-                       "sur ce modèle : rien à importer dans le plan.")
-        return False, 0
-    for feat in _seq(_call(partie, "GetFeatures")):
-        nom_f = _texte(_val(feat, "Name")) or "?"
-        type_f = _val(feat, "Type")
-        n_ann = _nombre(_call(feat, "GetAppliedAnnotationCount"))
-        if n_ann is None:
-            n_ann = _nombre(_val(feat, "AppliedAnnotationCount"))
-        journal.append(f"[dimxpert officiel]   fonction : {nom_f} (type {type_f}, "
-                       f"{int(n_ann) if n_ann is not None else '?'} annotation(s))")
-    return True, nb
+                compteurs["cylindrical_faces"] += 1
+                faces["cylindrical_faces"].append({
+                    "face_id": f"cyl_{compteurs['cylindrical_faces']:04d}",
+                    "origin_mm": [round(p[k] * 1000.0, 6) for k in range(3)],
+                    "axis": [round(p[3 + k], 8) for k in range(3)],
+                    "radius_mm": round(p[6] * 1000.0, 6),
+                    "diameter_mm": round(p[6] * 2000.0, 6),
+                    **base,
+                })
+            elif drapeau(surf, "IsPlane"):
+                p = _floats(_val(surf, "PlaneParams"), 6)
+                if p is None:
+                    continue
+                normale = _unit(tuple(p[0:3])) or (0.0, 0.0, 0.0)
+                origine = tuple(p[3 + k] * 1000.0 for k in range(3))
+                compteurs["planar_faces"] += 1
+                faces["planar_faces"].append({
+                    "face_id": f"pln_{compteurs['planar_faces']:04d}",
+                    "normal": [round(x, 8) for x in normale],
+                    "origin_mm": [round(x, 6) for x in origine],
+                    "signed_offset_mm": round(_dot(normale, origine), 6),
+                    **base,
+                })
+            elif drapeau(surf, "IsCone"):
+                p = _floats(_val(surf, "ConeParams"), 7)
+                compteurs["conical_faces"] += 1
+                rec = {"face_id": f"con_{compteurs['conical_faces']:04d}", **base}
+                if p is not None:
+                    rec["origin_mm"] = [round(p[k] * 1000.0, 6) for k in range(3)]
+                    rec["axis"] = [round(p[3 + k], 8) for k in range(3)]
+                    rec["reference_radius_mm"] = round(p[6] * 1000.0, 6)
+                    rec["half_angle_rad"] = round(p[7], 8) if len(p) >= 8 else None
+                faces["conical_faces"].append(rec)
+            elif drapeau(surf, "IsToroid") or drapeau(surf, "IsToroidal") or drapeau(surf, "IsTorus"):
+                p = _floats(_val(surf, "TorusParams"), 8)
+                compteurs["toroidal_faces"] += 1
+                rec = {"face_id": f"tor_{compteurs['toroidal_faces']:04d}",
+                       "minor_radius_mm": round(p[7] * 1000.0, 6) if p else None, **base}
+                if p is not None:
+                    rec["origin_mm"] = [round(p[k] * 1000.0, 6) for k in range(3)]
+                    rec["axis"] = [round(p[3 + k], 8) for k in range(3)]
+                    rec["major_radius_mm"] = round(p[6] * 1000.0, 6)
+                faces["toroidal_faces"].append(rec)
+            else:
+                avert.append(f"face de type non lu (corps {corps_i})")
+    if gmin[0] == math.inf:
+        return faces, None, None, avert
+    return faces, [round(x, 6) for x in gmin], [round(x, 6) for x in gmax], avert
 
 
 # ---------------------------------------------------------------------------
-# Étape 2 (plan) : import des annotations DimXpert dans les vues
+# Lecture du modèle : arbre de création
 # ---------------------------------------------------------------------------
 
-_PROPS_IMPORT = ("ImportAnnotations", "ImportDimXpertAnnotations",
-                 "DimXpertAnnotations", "ShowDimXpertAnnotations")
-_METHODES_IMPORT = ("InsertModelAnnotations3", "InsertModelAnnotations2",
-                    "InsertModelAnnotations")
+_DEFS_PAR_INTERFACE = {
+    "IChamferFeatureData": ("Distance", "Distance2", "Angle", "ChamferType"),
+    "ICosmeticThreadFeatureData": ("ThreadCallout", "Size", "Diameter",
+                                    "BlindDepth", "EndCondition", "DiameterType"),
+    "IWizardHoleFeatureData2": ("ThreadDepth", "HoleDepth", "Diameter",
+                                  "EndCondition", "ThreadCallout", "DiameterType"),
+    "IFilletFeatureData": ("Radius", "FilletType"),
+    "IRevolveFeatureData": ("Angle", "ReversedDirection"),
+    "IExtrudeFeatureData": ("Depth", "EndCondition", "Type"),
+}
+_CLES_MM = {"Distance", "Distance2", "Diameter", "BlindDepth", "ThreadDepth",
+            "HoleDepth", "Radius", "Depth"}
 
 
-def _nb_cotes(vue_obj):
-    return len(_seq(_call(vue_obj, "GetDisplayDimensions")))
+def _params_definition(feat):
+    raw = _call(feat, "GetDefinition")
+    if raw is None:
+        return {}
+    module = _module_sw()
+    for interface, cles in _DEFS_PAR_INTERFACE.items():
+        obj = _cast_typed(raw, interface)
+        if obj is None:
+            if module is not None:
+                continue  # cast réel refusé : pas de lecture parasite
+            obj = raw  # makepy indisponible : dynamique + liste blanche seule
+        sorts = {}
+        for cle in cles:
+            v = _val(obj, cle)
+            if v is None:
+                continue
+            if isinstance(v, str):
+                if v.strip():
+                    sorts[cle] = v
+            elif cle in _CLES_MM and isinstance(v, (int, float)):
+                sorts[f"{cle}_mm"] = round(float(v) * 1000.0, 6)
+            elif isinstance(v, (int, float, bool)):
+                sorts[cle] = v
+        if sorts:
+            return sorts
+    return {}
 
 
-def importer_annotations_dimxpert(doc_plan, vues, journal):
-    """Importe les annotations DimXpert vue par vue ; retourne le gain total."""
-    gain_total = 0
-    for v in vues:
-        obj = v["obj"]
-        avant = _nb_cotes(obj)
-        voies = []
-        for prop in _PROPS_IMPORT:
-            try:
-                setattr(obj, prop, True)
-                voies.append(prop)
-            except Exception:
-                pass
-        for methode in _METHODES_IMPORT:
-            res = _call(doc_plan, methode, obj)
-            if res is not None:
-                voies.append(methode)
+def _enreg_dim(dim):
+    if dim is None:
+        return None
+    return {
+        "name": _texte(_val(dim, "Name")),
+        "full_name": _texte(_val(dim, "FullName")),
+        "system_value": _val(dim, "SystemValue"),
+        "type2": _val(dim, "Type2"),
+        "driven_state": _val(dim, "DrivenState"),
+    }
+
+
+def _cotes_affichees(feat):
+    out = []
+    dd = _call(feat, "GetFirstDisplayDimension")
+    garde = 0
+    while dd is not None and garde < 80:
+        garde += 1
+        rec = _enreg_dim(_call(dd, "GetDimension2", 0))
+        if rec:
+            out.append(rec)
+        suiv = _call(feat, "GetNextDisplayDimension", dd)
+        if suiv is dd:
+            break
+        dd = suiv
+    return out
+
+
+def _cotes_esquisse(feat):
+    sk = _cast_typed(_call(feat, "GetSpecificFeature2"), "ISketch") or _call(feat, "GetSpecificFeature2")
+    if sk is None:
+        return []
+    out = []
+    for dim in _seq(_call(sk, "GetDimensions")):
+        rec = _enreg_dim(dim)
+        if rec:
+            out.append(rec)
+    return out
+
+
+def _enreg_feature(feat, profondeur=0):
+    if feat is None:
+        return None
+    rec = {
+        "name": _texte(_val(feat, "Name")),
+        "type": _texte(_call(feat, "GetTypeName2")) or _texte(_val(feat, "GetTypeName2")),
+        "params": _params_definition(feat),
+        "display_dimensions": _cotes_affichees(feat),
+        "sketch_dimensions": _cotes_esquisse(feat),
+        "subfeatures": [],
+    }
+    if profondeur < 2:
+        sous = _call(feat, "GetFirstSubFeature")
+        garde = 0
+        while sous is not None and garde < 40:
+            garde += 1
+            rec_s = _enreg_feature(sous, profondeur + 1)
+            if rec_s:
+                rec["subfeatures"].append(rec_s)
+            suiv = _call(feat, "GetNextSubFeature", sous)
+            if suiv is sous:
                 break
-        _call(doc_plan, "ForceRebuild3", False)
-        apres = _nb_cotes(obj)
-        gain = max(0, apres - avant)
-        gain_total += gain
-        journal.append(f"[dimxpert officiel] vue « {v.get('nom')} » : cotes {avant} -> {apres} "
-                       f"(+{gain}) via {voies or 'aucune voie API confirmée'}")
-    return gain_total
+            sous = suiv
+    return rec
 
+
+def read_feature_tree(doc):
+    arbre = []
+    feat = _val(doc, "FirstFeature")
+    if feat is None:
+        feat = _call(doc, "GetFirstFeature")
+    garde = 0
+    while feat is not None and garde < 500:
+        garde += 1
+        rec = _enreg_feature(feat)
+        if rec:
+            arbre.append(rec)
+        suiv = _call(feat, "GetNextFeature")
+        if suiv is feat:
+            break
+        feat = suiv
+    return arbre
+
+
+def read_model(doc_modele):
+    part = _cast_typed(doc_modele, "IPartDoc") or doc_modele
+    faces, bbox_min, bbox_max, avert = read_faces(part)
+    arbre = read_feature_tree(doc_modele)
+    return {
+        "cylindrical_faces": faces["cylindrical_faces"],
+        "planar_faces": faces["planar_faces"],
+        "conical_faces": faces["conical_faces"],
+        "toroidal_faces": faces["toroidal_faces"],
+        "bbox_min_mm": bbox_min,
+        "bbox_max_mm": bbox_max,
+        "feature_tree": arbre,
+        "avertissements": avert,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Faits manufacturiers (arbre) — filetages, chanfreins, congés
+# ---------------------------------------------------------------------------
+
+_RE_DESIG = re.compile(r"\b([MG])\s*(\d+(?:[.,]\d+)?)\s*(?:[x×]\s*(\d+(?:[.,]\d+)?))?", re.I)
+
+
+def _designation(texte):
+    if not texte:
+        return None, None, None
+    m = _RE_DESIG.search(str(texte))
+    if not m:
+        return None, None, None
+    nominal = float(m.group(2).replace(",", "."))
+    pas_txt = m.group(3).replace(",", ".") if m.group(3) else None
+    des = m.group(1).upper() + m.group(2).replace(",", ".")
+    if pas_txt:
+        des += "x" + pas_txt
+    return des, nominal, (float(pas_txt) if pas_txt else None)
+
+
+def _angle_depuis_brut(v):
+    f = _nombre(v)
+    if f is None:
+        return None
+    return math.degrees(f) if abs(f) <= 2.0 * math.pi + 0.01 else f
+
+
+def _valeur_cote_mm(rec_dim):
+    v = _nombre((rec_dim or {}).get("system_value"))
+    return round(v * 1000.0, 6) if v is not None else None
+
+
+def faits_arbre(arbre):
+    """Filetages / chanfreins / congés déduits de l'arbre de création.
+
+    Le Diameter d'un filetage cosmétique vaut sa profondeur (lu au
+    terrain) : jamais utilisé pour dimensionner. La désignation d'un
+    trou vient du ThreadCallout du cosmétique fils, jamais du seul nom
+    de feature (compteur « …M4x0.71 » collé au pas).
+    """
+    threads, chamfers, fillets = [], [], []
+
+    def ajouter_thread(entree):
+        cle = (entree.get("designation"), entree.get("source_feature"))
+        for t in threads:
+            if (t.get("designation"), t.get("source_feature")) == cle:
+                for k, v in entree.items():
+                    if t.get(k) is None and v is not None:
+                        t[k] = v
+                return
+        threads.append(entree)
+
+    def visite(rec, parent=None):
+        typ = str(rec.get("type") or "")
+        nom = str(rec.get("name") or "")
+        params = rec.get("params") or {}
+        if typ == "CosmeticThread":
+            txt = _texte(params.get("ThreadCallout")) or _texte(params.get("Size")) \
+                or (parent or {}).get("name")
+            des, nominal, pas = _designation(txt)
+            if des:
+                parent_type = str((parent or {}).get("type") or "")
+                nom_parent = str((parent or {}).get("name") or "")
+                interne = parent_type == "HoleWzd" or "trou" in nom_parent.lower()
+                ajouter_thread({
+                    "designation": des, "nominal_mm": nominal, "pitch_mm": pas,
+                    "depth_mm": _nombre(params.get("BlindDepth_mm")),
+                    "interne": interne,
+                    "drill_diameter_mm": _nombre((parent or {}).get("params", {}).get("Diameter_mm"))
+                    if parent_type == "HoleWzd" else None,
+                    "drill_depth_mm": _nombre((parent or {}).get("params", {}).get("HoleDepth_mm"))
+                    if parent_type == "HoleWzd" else None,
+                    "source_feature": nom_parent, "parent_type": parent_type,
+                })
+        elif typ == "HoleWzd":
+            txt = _texte(params.get("ThreadCallout"))
+            if not txt:
+                for sous in rec.get("subfeatures") or []:
+                    if str(sous.get("type") or "") == "CosmeticThread":
+                        txt = _texte((sous.get("params") or {}).get("ThreadCallout")) \
+                            or _texte((sous.get("params") or {}).get("Size"))
+                        if txt:
+                            break
+            if not txt:
+                txt = nom
+            des, nominal, pas = _designation(txt)
+            if des:
+                forage = _nombre(params.get("Diameter_mm"))
+                prof_forage = _nombre(params.get("HoleDepth_mm"))
+                for sous in rec.get("subfeatures") or []:
+                    for d in sous.get("sketch_dimensions") or []:
+                        label = str(d.get("name") or "").lower()
+                        if "taraud" not in label and "tap" not in label:
+                            continue
+                        if "diam" in label and forage is None:
+                            forage = _valeur_cote_mm(d)
+                        elif "prof" in label and prof_forage is None:
+                            prof_forage = _valeur_cote_mm(d)
+                ajouter_thread({
+                    "designation": des, "nominal_mm": nominal, "pitch_mm": pas,
+                    "depth_mm": _nombre(params.get("ThreadDepth_mm")),
+                    "interne": True, "drill_diameter_mm": forage,
+                    "drill_depth_mm": prof_forage,
+                    "source_feature": nom, "parent_type": typ,
+                })
+        elif typ == "Chamfer":
+            dist = _nombre(params.get("Distance_mm"))
+            ang = _angle_depuis_brut(params.get("Angle"))
+            dims = rec.get("display_dimensions") or []
+            if dist is None and dims:
+                dist = _valeur_cote_mm(dims[0])
+            if ang is None and len(dims) > 1:
+                ang = _angle_depuis_brut(_nombre(dims[1].get("system_value")))
+            chamfers.append({"distance_mm": dist, "angle_deg": ang, "source_feature": nom})
+        elif typ == "Fillet":
+            rayon = _nombre(params.get("Radius_mm"))
+            dims = rec.get("display_dimensions") or []
+            if rayon is None and dims:
+                rayon = _valeur_cote_mm(dims[0])
+            fillets.append({"radius_mm": rayon, "source_feature": nom})
+        for sous in rec.get("subfeatures") or []:
+            visite(sous, rec)
+
+    for rec in arbre or []:
+        visite(rec)
+    return {"threads": threads, "chamfers": chamfers, "fillets": fillets}
+
+
+# ---------------------------------------------------------------------------
+# Schéma : fonctions manufacturières -> cotes à poser (procédure DimXpert)
+# ---------------------------------------------------------------------------
+
+def build_schema(data):
+    """Reconstruit les fonctions tournées et leurs cotes associées.
+
+    Une cote par item de schéma (méthode DimXpert) : longueur totale ;
+    par tronçon : longueur + diamètre (sauf si la désignation du
+    filetage externe le tient lieu) ; par filetage : désignation
+    (+ longueur filetée en externe seulement) ; par chanfrein :
+    jambe × angle + Ø d'embouchure ; par congé : R. Item sans
+    géométrie d'appui : note au rapport, jamais de cote inventée.
+    """
+    cylindres = list(data.get("cylindrical_faces") or [])
+    cones = list(data.get("conical_faces") or [])
+    tores = list(data.get("toroidal_faces") or [])
+    plans = list(data.get("planar_faces") or [])
+    faits = faits_arbre(data.get("feature_tree") or [])
+    notes = []
+    bbox_min = data.get("bbox_min_mm")
+    bbox_max = data.get("bbox_max_mm")
+    if not cylindres or not bbox_min or not bbox_max:
+        notes.append("géométrie tournée absente (aucun cylindre ou boîte) : schéma vide, rien n'est inventé")
+        return {"dimensions": [], "notes": notes, "faits": faits}
+
+    def _aire(f):
+        a = _nombre(f.get("area_m2"))
+        return a if a is not None else -1.0
+
+    gros = max(cylindres, key=_aire)
+    axe_brut = _unit(tuple(float(x) for x in (gros.get("axis") or [0, 0, 1])))
+    if axe_brut is None:
+        notes.append("axe du plus gros cylindre illisible : schéma vide")
+        return {"dimensions": [], "notes": notes, "faits": faits}
+    k_max = max(range(3), key=lambda k: abs(axe_brut[k]))
+    if axe_brut[k_max] < 0:
+        axe_brut = tuple(-x for x in axe_brut)
+    axe = axe_brut
+    lettre = "XYZ"[k_max]
+
+    def sur_axe_principal(f):
+        a = _unit(tuple(float(x) for x in (f.get("axis") or [0, 0, 0])))
+        return a is not None and abs(_dot(a, axe)) > 0.999
+
+    def est_foret(f):
+        src = str(f.get("source_feature_name") or "")
+        styp = str(f.get("source_feature_type") or "")
+        return styp == "HoleWzd" or "trou" in src.lower()
+
+    cyl_axe = [f for f in cylindres if sur_axe_principal(f)]
+    cyl_ext = [f for f in cyl_axe if not est_foret(f)]
+    if not cyl_ext:
+        notes.append("aucun tronçon externe sur l'axe principal : schéma vide")
+        return {"dimensions": [], "notes": notes, "faits": faits}
+
+    coins = [(x, y, z) for x in (bbox_min[0], bbox_max[0])
+             for y in (bbox_min[1], bbox_max[1]) for z in (bbox_min[2], bbox_max[2])]
+    sts = [_station(c, axe) for c in coins]
+    s_min, s_max = min(sts), max(sts)
+    ref = tuple(float(x) for x in (gros.get("origin_mm") or [0.0, 0.0, 0.0]))
+
+    def pt_station(s):
+        return [round(x, 6) for x in _point_sur_axe(axe, ref, s)]
+
+    bornes = {round(s_min, 4), round(s_max, 4)}
+    for p in plans:
+        n = _unit(tuple(float(x) for x in (p.get("normal") or [0, 0, 0])))
+        if n is not None and abs(_dot(n, axe)) > 0.999 and p.get("origin_mm"):
+            s = _station(tuple(float(x) for x in p["origin_mm"]), axe)
+            if s_min - 0.02 <= s <= s_max + 0.02:
+                bornes.add(round(s, 4))
+    intervalles = []
+    for f in cyl_ext:
+        a, b = _intervalle_axial(f, axe)
+        intervalles.append((a, b, f))
+    if len(bornes) < 3:
+        for a, b, _f in intervalles:
+            bornes.add(round(a, 4))
+            bornes.add(round(b, 4))
+    bornes = sorted(bornes)
+
+    dimensions = [{
+        "kind": "overall", "value_mm": round(s_max - s_min, 6),
+        "label": _fmt(s_max - s_min), "axis": lettre,
+        "entities": [str(gros.get("face_id"))] if gros.get("face_id") else [],
+        "points_mm": [pt_station(s_min), pt_station(s_max)],
+    }]
+
+    dia_filetes = {round(float(t["nominal_mm"]), 3) for t in faits["threads"]
+                   if not t.get("interne") and t.get("nominal_mm")}
+    troncons = []
+    blocs = []
+    for s0, s1 in zip(bornes, bornes[1:]):
+        if s1 - s0 <= 0.01:
+            continue
+        smid = (s0 + s1) / 2.0
+        candidat = None
+        for a, b, f in intervalles:
+            if a - 0.02 <= smid <= b + 0.02:
+                candidat = f
+                break
+        if candidat is None:
+            notes.append(f"tronçon {s0:g}..{s1:g} sans cylindre externe d'appui : ignoré")
+            continue
+        troncons.append((candidat, s1 - s0, s0, s1))
+    vus_dia = set()
+    for f, longueur, s0, s1 in troncons:
+        specs = [{
+            "kind": "turned_segment", "value_mm": round(longueur, 6),
+            "label": _fmt(longueur), "axis": lettre,
+            "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
+            "points_mm": [pt_station(s0), pt_station(s1)],
+        }]
+        fid = str(f.get("face_id") or "")
+        dia = _nombre(f.get("diameter_mm"))
+        if fid not in vus_dia and dia is not None:
+            vus_dia.add(fid)
+            if round(dia, 3) not in dia_filetes:
+                specs.append({
+                    "kind": "diameter_profil", "value_mm": round(dia, 6),
+                    "label": "Ø" + _fmt(dia), "axis": lettre, "entities": [fid],
+                })
+        blocs.append((fid or f"tronçon-{s0:g}", specs))
+
+    cyl_par_dia = {}
+    for f in cyl_axe:
+        d = _nombre(f.get("diameter_mm"))
+        if d is not None:
+            cyl_par_dia.setdefault(round(d, 3), f)
+    for t in faits["threads"]:
+        des = t.get("designation")
+        if not des:
+            continue
+        if not t.get("interne"):
+            f = cyl_par_dia.get(round(float(t.get("nominal_mm") or -1), 3))
+            if f is None:
+                notes.append(f"filetage externe {des} sans cylindre au nominal : non émis")
+                continue
+            specs = [{
+                "kind": "thread", "value_mm": round(float(t["nominal_mm"]), 6),
+                "nominal_mm": round(float(t["nominal_mm"]), 6),
+                "pitch_mm": t.get("pitch_mm"), "designation": des, "label": des,
+                "interne": False, "axis": lettre,
+                "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
+            }]
+            prof = _nombre(t.get("depth_mm"))
+            if prof:
+                a_f, b_f = _intervalle_axial(f, axe)
+                specs.append({
+                    "kind": "thread_length", "value_mm": round(prof, 6),
+                    "nominal_mm": round(float(t["nominal_mm"]), 6),
+                    "pitch_mm": t.get("pitch_mm"), "cosmetic_diameter_mm": None,
+                    "label": f"Longueur filetage {des} {_fmt(prof)}", "axis": lettre,
+                    "station_a_mm": round(a_f, 6), "station_b_mm": round(b_f, 6),
+                    "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
+                })
+            blocs.append((des, specs))
+        else:
+            cible = _nombre(t.get("drill_diameter_mm"))
+            f = cyl_par_dia.get(round(cible, 3)) if cible is not None else None
+            if f is None:
+                for cand in cyl_axe:
+                    if str(cand.get("source_feature_name") or "") == str(t.get("source_feature") or ""):
+                        f = cand
+                        break
+            if f is None:
+                notes.append(f"taraudage interne {des} sans cylindre de foret : non émis")
+                continue
+            specs = [{
+                "kind": "thread", "value_mm": round(float(t.get("nominal_mm") or cible or 0), 6),
+                "nominal_mm": _nombre(t.get("nominal_mm")), "pitch_mm": t.get("pitch_mm"),
+                "designation": des, "label": des, "interne": True,
+                "drill_diameter_mm": cible, "axis": lettre,
+                "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
+            }]
+            blocs.append((des, specs))
+
+    iax = k_max
+    for cone in cones:
+        if str(cone.get("source_feature_type") or "") == "HoleWzd":
+            continue  # pointe de foret, pas un chanfrein
+        a_cone = _unit(tuple(float(x) for x in (cone.get("axis") or [0, 0, 0])))
+        if a_cone is None or abs(_dot(a_cone, axe)) <= 0.999:
+            continue
+        taille = cone.get("face_box_size_mm") or [0.0, 0.0, 0.0]
+        if len(taille) != 3:
+            notes.append(f"cône {cone.get('face_id')} sans boîte exploitable : ignoré")
+            continue
+        ax_len = float(taille[iax])
+        transverses = [float(taille[k]) for k in range(3) if k != iax]
+        if ax_len <= 0.01 or not transverses:
+            notes.append(f"cône {cone.get('face_id')} sans boîte exploitable : ignoré")
+            continue
+        rmax = max(transverses) / 2.0
+        demi = _nombre(cone.get("half_angle_rad"))
+        fait = None
+        for ch in faits["chamfers"]:
+            if ch.get("source_feature") and ch.get("source_feature") == cone.get("source_feature_name"):
+                fait = ch
+                break
+        if fait is None and faits["chamfers"]:
+            fait = faits["chamfers"][0]
+        jambe = _nombre((fait or {}).get("distance_mm")) or ax_len
+        angle = _nombre((fait or {}).get("angle_deg"))
+        if angle is None and demi is not None:
+            angle = math.degrees(demi)
+        if demi is not None:
+            rmin = max(0.0, rmax - ax_len * math.tan(demi))
+        elif angle:
+            rmin = max(0.0, rmax - ax_len * math.tan(math.radians(angle)))
+        else:
+            rmin = rmax - jambe
+        s0c, s1c = _intervalle_axial(cone, axe)
+        adj = None
+        for a, b, f in intervalles:
+            dia = _nombre(f.get("diameter_mm"))
+            if dia is not None and abs(dia / 2.0 - rmax) <= 0.02 and b >= s0c - 0.02 and a <= s1c + 0.02:
+                adj = f
+                break
+        embouchure = round(2.0 * rmin, 6)
+        entites = [str(x) for x in (cone.get("face_id"), (adj or {}).get("face_id")) if x]
+        specs = [{
+            "kind": "chamfer", "value_mm": embouchure, "mouth_diameter_mm": embouchure,
+            "leg_mm": round(jambe, 6), "axial_mm": round(jambe, 6),
+            "angle_deg": round(angle, 6) if angle else None,
+            "label": f"{_fmt(jambe)} × {_fmt(angle)}°" if angle else _fmt(jambe),
+            "axis": lettre, "entities": entites,
+        }]
+        if embouchure > 0.01:
+            specs.append({
+                "kind": "diameter_profil", "value_mm": embouchure,
+                "label": "Ø" + _fmt(embouchure), "axis": lettre, "entities": entites,
+            })
+        blocs.append((f"chanfrein {cone.get('face_id')}", specs))
+
+    for tor in tores:
+        r = _nombre(tor.get("minor_radius_mm"))
+        if r:
+            blocs.append((f"congé {tor.get('face_id')}", [{
+                "kind": "radius", "value_mm": round(r, 6), "label": "R" + _fmt(r),
+                "axis": lettre,
+                "entities": [str(tor.get("face_id"))] if tor.get("face_id") else [],
+            }]))
+
+    for _cle, specs in blocs:
+        dimensions.extend(specs)
+    return {"dimensions": dimensions, "notes": notes, "faits": faits,
+            "troncons": len(troncons)}
+
+
+# ---------------------------------------------------------------------------
+# Enregistrement du plan (jamais le modèle)
+# ---------------------------------------------------------------------------
 
 def _enregistrer(doc, chemin, journal):
-    """Enregistre le plan (jamais le modèle). True si une voie a marché."""
     res = _call(doc, "Save3", 1, _byref_int(), _byref_int())
     if res not in (None, False):
-        journal.append("[dimxpert officiel] plan enregistré (Save3).")
+        journal.append("[dimxpert maison] plan enregistré (Save3).")
         return True
     res = _call(doc, "Save")
     if res not in (None, False):
-        journal.append("[dimxpert officiel] plan enregistré (Save).")
+        journal.append("[dimxpert maison] plan enregistré (Save).")
         return True
     ext = _val(doc, "Extension")
     res = _call(ext, "SaveAs", str(chemin), 0, 1, "", _byref_int(), _byref_int())
     if res not in (None, False):
-        journal.append("[dimxpert officiel] plan enregistré (Extension.SaveAs).")
+        journal.append("[dimxpert maison] plan enregistré (Extension.SaveAs).")
         return True
-    journal.append("[dimxpert officiel] ENREGISTREMENT DU PLAN IMPOSSIBLE par les voies API tentées.")
+    journal.append("[dimxpert maison] ENREGISTREMENT DU PLAN IMPOSSIBLE par les voies API tentées.")
     return False
 
 
 # ---------------------------------------------------------------------------
-# Main
+# Projection modèle->feuille auto-vérifiée par le contour de la vue
+# ---------------------------------------------------------------------------
+
+def build_projection(vue, bbox_min, bbox_max):
+    """Choisit la variante de transform dont la boîte projetée épouse
+    le contour (GetOutline) ; écart > 10 mm => vue écartée, pas de pose."""
+    obj = vue["obj"]
+    outline = _floats(_call(obj, "GetOutline"), 4)
+    mt = _val(obj, "ModelToViewTransform")
+    arr = _floats(_val(mt, "ArrayData"), 16) if mt is not None else None
+    pos = _floats(_call(obj, "GetXform"), 3)
+    if outline is None or arr is None:
+        return False, "projection non vérifiable : contour ou transform illisible"
+    o_min = (outline[0] * 1000.0, outline[1] * 1000.0)
+    o_max = (outline[2] * 1000.0, outline[3] * 1000.0)
+    R = [[arr[0], arr[1], arr[2]], [arr[4], arr[5], arr[6]], [arr[8], arr[9], arr[10]]]
+    Rt = [[R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]], [R[0][2], R[1][2], R[2][2]]]
+    t_arr = (arr[3], arr[7])
+    t_pos = (pos[0], pos[1]) if pos else (0.0, 0.0)
+    scl = arr[12] if arr[12] else 1.0
+    coins = [(x, y, z) for x in (bbox_min[0], bbox_max[0])
+             for y in (bbox_min[1], bbox_max[1]) for z in (bbox_min[2], bbox_max[2])]
+
+    def fabrique(mat, t, swap):
+        def proj(p_mm):
+            m = (p_mm[0] / 1000.0, p_mm[1] / 1000.0, p_mm[2] / 1000.0)
+            sx = scl * _dot(mat[0], m) + t[0]
+            sy = scl * _dot(mat[1], m) + t[1]
+            return (sy, sx) if swap else (sx, sy)
+        return proj
+
+    meilleure = None
+    for mat, t in ((R, t_arr), (Rt, t_arr), (R, t_pos), (Rt, t_pos)):
+        for swap in (False, True):
+            proj = fabrique(mat, t, swap)
+            pts = [proj(c) for c in coins]
+            xs = [p[0] * 1000.0 for p in pts]
+            ys = [p[1] * 1000.0 for p in pts]
+            err = (abs(min(xs) - o_min[0]) + abs(max(xs) - o_max[0])
+                   + abs(min(ys) - o_min[1]) + abs(max(ys) - o_max[1]))
+            if meilleure is None or err < meilleure[0]:
+                meilleure = (err, proj, mat)
+    err, proj, mat = meilleure
+    if err > 40.0:  # somme des 4 écarts de bornes : ~10 mm par borne
+        return False, f"projection non vérifiable : écart contour {err:.1f} mm > seuil"
+    vue["proj"] = proj
+    vue["mat"] = mat
+    vdir = _unit(tuple(mat[2]))
+    vue["dir"] = vdir
+    vue["coupe"] = "coupe" in str(vue.get("nom") or "").lower()
+    return True, f"projection vérifiée, écart contour {err:.2f} mm (somme bornes)"
+
+
+def sheet_point_m(vue, p_mm):
+    proj = vue.get("proj")
+    if proj is None:
+        return None
+    return proj(tuple(float(x) for x in p_mm))
+
+
+# ---------------------------------------------------------------------------
+# Récolte des entités visibles des vues (coordonnées modèle)
+# ---------------------------------------------------------------------------
+
+def _vertex_point(v):
+    if v is None:
+        return None
+    pts = _floats(_call(v, "GetPoint"), 3)
+    if pts is None:
+        pts = _floats(_val(v, "Point"), 3)
+    if pts is None:
+        return None
+    return tuple(pts[k] * 1000.0 for k in range(3))
+
+
+def harvest(vue):
+    obj = vue["obj"]
+    comps = _seq(_call(obj, "GetVisibleComponents"))
+    comp = comps[0] if comps else None
+    brut = {}
+    par_type = {}
+    for typ in (1, 2, 4):
+        lst = _seq(_call(obj, "GetVisibleEntities2", comp, typ))
+        par_type[typ] = lst
+        brut[typ] = len(lst)
+    cercles, lignes, sommets = [], [], []
+    refs = []
+    silh_sans = 0
+
+    def courbe_de(ent):
+        c = _call(ent, "GetCurve")
+        if c is None:
+            c = _call(ent, "GetCurve2")
+        if c is None:
+            return None
+        return _cast_typed(c, "ICurve") or c
+
+    def ligne_de(ent, silh):
+        cur = courbe_de(ent)
+        if cur is not None and _val(cur, "IsLine"):
+            prm = _floats(_val(cur, "LineParams"), 6)
+            if prm is not None:
+                point = tuple(prm[k] * 1000.0 for k in range(3))
+                direc = _unit(tuple(prm[3 + k] for k in range(3)))
+                ends = None
+                p1 = _vertex_point(_call(ent, "GetStartVertex"))
+                p2 = _vertex_point(_call(ent, "GetEndVertex"))
+                if p1 is not None and p2 is not None:
+                    ends = (p1, p2)
+                return {"ent": ent, "point": point, "dir": direc, "ends": ends, "silh": silh}
+        return None
+
+    for ent in par_type.get(1, []):
+        refs.append(ent)
+        cur = courbe_de(ent)
+        if cur is not None and _val(cur, "IsCircle"):
+            prm = _floats(_val(cur, "CircleParams"), 7)
+            if prm is not None:
+                cercles.append({
+                    "ent": ent,
+                    "centre": tuple(prm[k] * 1000.0 for k in range(3)),
+                    "axe": _unit(tuple(prm[3 + k] for k in range(3))),
+                    "rayon": prm[6] * 1000.0,
+                    "silh": False,
+                })
+                continue
+        rec = ligne_de(ent, False)
+        if rec:
+            lignes.append(rec)
+    for ent in par_type.get(4, []):
+        refs.append(ent)
+        rec = ligne_de(ent, True)
+        if rec:
+            lignes.append(rec)
+            continue
+        pt = _vertex_point(ent)
+        if pt is not None:
+            lignes.append({"ent": ent, "point": pt, "dir": None, "ends": None, "silh": True})
+        else:
+            silh_sans += 1
+    for ent in par_type.get(2, []):
+        refs.append(ent)
+        pt = _vertex_point(ent)
+        if pt is not None:
+            sommets.append({"ent": ent, "point": pt})
+    return {"cercles": cercles, "lignes": lignes, "sommets": sommets,
+            "_brut": brut, "_silh_sans": silh_sans, "_refs": refs}
+
+
+# ---------------------------------------------------------------------------
+# Sélection d'entité, création, texte, suppression vérifiée
+# ---------------------------------------------------------------------------
+
+TOL_LEC = 0.05
+TOL_ENT = 0.06
+
+
+class PoseStop(Exception):
+    pass
+
+
+def _callout_null():
+    try:
+        import pythoncom
+
+        return pythoncom.VARIANT(pythoncom.VT_DISPATCH, None)
+    except Exception:
+        return None
+
+
+def _clear_sel(model):
+    _call(model, "ClearSelection2")
+
+
+def _select_ent(vue, ent, append):
+    if bool(_call(vue["obj"], "SelectEntity", ent, bool(append))):
+        return True
+    if bool(_call(ent, "Select2", bool(append), 0)):
+        return True
+    return bool(_call(ent, "Select4", bool(append), 0, None))
+
+
+def _dim_value(res):
+    if res is None:
+        return None
+    d = _call(res, "GetDimension2", 0)
+    v = _nombre(_val(d, "SystemValue"))
+    return v * 1000.0 if v is not None else None
+
+
+def _dim_text(res, i):
+    if res is None:
+        return ""
+    t = _call(res, "GetText", i)
+    return str(t) if isinstance(t, str) else ""
+
+
+def _set_dim_text(res, i, txt):
+    if res is not None:
+        _call(res, "SetText", i, txt)
+
+
+def _dim_name(res):
+    if res is None:
+        return None
+    return _texte(_call(res, "GetNameForSelection"))
+
+
+def _view_dim_names(vue):
+    noms = []
+    for d in _seq(_call(vue["obj"], "GetDisplayDimensions")):
+        n = _dim_name(d)
+        if n:
+            noms.append(n)
+    return noms
+
+
+def delete_dim(model, vue, res):
+    """Supprime et REVÉRIFIE par re-scan des cotes de la vue."""
+    nom = _dim_name(res)
+    ext = _val(model, "Extension")
+    _clear_sel(model)
+    choisi = False
+    ann = _call(res, "GetAnnotation") if res is not None else None
+    sm = _val(model, "SelectionManager")
+    if ann is not None and sm is not None:
+        choisi = bool(_call(ann, "Select2", sm, 0))
+    if not choisi and nom and ext is not None:
+        choisi = bool(_call(ext, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
+                            False, 0, _callout_null(), 0))
+    if choisi and ext is not None:
+        _call(ext, "DeleteSelection2", 1)
+    _clear_sel(model)
+    if not nom:
+        return False
+    return nom not in _view_dim_names(vue)
+
+
+def _linear_fn(model, vue, reps):
+    p0 = sheet_point_m(vue, reps[0]) if reps else None
+    p1 = sheet_point_m(vue, reps[1]) if reps and len(reps) > 1 else None
+    if p0 is not None and p1 is not None:
+        dx, dy = abs(p1[0] - p0[0]), abs(p1[1] - p0[1])
+        return "AddVerticalDimension2" if dy >= dx else "AddHorizontalDimension2"
+    return "AddVerticalDimension2"
+
+
+def create_dim(model, vue, ents, reps, mode):
+    """Sélectionne les entités dans la vue puis crée la cote du type."""
+    _call(model, "ActivateView", vue.get("nom"))
+    _clear_sel(model)
+    for i, ent in enumerate(ents):
+        if not _select_ent(vue, ent, i > 0):
+            return (False, "sélection d'entité refusée dans la vue", None, None)
+    pt = sheet_point_m(vue, reps[0]) if reps else None
+    if pt is None:
+        return (False, "projection absente pour le point de pose", None, None)
+    if mode == "diametre":
+        fn = "AddDiameterDimension2"
+    elif mode == "rayon":
+        fn = "AddRadialDimension2"
+    else:
+        fn = _linear_fn(model, vue, reps)
+    res = _call(model, fn, pt[0], pt[1], 0.0)
+    if res is None:
+        res = _call(model, "AddDimension2", pt[0], pt[1], 0.0)
+        fn = "AddDimension2(repli)"
+    if res is None:
+        return (False, f"{fn} a rendu None", None, None)
+    return (True, fn, _dim_value(res), res)
+
+
+def set_literal_verified(res, txt):
+    """Texte littéral direct, relu ; retry forcé seulement si muet."""
+    _set_dim_text(res, 0, txt)
+    if _dim_text(res, 0) == txt:
+        return True, "littéral direct vérifié"
+    dim = _call(res, "GetDimension2", 0)
+    for cible in (dim, res):
+        if cible is None:
+            continue
+        try:
+            setattr(cible, "DisplayAsLinear", False)
+        except Exception:
+            pass
+    _set_dim_text(res, 0, txt)
+    ok = _dim_text(res, 0) == txt
+    return ok, "littéral forcé et relu" if ok else f"littéral NON vérifié ({_dim_text(res, 0)!r})"
+
+
+def apply_text(res, spec, cand):
+    kind = str(spec.get("kind") or "")
+    tag = cand.get("tag") or ""
+    if kind == "thread":
+        des = str(spec.get("designation") or "").strip()
+        if not des:
+            return (False, "désignation absente")
+        ok, det = set_literal_verified(res, des)
+        if ok:
+            t1 = _dim_text(res, 1)
+            if "Ø" in t1 or "<MOD" in t1:
+                _set_dim_text(res, 1, "")
+                det += ", préfixe Ø retiré"
+        return (ok, det)
+    if tag == "chanfrein-emb":
+        leg = spec.get("leg_mm") or spec.get("axial_mm")
+        ang = spec.get("angle_deg")
+        if isinstance(leg, (int, float)) and isinstance(ang, (int, float)):
+            ok, det = set_literal_verified(res, f"{_fmt(leg)} × {_fmt(ang)}°")
+            return (ok, f"littéral jambe×angle ({det})" if ok else det)
+        return (False, "jambe/angle absents pour le littéral")
+    if cand.get("mode") == "diametre" or (tag in ("cercle", "profil", "paire", "silh1") and kind != "chamfer"):
+        t1 = _dim_text(res, 1)
+        if "Ø" in t1 or "<MOD-DIAM>" in t1:
+            return (True, "Ø présent")
+        _set_dim_text(res, 1, "Ø")
+        ok = "Ø" in _dim_text(res, 1) or "<MOD-DIAM>" in _dim_text(res, 1)
+        return (ok, "Ø forcé et relu" if ok else "Ø NON obtenu")
+    if tag == "chanfrein-jambe" or kind == "chamfer":
+        t1 = _dim_text(res, 1)
+        if "Ø" in t1 or "<MOD-DIAM>" in t1:
+            _set_dim_text(res, 1, "")
+        ang = spec.get("angle_deg")
+        if isinstance(ang, (int, float)):
+            t2 = _dim_text(res, 2)
+            if "°" not in t2:
+                _set_dim_text(res, 2, t2 + f" × {_fmt(ang)}°")
+        ok = ("°" in _dim_text(res, 2) or "×" in _dim_text(res, 2)) and "Ø" not in _dim_text(res, 1)
+        return (ok, "jambe sans Ø, angle lu" if ok else "angle/Ø parasite NON conforme")
+    if cand.get("mode") == "rayon":
+        t1 = _dim_text(res, 1)
+        if "Ø" in t1:
+            _set_dim_text(res, 1, "R")
+        ok = "Ø" not in _dim_text(res, 1)
+        return (ok, "R sans Ø" if ok else "Ø parasite non retiré")
+    t1 = _dim_text(res, 1)
+    if "Ø" in t1 or "<MOD-DIAM>" in t1:
+        _set_dim_text(res, 1, "")
+    ok = "Ø" not in _dim_text(res, 1) and "<MOD-DIAM>" not in _dim_text(res, 1)
+    return (ok, "numéro nu" if ok else "Ø parasite non retiré")
+
+
+# ---------------------------------------------------------------------------
+# Candidats entités par type de fonction (géométrie modèle uniquement)
+# ---------------------------------------------------------------------------
+
+def _axis_of(spec, face):
+    if face is not None:
+        a = _unit(tuple(float(x) for x in (face.get("axis") or [])))
+        if a is not None:
+            return a
+    idx = {"X": 0, "Y": 1, "Z": 2}.get(str(spec.get("axis") or "X").upper(), 0)
+    v = [0.0, 0.0, 0.0]
+    v[idx] = 1.0
+    return tuple(v)
+
+
+def _origin_of(face):
+    if face is not None and face.get("origin_mm"):
+        try:
+            return tuple(float(x) for x in face["origin_mm"][:3])
+        except Exception:
+            pass
+    return (0.0, 0.0, 0.0)
+
+
+def _label_of(spec):
+    lab = str(spec.get("label") or "").strip()
+    if lab:
+        return lab
+    if spec.get("designation"):
+        return str(spec["designation"])
+    return f"{spec.get('kind')} {spec.get('value_mm')}"
+
+
+def _view_order(vues, interne, axe=None, faceon=False):
+    def key(v):
+        pref_classe = 0 if bool(v.get("coupe")) == bool(interne) else 1
+        pref_face = 0
+        if faceon and axe is not None and v.get("dir") is not None:
+            pref_face = 0 if abs(_dot(v["dir"], axe)) > 0.9 else 1
+        return (pref_classe, pref_face)
+    return sorted(vues, key=key)
+
+
+def _lignes_axiales(g, axe):
+    return [L for L in g["lignes"] if L.get("dir") is not None and abs(_dot(L["dir"], axe)) > 0.998]
+
+
+def _cands_diametre(spec, face, vues, geoms, valeur, mode):
+    axe = _axis_of(spec, face)
+    orig = _origin_of(face)
+    diam = float(valeur)
+    interne = bool(spec.get("interne"))
+    for vue in _view_order(vues, interne, axe, faceon=True):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        la = _lignes_axiales(g, axe)
+        vdir = vue.get("dir")
+        for i in range(len(la)):
+            for j in range(i + 1, len(la)):
+                if abs(_dist_pt_axe(la[j]["point"], la[i]["point"], axe) - diam) <= TOL_ENT:
+                    yield {"tag": "paire", "vue": vue,
+                           "ents": [la[i]["ent"], la[j]["ent"]],
+                           "silh": [bool(la[i].get("silh")), bool(la[j].get("silh"))],
+                           "reps": [_foot_on_axis(la[i]["point"], orig, axe),
+                                    _foot_on_axis(la[j]["point"], orig, axe)],
+                           "mode": mode}
+        if vdir is not None:
+            for C in g["cercles"]:
+                if C.get("axe") is None:
+                    continue
+                if abs(_dot(C["axe"], vdir)) > 0.99 and abs(2.0 * C["rayon"] - diam) <= TOL_ENT:
+                    yield {"tag": "cercle", "vue": vue, "ents": [C["ent"]],
+                           "silh": [bool(C.get("silh"))], "reps": [C["centre"]], "mode": mode}
+        for L in la:
+            if abs(_dist_pt_axe(L["point"], orig, axe) - diam / 2.0) <= TOL_ENT:
+                yield {"tag": "silh1", "vue": vue, "ents": [L["ent"]],
+                       "silh": [bool(L.get("silh"))],
+                       "reps": [_foot_on_axis(L["point"], orig, axe)], "mode": mode}
+        for C in g["cercles"]:
+            if abs(2.0 * C["rayon"] - diam) <= TOL_ENT and (vdir is None or abs(_dot(C["axe"], vdir)) <= 0.99):
+                yield {"tag": "profil", "vue": vue, "ents": [C["ent"]],
+                       "silh": [bool(C.get("silh"))], "reps": [C["centre"]], "mode": mode}
+
+
+def _cands_rayon(vues, geoms, valeur, interne=False):
+    for vue in _view_order(vues, interne):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        arcs = [C for C in g["cercles"] if abs(C["rayon"] - float(valeur)) <= TOL_ENT]
+        arcs.sort(key=lambda C: (0 if C.get("silh") else 1))
+        for C in arcs:
+            yield {"tag": "rayon", "vue": vue, "ents": [C["ent"]],
+                   "silh": [bool(C.get("silh"))], "reps": [C["centre"]], "mode": "rayon"}
+
+
+def _items_station(g, axe):
+    items = []
+    for S in g["sommets"]:
+        items.append((_station(S["point"], axe), S["ent"], S["point"], False))
+    for C in g["cercles"]:
+        items.append((_station(C["centre"], axe), C["ent"], C["centre"], bool(C.get("silh"))))
+    for L in g["lignes"]:
+        if L.get("ends"):
+            for e in L["ends"]:
+                items.append((_station(e, axe), L["ent"], e, bool(L.get("silh"))))
+        elif L.get("dir") is not None and abs(_dot(L["dir"], axe)) < 0.3:
+            items.append((_station(L["point"], axe), L["ent"], L["point"], bool(L.get("silh"))))
+    return items
+
+
+def _cands_axial(spec, face, vues, geoms, valeur):
+    axe = _axis_of(spec, face)
+    hint = None
+    pts = spec.get("points_mm") or []
+    if len(pts) >= 2 and pts[0] is not None and pts[1] is not None:
+        mid = tuple((float(pts[0][k]) + float(pts[1][k])) / 2.0 for k in range(3))
+        hint = _dot(mid, axe)
+    for vue in _view_order(vues, bool(spec.get("interne")), axe):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        items = _items_station(g, axe)
+        cands = []
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                if items[i][1] is items[j][1]:
+                    continue
+                if abs(abs(items[j][0] - items[i][0]) - float(valeur)) > TOL_ENT:
+                    continue
+                score = abs((items[i][0] + items[j][0]) / 2.0 - hint) if hint is not None else 0.0
+                cands.append((score, [items[i][1], items[j][1]],
+                              [bool(items[i][3]), bool(items[j][3])],
+                              [items[i][2], items[j][2]]))
+        cands.sort(key=lambda c: c[0])
+        for _sc, ents, silh, reps in cands[:3]:
+            yield {"tag": "axial", "vue": vue, "ents": ents, "silh": silh,
+                   "reps": reps, "mode": "lineaire_axial"}
+
+
+def _cone_band(spec, face, axe):
+    """(rmin, rmax, jambe_axiale) de la bande conique."""
+    mouth = spec.get("mouth_diameter_mm") or spec.get("value_mm")
+    leg_ax = spec.get("leg_mm") or spec.get("axial_mm")
+    ang = spec.get("angle_deg")
+    rmin = rmax = None
+    if face is not None:
+        box = face.get("face_box_size_mm") or []
+        iax = max(range(3), key=lambda k: abs(axe[k]))
+        if len(box) == 3 and isinstance(box[iax], (int, float)) and float(box[iax]) > 0.02:
+            trans = [float(box[k]) for k in range(3) if k != iax]
+            if trans and max(trans) > 0.05:
+                rmax = max(trans) / 2.0
+                if leg_ax is None:
+                    leg_ax = float(box[iax])
+                half = face.get("half_angle_rad")
+                tan_a = math.tan(float(half)) if isinstance(half, (int, float)) else (
+                    math.tan(math.radians(float(ang))) if isinstance(ang, (int, float)) else 1.0)
+                rmin = max(0.0, rmax - float(box[iax]) * tan_a)
+    if rmin is None and mouth and leg_ax:
+        tan_a = math.tan(math.radians(float(ang))) if isinstance(ang, (int, float)) else 1.0
+        dra = float(leg_ax) * tan_a
+        rm = float(mouth) / 2.0
+        rmin, rmax = (rm - dra, rm) if spec.get("interne") else (rm, rm + dra)
+    return rmin, rmax, leg_ax
+
+
+def _cands_chanfrein_fallback(spec, face, vues, geoms):
+    """Replis : (1) jambe axiale entre cercles d'embouchure/base en
+    profil ; (2) embouchure en littéral jambe×angle."""
+    axe = _axis_of(spec, face)
+    orig = _origin_of(face)
+    rmin, rmax, leg_ax = _cone_band(spec, face, axe)
+    if rmin is None or not leg_ax:
+        return []
+    out = []
+
+    def silh1(L):
+        return {"tag": tag, "vue": vue, "ents": ents, "silh": silh, "reps": reps, "mode": mode}
+
+    for vue in _view_order(vues, bool(spec.get("interne")), axe):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        # (1) jambe entre cercles profil
+        profils = [C for C in g["cercles"] if C.get("axe") is not None
+                   and (vue.get("dir") is None or abs(_dot(C["axe"], vue["dir"])) <= 0.99)]
+        for i in range(len(profils)):
+            for j in range(i + 1, len(profils)):
+                ra, rb = profils[i]["rayon"], profils[j]["rayon"]
+                if {round(ra, 1), round(rb, 1)} != {round(rmin, 1), round(rmax, 1)}:
+                    continue
+                d = abs(_station(profils[j]["centre"], axe) - _station(profils[i]["centre"], axe))
+                if abs(d - float(leg_ax)) <= TOL_ENT:
+                    tag, ents = "chanfrein-jambe", [profils[i]["ent"], profils[j]["ent"]]
+                    silh = [bool(profils[i].get("silh")), bool(profils[j].get("silh"))]
+                    reps = [profils[i]["centre"], profils[j]["centre"]]
+                    mode = "lineaire_axial"
+                    out.append(silh1(None))
+        # (2) embouchure entre génératrices
+        mouth = 2.0 * (rmin if not spec.get("interne") else rmax)
+        gen = []
+        for L in _lignes_axiales(g, axe):
+            r = _dist_pt_axe(L["point"], orig, axe)
+            if abs(r - mouth / 2.0) <= TOL_ENT:
+                gen.append(L)
+        for i in range(len(gen)):
+            for j in range(i + 1, len(gen)):
+                if abs(_dist_pt_axe(gen[j]["point"], gen[i]["point"], axe) - mouth) <= TOL_ENT:
+                    tag, ents = "chanfrein-emb", [gen[i]["ent"], gen[j]["ent"]]
+                    silh = [bool(gen[i].get("silh")), bool(gen[j].get("silh"))]
+                    reps = [_foot_on_axis(gen[i]["point"], orig, axe),
+                            _foot_on_axis(gen[j]["point"], orig, axe)]
+                    mode = "lineaire_radial"
+                    out.append(silh1(None))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Chanfrein natif sur entités sélectionnées (garde stricte)
+# ---------------------------------------------------------------------------
+
+def _numbers_in_text(res):
+    nums = []
+    for i in (0, 1, 2):
+        for m in re.findall(r"[0-9]+(?:[.,][0-9]+)?", _dim_text(res, i)):
+            try:
+                nums.append(float(m.replace(",", ".")))
+            except Exception:
+                pass
+    return nums
+
+
+def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
+    """Vraie cote chanfrein : sélection entités (génératrice + arête
+    adjacente) puis AddSpecificDimension(10), vérifiée valeur+texte,
+    suppression revérifiée sinon. Sauvegarde du plan avant l'essai."""
+    if face is None:
+        return (False, None, [])
+    axe = _axis_of(spec, face)
+    orig = _origin_of(face)
+    rmin, rmax, leg_ax = _cone_band(spec, face, axe)
+    if rmin is None or not leg_ax:
+        return (False, None, [])
+    ang = spec.get("angle_deg")
+    if not isinstance(ang, (int, float)) and isinstance(face.get("half_angle_rad"), (int, float)):
+        ang = math.degrees(float(face["half_angle_rad"]))
+    refus = []
+    _call(model, "Save3", 1, _byref_int(), _byref_int())
+    journal.append(f"[dimxpert maison] chanfrein {label} : sauvegarde du plan avant essai natif")
+    cos_h = math.cos(math.radians(float(ang))) if isinstance(ang, (int, float)) else None
+    s0c, s1c = _intervalle_axial(face, axe)
+    for vue in _view_order(vues, bool(spec.get("interne")), axe):
+        g = geoms.get(id(vue))
+        if not g or cos_h is None:
+            continue
+        gen = None
+        for L in g["lignes"]:
+            if L.get("dir") is None:
+                continue
+            if abs(abs(_dot(L["dir"], axe)) - cos_h) > 0.08:
+                continue
+            r = _dist_pt_axe(L["point"], orig, axe)
+            if rmin - 0.12 <= r <= rmax + 0.12:
+                gen = L
+                break
+        if gen is None:
+            continue
+        cible_r = rmin if spec.get("interne") else rmax
+        lead = None
+        for L in _lignes_axiales(g, axe):
+            r = _dist_pt_axe(L["point"], orig, axe)
+            if abs(r - cible_r) > 0.06:
+                continue
+            if L.get("ends"):
+                sts = [_station(e, axe) for e in L["ends"]]
+                if max(sts) >= s0c - 0.1 and min(sts) <= s1c + 0.1:
+                    lead = L
+                    break
+            elif s0c - 0.1 <= _station(L["point"], axe) <= s1c + 0.1:
+                lead = L
+                break
+        if lead is None:
+            continue
+        _call(model, "ActivateView", vue.get("nom"))
+        _clear_sel(model)
+        if not (_select_ent(vue, gen["ent"], False) and _select_ent(vue, lead["ent"], True)):
+            refus.append(f"{vue.get('nom')}[natif]: sélection génératrice+arête refusée")
+            continue
+        if gen.get("ends"):
+            pt_modele = tuple((gen["ends"][0][k] + gen["ends"][1][k]) / 2.0 for k in range(3))
+        else:
+            pt_modele = gen["point"]
+        pt = sheet_point_m(vue, pt_modele)
+        if pt is None:
+            continue
+        res = _call(model, "AddSpecificDimension", pt[0], pt[1], 0.0, 10, 0)
+        if res is None:
+            refus.append(f"{vue.get('nom')}[natif]: AddSpecificDimension a rendu None")
+            continue
+        val = _dim_value(res)
+        nums = _numbers_in_text(res)
+        ok_val = val is not None and abs(val - float(leg_ax)) <= TOL_LEC
+        ok_txt = any(abs(n - float(leg_ax)) <= 0.05 for n in nums) and (
+            not isinstance(ang, (int, float)) or any(abs(n - float(ang)) <= 0.1 for n in nums))
+        if ok_val and ok_txt:
+            journal.append(f"[dimxpert maison] chanfrein natif posé dans « {vue.get('nom')} » "
+                           f"({val:.2f} mm relue fraction, jambe+angle relus dans le texte)")
+            return (True, vue, refus)
+        sup = delete_dim(model, vue, res)
+        refus.append(f"{vue.get('nom')}[natif]: valeur relue {val}, textes {nums} "
+                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup}")
+        if not sup:
+            journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
+                           "NON supprimable, revérifiée au re-scan — arrêt de la fonction.")
+            raise PoseStop
+    return (False, None, refus)
+
+
+# ---------------------------------------------------------------------------
+# Pose d'une cote (boucle DimXpert : sélection -> création -> relecture)
+# ---------------------------------------------------------------------------
+
+def pose_spec(model, spec, face, vues, geoms, journal):
+    kind = str(spec.get("kind") or "")
+    label = _label_of(spec)
+    valeur = spec.get("value_mm")
+    refus = []
+    if kind == "chamfer":
+        try:
+            ok_nat, vue_nat, refus_nat = try_native_chamfer(model, spec, face, vues, geoms, journal, label)
+        except PoseStop:
+            return (False, None)
+        refus.extend(refus_nat)
+        if ok_nat:
+            if refus:
+                journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:3])})")
+            return (True, vue_nat)
+        cands = _cands_chanfrein_fallback(spec, face, vues, geoms)
+        attendu_defaut = float(spec.get("mouth_diameter_mm") or valeur or 0)
+    elif kind == "thread":
+        if spec.get("interne") and isinstance(spec.get("drill_diameter_mm"), (int, float)):
+            valeur = float(spec["drill_diameter_mm"])
+        elif spec.get("nominal_mm"):
+            valeur = float(spec["nominal_mm"])
+        cands = _cands_diametre(spec, face, vues, geoms, valeur, "lineaire_radial")
+        attendu_defaut = float(valeur)
+    elif kind == "diameter_profil" or (kind == "overall" and "Ø" in str(spec.get("label") or "")):
+        cands = _cands_diametre(spec, face, vues, geoms, valeur, "diametre")
+        attendu_defaut = float(valeur)
+    elif kind == "radius":
+        cands = _cands_rayon(vues, geoms, valeur, bool(spec.get("interne")))
+        attendu_defaut = float(valeur)
+    elif kind in ("turned_segment", "overall"):
+        cands = _cands_axial(spec, face, vues, geoms, valeur)
+        attendu_defaut = float(valeur)
+    else:
+        journal.append(f"[dimxpert maison] non posée : {label} (type « {kind} » non géré)")
+        return (False, None)
+
+    essais = 0
+    for cand in cands:
+        if essais >= 8:
+            break
+        essais += 1
+        vue = cand["vue"]
+        attendu = float(cand.get("attendu", attendu_defaut))
+        ok, det, val, res = create_dim(model, vue, cand["ents"], cand["reps"], cand["mode"])
+        if not ok:
+            refus.append(f"{vue.get('nom')}[{cand['tag']}]: {det}")
+            continue
+        if val is None or abs(val - attendu) > TOL_LEC + 1e-9:
+            sup = delete_dim(model, vue, res)
+            _clear_sel(model)
+            refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: valeur relue {val} != {attendu} ; supprimée={sup}")
+            if not sup:
+                journal.append(f"[dimxpert maison] arrêt {label} : cote fausse NON supprimable en "
+                               f"« {vue.get('nom')} » — suppression revérifiée échouée, arrêt.")
+                return (False, None)
+            continue
+        ok_t, det_t = apply_text(res, spec, cand)
+        if not ok_t:
+            sup = delete_dim(model, vue, res)
+            _clear_sel(model)
+            refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: {det_t} ; supprimée={sup}")
+            if not sup:
+                journal.append(f"[dimxpert maison] arrêt {label} : cote au texte refusé NON supprimable "
+                               f"en « {vue.get('nom')} » — arrêt.")
+                return (False, None)
+            continue
+        vue["rang"] = int(vue.get("rang") or 0) + 1
+        _clear_sel(model)
+        journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                       f"[{det}, {val:.2f} mm relue ; {det_t} ; entités sélectionnées]")
+        if refus:
+            journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:6])})")
+        return (True, vue)
+    journal.append(f"[dimxpert maison] non posée : {label} — "
+                   + (f"({'; '.join(refus[:8])})" if refus else "(aucune entité mesurée à la valeur)"))
+    return (False, None)
+
+
+def _pick(ext, x_m, y_m, append):
+    pts = [(float(x_m), float(y_m))]
+    for dx, dy in ((0.0008, 0.0), (-0.0008, 0.0), (0.0, 0.0008), (0.0, 0.0008), (0.0, -0.0008)):
+        pts.append((float(x_m) + dx, float(y_m) + dy))
+    for kind in ("EDGE", "VERTEX"):
+        for px, py in pts:
+            try:
+                if bool(ext.SelectByID2("", kind, px, py, 0.0, bool(append), 0, _callout_null(), 0)):
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
+    """Longueur filetée externe : picking du trait cosmétique aux
+    stations du modèle, valeur relue exigée."""
+    label = _label_of(spec)
+    valeur = float(spec.get("value_mm") or 0)
+    nominal = float(spec.get("nominal_mm") or 0)
+    refus = []
+    if face is None or not valeur:
+        journal.append(f"[dimxpert maison] non posée : {label} (face ou valeur absente)")
+        return (False, None)
+    axe = _axis_of(spec, face)
+    orig = _origin_of(face)
+    cos = spec.get("cosmetic_diameter_mm")
+    cos_r = float(cos) / 2.0 if isinstance(cos, (int, float)) and cos else nominal * 0.41
+    a_f = spec.get("station_a_mm")
+    b_f = spec.get("station_b_mm")
+    if not isinstance(a_f, (int, float)):
+        a_f, b_f = _intervalle_axial(face, axe)
+    paires = [(b_f - valeur, b_f), (a_f, a_f + valeur)]
+    if abs((b_f - a_f) - valeur) <= 0.01:
+        paires.append((a_f, b_f))
+    ordre = list(vues)
+    if vue_pref is not None and vue_pref in ordre:
+        ordre.remove(vue_pref)
+        ordre.insert(0, vue_pref)
+    ext = _val(model, "Extension")
+    for vue in ordre:
+        mat = vue.get("mat")
+        if mat is None:
+            continue
+        for v_rad in (tuple(mat[1]), tuple(mat[0])):
+            v_rad = _unit(v_rad)
+            if v_rad is None:
+                continue
+            for s0, s1 in paires:
+                for signe in (1.0, -1.0):
+                    p0m = tuple(_point_sur_axe(axe, orig, s0)[k] + signe * cos_r * v_rad[k] for k in range(3))
+                    p1m = tuple(_point_sur_axe(axe, orig, s1)[k] + signe * cos_r * v_rad[k] for k in range(3))
+                    sp0 = sheet_point_m(vue, p0m)
+                    sp1 = sheet_point_m(vue, p1m)
+                    if sp0 is None or sp1 is None:
+                        continue
+                    _call(model, "ActivateView", vue.get("nom"))
+                    _clear_sel(model)
+                    if not (_pick(ext, sp0[0], sp0[1], False) and _pick(ext, sp1[0], sp1[1], True)):
+                        continue
+                    fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
+                        else "AddHorizontalDimension2"
+                    res = _call(model, fn, sp1[0], sp1[1], 0.0)
+                    if res is None:
+                        refus.append(f"{vue.get('nom')}[cosmétique]: {fn} a rendu None")
+                        continue
+                    val = _dim_value(res)
+                    if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                        sup = delete_dim(model, vue, res)
+                        _clear_sel(model)
+                        refus.append(f"{vue.get('nom')}[cosmétique via {fn}]: valeur relue {val} != {valeur} ; supprimée={sup}")
+                        if not sup:
+                            journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — arrêt.")
+                            return (False, None)
+                        continue
+                    _clear_sel(model)
+                    journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                                   f"[arête cosmétique duo aux stations du modèle, rayon {cos_r:.3f} mm, {val:.2f} mm relue ; numéro nu]")
+                    return (True, vue)
+    journal.append(f"[dimxpert maison] non posée : {label} — picking cosmétique sans valeur conforme"
+                   + (f" ({'; '.join(refus[:4])})" if refus else ""))
+    return (False, None)
+
+
+# ---------------------------------------------------------------------------
+# Main : ouvrir le plan, lire les fonctions du modèle, les coter une à une
 # ---------------------------------------------------------------------------
 
 def main(argv=None):
@@ -633,78 +1993,143 @@ def main(argv=None):
         return 2
     chemin_plan = Path(argv[0])
     journal = Journal()
-    journal.append("[dimxpert officiel] démarrage — méthode DimXpert officielle, "
-                   "aucun ancien moteur de cotation")
+    journal.append("[dimxpert maison] démarrage — procédure DimXpert réimplémentée "
+                   "(sélection de la fonction dans la vue, ses cotes dans cette vue)")
     sw = _connecter_sw()
     if sw is None:
         return 1
-    titres_avant = {t for _d, t, _c in _docs_ouverts(sw) if t}
     doc_plan = _trouver_doc(sw, chemin_plan)
     if doc_plan is None:
         ouverts = _docs_ouverts(sw)
-        journal.append("[dimxpert officiel] documents ouverts dans SolidWorks : "
+        journal.append("[dimxpert maison] documents ouverts dans SolidWorks : "
                        + (", ".join(f"{t or '?'} <{c or '?'}>" for _d, t, c in ouverts) or "(aucun)"))
     ouvert_plan = False
     if doc_plan is None:
-        journal.append(f"[dimxpert officiel] plan pas ouvert : ouverture ({chemin_plan.name})...")
-        doc_plan = _ouvrir_doc(sw, chemin_plan, 3, journal)  # swDocDRAWING=3 (2=assemblage !)
+        journal.append(f"[dimxpert maison] plan pas ouvert : ouverture ({chemin_plan.name})...")
+        doc_plan = _ouvrir_doc(sw, chemin_plan, 3, journal)
         if doc_plan is None:
-            journal.append("[dimxpert officiel] ouverture du plan impossible.")
+            journal.append("[dimxpert maison] ouverture du plan impossible.")
             return 1
         ouvert_plan = True
-    titres_plan_fermer = None
-    if ouvert_plan:
-        titres_plan_fermer = _texte(_val(doc_plan, "GetTitle"))
-
+    titre_plan = _texte(_val(doc_plan, "GetTitle"))
     if ouvert_plan:
         time.sleep(1.0)
         _call(_doc_dessin(doc_plan), "ForceRebuild3", False)
     vues = _vues_du_plan(doc_plan, journal)
-    journal.append(f"[dimxpert officiel] {len(vues)} vue(s) modèle : "
+    journal.append(f"[dimxpert maison] {len(vues)} vue(s) modèle : "
                    + ", ".join(str(v.get("nom")) for v in vues))
-    deja = sum(_nb_cotes(v["obj"]) for v in vues)
+    deja = sum(len(_seq(_call(v["obj"], "GetDisplayDimensions"))) for v in vues)
     if deja:
-        journal.append(f"[dimxpert officiel] attention : {deja} cote(s) déjà affichée(s) dans les vues — "
-                       "DimXpert n'efface rien ; l'import s'ajoutera sans nettoyage automatique.")
-
+        journal.append(f"[dimxpert maison] attention : {deja} cote(s) déjà affichée(s) — "
+                       "aucun nettoyage automatique, les nouvelles cotes s'ajoutent.")
     chemin_modele, ref_doc = _modele_depuis_vues(vues)
     if not chemin_modele:
-        journal.append("[dimxpert officiel] aucun modèle référencé par les vues : arrêt.")
+        journal.append("[dimxpert maison] aucun modèle référencé par les vues : arrêt.")
         return 1
-    journal.append(f"[dimxpert officiel] modèle référencé : {chemin_modele}")
+    journal.append(f"[dimxpert maison] modèle référencé : {chemin_modele}")
     if chemin_modele.lower().endswith(".sldasm"):
-        journal.append("[dimxpert officiel] assemblage : schéma DimXpert de pièce non applicable ici, arrêt.")
+        journal.append("[dimxpert maison] assemblage : fonctions tournées de pièce seule pour l'instant, arrêt.")
         return 1
     doc_modele = ref_doc if ref_doc is not None else _trouver_doc(sw, chemin_modele)
     if doc_modele is None:
         doc_modele = _ouvrir_doc(sw, chemin_modele, 1, journal)
         if doc_modele is None:
-            journal.append("[dimxpert officiel] ouverture du modèle impossible.")
+            journal.append("[dimxpert maison] ouverture du modèle impossible.")
             return 1
         time.sleep(0.5)
+    try:
+        _call(doc_modele, "ForceRebuild3", False)
+    except Exception:
+        pass
 
-    ok, nb = appliquer_schema_dans_modele(doc_modele, journal, sw)
-    if not ok:
+    data = read_model(doc_modele)
+    journal.append(f"[dimxpert maison] modèle lu : {len(data['cylindrical_faces'])} cylindrique(s), "
+                   f"{len(data['conical_faces'])} conique(s), {len(data['toroidal_faces'])} torique(s), "
+                   f"{len(data['planar_faces'])} planaire(s), {len(data['feature_tree'])} feature(s)")
+    for avt in data.get("avertissements") or []:
+        journal.append(f"[dimxpert maison] lecture : {avt}")
+    if data.get("bbox_min_mm") is None:
+        journal.append("[dimxpert maison] boîte du modèle illisible : arrêt, aucune pose aveugle.")
         return 1
 
-    gain = importer_annotations_dimxpert(_doc_dessin(doc_plan), vues, journal)
-    if gain <= 0:
-        journal.append("[dimxpert officiel] import sans gain mesuré dans les vues : "
-                       "le schéma DimXpert existe dans le modèle ; vérifie sur cette version les cases "
-                       "« Importer les annotations / Annotations DimXpert » du PropertyManager de vue, "
-                       "puis relance — le journal ci-dessus dit quelle voie l'API a confirmée.")
+    schema = build_schema(data)
+    for n in schema.get("notes") or []:
+        journal.append(f"[dimxpert maison] schéma : {n}")
+    faits = schema.get("faits") or {}
+    journal.append(f"[dimxpert maison] schéma : {len(schema['dimensions'])} cote(s) sur "
+                   f"{schema.get('troncons', 0)} tronçon(s) ; filetages arbre : "
+                   + (", ".join(t.get("designation") or "?" for t in faits.get("threads") or []) or "(aucun)"))
+    if not schema["dimensions"]:
+        journal.append("[dimxpert maison] schéma vide : arrêt, rien n'est inventé.")
         return 1
+
+    faces = {}
+    for lst in (data["cylindrical_faces"], data["conical_faces"],
+                data["toroidal_faces"], data["planar_faces"]):
+        for f in lst:
+            if f.get("face_id"):
+                faces[str(f["face_id"])] = f
+
+    def face_of(spec):
+        for fid in spec.get("entities") or []:
+            f = faces.get(str(fid))
+            if f is not None:
+                return f
+        return None
+
+    vues_ok = []
+    for v in vues:
+        ok, det = build_projection(v, tuple(data["bbox_min_mm"]), tuple(data["bbox_max_mm"]))
+        journal.append(f"[dimxpert maison] projection « {v.get('nom')} » : {det}")
+        if ok:
+            vues_ok.append(v)
+    if not vues_ok:
+        journal.append("[dimxpert maison] aucune vue projetable (projection non vérifiée) : arrêt.")
+        return 1
+    vues = vues_ok
+
+    geoms = {}
+    for v in vues:
+        g = harvest(v)
+        geoms[id(v)] = g
+        journal.append(f"[dimxpert maison] entités « {v.get('nom')} » : {len(g['cercles'])} cercles, "
+                       f"{len(g['lignes'])} lignes ({sum(1 for L in g['lignes'] if L.get('silh'))} silhouettes), "
+                       f"{len(g['sommets'])} sommets (bruts SW : arêtes={g['_brut'].get(1)}, "
+                       f"sommets={g['_brut'].get(2)}, silhouettes={g['_brut'].get(4)}"
+                       + (f" ; {g['_silh_sans']} silhouette(s) sans courbe" if g.get("_silh_sans") else "")
+                       + ")")
+
+    posees = 0
+    vue_par_filetage = {}
+    dernier_save = time.monotonic()
+    for spec in schema["dimensions"]:
+        kind = str(spec.get("kind") or "")
+        face = face_of(spec)
+        try:
+            if kind == "thread_length":
+                vp = vue_par_filetage.get(round(float(spec.get("nominal_mm") or -1), 3))
+                ok, vue_ok = pose_thread_length(doc_plan, spec, face, vues, geoms, journal, vue_pref=vp)
+            else:
+                ok, vue_ok = pose_spec(doc_plan, spec, face, vues, geoms, journal)
+        except PoseStop:
+            ok, vue_ok = (False, None)
+        if ok and vue_ok is not None:
+            posees += 1
+            if kind == "thread":
+                vue_par_filetage[round(float(spec.get("nominal_mm") or -1), 3)] = vue_ok
+            if time.monotonic() - dernier_save >= 6.0:
+                _enregistrer(doc_plan, chemin_plan, journal)
+                dernier_save = time.monotonic()
+    journal.append(f"[dimxpert maison] terminé : {posees}/{len(schema['dimensions'])} cote(s) posée(s)")
     if not _enregistrer(doc_plan, chemin_plan, journal):
         return 1
-    journal.append(f"[dimxpert officiel] terminé : schéma de {nb} fonction(s), "
-                   f"{gain} cote(s) importée(s) dans les vues ; modèle NON enregistré.")
-    if ouvert_plan and titres_plan_fermer:
+    if ouvert_plan and titre_plan:
         try:
-            _call(sw, "CloseDoc", titres_plan_fermer)
-            journal.append("[dimxpert officiel] plan fermé après enregistrement.")
+            _call(sw, "CloseDoc", titre_plan)
+            journal.append("[dimxpert maison] plan fermé après enregistrement.")
         except Exception:
             pass
-    return 0
+    return 0 if posees else 1
 
 
 if __name__ == "__main__":

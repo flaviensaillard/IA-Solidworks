@@ -5871,3 +5871,42 @@ typé, repli ActivateDoc2 dynamique, document actif relu et
 journalisé) avant toute demande de manager ; configuration active
 aussi journalisée en tête des voies. Test L (manager muet avant
 activation, répondant après). Suite 4/4 verte.
+
+### §164 — Pivot : procédure DimXpert réimplémentée (pas d'add-in requis)
+
+Correction décisive : il n'y a pas DimXpert sur le SolidWorks
+utilisé (confirmé par l'utilisateur, déjà dit avant). La voie API
+officielle (§§154-163 : DimXpertManager / AutoDimensionScheme /
+InsertModelAnnotations) est un cul-de-sac terrain — le manager
+rend None (V162) parce que l'add-in n'existe pas. V163 abandonnée
+avant relance.
+
+Pivot : `dimxpert.py` réimplémente la procédure DimXpert avec
+l'API standard seule, sur la coque prouvée terrain (ouverture
+typée type 3, vues par GetViews, modèle référencé). Étapes :
+lecture des faces du modèle (cylindres/plans/cônes/tores via
+params de surface + boîte globale) et de l'arbre de création
+(listes blanches par interface, repli dynamique quand makepy
+absent — jamais le `Diameter` cosmétique) ; schéma par fonction
+manufacturière (fonctions tournées : longueur totale, tronçons,
+diamètres profil, filetages, chanfreins jambe×angle + Ø
+embouchure, congés R) ; projection vérifiée contre `GetOutline`
+(écart > seuil ⇒ vue écartée) ; récolte des entités visibles des
+vues en coordonnées modèle ; pose fonction par fonction —
+sélection de l'entité dans la vue (SelectEntity, silhouette
+prioritaire) puis cotes appliquées dans cette vue, valeur et
+texte relus, suppression revérifiée au re-scan sinon arrêt ;
+chanfrein natif gardé par sauvegarde préalable du plan ;
+enregistrement du plan seul (Save3). La profondeur du taraudage
+M4 « 8 » n'est jamais dimensionnée ; désignation de filetage
+nue, jamais « prof. » accolé ; notation chanfrein jambe×angle.
+
+Aucun appel à l'API de l'add-in DimXpert ne subsiste (grep vide).
+Tests réécrits : `tests/test_dimxpert164.py` (schéma synthétique
+façon pièce test2 — 12 cotes dont overall 20, tronçons 2/6/12,
+Ø15/Ø10/Ø4,4, M6x1.0 + longueur 3, M4x0.7 foret Ø3,3, chanfrein
+0,8×45°, R1 ; pose à fakes durs : diamètre en profil, taraudage
+radial + littéral direct relu, valeur fausse supprimée revérifiée,
+chanfrein natif sur entités ; gardes coque : ouverture typée,
+doc retrouvé par titre, vues GetViews, lecture faces/arbre
+factices). Suite 4/4 verte.
