@@ -4,7 +4,7 @@ Ce prototype cible **Windows 64 bits + SolidWorks 2023 SP5.0 + pywin32**. Il acc
 
 > **Important :** ce n’est pas encore un livrable certifié « cotation complète sans sous-cotation ni sur-cotation ». L’API automatique ne connaît pas l’intention de fabrication et peut avoir besoin de datums ou d’options spécifiques. Par défaut, le programme crée une copie et fournit un rapport de contrôle ; le mode direct est uniquement un choix explicite pour un test jetable. **L’inspection dans SolidWorks reste obligatoire**. Aucun `.exe` n’a été compilé ou testé dans le conteneur Linux.
 >
-> **Version 0.1.5 — build de diagnostic non validé :** les versions v4 et v5 ont échoué sur le PC Windows avec `AutoDimension` statut `1`; la v6 a ensuite échoué pendant l’activation avec `PyIUnknown` sans `ActivateDoc2`. Ce build utilise `All=1`, évite le repli sur le `PyIUnknown` brut, essaie le wrapper `ISldWorks` ou un véritable `IDispatch`, et propose un mode direct explicite pour le fichier de test. Les tests Python et la compilation ne valent pas validation COM. Il faut refaire un essai sur SolidWorks 2023 SP5.0 avant de considérer le prototype comme fonctionnel.
+> **Version 0.1.6 — build de diagnostic non validé :** les versions v4 et v5 ont échoué sur le PC Windows avec `AutoDimension` statut `1`; la v6 a ensuite échoué pendant l’activation avec `PyIUnknown` sans `ActivateDoc2`. La v7 est arrivée à `AutoDimension`, mais le source n’a pas été enregistré. Ce build conserve `All=1`, essaie d’abord le `Callout=None` des wrappers early-bound puis le `VARIANT(VT_DISPATCH, None)` late-bound, mesure les cotes après activation de la vue et conserve les diagnostics de sélection. Le statut `1` n’est pas ignoré : il n’est accepté que si une augmentation positive des cotes est mesurée sur la vue cible après reconstruction ; sinon l’enregistrement reste bloqué. Les 44 tests Python et la compilation ne valent pas validation COM. Il faut refaire un essai sur SolidWorks 2023 SP5.0 avant de considérer le prototype comme fonctionnel.
 
 ## Fichiers
 
@@ -34,15 +34,36 @@ python auto_dimension_cli.py "C:\chemin\plan.SLDDRW" --scheme baseline
 
 ### Commande PowerShell 5.1 pour le fichier de test
 
-Après extraction du ZIP `CotationAutoSolidWorks2023_v7.zip` dans `C:\Users\flavien.saillard\Documents\IA-Solidworks-v7`, ouvrir **PowerShell 5.1** et utiliser le Python 64 bits déjà installé sur le PC SolidWorks :
+Ouvrir **PowerShell 5.1** et coller le bloc complet ci-dessous. Il télécharge le ZIP v8 et son fichier SHA-256 depuis la branche, vérifie l’archive, l’extrait dans `C:\Users\flavien.saillard\Documents\IA-Solidworks-v8`, puis exécute le script avec le Python 64 bits déjà installé sur le PC SolidWorks :
 
 ```powershell
-$script = "C:\Users\flavien.saillard\Documents\IA-Solidworks-v7\auto_dimension_cli.py"
+$ErrorActionPreference = "Stop"
+$branch = "arena/92502746-ia-solidworks"
+$baseUrl = "https://raw.githubusercontent.com/flaviensaillard/IA-Solidworks/$branch"
+$zipName = "CotationAutoSolidWorks2023_v8.zip"
+$zipPath = Join-Path $env:TEMP $zipName
+$shaPath = Join-Path $env:TEMP "$zipName.sha256"
+$extractPath = "C:\Users\flavien.saillard\Documents\IA-Solidworks-v8"
+
+Invoke-WebRequest -Uri "$baseUrl/$zipName" -OutFile $zipPath
+Invoke-WebRequest -Uri "$baseUrl/$zipName.sha256" -OutFile $shaPath
+$expectedHash = (Get-Content -Raw $shaPath).Trim().Split()[0]
+$actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
+if ($actualHash -ne $expectedHash) {
+    throw "SHA-256 inattendu : $actualHash (attendu : $expectedHash). Extraction annulée."
+}
+
+if (Test-Path $extractPath) { Remove-Item -Recurse -Force $extractPath }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extractPath)
+
+$script = Join-Path $extractPath "auto_dimension_cli.py"
 $source = "C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 3.SLDDRW"
 & py -3-64 $script $source --in-place --scheme baseline
+exit $LASTEXITCODE
 ```
 
-Si le lanceur `py` n’est pas dans le `PATH`, remplacer `py -3-64` par le chemin complet du `python.exe` **64 bits**, par exemple `& "C:\chemin\vers\python.exe" $script $source --in-place --scheme baseline`. Le fichier doit être fermé dans SolidWorks avant cet essai. Le mode direct modifie `pièce test 3.SLDDRW` lui-même : **aucune copie et aucune sauvegarde de secours ne sont créées**. Ne pas utiliser cette option sur un document important. L’option `--direct` est un alias de `--in-place`.
+Le fichier `.zip.sha256` est un fichier texte séparé, non inclus dans le ZIP, pour éviter une empreinte auto-référencée. Si le lanceur `py` n’est pas dans le `PATH`, remplacer `py -3-64` par le chemin complet du `python.exe` **64 bits**. Le fichier doit être fermé dans SolidWorks avant cet essai. Le mode direct modifie `pièce test 3.SLDDRW` lui-même : **aucune copie et aucune sauvegarde de secours ne sont créées**. Ne pas utiliser cette option sur un document important. L’option `--direct` est un alias de `--in-place`.
 
 Fermez le document source dans SolidWorks avant de lancer le programme. Le moteur refuse de réutiliser un document déjà ouvert afin de ne pas mélanger ses sélections ou modifications avec le traitement. Il exige aussi la révision API `31.5.0`, correspondant à SolidWorks 2023 SP5.0 selon `ISldWorks.RevisionNumber` ; une autre version ou un autre service pack est refusé avant toute copie.
 
@@ -67,12 +88,12 @@ Avant de construire l’`.exe`, il faut faire un essai de bout en bout sur Windo
 
 - Énumération des vues modèles via `IDrawingDoc.GetViews`.
 - Ouverture de la copie (ou du source en mode direct) avec `OpenDoc6`, puis activation avec `ActivateDoc3` et vérification de `ActiveDoc`. Le wrapper `ISldWorks` ou un `IDispatch` valide est utilisé ; le `PyIUnknown` brut n’est jamais appelé.
-- Activation de la feuille et de chaque vue avec `ActivateSheet`/`ActivateView`, puis sélection avec `SelectByID2(..., "DRAWINGVIEW", ...)`.
-- Lecture de `ActiveDrawingView` et, lorsqu’elle est disponible, de `GetSelectedObjectsDrawingView2` pour détecter une mauvaise vue avant l’appel de cotation.
+- Activation de la feuille et de chaque vue avec `ActivateSheet`/`ActivateView`, puis sélection avec `SelectByID2(..., "DRAWINGVIEW", ...)`. Le `Callout` est d’abord passé à `None` pour les wrappers early-bound ; si cette forme est refusée, un second et dernier essai utilise `VARIANT(VT_DISPATCH, None)` pour le late-bound. Les deux essais sont bornés et ne rejouent jamais `AutoDimension`.
+- Lecture de `ActiveDrawingView` et, lorsqu’elle est disponible, de `GetSelectedObjectsDrawingView2` ou `GetSelectedObject6` pour détecter une mauvaise vue avant l’appel de cotation. Les lectures late-bound et les erreurs de marshaller sont conservées dans les diagnostics.
 - Appel à `IDrawingDoc.AutoDimension` avec `swAutodimEntitiesAll` (`All=1`) et les constantes lues dans la bibliothèque `swconst` 2023. Une seule tentative est faite par vue pour éviter les doubles cotations.
 - Schéma au choix : `baseline`, `ordinate` ou `chain` ; placement horizontal au-dessus et vertical à droite.
-- Nombre de cotes affiché mesuré avant/après avec `IView.GetDisplayDimensionCount`, reconstruction puis nouvelle lecture de la vue.
-- Tout statut `AutoDimension` différent de `swAutodimStatusSuccess` (`0`) bloque l’enregistrement, y compris le statut `1` (`BadOptionValue`). Un statut `0` avec une vue initialement sans cote qui reste à `0/0` bloque également. Les autres cas d’absence de gain ou de compteurs indisponibles sont signalés comme avertissements à contrôler manuellement.
+- Nombre de cotes affiché mesuré **après** activation/sélection de la vue, puis reconstruction et nouvelle lecture du handle actif correspondant. Cela évite de prendre une référence `0` pendant que la feuille, et non la vue modèle, est active.
+- Tout statut `AutoDimension` différent de `swAutodimStatusSuccess` (`0`) bloque l’enregistrement, sauf le cas précis du statut `1` (`BadOptionValue`) accompagné d’un gain positif mesuré sur la vue cible après reconstruction. Ce cas est marqué `success_with_warning`, le statut `1` reste dans le rapport et le contrôle manuel est obligatoire. Un statut `1` sans gain vérifié, tout autre statut non nul, ou un statut `0` avec une vue initialement sans cote qui reste à `0/0` bloque également. Les autres cas d’absence de gain ou de compteurs indisponibles sont signalés comme avertissements à contrôler manuellement.
 - Sans datum sélectionné, SolidWorks utilise ses datums par défaut (entités les plus à gauche et en bas). Les noms de vues dupliqués sont refusés car la sélection serait ambiguë.
 
 ### Pièces `.SLDPRT`

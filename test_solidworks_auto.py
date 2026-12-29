@@ -327,6 +327,29 @@ class FakeComOrchestrationTests(unittest.TestCase):
         self.assertEqual(model.activated_sheets, ["Feuille 1"])
         self.assertEqual(reports[0]["status"], "success")
 
+    def test_drawing_baseline_count_is_taken_after_view_activation(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
+        view = drawing.views[0]
+        view.dimension_count = 2
+        active = {"value": False}
+
+        def count_after_activation() -> int:
+            return view.dimension_count if active["value"] else 0
+
+        def activate_view(_name: str) -> bool:
+            active["value"] = True
+            return True
+
+        view.GetDisplayDimensionCount = count_after_activation
+        model = _FakeModel()
+        model.GetViews = drawing.GetViews
+        model.ActivateView = activate_view
+        model.AutoDimension = drawing.AutoDimension
+        reports = _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertEqual(reports[0]["dimensions_before"], 2)
+        self.assertEqual(reports[0]["dimensions_after"], 3)
+        self.assertEqual(reports[0]["dimensions_added"], 1)
+
     def test_drawing_rejects_wrong_active_view_before_autodimension(self) -> None:
         drawing = _FakeDrawing([_FakeView("Vue 1")])
         model = _FakeModel()
@@ -351,7 +374,7 @@ class FakeComOrchestrationTests(unittest.TestCase):
             _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
         self.assertEqual(drawing.calls, [])
 
-    def test_drawing_selection_retries_none_after_callout_conversion_error(self) -> None:
+    def test_drawing_selection_uses_none_for_early_bound_callout(self) -> None:
         drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
         model = _FakeModel()
         extension = _CalloutSensitiveExtension()
@@ -362,9 +385,31 @@ class FakeComOrchestrationTests(unittest.TestCase):
         session = _FakeSession()
         session.no_callout = object()
         reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
+        self.assertEqual(len(extension.calls), 1)
+        self.assertIsNone(extension.calls[0][7])
+        self.assertEqual(reports[0]["status"], "success")
+
+    def test_drawing_selection_retries_typed_null_after_none_marshalling_error(self) -> None:
+        class LateBoundCalloutExtension(_CalloutSensitiveExtension):
+            def SelectByID2(self, *args: object) -> bool:
+                self.calls.append(args)
+                if args[7] is None:
+                    raise TypeError("Type mismatch")
+                return True
+
+        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
+        model = _FakeModel()
+        extension = LateBoundCalloutExtension()
+        model.Extension = extension
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        session = _FakeSession()
+        session.no_callout = object()
+        reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
         self.assertEqual(len(extension.calls), 2)
-        self.assertIs(extension.calls[0][7], session.no_callout)
-        self.assertIsNone(extension.calls[1][7])
+        self.assertIsNone(extension.calls[0][7])
+        self.assertIs(extension.calls[1][7], session.no_callout)
         self.assertEqual(reports[0]["status"], "success")
 
     def test_drawing_error_status_is_not_accepted(self) -> None:
@@ -380,7 +425,7 @@ class FakeComOrchestrationTests(unittest.TestCase):
         self.assertIn("cotes avant/après=0/0", str(raised.exception))
         self.assertEqual(len(drawing.calls), 1)
 
-    def test_drawing_status_one_with_added_dimensions_is_blocking(self) -> None:
+    def test_drawing_status_one_with_added_dimensions_is_accepted_with_warning(self) -> None:
         drawing = _FakeDrawing(
             [_FakeView("Vue 1")], status=1, added_dimensions=2
         )
@@ -388,9 +433,23 @@ class FakeComOrchestrationTests(unittest.TestCase):
         model.GetViews = drawing.GetViews
         model.ActivateView = drawing.ActivateView
         model.AutoDimension = drawing.AutoDimension
-        with self.assertRaises(SolidWorksAutoError) as raised:
+        reports = _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertEqual(reports[0]["status"], "success_with_warning")
+        self.assertEqual(reports[0]["dimensions_added"], 2)
+        self.assertEqual(reports[0]["status_code"], 1)
+        self.assertIn("statut 1", reports[0]["warning"])
+        self.assertEqual(len(drawing.calls), 1)
+
+    def test_drawing_other_error_status_is_blocking_even_with_added_dimensions(self) -> None:
+        drawing = _FakeDrawing(
+            [_FakeView("Vue 1")], status=9, added_dimensions=2
+        )
+        model = _FakeModel()
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        with self.assertRaises(SolidWorksAutoError):
             _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertIn("cotes avant/après=0/2", str(raised.exception))
         self.assertEqual(len(drawing.calls), 1)
 
     def test_drawing_status_zero_without_initial_or_new_dimensions_blocks(self) -> None:
