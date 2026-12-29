@@ -34,7 +34,7 @@ from pathlib import Path
 # chaque journal de pose. Terrain journal-9 : trois runs §§117-118
 # ont en fait tourné l'ancien exe non reconstruit — le journal seul
 # (« [spike autodim] ») trahissait le code réellement exécuté.
-_ALICE_POSE_VERSION = "§119"
+_ALICE_POSE_VERSION = "§120"
 
 
 # ----------------------------------------------------------------------
@@ -1741,20 +1741,21 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=Non
             # arête) : l'angle seul ne suffit pas (même 135°) — la jambe
             # lue dans le texte de la cote créée doit être celle du cône.
             _jambe79 = None
-            try:
-                _txt79 = ""
-                for _ip79 in range(3):
+            _txt79 = ""
+            for _ip79 in (0, 1, 2, 3, 4):  # §120 : par index (un index invalide ne tue pas la lecture — avant, GetText(0) en exception = jambe None = acceptée sur le seul angle, terrain journal-10 « 5,09 × 45° »)
+                try:
                     _txt79 += (str(_late(_dd79).GetText(_ip79) or "") + " ")
-                _m79 = re.search(r"([0-9]+(?:[.,][0-9]+)?)", _txt79)
-                if _m79:
-                    _jambe79 = float(_m79.group(1).replace(",", "."))
-            except Exception:
-                _jambe79 = None
+                except Exception:
+                    pass
+            _m79 = re.search(r"([0-9]+(?:[.,][0-9]+)?)", _txt79)
+            if _m79:
+                _jambe79 = float(_m79.group(1).replace(",", "."))
             _ok79 = _val79 is not None and any(
                 abs(_val79 - _at79) <= 0.06 for _at79 in _attendus79)
-            if _ok79 and _jambe79 is not None:
-                _ok79 = any(abs(_jambe79 - _jb79) <= 0.06
-                            for _jb79 in (_boxax, abs(_r_autre79 - float(_r_ref))))
+            if _ok79:  # §120 : jambe illisible = refus (repli Ø d'embouchure) — jamais acceptée sans preuve
+                _ok79 = _jambe79 is not None and any(
+                    abs(_jambe79 - _jb79) <= 0.06
+                    for _jb79 in (_boxax, abs(_r_autre79 - float(_r_ref))))
             if not _ok79:
                 try:
                     _active_vue(model, vue.get("nom"), force=True)
@@ -2262,27 +2263,42 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
                 # Position illisible = acceptée (tolérance §79 : aucune
                 # preuve qu'elle soit hors vue).
                 _place118 = False
-                for _essai118 in (1, 2):
-                    try:
-                        an.SetPosition(float(nx), float(ny), 0.0)
-                    except Exception:
-                        pass
-                    _pr118 = None
-                    try:
-                        _pr118 = an.GetPosition()
-                    except Exception:
+                # §120 (terrain journal-10 : SetPosition en coordonnées
+                # feuille relue HORS contour, notes retrouvées sur le
+                # plan malgré suppression) : le repère de SetPosition
+                # d'une note attachée à une vue semble relatif au
+                # centre de la vue sur ce poste. On essaie les deux
+                # repères (feuille, puis relatif au centre du contour)
+                # et on garde celui dont la RELECTURE tombe dans le
+                # contour — aucun des deux ne peut « réussir » à tort.
+                _cands120 = [(float(nx), float(ny))]
+                if outline and len(outline) >= 4:
+                    _cands120.append((float(nx) - (float(outline[0]) + float(outline[2])) / 2000.0,
+                                      float(ny) - (float(outline[1]) + float(outline[3])) / 2000.0))
+                for _cand120 in _cands120:
+                    for _essai118 in (1, 2):
+                        try:
+                            an.SetPosition(float(_cand120[0]), float(_cand120[1]), 0.0)
+                        except Exception:
+                            pass
                         _pr118 = None
-                    if _pr118 is None or len(_pr118) < 2:
-                        _place118 = True
-                        break
-                    if not (outline and len(outline) >= 4):
-                        _place118 = True
-                        break
-                    _px118 = float(_pr118[0]) * 1000.0
-                    _py118 = float(_pr118[1]) * 1000.0
-                    if (float(outline[0]) - 5.0 <= _px118 <= float(outline[2]) + 5.0
-                            and float(outline[1]) - 5.0 <= _py118 <= float(outline[3]) + 5.0):
-                        _place118 = True
+                        try:
+                            _pr118 = an.GetPosition()
+                        except Exception:
+                            _pr118 = None
+                        if _pr118 is None or len(_pr118) < 2:
+                            _place118 = True
+                            break
+                        if not (outline and len(outline) >= 4):
+                            _place118 = True
+                            break
+                        _px118 = float(_pr118[0]) * 1000.0
+                        _py118 = float(_pr118[1]) * 1000.0
+                        if (float(outline[0]) - 5.0 <= _px118 <= float(outline[2]) + 5.0
+                                and float(outline[1]) - 5.0 <= _py118 <= float(outline[3]) + 5.0):
+                            _place118 = True
+                            break
+                    if _place118:
                         break
                 if not _place118:
                     _supprime_annotation(model, an)
@@ -2332,8 +2348,11 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
 
 
 def _supprime_annotation(model, an) -> bool:
-    """Supprime une annotation (note) : Select2 puis DeleteSelection2
-    (pattern nettoyage_cotes §70). Best-effort : False si illisible."""
+    """§120 : supprime une annotation (note) — mêmes 3 stratégies que
+    _supprime_dimension (§47) : 1) directe si unique sélection,
+    2) IAnnotation.Select2, 3) SelectByID2 par nom (« NOTE »).
+    Avant : Select2 seul, insuffisant au terrain journal-10 (notes
+    refusées §118 retrouvées sur le plan dans l'extraction-18)."""
     if an is None:
         return False
     try:
@@ -2343,16 +2362,55 @@ def _supprime_annotation(model, an) -> bool:
             return False
         ext = _late(ext)
         _flag_members(ext, "DeleteSelection2")
-        _clear(model)
-        _pause(0.25)
-        an_l = _late(an)
-        _flag_members(an_l, "Select2")
-        if an_l.Select2(False, 0) and (_nb_selectionnes(model) or 0) >= 1:
-            _pause(0.25)
-            ok = bool(ext.DeleteSelection2(0))
+        try:
+            if (_nb_selectionnes(model) or 0) == 1 and bool(ext.DeleteSelection2(0)):
+                _clear(model)
+                _pause(0.25)
+                return True
+        except Exception:
+            pass
+        try:
+            an_l = _late(an)
+            _flag_members(an_l, "Select2")
             _clear(model)
             _pause(0.25)
-            return ok
+            if an_l.Select2(False, 0) and (_nb_selectionnes(model) or 0) >= 1:
+                _pause(0.25)
+                if bool(ext.DeleteSelection2(0)):
+                    _clear(model)
+                    _pause(0.25)
+                    return True
+        except Exception:
+            pass
+        _nom120 = None
+        try:
+            _nom120 = an.GetNameForSelection()
+        except Exception:
+            _nom120 = None
+        if not _nom120:
+            try:
+                _spec120 = _late(an).GetSpecificAnnotation()
+                _nom120 = _spec120.GetNameForSelection() if _spec120 is not None else None
+            except Exception:
+                _nom120 = None
+        if not _nom120:
+            return False
+        _flag_members(ext, "SelectByID2")
+        for _essai120 in range(2):
+            try:
+                _clear(model)
+                _pause(0.25)
+                if not ext.SelectByID2(str(_nom120), "NOTE", 0.0, 0.0, 0.0,
+                                       False, 0, _callout_vide(), 0):
+                    continue
+                _pause(0.25)
+                _ok120 = bool(ext.DeleteSelection2(0))
+                _clear(model)
+                _pause(0.25)
+                if _ok120:
+                    return True
+            except Exception:
+                pass
     except Exception:
         pass
     return False
@@ -4155,7 +4213,7 @@ def _spike_autodim88(model, vues, journal) -> int:
     return _ok88
 
 
-def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None, spike_autodim: bool = False, importer_model_items: bool = True, centres_init: dict = None) -> None:
+def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journal: list[str], sauvegarde=None, spike_autodim: bool = False, importer_model_items: bool = False, centres_init: dict = None) -> None:  # §120 : import §85 OFF par défaut (voir ci-dessous)
     frame = plan.get("frame") or {}
     axes_modele = frame.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
     centre_bbox = [(bbox_min[i] + bbox_max[i]) / 2.0 for i in range(3)]
@@ -4260,7 +4318,17 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     # §85 C : socle Model Items, consommé par la boucle — désactivable
     # (§106 : mini-plan rainure du natif-seul, qui ne doit RIEN importer :
     # l'import §105 a ramené 210 et R12 supprimés + pollué la coupe).
-    _pool85 = _importe_model_items85(model, vues, journal) if importer_model_items else []
+    # §120 (terrain journal-10, run §119 planner-seul : 17 cotes
+    # importées = TOUTES les cotes d'esquisse du modèle — angles
+    # 45°/118° géants, Ø3,3, profondeur 11,5, Ø4 nominal — posées
+    # par SW où il veut, et le planner les croyant « déjà présentes »
+    # ne posait plus rien à leur place) : l'import est OFF par
+    # défaut partout ; le planner pose chaque cote à sa place.
+    if importer_model_items:
+        _pool85 = _importe_model_items85(model, vues, journal)
+    else:
+        _pool85 = []
+        journal.append("[import §85] désactivé (§120) — aucun Model Item importé, le planner pose toutes ses cotes lui-même")
     # §86 : énumération des entités par vue AVANT la boucle (le coût
     # ForceRebuild/énumération ne tombe plus dans le budget d'une cote)
     # + journal de diagnostic (une énumération vide se voit tout de suite).

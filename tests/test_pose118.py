@@ -77,7 +77,7 @@ try:
     _m118b = _Model118(_ann118b)
     assert cp._note_texte(_m118b, _VUE118, (0, 0, 0), "M4x0.7, prof. 8",
                           centre_vue=True) is False
-    assert len(_ann118b.setpos) == 2 and _suppr118 == [_ann118b]
+    assert len(_ann118b.setpos) == 4 and _suppr118 == [_ann118b]  # §120 : 2 repères × 2 essais
 finally:
     cp._supprime_annotation = _orig_suppr118
 print("note centre_vue placée/relue/supprimée §118 OK")

@@ -5002,3 +5002,58 @@ alice.spec` (voir PACKAGING_EXE.md), relancer
 `dist\Alice\Alice.exe`, vérifier le titre « pose §119 », cocher
 « Repartir propre », Cotation 1 une fois. Dossier « code piece
 test 1 » intact.
+
+---
+
+## §120 — Premier vrai run planner-seul (§119 confirmé) : l'import Model Items était le pollueur — désactivé
+
+Run terrain test2 journal-10 / extraction-18 / PNG-14 : le
+journal s'ouvre sur `[pose §119]` et `[base saine §117]` — cette
+fois c'est le bon code. Mais le plan est pire qu'avant, et le
+journal dit pourquoi : `[import §85] 15 cote(s) importée(s) du
+modèle`. L'import Model Items (§85, encore actif par défaut
+dans `poser_cotes`) déverse TOUTES les cotes d'esquisse du
+modèle dans les vues, placées par SW : extraction-18 en compte
+17 importées sur 24 finales — angles d'esquisse 45° (D2@
+Chanfrein1) et 118° (pointe du foret) en arcs géants dans la
+vue de face, Ø3,3 du foret en face, profondeur 11,5, Ø4 nominal
+du taraudage (D2@Filetage)… Et comme le pool §85 fait foi
+(« [déjà présente] … import Model Items » pour 20, Ø15, R1,
+Ø10, tronçons Ø10/Ø6), le planner ne posait plus ces cotes à
+ses places choisies : il héritait du placement SW.
+
+Corrections (`cotation_pose.py`, tests §79/§118 alignés,
+`tests/test_pose120.py`, suites **40/40**, version §120) :
+
+1. **Import §85 OFF par défaut** (`importer_model_items=False`
+   dans la signature de `poser_cotes`, journalisé
+   `[import §85] désactivé (§120)`) : plus aucune cote
+   d'esquisse importée ; le planner pose chacune de ses cotes
+   dans la vue de sa doctrine. La fonction d'import reste
+   joignable en passant explicitement `True`.
+2. **Chanfrein : jambe obligatoire** — lecture du texte par
+   index avec garde par index (avant, une exception
+   `GetText(0)` tuait toute la lecture -> jambe None ->
+   acceptée sur le seul angle : le « 5,09 × 45° » du run) ;
+   jambe illisible = essai refusé, repli Ø d'embouchure du
+   planner (sa désignation Ø4,4 × 45° est de toute façon celle
+   du plan de cotation).
+3. **Suppression de note en 3 stratégies** (directe unique
+   sélection / Select2 / SelectByID2 par nom « NOTE »), comme
+   `_supprime_dimension` §47 : les notes refusées §118 du run
+   (M4 + longueur, retrouvées dans les deux vues extraction-18)
+   ne doivent plus survivre à un refus.
+4. **Placement de note en deux repères** : SetPosition essayé en
+   coordonnées feuille PUIS relatives au centre du contour
+   (le repère réel de ce poste semble être le second : les
+   lectures §118 tombaient hors contour en feuille), gardé
+   seulement si la relecture est DANS le contour.
+
+Attendu au prochain run (exe §120, « Repartir propre »,
+Cotation 1) : `[import §85] désactivé`, zéro angle 45°/118°,
+zéro Ø3,3 en face, Ø10/Ø15/20/tronçons posés par le planner
+dans leurs vues doctrine, chanfrein soit correct soit en repli
+Ø4,4 × 45°, notes M4/longueur dans leurs vues ou journalisées
+« à écrire à la main ». Reste connu : trait d'axe absent en
+coupe ; longueur de filetage M6 en note (SW refuse la linéaire
+sur la génératrice). Dossier « code piece test 1 » intact.

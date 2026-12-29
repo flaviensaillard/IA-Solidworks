@@ -175,6 +175,9 @@ class _FakeDim79:
         import types
         return types.SimpleNamespace(SystemValue=self._v)
 
+    def GetText(self, idx):  # §120 : jambe lue obligatoire
+        return "0.8 × 45°" if idx == 0 else ""
+
 
 class _FakeExt79:
     def __init__(self, retour):
