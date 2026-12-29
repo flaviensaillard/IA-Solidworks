@@ -1214,28 +1214,41 @@ def build_projection(vue, bbox_min, bbox_max):
     arr_brut = _val(mt, "ArrayData") if mt is not None else None
     arr = _floats(arr_brut, 16)
     xf_brut = _call(obj, "GetXform")
-    xf = _floats(xf_brut, 16)
+    xf3 = _floats(xf_brut, 3)
     pos_brute = _val(obj, "Position")
     viewpos = _floats(pos_brute, 2)
-    # Sources de transform (aide officielle 2024, IMathTransform.ArrayData :
-    # rotation 3x3 = éléments 0-8, translation 9-11, échelle 12) :
-    # GetXform (vue->feuille) en priorité ; ModelToViewTransform
-    # (modèle->espace vue) + décalage Position en repli.
-    sources = []
-    if xf is not None:
-        sources.append(("GetXform", xf, (0.0, 0.0)))
+    # Candidats feuille (sources publiques : aide officielle 2024
+    # IMathTransform.ArrayData + exemple « Dimension Edge in Drawing »,
+    # overviews/forums publics des transformations de vues) :
+    # - ModelToViewTransform seul (l'exemple officiel dimensionne
+    #   directement avec ses coordonnées transformées, sans ajout) ;
+    # - ModelToViewTransform + Position (décalage du centre) ;
+    # - rotation de ModelToView avec position+échelle de GetXform
+    #   (3 doubles publics : position x/y de la vue, échelle de la vue).
+    candidats = []
     if arr is not None:
-        decal = (viewpos[0], viewpos[1]) if viewpos is not None else (0.0, 0.0)
-        sources.append(("ModelToView+Position", arr, decal))
-    if not sources and outline is not None:
+        mat_r = [[arr[0], arr[1], arr[2]], [arr[3], arr[4], arr[5]], [arr[6], arr[7], arr[8]]]
+        mat_rt = [[mat_r[0][0], mat_r[1][0], mat_r[2][0]],
+                  [mat_r[0][1], mat_r[1][1], mat_r[2][1]],
+                  [mat_r[0][2], mat_r[1][2], mat_r[2][2]]]
+        scl_arr = arr[12] if arr[12] else 1.0
+        decal_pos = (viewpos[0], viewpos[1]) if viewpos is not None else (0.0, 0.0)
+        for etiquette, mat_c in (("R", mat_r), ("Rt", mat_rt)):
+            candidats.append((f"ModelToView/{etiquette}", mat_c, (arr[9], arr[10]), scl_arr))
+            candidats.append((f"ModelToView+Position/{etiquette}", mat_c,
+                              (arr[9] + decal_pos[0], arr[10] + decal_pos[1]), scl_arr))
+            if xf3 is not None:
+                scl_xf = xf3[2] if xf3[2] else scl_arr
+                candidats.append((f"GetXformPos/{etiquette}", mat_c, (xf3[0], xf3[1]), scl_xf))
+    if not candidats and outline is not None:
         return False, ("projection non vérifiable : transform illisible "
                        f"(ModelToViewTransform -> {_decrit(mt_brut)}, ArrayData -> {_decrit(arr_brut)} ; "
                        f"GetXform -> {_decrit(xf_brut)})")
-    if outline is None and (not sources or viewpos is None):
+    if outline is None and (not candidats or viewpos is None):
         morceaux = [f"GetOutline -> {_decrit(outline_brut)}"]
         if outline_exc:
             morceaux.append(f"exception {outline_exc}")
-        if not sources:
+        if not candidats:
             morceaux.append(f"transform illisible (ArrayData -> {_decrit(arr_brut)} ; GetXform -> {_decrit(xf_brut)})")
         if viewpos is None:
             morceaux.append(f"position illisible (Position -> {_decrit(pos_brute)})")
@@ -1253,35 +1266,21 @@ def build_projection(vue, bbox_min, bbox_max):
             return (sy, sx) if swap else (sx, sy)
         return proj
 
-    def variantes(a, decal):
-        # Aide officielle : rotation 3x3 = éléments 0-8, translation
-        # 9-11, échelle 12. R (lignes) et Rt (colonnes) départagées
-        # par la vérification contour/centre.
-        mat_r = [[a[0], a[1], a[2]], [a[3], a[4], a[5]], [a[6], a[7], a[8]]]
-        mat_rt = [[mat_r[0][0], mat_r[1][0], mat_r[2][0]],
-                  [mat_r[0][1], mat_r[1][1], mat_r[2][1]],
-                  [mat_r[0][2], mat_r[1][2], mat_r[2][2]]]
-        t = (a[9] + decal[0], a[10] + decal[1])
-        scl = a[12] if a[12] else 1.0
-        return ((mat_r, t, scl, "R"), (mat_rt, t, scl, "Rt"))
-
     meilleure = None
-    for nom_source, a_src, decal_src in sources:
-        for mat, t, scl, etiquette in variantes(a_src, decal_src):
-            for swap in (False, True):
-                proj = fabrique(mat, t, scl, swap)
-                pts = [proj(c) for c in coins]
-                xs = [p[0] * 1000.0 for p in pts]
-                ys = [p[1] * 1000.0 for p in pts]
-                if outline is not None:
-                    err = (abs(min(xs) - o_min[0]) + abs(max(xs) - o_max[0])
-                           + abs(min(ys) - o_min[1]) + abs(max(ys) - o_max[1]))
-                else:
-                    err = (abs((min(xs) + max(xs)) / 2.0 - viewpos[0] * 1000.0)
-                           + abs((min(ys) + max(ys)) / 2.0 - viewpos[1] * 1000.0))
-                if meilleure is None or err < meilleure[0]:
-                    meilleure = (err, proj, mat,
-                                 f"{nom_source}/{etiquette}" + ("/swap" if swap else ""))
+    for etiquette, mat, t, scl in candidats:
+        for swap in (False, True):
+            proj = fabrique(mat, t, scl, swap)
+            pts = [proj(c) for c in coins]
+            xs = [p[0] * 1000.0 for p in pts]
+            ys = [p[1] * 1000.0 for p in pts]
+            if outline is not None:
+                err = (abs(min(xs) - o_min[0]) + abs(max(xs) - o_max[0])
+                       + abs(min(ys) - o_min[1]) + abs(max(ys) - o_max[1]))
+            else:
+                err = (abs((min(xs) + max(xs)) / 2.0 - viewpos[0] * 1000.0)
+                       + abs((min(ys) + max(ys)) / 2.0 - viewpos[1] * 1000.0))
+            if meilleure is None or err < meilleure[0]:
+                meilleure = (err, proj, mat, etiquette + ("/swap" if swap else ""))
     err, proj, mat, source_ok = meilleure
     if outline is not None:
         if err > 40.0:  # somme des 4 écarts de bornes : ~10 mm par borne

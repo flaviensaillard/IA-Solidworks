@@ -802,13 +802,13 @@ _ok_p, _det_p = dx.build_projection(
     {"obj": _ViewMT(_RawCom(_InnerMT(_ARR_MT)), outline=None), "nom": "VueX", "rang": 0},
     (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
 assert _ok_p and "centre" in _det_p, _det_p
-dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve2
-_ARR_XF = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+_ARR_MAU_T = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0, 0, 1, 0, 0, 0]
 _ok_x, _det_x = dx.build_projection(
-    {"obj": _ViewMT(_RawCom(_InnerMT(_ARR_XF)), outline=None, xform=_ARR_XF),
+    {"obj": _ViewMT(_RawCom(_InnerMT(_ARR_MAU_T)), outline=None),
      "nom": "VueX", "rang": 0},
     (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
-assert _ok_x and "GetXform" in _det_x and "centre" in _det_x, _det_x
+assert _ok_x and "GetXformPos" in _det_x and "centre" in _det_x, _det_x
+dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve2
 print("N OK §167 transform brut : diagnostic séparé, cast IMathTransform vérifié")
 
 print("OK dimxpert164")

@@ -6062,3 +6062,35 @@ La variante gagnante est journalisée (source/étiquette/écart) —
 un rejet futur nommera la meilleure candidate au lieu d'un
 écart muet. Tests : fakes alignés sur le layout documenté
 (échelle en 12), cas source GetXform ajouté. Suite 4/4 verte.
+
+### §170 — Terrain : même écart, source +Position — sémantique vue/feuille clarifiée (sources publiques)
+
+Relance après §169 : écarts centre inchangés (294,9 / 444,8 mm),
+meilleure source « ModelToView+Position/Rt » — le décalage
+Position double-compte donc probablement la translation, et
+`GetXform` ne pouvait rien donner (lu en tableau de 16 alors
+qu'il rend 3 doubles).
+
+Sources publiques lues le 2026-12-21 :
+- Aide officielle, exemple VBA « Dimension Edge in Drawing » :
+  les points modèle transformés par `ModelToViewTransform` sont
+  utilisés **tels quels** comme coordonnées de pose des cotes
+  (`AddVerticalDimension2(nXpos, ...)`), sans ajout de position.
+- Overview public des transformations (cadbooster, 2025-07-28) :
+  `IView.GetXform()` rend **3 doubles** (position x/y de la vue
+  sur la feuille + échelle de la vue) ; `GetViewXform()` rend
+  13 doubles (rotation 0-8, translation 9-11, échelle 12) —
+  mêmes valeurs que `ModelToViewTransform`, autre forme ;
+  `IView.Position` = centre de la vue, pas l'origine du modèle.
+- Forum public SOLIDWORKS (thread 244096) : le transform
+  feuille→vue se construit depuis Angle/Position/ScaleDecimal,
+  confirmant que `ModelToViewTransform` sort en coordonnées
+  feuille directement.
+
+Correctif §170 : candidats feuille = `ModelToView` seul
+(translation arr[9,10], échelle arr[12]) ; `ModelToView+Position`
+(conservé) ; rotation de `ModelToView` avec position+échelle de
+`GetXform` lu en 3 doubles. Vérification contour/centre et
+seuils inchangés ; gagnant journalisé. Test N : cas GetXformPos
+gagnant sur translation ModelToView volontairement fausse.
+Suite 4/4 verte.
