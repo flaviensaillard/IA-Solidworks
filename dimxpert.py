@@ -124,11 +124,37 @@ def _connecter_sw():
         sw = w32.dynamic.Dispatch(raw)
     except Exception:
         sw = raw
+    _flag(sw, "OpenDoc6", "GetDocuments", "GetOpenDocumentByName", "CloseDoc")
     for _ in range(10):
         if _val(sw, "RevisionNumber"):
             break
         time.sleep(0.5)
     return sw
+
+
+def _flag(obj, *noms):
+    """Marque des méthodes sur un dispatch tardif (CDispatch._FlagAsMethod)."""
+    f = getattr(obj, "_FlagAsMethod", None)
+    if not callable(f):
+        return
+    for n in noms:
+        try:
+            f(n)
+        except Exception:
+            pass
+
+
+def _byref_int():
+    """Sortie byref COM : VARIANT pythoncom (la liaison tardive rejette
+    les byref ctypes — crash terrain §155 de l'ouverture de plan)."""
+    try:
+        import pythoncom
+
+        return pythoncom.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+    except Exception:
+        import ctypes
+
+        return ctypes.byref(ctypes.c_int(0))
 
 
 def _norm_chemin(p):
@@ -144,30 +170,42 @@ def _docs_ouverts(sw):
 
 def _trouver_doc(sw, chemin):
     cible = _norm_chemin(chemin)
-    nom = Path(str(chemin)).name.lower()
-    for d, titre, ch in _docs_ouverts(sw):
+    nom = Path(_norm_chemin(chemin)).name.lower()
+    docs = _docs_ouverts(sw)
+    for d, titre, ch in docs:  # 1) chemin exact
         if ch and _norm_chemin(ch) == cible:
             return d
-        if titre and titre.lower() == nom and not ch:
+    for d, titre, ch in docs:  # 2) titre ou nom de fichier (copie ouverte ailleurs)
+        if titre and titre.lower() == nom:
             return d
+        if ch and Path(_norm_chemin(ch)).name == nom:
+            return d
+    actif = _val(sw, "ActiveDoc")  # 3) document actif
+    if actif is not None:
+        titre = _texte(_val(actif, "GetTitle"))
+        ch = _texte(_val(actif, "GetPathName"))
+        if (titre and titre.lower() == nom) or (ch and _norm_chemin(ch) == cible):
+            return actif
     return _call(sw, "GetOpenDocumentByName", str(chemin))
 
 
-def _ouvrir_doc(sw, chemin, type_doc):
-    import ctypes
-
-    for byref in (True, False):
+def _ouvrir_doc(sw, chemin, type_doc, journal=None):
+    tentatives = []
+    for forme in ("byref", "simple"):
         try:
-            if byref:
-                e1, e2 = ctypes.c_int(0), ctypes.c_int(0)
-                res = sw.OpenDoc6(str(chemin), type_doc, 1, "", ctypes.byref(e1), ctypes.byref(e2))
+            if forme == "byref":
+                res = sw.OpenDoc6(str(chemin), type_doc, 1, "", _byref_int(), _byref_int())
             else:
                 res = sw.OpenDoc6(str(chemin), type_doc, 1, "", 0, 0)
-        except Exception:
+        except Exception as exc:
+            tentatives.append(f"{forme} : {type(exc).__name__} : {exc}")
             continue
         doc = res[0] if isinstance(res, (tuple, list)) else res
         if doc is not None:
             return doc
+        tentatives.append(f"{forme} : retour None")
+    if journal is not None:
+        journal.append("[dimxpert officiel] OpenDoc6 refusé (" + " ; ".join(tentatives) + ")")
     return None
 
 
@@ -310,10 +348,7 @@ def importer_annotations_dimxpert(doc_plan, vues, journal):
 
 def _enregistrer(doc, chemin, journal):
     """Enregistre le plan (jamais le modèle). True si une voie a marché."""
-    import ctypes
-
-    e1, e2 = ctypes.c_int(0), ctypes.c_int(0)
-    res = _call(doc, "Save3", 1, ctypes.byref(e1), ctypes.byref(e2))
+    res = _call(doc, "Save3", 1, _byref_int(), _byref_int())
     if res not in (None, False):
         journal.append("[dimxpert officiel] plan enregistré (Save3).")
         return True
@@ -322,8 +357,7 @@ def _enregistrer(doc, chemin, journal):
         journal.append("[dimxpert officiel] plan enregistré (Save).")
         return True
     ext = _val(doc, "Extension")
-    e3, e4 = ctypes.c_int(0), ctypes.c_int(0)
-    res = _call(ext, "SaveAs", str(chemin), 0, 1, "", ctypes.byref(e3), ctypes.byref(e4))
+    res = _call(ext, "SaveAs", str(chemin), 0, 1, "", _byref_int(), _byref_int())
     if res not in (None, False):
         journal.append("[dimxpert officiel] plan enregistré (Extension.SaveAs).")
         return True
@@ -352,7 +386,7 @@ def main(argv=None):
     ouvert_plan = False
     if doc_plan is None:
         journal.append(f"[dimxpert officiel] plan pas ouvert : ouverture ({chemin_plan.name})...")
-        doc_plan = _ouvrir_doc(sw, chemin_plan, 2)
+        doc_plan = _ouvrir_doc(sw, chemin_plan, 2, journal)
         if doc_plan is None:
             journal.append("[dimxpert officiel] ouverture du plan impossible.")
             return 1
@@ -379,7 +413,7 @@ def main(argv=None):
         return 1
     doc_modele = ref_doc if ref_doc is not None else _trouver_doc(sw, chemin_modele)
     if doc_modele is None:
-        doc_modele = _ouvrir_doc(sw, chemin_modele, 1)
+        doc_modele = _ouvrir_doc(sw, chemin_modele, 1, journal)
         if doc_modele is None:
             journal.append("[dimxpert officiel] ouverture du modèle impossible.")
             return 1

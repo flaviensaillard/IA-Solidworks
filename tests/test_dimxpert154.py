@@ -168,4 +168,47 @@ for _vivant in ("Cotation DimXpert", "--alice-dimxpert", "Mettre à jour Alice",
     assert _vivant in _gui, f"élément conservé manquant dans l'UI : {_vivant}"
 print("F OK UI : Cotation 1/2/3 détruites ; DimXpert, Analyser, MAJ, choix IA présents")
 
+# G) §156 : document déjà ouvert retrouvé par titre malgré un chemin différent.
+class _DocFake:
+    def __init__(self, titre, chemin):
+        self._titre, self._chemin = titre, chemin
+
+    def GetTitle(self):
+        return self._titre
+
+    def GetPathName(self):
+        return self._chemin
+
+
+_doc_ouvert = _DocFake("pièce test 2.SLDDRW", "D:\\ailleurs\\pièce test 2.SLDDRW")
+_sw_fake = types.SimpleNamespace(
+    GetDocuments=lambda: [_doc_ouvert],
+    GetOpenDocumentByName=lambda p: None,
+    ActiveDoc=None,
+)
+_trouve = dx._trouver_doc(_sw_fake, "C:\\plans\\pièce test 2.SLDDRW")
+assert _trouve is _doc_ouvert, _trouve
+print("G OK doc ouvert retrouvé par titre (chemin différent)")
+
+# H) §156 : OpenDoc6 reçoit des byref et rend le document ; échec journalisé sinon.
+class _SWOpen:
+    def __init__(self, ok=True):
+        self.ok = ok
+        self.appels = []
+
+    def OpenDoc6(self, chemin, typ, opt, cfg, e1, e2):
+        self.appels.append((chemin, typ, e1, e2))
+        if not self.ok:
+            raise RuntimeError("refus simulé")
+        return _DocFake("x.SLDDRW", chemin)
+
+
+_sw2 = _SWOpen(True)
+_doc2 = dx._ouvrir_doc(_sw2, "C:\\plans\\x.SLDDRW", 2)
+assert _doc2 is not None and _sw2.appels and _sw2.appels[0][1] == 2, _sw2.appels
+_j = _JournalCap()
+assert dx._ouvrir_doc(_SWOpen(False), "C:\\plans\\x.SLDDRW", 2, _j) is None
+assert any("OpenDoc6 refusé" in l and "refus simulé" in l for l in _j.lignes), _j.lignes
+print("H OK OpenDoc6 byref + échec détaillé au journal")
+
 print("OK dimxpert154")

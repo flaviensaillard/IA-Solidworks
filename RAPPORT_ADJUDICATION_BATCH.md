@@ -5777,3 +5777,16 @@ le démarrage du worker (`time.time()` pour le délai de streaming, sans
 `time` localement, le nouveau non). Le sous-processus DimXpert avait
 été lancé mais son journal n'a pas été remonté. Correctif : import
 global + garde dans le test UI (F). Suite conservée verte (4/4).
+
+### §156 — Terrain V155 : « ouverture du plan impossible » (recherche de doc + byref ctypes)
+
+Le module ne retrouvait pas le plan ouvert (repli titre conditionné à
+un chemin vide, chemin différent entre le fichier sélectionné et le
+document ouvert) et son `OpenDoc6` passait des byref ctypes, rejetés
+par la liaison tardive pywin32. Correctif dans `dimxpert.py` :
+recherche en 3 passes (chemin exact, titre/nom de fichier normalisé,
+document actif), méthodes marquées `_FlagAsMethod`, sorties byref en
+`VARIANT pythoncom` (même patron que le backend Analyser qui
+fonctionne), tentatives d'ouverture détaillées au journal. Même
+correction pour les byref de Save3/SaveAs. Tests G/H ajoutés ; suite
+4/4 verte.
