@@ -62,7 +62,7 @@ _VUE118 = {"nom": "Vue en coupe A-A",
            "outline_mm": (225.0, 127.0, 313.0, 239.0), "vue_xform": [0, 0, 5]}
 _suppr118 = []
 _orig_suppr118 = cp._supprime_annotation
-cp._supprime_annotation = lambda m, an: (_suppr118.append(an), True)[1]
+cp._supprime_annotation = lambda m, an, *a: (_suppr118.append(an), True)[1]  # §121 : vue_nom optionnel
 try:
     # naissance hors contour, SetPosition la ramène dans la vue
     _ann118 = _Ann118(lambda sp: sp[-1][:2] + (0.0,) if sp else (0.05, 0.03, 0.0))

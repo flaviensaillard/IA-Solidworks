@@ -77,7 +77,7 @@ class _Model85:
 
 _suppr85 = []
 _orig_suppr85 = cp._supprime_annotation
-cp._supprime_annotation = lambda m, an: (_suppr85.append(an), True)[1]
+cp._supprime_annotation = lambda m, an, *a: (_suppr85.append(an), True)[1]  # §121
 try:
     _vue85 = {"nom": "V1", "objet": _View85([_Disp85(6, 0.01)])}  # Ø10 déjà sur le plan
     _m85 = _Model85([_Ann85(_Disp85(6, 0.01)),   # doublon de l'existant -> écarté

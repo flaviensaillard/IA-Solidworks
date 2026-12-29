@@ -34,7 +34,7 @@ from pathlib import Path
 # chaque journal de pose. Terrain journal-9 : trois runs §§117-118
 # ont en fait tourné l'ancien exe non reconstruit — le journal seul
 # (« [spike autodim] ») trahissait le code réellement exécuté.
-_ALICE_POSE_VERSION = "§120"
+_ALICE_POSE_VERSION = "§121"
 
 
 # ----------------------------------------------------------------------
@@ -2262,6 +2262,8 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
                 # plutôt qu'une orpheline illisible sur le plan).
                 # Position illisible = acceptée (tolérance §79 : aucune
                 # preuve qu'elle soit hors vue).
+                _clear(model)  # §121 : termine l'édition de texte d'InsertNote (SetPosition ignoré tant que la note est en cours d'édition — terrain journal-11 : lectures toujours hors contour)
+                _pause(0.25)
                 _place118 = False
                 # §120 (terrain journal-10 : SetPosition en coordonnées
                 # feuille relue HORS contour, notes retrouvées sur le
@@ -2301,7 +2303,7 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
                     if _place118:
                         break
                 if not _place118:
-                    _supprime_annotation(model, an)
+                    _supprime_annotation(model, an, _nom_vue77)
                     return False
             else:
                 an.SetPosition(float(nx), float(ny), 0.0)
@@ -2339,7 +2341,7 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
                         return False
     except Exception:
         try:
-            _supprime_annotation(model, _late(note).GetAnnotation())
+            _supprime_annotation(model, _late(note).GetAnnotation(), _nom_vue77)
         except Exception:
             pass
         return False  # §118 : placement non vérifié = pas d'orpheline sur le plan
@@ -2347,7 +2349,7 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
     return True
 
 
-def _supprime_annotation(model, an) -> bool:
+def _supprime_annotation(model, an, vue_nom=None) -> bool:  # §121 : vue_nom = vue hôte à réactiver avant sélection
     """§120 : supprime une annotation (note) — mêmes 3 stratégies que
     _supprime_dimension (§47) : 1) directe si unique sélection,
     2) IAnnotation.Select2, 3) SelectByID2 par nom (« NOTE »).
@@ -2362,6 +2364,12 @@ def _supprime_annotation(model, an) -> bool:
             return False
         ext = _late(ext)
         _flag_members(ext, "DeleteSelection2")
+        if vue_nom:  # §121 : la sélection d'une note de vue exige sa vue active (terrain journal-11 : notes refusées introuvables par Select2, retrouvées sur le plan)
+            try:
+                _active_vue(model, vue_nom, force=True)
+            except Exception:
+                pass
+            _pause(0.25)
         try:
             if (_nb_selectionnes(model) or 0) == 1 and bool(ext.DeleteSelection2(0)):
                 _clear(model)
@@ -2384,13 +2392,17 @@ def _supprime_annotation(model, an) -> bool:
             pass
         _nom120 = None
         try:
-            _nom120 = an.GetNameForSelection()
+            _an120 = _late(an)
+            _flag_members(_an120, "GetNameForSelection")
+            _nom120 = _an120.GetNameForSelection()
         except Exception:
             _nom120 = None
         if not _nom120:
             try:
                 _spec120 = _late(an).GetSpecificAnnotation()
-                _nom120 = _spec120.GetNameForSelection() if _spec120 is not None else None
+                if _spec120 is not None:
+                    _flag_members(_late(_spec120), "GetNameForSelection")
+                    _nom120 = _spec120.GetNameForSelection()
             except Exception:
                 _nom120 = None
         if not _nom120:
@@ -4361,6 +4373,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 extra += f" [{detail}]"
             extra += f" ({time.monotonic() - _t0_69:.1f} s)"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
+            # §121 (terrain journal-11 : Ø4,4 de gorge RD9 reposé sur
+            # les MÊMES génératrices que le repli chanfrein RD3 —
+            # empreintes identiques extraction-19) : les Ø de profil
+            # et replis chanfrein déjà posés rejoignent le registre
+            # §89 de session — une seconde cote Ø de profil de même
+            # valeur/vue ne sera pas reposée sur les mêmes arêtes.
+            # (Linéaires exclus : trois tronçons L5 légitimes en coupe.)
+            if str(cote.get("kind") or "") in ("diameter_profil", "chamfer") \
+                    and isinstance(cote.get("value_mm"), (int, float)):
+                _pool_existant89.append(["diam", float(cote["value_mm"]), vue["nom"]])
             if sauvegarde is not None and time.monotonic() - _last_save72[0] >= 15.0:
                 # §72/§84 : au plus une sauvegarde toutes les 15 s (le save
                 # final reste dans main) — une mort COM ultérieure ne
@@ -4813,6 +4835,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if _ok_nat79:
                     journal.append(
                         f"[posée] {cote.get('label')} dans « {vue['nom']} » [{_det_nat79}]")
+                    _pool_existant89.append(["chamfer", 0.0, vue["nom"]])  # §121 : registre de session (classe)
                     continue
                 _a_c = _unitaire(face.get("axis"))
                 u = vecteur_perpendiculaire(face.get("axis"))

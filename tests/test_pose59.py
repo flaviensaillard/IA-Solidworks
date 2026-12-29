@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN) - 1, (len(a), len(GEN), nonposees)  # §112 : -1 thread_length M4 (note) ; §113 : -1 Ø de perçage M4 non créé ; §114 : Ø10 réussi en coupe du 1er coup (plus d'artefacts +3, reste +1 chanfrein)
+assert len(a) == len(GEN) - 2, (len(a), len(GEN), nonposees)  # §112/§113 : -1 Ø M4 non créé ; §121 : -1 Ø4.4 de profil consommé par le repli chanfrein déjà posé (registre de session)
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)

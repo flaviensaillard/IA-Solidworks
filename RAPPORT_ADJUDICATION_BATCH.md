@@ -5057,3 +5057,51 @@ dans leurs vues doctrine, chanfrein soit correct soit en repli
 « à écrire à la main ». Reste connu : trait d'axe absent en
 coupe ; longueur de filetage M6 en note (SW refuse la linéaire
 sur la génératrice). Dossier « code piece test 1 » intact.
+
+---
+
+## §121 — Run §120 lu : le planner tient enfin (13 cotes, analyseur : trait d'axe seul en erreur) ; notes orphelines et Ø4,4 doublé corrigés
+
+Run terrain test2 journal-11 / extraction-19 / PNG-15 (§120
+confirmé au journal) : enfin un plan du planner — 13 cotes
+posées, zéro import, zéro spike ; l'analyseur ne réclame que
+le trait d'axe (chantier séparé) + 2 alertes doublon. Restent
+visibles sur la capture :
+
+1. **3 notes orphelines** en bas à gauche de la feuille (M4 ×1,
+   longueur M6 ×2 en double) alors que le journal dit « non
+   ajoutée / non posée » : la suppression de la note refusée
+   échouait encore — sélection sans réactivation de la vue
+   hôte et `GetNameForSelection` jamais flagué (stratégie 3
+   inatteignable), plus SetPosition tenté pendant l'édition de
+   texte ouverte par InsertNote.
+2. **Ø4,4 doublé** (RD3 repli chanfrein / RD9 Ø de gorge) :
+   empreintes d'arêtes identiques dans extraction-19
+   (génératrices internes station -10..-8, r2,2) — les deux
+   cotes se sont accrochées aux mêmes arêtes.
+3. RD5/RD7 (tronçons 5 mm) partagent aussi leurs empreintes :
+   ambiguïté de sélection entre segments de même longueur —
+   la valeur relue (5,00) ne peut pas les départager ; laissé
+   en alerte analyseur (chantier matching §85, non traité ici).
+
+Correctifs §121 (`cotation_pose.py`, tests §59/§85/§118
+alignés, `tests/test_pose121.py`, suites **41/41**, version
+§121) :
+
+- **Notes** : `_clear` avant les essais SetPosition (termine
+  l'édition InsertNote) ; `_supprime_annotation(model, an,
+  vue_nom)` réactive la vue hôte avant sélection et flagge
+  `GetNameForSelection` — les refus §118/§120 doivent enfin
+  disparaître du plan au lieu de rester en bas à gauche.
+- **Registre de session §89** : un Ø de profil ou un repli
+  chanfrein posé est inscrit au registre (classe `diam`) ;
+  un chanfrein natif inscrit sa classe. Une seconde cote Ø de
+  profil de même valeur/vue (cas RD9) est alors consommée
+  « déjà présente » au lieu d'être reposée sur les mêmes
+  arêtes. Linéaires exclus (trois tronçons L5 légitimes).
+
+Protocole : exe §121, « Repartir propre », Cotation 1 une fois.
+Attendu : notes dans leurs vues ou absentes+journalisées,
+Ø4,4 en un exemplaire, analyseur : trait d'axe seul en erreur
+(+ alerte tronçons 5 mm connue). Dossier « code piece test 1 »
+intact.
