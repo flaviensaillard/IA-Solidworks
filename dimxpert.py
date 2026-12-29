@@ -1187,16 +1187,33 @@ def _enregistrer(doc, chemin, journal):
 # Projection modèle->feuille auto-vérifiée par le contour de la vue
 # ---------------------------------------------------------------------------
 
+def _decrit(v):
+    """Description courte d'une valeur COM pour diagnostics de journal."""
+    if v is None:
+        return "None"
+    try:
+        n = len(v)
+    except Exception:
+        return type(v).__name__
+    return f"{type(v).__name__}[{n}]"
+
+
 def build_projection(vue, bbox_min, bbox_max):
     """Choisit la variante de transform dont la boîte projetée épouse
     le contour (GetOutline) ; écart > 10 mm => vue écartée, pas de pose."""
     obj = vue["obj"]
-    outline = _floats(_call(obj, "GetOutline"), 4)
-    mt = _val(obj, "ModelToViewTransform")
-    arr = _floats(_val(mt, "ArrayData"), 16) if mt is not None else None
+    outline_brut = _call(obj, "GetOutline")
+    outline = _floats(outline_brut, 4)
+    mt_brut = _val(obj, "ModelToViewTransform")
+    mt = _cast_typed(mt_brut, "IMathTransform") or mt_brut
+    arr_brut = _val(mt, "ArrayData") if mt is not None else None
+    arr = _floats(arr_brut, 16)
     pos = _floats(_call(obj, "GetXform"), 3)
-    if outline is None or arr is None:
-        return False, "projection non vérifiable : contour ou transform illisible"
+    if outline is None:
+        return False, f"projection non vérifiable : contour illisible (GetOutline -> {_decrit(outline_brut)})"
+    if arr is None:
+        return False, ("projection non vérifiable : transform illisible "
+                       f"(ModelToViewTransform -> {_decrit(mt_brut)}, ArrayData -> {_decrit(arr_brut)})")
     o_min = (outline[0] * 1000.0, outline[1] * 1000.0)
     o_max = (outline[2] * 1000.0, outline[3] * 1000.0)
     R = [[arr[0], arr[1], arr[2]], [arr[4], arr[5], arr[6]], [arr[8], arr[9], arr[10]]]
@@ -1251,6 +1268,7 @@ def sheet_point_m(vue, p_mm):
 def _vertex_point(v):
     if v is None:
         return None
+    v = _cast_typed(v, "IVertex") or v
     pts = _floats(_call(v, "GetPoint"), 3)
     if pts is None:
         pts = _floats(_val(v, "Point"), 3)
@@ -1296,7 +1314,8 @@ def harvest(vue):
                 return {"ent": ent, "point": point, "dir": direc, "ends": ends, "silh": silh}
         return None
 
-    for ent in par_type.get(1, []):
+    for ent_brute in par_type.get(1, []):
+        ent = _cast_typed(ent_brute, "IEdge") or ent_brute
         refs.append(ent)
         cur = courbe_de(ent)
         if cur is not None and _val(cur, "IsCircle"):
@@ -1313,7 +1332,8 @@ def harvest(vue):
         rec = ligne_de(ent, False)
         if rec:
             lignes.append(rec)
-    for ent in par_type.get(4, []):
+    for ent_brute in par_type.get(4, []):
+        ent = _cast_typed(ent_brute, "IEdge") or ent_brute
         refs.append(ent)
         rec = ligne_de(ent, True)
         if rec:
@@ -1324,7 +1344,8 @@ def harvest(vue):
             lignes.append({"ent": ent, "point": pt, "dir": None, "ends": None, "silh": True})
         else:
             silh_sans += 1
-    for ent in par_type.get(2, []):
+    for ent_brute in par_type.get(2, []):
+        ent = _cast_typed(ent_brute, "IVertex") or ent_brute
         refs.append(ent)
         pt = _vertex_point(ent)
         if pt is not None:

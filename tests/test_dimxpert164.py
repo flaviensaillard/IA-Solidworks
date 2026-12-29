@@ -747,4 +747,52 @@ assert [f["name"] for f in _arbre1] == ["Révolution1", "Chanfrein1"], _arbre1
 dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve_module
 print("M OK §165 enfants dispatch bruts : illisibles sans cast, lus avec (IBody2/IFace2/IFeature)")
 
+
+# ---------------------------------------------------------------------------
+# N) §167 Transform de vue brut (enfant IMathTransform sans attributs) :
+# sans cast, ArrayData illisible et le détail distingue transform vs
+# contour ; avec le module factice, la projection se vérifie.
+# ---------------------------------------------------------------------------
+
+class _InnerMT:
+    def __init__(self, arr):
+        self.ArrayData = arr
+
+
+class _ViewMT:
+    def __init__(self, mt, outline=(-0.02, -0.0075, 0.0, 0.0075)):
+        self._mt = mt
+        self._outline = outline
+
+    def GetOutline(self):
+        return list(self._outline) if self._outline is not None else None
+
+    def GetName2(self):
+        return "VueX"
+
+    @property
+    def ModelToViewTransform(self):
+        return self._mt
+
+    def GetXform(self):
+        return [0.0, 0.0, 1.0]
+
+
+_ARR_MT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0]
+_vue_mt = {"obj": _ViewMT(_RawCom(_InnerMT(_ARR_MT))), "nom": "VueX", "rang": 0}
+_sauve2 = (dx._MODULE_SW, dx._MODULE_SW_TENTE)
+dx._MODULE_SW = None
+dx._MODULE_SW_TENTE = True
+_ok_n, _det_n = dx.build_projection(_vue_mt, (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
+assert not _ok_n and "transform illisible" in _det_n, _det_n
+_ok_c, _det_c = dx.build_projection(
+    {"obj": _ViewMT(_InnerMT(_ARR_MT), outline=None), "nom": "VueX", "rang": 0},
+    (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
+assert not _ok_c and "contour illisible" in _det_c, _det_c
+dx._MODULE_SW = types.SimpleNamespace(IMathTransform=_Deleg)
+_ok_m, _det_m = dx.build_projection(_vue_mt, (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
+assert _ok_m, _det_m
+dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve2
+print("N OK §167 transform brut : diagnostic séparé, cast IMathTransform vérifié")
+
 print("OK dimxpert164")

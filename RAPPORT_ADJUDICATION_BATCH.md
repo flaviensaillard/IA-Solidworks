@@ -5983,3 +5983,32 @@ supprimés, historique git, anciens tests). Sources admises :
 aide API officielle, forums et exemples publics, procédure
 DimXpert, journaux terrain de la présente session. Test K mis à
 jour (ConeParams2 factice de 11 valeurs). Suite 4/4 verte.
+
+### §167 — Terrain : modèle lu complet, blocage à la projection
+
+Relance après §166 : le modèle se lit enfin en entier —
+« 5 cylindrique(s), 2 conique(s), 1 torique(s), 5 planaire(s),
+22 feature(s) ». Les casts d'enfants sont donc validés terrain.
+Schéma construit : 13 cotes sur 4 tronçons. Blocage suivant :
+les deux vues sont « projection non vérifiable : contour ou
+transform illisible » — arrêt propre, aucune pose.
+
+Même famille que §165/§166 : l'objet retourné par la propriété
+`ModelToViewTransform` (un `IMathTransform`) arrive en dispatch
+brut ; son `ArrayData` est illisible sans cast. Correctif :
+cast `IMathTransform` dans `build_projection` (pratique publique
+pywin32 `CastTo`, §166), et diagnostics séparés — le détail
+journalisé dira désormais si c'est le contour (`GetOutline`) ou
+le transform qui est illisible, avec le type de la valeur brute.
+Traitement préventif identique sur la récolte d'entités (étape
+suivante du journal) : entités des types 1/4 castées `IEdge`,
+type 2 et sommets castés `IVertex` — types de retour documentés
+de `GetVisibleEntities2`/`GetStartVertex` ; les comptages bruts
+déjà journalisés confirmeront. Test N : transform brut factice,
+diagnostic contour/transform séparé, cast vérifié. Suite 4/4.
+
+Point noté pour la suite (non traité) : le journal n'affiche
+qu'un seul filetage arbre, « M4x0.71 » — la désignation a capté
+un « 1 » parasite (probablement le compteur du nom de feature)
+et le cosmétique M6 n'a pas été relevé. À traiter après la
+projection, sur preuve du prochain journal.
