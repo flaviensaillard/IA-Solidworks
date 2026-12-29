@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN), (len(a), len(GEN), nonposees)  # §125 : doctrine §113 stricte restaurée — le Ø4.4 de profil se pose en vue de face (plus consommé par le repli chanfrein de coupe, §121) ; Ø M4 nu : plus créé (§112/§113, pré-vérifié) ; §123/§124 : schéma nettoie le plan en amont
+assert len(a) == len(GEN) - 1, (len(a), len(GEN), nonposees)  # §126 : -1 Ø4.4 de profil consommé (§121/§89) par le repli chanfrein posé en vue de face (§125) ; M4 : appel porté par la cote du perçage en repli texte (§126, plus de Ø nu créé-puis-supprimé) ; §123/§124 : schéma nettoie le plan en amont
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)

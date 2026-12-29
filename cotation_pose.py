@@ -2110,6 +2110,13 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all,
                            attendu_mm=attendu_mm):
                 detail_crea += " ; texte de cote posé"
+            if str(kind or "") == "thread":  # §126 (terrain journal-14 : « M Ø6x1.0 ») : la valeur d'une cote de filetage se rend SANS Ø (linéaire forcé, relecture du préfixe par l'analyseur sur le texte)
+                try:
+                    _disp_t126 = _cast(cree, "IDisplayDimension") or _late(cree)
+                    _disp_t126.DisplayAsLinear = True
+                    detail_crea += " ; filetage en linéaire forcé (pas de Ø parasite)"
+                except Exception:
+                    pass
             if _veut_diam81:
                 detail_crea += _verifie_diam_unique(cree, attendu_mm)
         elif kind in _KINDS_SANS_PREFIXE and _veut_diam81:
@@ -4511,6 +4518,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 pass
         if journaliser:
             echec(cote, raison)
+        else:  # §126 : trace par vue (journal-14 : les échecs en vue de face étaient invisibles, seul le repli coupe était journalisé)
+            journal.append(f"[essai §126] {cote.get('label')} refusée dans « {vue['nom']} » ({raison})")
         return False, detail
 
     # axe local -> dernier centre (positions) ; §107 : amorçable
@@ -4690,28 +4699,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             key=lambda _v81: (0 if _est_coupe(_v81) else 1) if _interne_d113
                             else (1 if _est_coupe(_v81) else 0))  # §113 : doctrine aussi en synthèse §81
                 if not _pose_ok and _a_profil and _vues_prof:
-                    # D'abord le Ø en un point sur l'arête circulaire
-                    # (§62 : la paire sur le même cercle d'épaulement
-                    # est refusée par SW, terrain test2 Ø15).
-                    _points_1pt62 = []
-                    for _var62 in _pts_profil:
-                        for _p62 in _var62:
-                            if _p62 not in _points_1pt62:
-                                _points_1pt62.append(_p62)
-                    for _i_v, _vue_p in enumerate(_vues_prof):
-                        if _pose_ok:
-                            break
-                        _ok_p, _det_p = pose(
-                            cote, _vue_p, [_points_1pt62[0]],
-                            variantes=[[p] for p in _points_1pt62],
-                            attendu=float(cote["value_mm"]),
-                            vertex_dabord=True,
-                            methode_forcee="AddDiameterDimension2",
-                            texte_prefix="Ø",
-                            journaliser=False)
-                        if _ok_p:
-                            _pose_ok = True
-                            break
+                    # §126 (terrain journal-14 : « Ø10 qui ne fait rien » — leader 1pt
+                    # AddDiameterDimension2 sur une génératrice) : la paire de
+                    # génératrices opposées D'ABORD (vraie cote Ø entre les deux
+                    # lignes), le 1pt en dernier recours (§62 : paire refusée sur
+                    # le même cercle d'épaulement, terrain test2 Ø15).
                     for _i_v, _vue_p in enumerate(_vues_prof):
                         if _pose_ok:
                             break
@@ -4721,10 +4713,32 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             methode_forcee=_methode_depuis_mesure(
                                 _vue_p, cote.get("measure_dir_mm")),
                             texte_prefix="Ø",
-                            journaliser=(_i_v == len(_vues_prof) - 1))
+                            journaliser=False)
                         if _ok_p:
                             _pose_ok = True
                             break
+                    if not _pose_ok:
+                        _points_1pt62 = []
+                        for _var62 in _pts_profil:
+                            for _p62 in _var62:
+                                if _p62 not in _points_1pt62:
+                                    _points_1pt62.append(_p62)
+                        for _i_v, _vue_p in enumerate(_vues_prof):
+                            if _pose_ok:
+                                break
+                            _ok_p, _det_p = pose(
+                                cote, _vue_p, [_points_1pt62[0]],
+                                variantes=[[p] for p in _points_1pt62],
+                                attendu=float(cote["value_mm"]),
+                                vertex_dabord=True,
+                                methode_forcee="AddDiameterDimension2",
+                                texte_prefix="Ø",
+                                journaliser=False)
+                            if _ok_p:
+                                _pose_ok = True
+                                break
+                        if not _pose_ok:  # §126 : échec final journalisé une fois (les refus par vue sont en [essai §126])
+                            echec(cote, "Ø en profil refusé dans toutes les vues candidates")
                 if not _pose_ok:
                     if _a_profil and not _vues_prof:
                         echec(cote, "aucune vue de profil adaptée pour le Ø en profil (§57)")
@@ -4800,7 +4814,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         ok_pose, det_pose = pose(
                             cote, vue, [pt], variantes=[[p] for p in pts_cercle],
                             attendu=rayon * 2.0,
-                            texte_all=appel_hw or _court_p or None,
+                            texte_all=appel_hw or ((_court_p + suffixe) if _court_p else None),  # §126 : profondeur portée par le texte de la cote (l'analyseur ne la lit que là)
                             appel_percage=bool(appel_hw),
                             journaliser=not _a_profil or not _vues_prof)
                 if not ok_pose and _a_profil and _vues_prof:
@@ -4843,7 +4857,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             ok_pose, det_pose = pose(
                                 cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
                                 attendu=rayon * 2.0,
-                                texte_all=_court_p or appel_hw or None,
+                                texte_all=appel_hw or ((_court_p + suffixe) if _court_p else None),  # §126 : idem (prof. dans le texte)
                                 vertex_dabord=True,
                                 methode_forcee=_methode_depuis_mesure(
                                     _vue_p, cote.get("measure_dir_mm")),
@@ -4874,9 +4888,29 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 f"[note filetage §112] « {_appel112} » dans « {_vf112.get('nom')} » "
                                 "(Ø de perçage nu supprimé, jamais coté §111)")
                         else:
-                            journal.append(
-                                f"  (Ø de perçage nu « {cote.get('label')} » suivi d'un appel "
-                                f"« {_appel112} » non ajoutée : à écrire à la main)")
+                            # §126 (terrain journal-14 : note impossible -> plus RIEN sur le plan, analyseur : M4 + profondeur manquants) :
+                            # dernier recours — l'appel complet en préfixe de la cote du Ø de perçage
+                            # (valeur dynamique conservée, jamais de Ø nu seul : le texte porte l'appel).
+                            _replie126 = False
+                            if _vf112 is not None and _pts_profil:
+                                _okf126, _detf126 = pose(
+                                    cote, _vf112, _pts_profil[0], variantes=_pts_profil,
+                                    attendu=rayon * 2.0,
+                                    texte_prefix=f"{_appel112} · Ø",
+                                    vertex_dabord=True,
+                                    methode_forcee=_methode_depuis_mesure(
+                                        _vf112, cote.get("measure_dir_mm")),
+                                    journaliser=False)
+                                if _okf126:
+                                    _replie126 = True
+                                    det_pose = (det_pose or "") + " ; texte de cote posé"
+                                    journal.append(
+                                        f"[appel filetage §126] « {_appel112} » porté par la cote du perçage "
+                                        f"dans « {_vf112.get('nom')} » (note impossible sur ce poste — repli texte)")
+                            if not _replie126:
+                                journal.append(
+                                    f"  (Ø de perçage nu « {cote.get('label')} » suivi d'un appel "
+                                    f"« {_appel112} » non ajoutée : à écrire à la main)")
                     pt = _pts_profil[0][0]
                 if not ok_pose:
                     if _a_profil and not _vues_prof:
@@ -4915,7 +4949,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 for _vue_ch113 in _vues_ch113:
                     _ok_nat79, _det_nat79 = _pose_chamfer_natif(
                         model, _vue_ch113, face, cote, bbox_min, bbox_max,
-                        deadline=_dl_holder84[0])
+                        deadline=min(_dl_holder84[0] or float("inf"), time.monotonic() + 6.0))  # §126 : plafond natif par vue — le repli Ø d'embouchure garde son budget (journal-14 : 20 s brûlées en face, repli mort à 0,0 s)
                     if _ok_nat79:
                         vue = _vue_ch113
                         break
