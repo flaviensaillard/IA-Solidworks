@@ -4580,3 +4580,61 @@ Attendu test2 : plus de Ø3,3 ; appel « M4x0,7 » avec sa
 profondeur (cote de longueur 8 en coupe ou appel HoleWizard
 ↧8) ; « M6x1 » désigné avec sa longueur 3. Reste connu :
 alerte hors-tout 20 (somme 5+15) et trait d'axe absent.
+
+---
+
+## §112 — Test2 post-§111 : sept défauts terrain corrigés
+
+Retours utilisateur sur le run post-§111 (journal-4 / extraction-12 /
+après_pose-6) : diamètre de gorge Ø4,4 non coté ; Ø4,4 de chanfrein
+d'entrée de filetage (inutile) restant ; chanfrein 0,8×45° en double ;
+perçage du taraudage M4 présent ; taraudage M4 absent ; profondeur de
+taraudage absente ; longueur de filetage M6 absente ; « 2xR1 » à tort
+(même rayon en tournage). Cause racine M4 : en coupe, l'attendu de la
+branche thread interne est le diamètre de foret (3,3) alors que le
+texte « M4x0.7 » porte le nominal 4 — la décomposition §83 échoue
+(±0,05), la cote Ø créée reste muette, et la longueur taraudée était
+tentée en vain. Les deux `thread_length` (profondeur M4, longueur M6)
+étaient refusées par SolidWorks (`AddDimension2` retour vide sur une
+même génératrice).
+
+Corrections (`cotation_pose.py`, + `tests/test_pose112.py`, suites
+32/32, `test_pose59.py` aligné) :
+
+1. **Jamais le Ø de perçage nu** : quand le texte de l'appel M4 ne
+   peut pas être posé sur la cote Ø créée (détail sans « texte de
+   cote posé »), la branche thread supprime la cote créée (holder
+   `_DERNIERE_DIM_CREE` alimenté par `_pose_dimension`) et pose
+   l'appel complet en note ancrée en coupe (« M4x0,7, prof. 8 »,
+   journal `[note filetage §112]`). La `thread_length` interne n'est
+   tentée que si le texte est posé — sinon la note porte la
+   profondeur.
+2. **Longueur M6** : repli note pour toute `thread_length` refusée
+   en linéaire après toutes variantes (journal
+   `[note longueur filetage §112]`), posée dans la première vue
+   candidate — l'info reste visible au lieu de disparaître.
+3. **Ø4,4 dédoublonné par géométrie** : en natif-seul uniquement, un
+   Ø natif égal à un Ø d'embouchure de chanfrein du planner est
+   supprimé (borné `natif_seul` : en Cotation 2 la passe « après
+   pose » re-supprimerait la gorge reposée par le planner) ; la
+   gorge de même valeur portée par un cylindre réel du planner
+   (`diameter`/`diameter_profil` sur face sans `half_angle_rad`) est
+   reposée via `_plan_gorges112` après les filetages (journal
+   `[gorge §112]`). Doublons de cotes de chanfrein natif supprimés
+   au-delà du nombre de chanfreins planner de valeur proche (garde
+   1 minimum).
+4. **« 2 X R1 » en tournage** : la passe de suppression retire le
+   multiplicateur des préfixes rayon `2 X R…` quand la pièce est
+   tournée (`type_piece == "tournage"` ou tronçons tournés), `R`
+   relu après écriture (journal `[rayon §112]`).
+
+Simulation sur l'extraction post-§111 (12 cotes, planner de
+référence) : cibles natif-seul = RD1 Ø4,4 (chanfrein), RD21
+(doublon chanfrein) + les déjà-ciblés §111 ; RD17 R1 conservé
+(préfixe nettoyé au runtime). Attendu terrain : Ø4,4 de gorge coté
+sur le cylindre, un seul chanfrein 0,8×45°, aucun Ø3,3 nu, appel
+« M4x0,7, prof. 8 » en note de coupe, longueur M6 visible (note si
+la linéaire est encore refusée), « R1 » sans multiplicateur. Hors
+scope inchangé : trait d'axe de révolution, alerte hors-tout 20 en
+directe (somme 5+15). Dossier « code piece test 1 » intact (diff
+depuis `259841f` vide).

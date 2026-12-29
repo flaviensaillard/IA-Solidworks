@@ -119,11 +119,11 @@ journal = []
 cp.poser_cotes(m, VUES, {"frame": {}, "dimensions": GEN, "source_drawing": None},
                cp._faces_par_id(SRC), *cp._bbox(SRC), journal)
 a = [(meth, v) for (_t, meth, v) in (e for e in m.events if e[0] == "ADD")]
-# §61 : la longueur du M4 interne est créée juste après sa cote Ø —
-# entrée d'affichage alignée pour le zip (non posée elle-même).
-_i_m4 = next(i for i, d in enumerate(GEN) if d['kind'] == 'thread' and d.get('interne'))
+# §112 : plus de thread_length interne quand le texte de l'appel M4
+# ne peut pas être posé sur la cote Ø (3,3 ≠ nominal 4, §83) — la
+# profondeur est portée par l'appel en note (§112). L'alignement du
+# zip redevient direct.
 GEN_AFF = list(GEN)
-GEN_AFF.insert(_i_m4 + 1, {'label': GEN[_i_m4]['label']})
 print("créations:")
 for d, aa in zip(GEN_AFF, a):
     print("  ", d.get('kind'), d.get('label'), "->", aa)
@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN) + 3, (len(a), len(GEN), nonposees)
+assert len(a) == len(GEN) + 2, (len(a), len(GEN), nonposees)  # §112 : -1 thread_length M4 (note), +3 artefacts Ø10
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
@@ -143,7 +143,7 @@ for d, aa in zip(GEN_AFF, a):
 assert par['Ø15'] and any(v == "Vue en coupe A-A" for (_mt, v) in par['Ø15']), par['Ø15']
 assert par['M6x1.0 (prof. 3)'][0][1] == "Vue de mise en plan2", par  # §72 : format 3 déc. tronquées
 assert par['M4x0.7 prof. 8'][0][1] == "Vue en coupe A-A", par
-assert par['M4x0.7 prof. 8'][1][1] == "Vue en coupe A-A", par  # longueur §61
+# §112 : pas de 2e création M4 — longueur §61 remplacée par l'appel en note quand le texte Ø est impossible.
 assert par['Ø4.4 × 45°'][0][1] == "Vue de mise en plan2", par  # §81 : Ø embouchure externe corrigé
 assert par['R1'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)
 assert par['Ø10'][0][1] == "Vue de mise en plan2", par

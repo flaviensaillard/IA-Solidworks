@@ -390,6 +390,7 @@ def _pause(secondes=0.25):
 
 _BUDGET_COTE_S = 20.0
 _NB_DLG87 = [0]  # §87 : dialogues d'appel de perçage par cote (terrain test4 : 6 dialogues brûlaient le budget en attente opérateur)  # §84 : budget temps par cote posee (anti-broyage terrain : 35 min / 2 plans)
+_DERNIERE_DIM_CREE = [None]  # §112 : derniere cote creee par _pose_dimension (suppression du Ø de perçage nu)
 
 
 def _items(x):
@@ -1930,6 +1931,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                                 if _net_c:
                                     _det_c += " ; convention maison (sans classe ni ligne foret)"
                                 _det_c += " ; texte nettoyé vérifié (§79)"
+                                _DERNIERE_DIM_CREE[0] = _dim_c  # §112
                                 return "ok", pts, _nb_c, _det_c
                         _supprime_dimension(model, _dim_c)
                         _clear(model)
@@ -2136,6 +2138,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                                 else " ; préfixe Ø NON retiré d'un rayon (à corriger à la main)")
         if _via_ent85:
             detail_crea += " ; sélection par entité de vue (§85B)"
+        _DERNIERE_DIM_CREE[0] = cree  # §112 : cote créée (Ø de perçage nu à retirer si texte impossible)
         return "ok", pts, nb, detail_crea
     # pts du journal : ceux de la derniere variante projetee, si possible
     pts_r = []
@@ -3198,7 +3201,7 @@ def _pas_filet111(cote):
     return None
 
 
-def _cibles_suppression92(plan, existantes):
+def _cibles_suppression92(plan, existantes, natif_seul=False):
     """Indices (dans `existantes`) des cotes linéaires redondantes —
     règles §92, toutes vues confondues. `existantes` =
     [[classe, valeur, vue, axe_local|None], ...] (axe §104, None =
@@ -3341,6 +3344,14 @@ def _cibles_suppression92(plan, existantes):
                 _forets111.append(round(float(_nom111) - _pas111, 3))
         elif _c111.get("interne") is False:
             _nom_ext111.append(round(float(_nom111), 3))
+    # §112 : Ø d'embouchure de chanfrein (valeur planner) — le Ø natif
+    # sur le cercle de chanfrein est défini par le chanfrein lui-même
+    # (inutile) ; doublons de cotes de chanfrein (deux faces de la
+    # même dépouille en coupe) au-delà du nombre planner.
+    _chamf112 = [round(float(_c112["value_mm"]), 3) for _c112 in _dims109
+                 if str(_c112.get("kind") or "") == "chamfer"
+                 and isinstance(_c112.get("value_mm"), (int, float))]
+    _nb_chamf112 = len(_chamf112)
     # §109 : cotes radiales LINÉAIRES en tournage — l'AutoDimension de
     # coupe les crée en positions depuis la silhouette (14, 12.5, 9.7…)
     # alors que la pièce tournée se cote en Ø. Valeurs suspectes :
@@ -3407,6 +3418,9 @@ def _cibles_suppression92(plan, existantes):
             if _valeur_dans(_v, _nom_ext111) and not _valeur_dans(_v, list(_nb_diam109)):
                 _cibles.append(_j)  # §111 : nominal extérieur remplacé par l'appel M6
                 continue
+            if natif_seul and _valeur_dans(_v, _chamf112):  # §112 borné natif-seul : en Cotation 2 le planner repose la gorge, la passe « après pose » ne doit pas la re-supprimer
+                _cibles.append(_j)  # §112 : Ø entre chanfreins d'entrée, défini par le chanfrein (inutile)
+                continue
             if _tourn109 and _rayons100 \
                     and not _valeur_dans(_v, list(_nb_diam109)) \
                     and any(abs(_v - (_O110 - 2.0 * _r110)) <= _tol_seg
@@ -3419,6 +3433,15 @@ def _cibles_suppression92(plan, existantes):
             _aut109 = max(1, sum(_n109 for _pv109, _n109 in _nb_diam109.items()
                                  if abs(_pv109 - _v) <= _tol_seg))
             if _j in _copies109[_aut109:]:
+                _cibles.append(_j)
+            continue
+        if _e[0] == "chamfer":  # §112 : doublon de chanfrein (même dépouille des 2 côtés en coupe)
+            _v = float(_e[1])
+            _copies112 = [_j2 for _j2, _e2 in enumerate(existantes)
+                          if _e2 and _e2[0] == "chamfer" and isinstance(_e2[1], (int, float))
+                          and abs(float(_e2[1]) - _v) <= _tol_seg]
+            _nb_near112 = sum(1 for _m112 in _chamf112 if abs(_m112 - _v) <= _tol_seg)
+            if _j in _copies112[max(1, _nb_near112):]:
                 _cibles.append(_j)
             continue
         if _e[0] != "lin":
@@ -3685,7 +3708,33 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
             f"lin={sorted({round(float(_v), 3) for _v in _pf103['lin']})} mm, "
             f"rayons={sorted({round(float(_v), 3) for _v in _pf103['radius']})} mm, "
             f"demi-largeurs de rainure={sorted({round(float(_v), 3) for _v in _pf103.get('slot_radii') or []})} mm")
-        for _j in _cibles_suppression92(plan, _plaines):
+        # §112 (terrain test2) : préfixe natif « 2 X R1 » en tournage —
+        # un même rayon de profil révolué ne se multiplie pas ; on
+        # retire le multiplicateur (texte relu après écriture).
+        _tourn112 = str((plan or {}).get("type_piece") or "") == "tournage" or any(
+            str(_c.get("kind") or "") == "turned_segment"
+            for _c in ((plan or {}).get("dimensions") or []) if isinstance(_c, dict))
+        if _tourn112:
+            for _o112 in _objs:
+                if _o112[0] != "radius":
+                    continue
+                try:
+                    _disp112 = _late(_o112[3])
+                    _pfx112 = str(_disp112.GetText(1) or "")
+                except Exception:
+                    continue
+                if re.match(r"^\s*2\s*[xX×]\s*R", _pfx112):
+                    try:
+                        _disp112.SetText(1, "R")
+                        _pfx112b = str(_disp112.GetText(1) or "")
+                    except Exception:
+                        _pfx112b = "?"
+                    if re.fullmatch(r"\s*R\s*", _pfx112b):
+                        journal.append(f"[rayon §112] préfixe « {_pfx112.strip()} » retiré en tournage (même rayon de profil) : R{_o112[1]:g} dans « {_o112[2]} »")
+                    else:
+                        journal.append(f"[rayon §112 impossible] préfixe « {_pfx112.strip()} » non retiré d'un R{_o112[1]:g} dans « {_o112[2]} » (à corriger à la main)")
+        _cib112 = _cibles_suppression92(plan, _plaines, natif_seul=(phase == "natif seul"))
+        for _j in _cib112:
             _o = _objs[_j]
             _clear(model)
             _pause(0.25)
@@ -4202,7 +4251,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 methode_forcee=_methode_depuis_mesure(
                                     _vue_p, cote.get("measure_dir_mm")),
                                 journaliser=(_i_v == len(_vues_prof) - 1))
-                            if ok_pose and cote.get("depth_mm"):
+                            if ok_pose and cote.get("depth_mm") and "texte de cote posé" in (det_pose or ""):  # §112 : sans texte, l'appel en note (§112 ci-dessous) porte la profondeur — pas de thread_length vouée à l'échec
                                 _pts_long = _points_longueur_thread(
                                     face, _pts_profil, float(cote["depth_mm"]),
                                     bbox_min, bbox_max, _vue_p)
@@ -4229,6 +4278,31 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 journaliser=(_i_v == len(_vues_prof) - 1))
                         if ok_pose:
                             break
+                    if ok_pose and cote.get("interne") and \
+                            "texte de cote posé" not in (det_pose or ""):
+                        # §112 (terrain test2) : le Ø de perçage nu ne se
+                        # cote jamais (§111) — son texte ne se décompose
+                        # pas autour de la valeur créée (3,3 ≠ nominal 4,
+                        # §83). On supprime la cote créée et on pose
+                        # l'appel complet en note (« M4x0,7, prof. 8 »).
+                        _appel112 = desig + suffixe.replace(" prof.", ", prof.")
+                        _vf112 = locals().get("_vue_p") or vue
+                        _pt112 = None
+                        try:
+                            _pt112 = _pts_profil[0][0] if _pts_profil else None
+                        except Exception:
+                            _pt112 = None
+                        _dim112 = _DERNIERE_DIM_CREE[0]
+                        if _dim112 is not None and _supprime_dimension(model, _dim112) and _vf112 is not None and _pt112 is not None \
+                                and _note_texte(model, _vf112, _pt112, _appel112, centre_vue=True):
+                            det_pose = (det_pose or "") + " ; texte de cote posé (note §112)"  # pas de double note au repli generique
+                            journal.append(
+                                f"[note filetage §112] « {_appel112} » dans « {_vf112.get('nom')} » "
+                                "(Ø de perçage nu supprimé, jamais coté §111)")
+                        else:
+                            journal.append(
+                                f"  (Ø de perçage nu « {cote.get('label')} » suivi d'un appel "
+                                f"« {_appel112} » non ajoutée : à écrire à la main)")
                     pt = _pts_profil[0][0]
                 if not ok_pose:
                     if _a_profil and not _vues_prof:
@@ -4238,8 +4312,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     continue
                 if ok_pose and vue is not None and pt is not None \
                         and "texte de cote posé" not in det_pose:
-                    # Repli : note separee (l'analyseur n'y lit pas la
-                    # profondeur, mais l'humain y gagne l'info §50).
+                    # Repli §112 : l'appel complet en NOTE (arête visible
+                    # avec la désignation = jamais le Ø de perçage nu).
                     texte_note = desig + suffixe.replace(" prof.", ", prof.")
                     if not _note_texte(model, vue, pt, texte_note):
                         journal.append(f"  (note filetage « {texte_note} » non ajoutée : à écrire à la main)")
@@ -4609,6 +4683,21 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         journaliser=(_i_v == len(cands) - 1))
                     if ok_v:
                         break
+                if not ok_v and kind == "thread_length":
+                    # §112 (terrain test2) : SW refuse la linéaire entre
+                    # les deux points d'une même génératrice (toutes
+                    # variantes) — l'info reste visible en note.
+                    _note112 = str(cote.get("label") or "").strip()
+                    _fait112 = False
+                    for _vue_n112 in cands:
+                        _pt_n112 = (_var_vue[0][0] if _var_vue and _var_vue[0] else None)
+                        if _pt_n112 is not None and _note112 \
+                                and _note_texte(model, _vue_n112, _pt_n112, _note112, centre_vue=True):
+                            journal.append(f"[note longueur filetage §112] « {_note112} » dans « {_vue_n112.get('nom')} » (cote linéaire refusée par SolidWorks)")
+                            _fait112 = True
+                            break
+                    if not _fait112:
+                        journal.append(f"  (longueur de filetage « {_note112} » non posée : à écrire à la main)")
 
             elif kind == "profile_note":
                 # §72 : bulle du profilé standard — note portant la
@@ -5020,6 +5109,45 @@ def _plan_filetages111(plan, faces, bbox_min, bbox_max):
             "dimensions": _sel111}
 
 
+def _plan_gorges112(plan, faces):
+    """§112 : mini-plan gorge — Ø de gorge du planner (cylindre réel)
+    dont la valeur égale un Ø d'embouchure de chanfrein (même valeur,
+    deux géométries : terrain test2 Ø4,4 = gorge ET embouchure du
+    chanfrein d'entrée du M6). Le Ø natif sur le cercle de chanfrein
+    est supprimé en natif-seul (§92 borné) ; la gorge est reposée par
+    la branche diamètre. None si aucun candidat cylindrique."""
+    _dims112 = [c for c in (plan or {}).get("dimensions") or [] if isinstance(c, dict)]
+    _mouths112 = [float(c["value_mm"]) for c in _dims112
+                  if str(c.get("kind") or "") == "chamfer"
+                  and isinstance(c.get("value_mm"), (int, float))]
+    if not _mouths112 or not faces:
+        return None
+    _sel112 = []
+    for _c112 in _dims112:
+        if str(_c112.get("kind") or "") not in ("diameter", "diameter_profil"):
+            continue
+        _v112 = _c112.get("value_mm")
+        if not isinstance(_v112, (int, float)):
+            continue
+        if not any(abs(float(_v112) - _m) <= 0.05 for _m in _mouths112):
+            continue
+        _okc112 = False
+        for _fid112 in (_c112.get("entities") or []):
+            _f112 = faces.get(_fid112)
+            if _f112 is not None and isinstance(_f112.get("diameter_mm"), (int, float)) \
+                    and abs(float(_f112["diameter_mm"]) - float(_v112)) <= 0.05 \
+                    and not _f112.get("half_angle_rad"):
+                _okc112 = True
+                break
+        if _okc112:
+            _sel112.append(dict(_c112))
+    if not _sel112:
+        return None
+    return {"type_piece": (plan or {}).get("type_piece"),
+            "frame": (plan or {}).get("frame") or {},
+            "dimensions": _sel112}
+
+
 def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
                   bbox_max=None, sauvegarde=None) -> int:
     """§99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
@@ -5039,6 +5167,10 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
     nominal extérieur (Ø6 du M6) natifs sont supprimés (§92 étendu)
     et REMPLACÉS par les appels du planner (M4x0,7 + profondeur,
     M6x1) via le mini-plan filetages, sans import Model Items.
+    §112 (terrain test2) : le Ø natif sur le cercle de chanfrein
+    d'entrée (valeur = Ø d'embouchure du planner, inutile) est
+    supprimé et la gorge de même valeur, si le planner la porte sur
+    un cylindre réel, est reposée (mini-plan gorge).
     """
     _spike_autodim88(model, vues, journal)
     _n = _supprime_redondantes92(model, vues, plan, journal, "natif seul")
@@ -5054,6 +5186,12 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
     if _mini111:
         journal.append("[filetages §111] remplacement du foret/nominal natifs par les appels de filetage du planner (M4/M6, profondeurs)")
         poser_cotes(model, vues, _mini111, faces, bbox_min, bbox_max, journal,
+                    sauvegarde=sauvegarde, spike_autodim=False,
+                    importer_model_items=False)  # §106 : aucun import en natif-seul
+    _gorge112 = _plan_gorges112(plan, faces)
+    if _gorge112:
+        journal.append("[gorge §112] Ø de gorge reposé (le Ø natif de même valeur était sur le cercle de chanfrein d'entrée, défini par le chanfrein lui-même)")
+        poser_cotes(model, vues, _gorge112, faces, bbox_min, bbox_max, journal,
                     sauvegarde=sauvegarde, spike_autodim=False,
                     importer_model_items=False)  # §106 : aucun import en natif-seul
     return _n
