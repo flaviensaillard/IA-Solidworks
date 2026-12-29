@@ -1619,4 +1619,63 @@ _cands187b = list(dx._cands_axial(_spec187, _FACE6, [_vuec187],
 assert any(c["ents"] == [_eT1, _eT2] for c in _cands187b), _cands187b
 print("AB2 OK §187 axial : lignes transverses de coupe toujours appuis valides")
 
+# ---------------------------------------------------------------------------
+# AC) §188 Choix utilisateur : la coupe ne reçoit que l'exclusif
+# coupe (taraudage interne) ; M4 appuyée sur la représentation
+# cosmétique du taraudage (Ø majeur nominal) plutôt que le foret.
+# ---------------------------------------------------------------------------
+_m = FakeModel()
+_m.val_m = 0.006
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, 0.0, -3.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e2, (-4.0, 0.0, 3.0), (1.0, 0.0, 0.0), silh=False)]}}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, {"kind": "diameter_profil", "value_mm": 6.0, "axis": "X",
+                             "label": "Ø6", "entities": ["cyl_0001"]}, _FACE6, [_vue], _geoms, _j)
+assert not _ok and _vue["obj"].dims == [] and _m.created == [], (_j.lignes, _m.created)
+assert any("non posée" in l for l in _j.lignes), _j.lignes
+print("AC1 OK §188 vue : Ø externe jamais posé en coupe (non posée journalisée)")
+
+_e_arc = object()
+_vuep188 = {"obj": FakeView("VueP188"), "nom": "VueP188", "dir": (0.0, 0.0, -1.0),
+            "rang": 0, "coupe": False}
+_gp188 = {"cercles": [], "sommets": [],
+          "lignes": [_ligne(_e_arc, (-20.0, 6.5, 0.0), (-0.7071, 0.7071, 0.0),
+                            ends=((-20.0, 6.5, 0.0), (-19.0, 7.5, 0.0)), silh=True)]}
+_cands188 = list(dx._cands_rayon([_vuep188], {id(_vuep188): _gp188}, 1.0))
+assert _cands188 and _cands188[0]["tag"] == "rayon-arc" \
+    and _cands188[0]["ents"] == [_e_arc], _cands188
+print("AC2 OK §188 rayon : arc de silhouette R1 candidat en vue principale")
+
+_ec1, _ec2, _ed1, _ed2 = object(), object(), object(), object()
+_m = FakeModel()
+_m.val_m = 0.004
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [
+                         _ligne(_ec1, (-10.0, 2.0, 0.0), (1.0, 0.0, 0.0),
+                                ends=((-10.0, 2.0, 0.0), (-18.0, 2.0, 0.0)), silh=False),
+                         _ligne(_ed1, (-10.0, 1.65, 0.0), (1.0, 0.0, 0.0),
+                                ends=((-10.0, 1.65, 0.0), (-21.5, 1.65, 0.0)), silh=False),
+                         _ligne(_ec2, (-10.0, -2.0, 0.0), (1.0, 0.0, 0.0),
+                                ends=((-10.0, -2.0, 0.0), (-18.0, -2.0, 0.0)), silh=False),
+                         _ligne(_ed2, (-10.0, -1.65, 0.0), (1.0, 0.0, 0.0),
+                                ends=((-10.0, -1.65, 0.0), (-21.5, -1.65, 0.0)), silh=False)]}}
+_j = JournalCap()
+_spec188 = {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
+            "drill_diameter_mm": 3.3, "designation": "M4x0.7",
+            "label": "M4x0.7", "interne": True, "axis": "X",
+            "entities": ["cyl_drill"]}
+_face188 = dict(_FACE6, diameter_mm=3.3, face_id="cyl_drill")
+_csc188 = dx._cands_thread_cosmetic(_spec188, _face188, [_vue], _geoms)
+assert len(_csc188) == 1 and _csc188[0]["ents"] == [_ec1, _ec2] \
+    and _csc188[0]["attendu"] == 4.0, _csc188
+_ok, _vo = dx.pose_spec(_m, _spec188, _face188, [_vue], _geoms, _j)
+assert _ok and _vo is _vue, _j.lignes
+assert _vue["obj"].sel == [(_ec1, False), (_ec2, True)], _vue["obj"].sel
+assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7" or \
+    _vue["obj"].dims[-1].textes.get(1) == "M4x0.7", _vue["obj"].dims[-1].textes
+print("AC3 OK §188 taraudage : lignes cosmétiques Ø nominal retenues avant le foret")
+
 print("OK dimxpert164")

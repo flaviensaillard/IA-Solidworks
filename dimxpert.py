@@ -2153,6 +2153,25 @@ def _lignes_axiales(g, axe):
     return [L for L in g["lignes"] if L.get("dir") is not None and abs(_dot(L["dir"], axe)) > 0.998]
 
 
+def _paire_ok(li, lj, orig, axe, diam):
+    """Vraie paire diamétrale (§184) : chaque génératrice à Ø/2 de
+    l'axe, offsets opposés, recouvrement axial si bornées."""
+    if abs(_dist_pt_axe(li["point"], orig, axe) - diam / 2.0) > TOL_ENT:
+        return False
+    if abs(_dist_pt_axe(lj["point"], orig, axe) - diam / 2.0) > TOL_ENT:
+        return False
+    oi = _sub(li["point"], _foot_on_axis(li["point"], orig, axe))
+    oj = _sub(lj["point"], _foot_on_axis(lj["point"], orig, axe))
+    if _dot(oi, oj) >= 0:
+        return False
+    if li.get("ends") and lj.get("ends"):
+        si = [_station(e, axe) for e in li["ends"]]
+        sj = [_station(e, axe) for e in lj["ends"]]
+        if min(max(si), max(sj)) - max(min(si), min(sj)) < -TOL_ENT:
+            return False
+    return abs(_dist_pt_axe(lj["point"], li["point"], axe) - diam) <= TOL_ENT
+
+
 def _cands_diametre(spec, face, vues, geoms, valeur, mode, diag=None):
     """Paliers de fiabilité décroissante, toutes vues confondues :
     1. cercle face-on -> vraie cote diamètre (AddDiameterDimension2) ;
@@ -2197,28 +2216,9 @@ def _cands_diametre(spec, face, vues, geoms, valeur, mode, diag=None):
         for i in range(len(la)):
             for j in range(i + 1, len(la)):
                 # §184 Terrain : la distance entre les deux lignes ne
-                # suffit pas. En coupe, la paroi haute du Ø10 (r=5) et
-                # celle du foret M4 (r=1,65) sont distantes de 3,35 :
-                # à 0,05 près du Ø3,3 visé, cette fausse paire a créé
-                # la cote M4 entre les deux cylindres (mesurée 3,35).
-                # Une paire diamétrale : chaque génératrice à Ø/2 de
-                # l'axe, côtés opposés, et recouvrement axial quand
-                # les deux segments sont bornés (même tronçon, pas
-                # deux faces de même Ø en stations disjointes).
-                if abs(_dist_pt_axe(la[i]["point"], orig, axe) - diam / 2.0) > TOL_ENT:
-                    continue
-                if abs(_dist_pt_axe(la[j]["point"], orig, axe) - diam / 2.0) > TOL_ENT:
-                    continue
-                oi = _sub(la[i]["point"], _foot_on_axis(la[i]["point"], orig, axe))
-                oj = _sub(la[j]["point"], _foot_on_axis(la[j]["point"], orig, axe))
-                if _dot(oi, oj) >= 0:
-                    continue
-                if la[i].get("ends") and la[j].get("ends"):
-                    si = [_station(e, axe) for e in la[i]["ends"]]
-                    sj = [_station(e, axe) for e in la[j]["ends"]]
-                    if min(max(si), max(sj)) - max(min(si), min(sj)) < -TOL_ENT:
-                        continue
-                if abs(_dist_pt_axe(la[j]["point"], la[i]["point"], axe) - diam) <= TOL_ENT:
+                # suffit pas ((Ø10-Ø3,3)/2 = 3,35 a couplé deux
+                # cylindres) — vraie paire exigée par _paire_ok.
+                if _paire_ok(la[i], la[j], orig, axe, diam):
                     tiers["paire"].append({"tag": "paire", "vue": vue,
                                            "ents": [la[i]["ent"], la[j]["ent"]],
                                            "silh": [bool(la[i].get("silh")), bool(la[j].get("silh"))],
@@ -2272,6 +2272,58 @@ def _cands_rayon(vues, geoms, valeur, interne=False):
         for C in arcs:
             yield {"tag": "rayon", "vue": vue, "ents": [C["ent"]],
                    "silh": [bool(C.get("silh"))], "reps": [C["centre"]], "mode": "rayon"}
+        # §188 (vue principale d'abord) : l'arc de silhouette du
+        # congé (quart de cercle cylindre<->face : corde = R*√2)
+        # récolté comme ligne à extrémités ; la valeur relue de
+        # AddRadialDimension2 fait foi (arc réel) ou rejette.
+        for L in g["lignes"]:
+            if not L.get("silh") or not L.get("ends"):
+                continue
+            d = _sub(L["ends"][1], L["ends"][0])
+            if abs(math.sqrt(_dot(d, d)) - float(valeur) * math.sqrt(2.0)) > TOL_ENT:
+                continue
+            mid = tuple((L["ends"][0][k] + L["ends"][1][k]) / 2.0 for k in range(3))
+            yield {"tag": "rayon-arc", "vue": vue, "ents": [L["ent"]],
+                   "silh": [True], "reps": [mid], "mode": "rayon"}
+
+
+def _coupe_autorisee(spec):
+    """§188 (choix utilisateur) : la vue en coupe ne reçoit que ce
+    qui n'y est visible qu'en coupe — taraudage interne (parois du
+    trou) ; le rayon de congé garde l'arc de section en repli
+    après tentative en vue principale (palier rayon-arc)."""
+    return bool(spec.get("interne")) or str(spec.get("kind") or "") == "radius"
+
+
+def _cands_thread_cosmetic(spec, face, vues, geoms):
+    """Taraudage interne appuyé sur la représentation cosmétique
+    (aide officielle 2024 : sur un trou, le cosmétique représente
+    le Ø MAJEUR du filetage ; on cote les côtés linéaires de la
+    représentation en plan). Paires de génératrices cosmétiques à
+    r = nominal/2, valeur attendue = nominal (le littéral
+    remplace ensuite le numéro), repli sur le foret ensuite."""
+    nominal = _nombre(spec.get("nominal_mm")) or _nombre(spec.get("value_mm"))
+    if not nominal:
+        return []
+    axe = _axis_of(spec, face)
+    orig = _origin_of(face)
+    out = []
+    for vue in _view_order(vues, True, axe):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        la = _lignes_axiales(g, axe)
+        for i in range(len(la)):
+            for j in range(i + 1, len(la)):
+                if not _paire_ok(la[i], la[j], orig, axe, float(nominal)):
+                    continue
+                out.append({"tag": "cosmetique", "vue": vue,
+                            "ents": [la[i]["ent"], la[j]["ent"]],
+                            "silh": [bool(la[i].get("silh")), bool(la[j].get("silh"))],
+                            "reps": [_foot_on_axis(la[i]["point"], orig, axe),
+                                     _foot_on_axis(la[j]["point"], orig, axe)],
+                            "mode": "lineaire_radial", "attendu": float(nominal)})
+    return out
 
 
 def _items_station(g, axe):
@@ -2451,6 +2503,8 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         return _dist_pt_axe(L["point"], orig, axe)
     s0c, s1c = _intervalle_axial(face, axe)
     for vue in _view_order(vues, bool(spec.get("interne")), axe):
+        if vue.get("coupe") and not spec.get("interne"):
+            continue  # §188 : chanfrein externe en vue principale
         g = geoms.get(id(vue))
         if not g or cos_h is None:
             continue
@@ -2560,8 +2614,12 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             valeur = float(_dia_face)
         elif spec.get("nominal_mm"):
             valeur = float(spec["nominal_mm"])
-        cands = _cands_diametre(spec, face, vues, geoms, valeur, "lineaire_radial",
-                                diag=_diag_c)
+        # §188 : d'abord la représentation cosmétique du taraudage
+        # (Ø majeur nominal), repli ensuite sur le foret Ø3,3.
+        cands = _cands_thread_cosmetic(spec, face, vues, geoms) \
+            if spec.get("interne") else []
+        cands += list(_cands_diametre(spec, face, vues, geoms, valeur,
+                                      "lineaire_radial", diag=_diag_c))
         attendu_defaut = float(valeur)
     elif kind == "diameter_profil" or (kind == "overall" and "Ø" in str(spec.get("label") or "")):
         cands = _cands_diametre(spec, face, vues, geoms, valeur, "diametre",
@@ -2579,6 +2637,10 @@ def pose_spec(model, spec, face, vues, geoms, journal):
 
     essais = 0
     for cand in cands:
+        # §188 : hors coupe sauf fonction exclusive à la coupe
+        # (les candidats coupe sont sautés sans consommer d'essai).
+        if cand["vue"].get("coupe") and not _coupe_autorisee(spec):
+            continue
         if essais >= 8:
             break
         essais += 1
@@ -2665,6 +2727,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
         ordre.insert(0, vue_pref)
     ext = _val(model, "Extension")
     for vue in ordre:
+        if vue.get("coupe"):
+            continue  # §188 : filetage externe en vue principale
         mat = vue.get("mat")
         if mat is None:
             continue

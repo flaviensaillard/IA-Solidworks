@@ -6581,3 +6581,37 @@ Correctif §187 :
   aussi l'Extension du document dynamique.
 - Détail des suppressions journalisé jusqu'à 1500 car.
 Tests AB1-AB2. Suite 4/4 verte.
+
+### §188 — Choix utilisateur : coupe réservée à l'exclusif-coupe ; taraudage sur sa représentation cosmétique
+
+Journal post-§185 (13/13 enregistré — la dégradation du
+natif au repli jambe fonctionne) mais deux cotes en coupe
+hors exclusif : Ø6 (visible en principale) et le M4
+accroché aux parois du foret Ø3,3. Choix utilisateur : la
+vue en coupe ne reçoit que ce qui n'y est visible qu'en
+coupe. Recherche taraudage (aide officielle 2024) : oui,
+c'est le même mécanisme que le filetage externe — le
+cosmétique d'un trou taraudé (Hole Wizard) est une
+sous-feature absorbée CosmeticThread sous le HoleWzd ; sur
+un trou il représente le Ø MAJEUR du filetage (4,0 pour
+M4) et peut porter un callout en plan ; en plan on cote
+les côtés linéaires de la représentation cosmétique.
+
+Correctif §188 :
+- Politique de vues (`_coupe_autorisee`) : candidats en
+  coupe sautés (sans consommer d'essai) sauf taraudage
+  interne et rayon (repli arc de section) — Ø externes,
+  longueurs, chanfrein (natif et repli), longueur filetée
+  externe : vue principale ou non posée journalisée.
+- Rayon : candidat « rayon-arc » sur l'arc de silhouette
+  du congé en principale (corde R√2), avant l'arc de
+  section en coupe ; valeur relue fait foi.
+- Taraudage interne : candidats « cosmetique » d'abord —
+  paires de lignes cosmétiques à r = Ø nominal/2 (Ø majeur
+  4,0, côtés opposés, recouvrement), valeur attendue =
+  nominal puis littéral M4x0.7 ; repli sur la paire du
+  foret Ø3,3 si la représentation n'est pas récoltée.
+  Le garde-fou _paire_ok (§184) est factorisé et partagé.
+Tests AC1-AC3. Suite 4/4 verte. (Ce run reste au §185 :
+l'arbre y est encore tronqué, le §186 s'y appliquera au
+rebuild §188.)
