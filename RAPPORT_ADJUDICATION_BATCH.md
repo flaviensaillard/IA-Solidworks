@@ -6410,3 +6410,23 @@ Correctif §181 :
   §173), puis VARIANT, sur Extension typée puis dynamique ;
   détail journal tronqué à 600 caractères.
 Tests V1-V2. Suite 4/4 verte.
+
+### §182 — Terrain : M4x0.7 posée ! Chanfrein natif : réponse tuple de l'Extension à dépaqueter
+
+Journal post-§181 : **M4x0.7 posée** en coupe (3,35 relue,
+littéral direct vérifié au préfixe) — le littéral était bien
+posé, seule la relecture était au mauvais index. Reste le
+chanfrein natif : sélection OK en vue principale, mais
+`AddSpecificDimension` via l'Extension typée rend `tuple[2]`
+(sortie byref pywin32) ; la valeur lue sur le tuple vaut None,
+la suppression sur le tuple échoue, PoseAbort stoppe le run
+avant l'embouchure Ø4,4 et R1 (pourtant prouvées au §177).
+
+Correctif §182 : `_flex_dim` dépaquete les retours tuple
+des méthodes typées (premier élément exposant
+`GetDimension2`) — appliqué à `AddSpecificDimension` et aux
+créations de cotes de `create_dim` par sécurité. Si la cote
+native dépaquetée a une valeur/texte non conformes, sa
+suppression (désormais identifiée par nom, source cast
+lisible terrain) puis le repli jambe éprouvé prennent le relais.
+Tests W1-W2. Suite 4/4 verte.

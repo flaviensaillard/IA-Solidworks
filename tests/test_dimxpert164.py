@@ -1313,4 +1313,45 @@ assert _ok_del and _vue["obj"].dims == [], (_det_del, _vue["obj"].dims)
 assert "Select3(None)" in _det_del, _det_del
 print("V2 OK §181 delete : Select3 sans SelectData sélectionne l'annotation")
 
+# ---------------------------------------------------------------------------
+# W) §182 Terrain : M4x0.7 posée (littéral relu au préfixe) ; chanfrein
+# natif via Extension rend tuple[2] (sorties byref pywin32).
+# ---------------------------------------------------------------------------
+_dim_w = FakeDim(0.0008)
+assert dx._flex_dim((_dim_w, 0)) is _dim_w
+assert dx._flex_dim((0, _dim_w)) is _dim_w
+assert dx._flex_dim(_dim_w) is _dim_w
+assert dx._flex_dim(None) is None
+print("W1 OK §182 _flex_dim : tuple typé dépaqueté sur la cote")
+
+_m = FakeModel()
+_eg, _el = object(), object()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [
+                         _ligne(_eg, (0.0, 2.2, 0.0), (-0.7071, 0.7071, 0.0),
+                                ends=((0.0, 2.2, 0.0), (-0.8, 3.0, 0.0)), silh=False),
+                         _ligne(_el, (-4.0, 3.0, 0.0), (-1.0, 0.0, 0.0),
+                                ends=((-0.8, 3.0, 0.0), (-8.0, 3.0, 0.0)), silh=False)]}}
+_m.specific_dim = FakeDim(0.0008, textes={0: "0,8 × 45°"}, name="DNAT2")
+_m.specific_dim.model = _m
+
+
+def _specific_tuple(x, y, z, typ, err):
+    _m.specific_calls.append((x, y, typ))
+    d = _m.specific_dim
+    if d is not None and _m.current is not None:
+        _m.current.dims.append(d)
+        _m.selected_dim = d
+        _m.nb = 1
+    return (d, 0)
+
+
+_m.Extension.AddSpecificDimension = _specific_tuple
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, _spec_ch, _face_cone, [_vue], _geoms, _j)
+assert _ok and _vo is _vue, _j.lignes
+assert any("chanfrein natif posé" in l for l in _j.lignes), _j.lignes
+print("W2 OK §182 chanfrein natif : réponse tuple de l'Extension dépaquetée, cote posée")
+
 print("OK dimxpert164")

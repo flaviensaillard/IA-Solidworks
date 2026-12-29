@@ -1708,6 +1708,21 @@ def _select_ent(vue, ent, append, model=None):
     return False
 
 
+def _flex_dim(res):
+    """Retour typé pywin32 en tuple (objet + sorties byref) -> la cote.
+
+    Terrain §181 : AddSpecificDimension via l'Extension typée rend
+    tuple[2] ; la cote est l'élément qui expose GetDimension2."""
+    if isinstance(res, (list, tuple)):
+        for el in res:
+            if el is not None and _call(el, "GetDimension2", 0) is not None:
+                return el
+        for el in res:
+            if el is not None:
+                return el
+    return res
+
+
 def _dim_value(res):
     if res is None:
         return None
@@ -1881,9 +1896,9 @@ def create_dim(model, vue, ents, reps, mode):
         fn = "AddRadialDimension2"
     else:
         fn = _linear_fn(model, vue, reps)
-    res = _call(model, fn, pt[0], pt[1], 0.0)
+    res = _flex_dim(_call(model, fn, pt[0], pt[1], 0.0))
     if res is None:
-        res = _call(model, "AddDimension2", pt[0], pt[1], 0.0)
+        res = _flex_dim(_call(model, "AddDimension2", pt[0], pt[1], 0.0))
         fn = "AddDimension2(repli)"
     if res is None:
         return (False, f"{fn} a rendu None", None, None)
@@ -2346,10 +2361,11 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             continue
         # AddSpecificDimension appartient à IModelDocExtension (aide
         # officielle), pas à IModelDoc2 : Extension d'abord.
-        res = _call(_val(model, "Extension"), "AddSpecificDimension",
-                    pt[0], pt[1], 0.0, 10, 0)
+        res = _flex_dim(_call(_val(model, "Extension"), "AddSpecificDimension",
+                              pt[0], pt[1], 0.0, 10, 0))
         if res is None:
-            res = _call(model, "AddSpecificDimension", pt[0], pt[1], 0.0, 10, 0)
+            res = _flex_dim(_call(model, "AddSpecificDimension",
+                                  pt[0], pt[1], 0.0, 10, 0))
         if res is None:
             refus.append(f"{vue.get('nom')}[natif]: AddSpecificDimension a rendu None")
             journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
