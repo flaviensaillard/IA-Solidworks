@@ -5372,3 +5372,35 @@ intact.
 **Correctifs §143.** (1) `_select_entite_objet85` réécrit en échelle constatée par compteur : entité brute `Select4(seldata)` → cast `ISilhouetteEdge` `Select2` → `Select` → `Select4` → `IView.SelectEntity` → replis sans data. (2) `cosmetic_diameter_mm` propagé de l'arbre au plan (`cotation_plan`, deux blocs §136) ; **rayon cosmétique en tête** des variantes de `_points_longueur_thread139` (repli formule mineur ISO `d − 1,08253·pas` si absent) → le picking historique (vertex d'abord) vise les extrémités des lignes cosmétiques dessinées (face x=0 → fin x=−3) ; la relecture ±0,05 mm garde la justesse, repli note sinon.
 
 **Vérifications.** `test_pose141` G (silhouette sélectionnée via Select2 quand Select4 est muet) et H (rayon cosmétique 2,4455 en tête, puis foret 1,65, puis nominal 3,0). Suite **57/57**.
+
+
+## §144 — garde cosmétique, cascade création, paires filetées en tête (V144)
+
+Run V143 (« ça marche pas ») : silhouettes enfin sélectionnées en face (R1, Ø10 par
+le moteur entités), placement lisible — mais M6 refusé en face à la création
+(angulaire `Type2=3` ×3), « 3 » toujours en note, et **valeurs sources fausses**
+découvertes : le plan V143 porte `cosmetic_diameter_mm` = 3,0 (M6) / 8,0 (M4),
+c'est-à-dire les **profondeurs**, l'extraction écrivant `Diameter_mm` =
+`BlindDepth_mm`/`ThreadDepth_mm` dans les paramètres des `CosmeticThread`
+(src-5 : M6 `{Diameter 3.0, BlindDepth 3.0}`, M4 `{Diameter 8.0, BlindDepth 8.0}`).
+
+- `arbre_modele._cosmetique_sain` : un Ø cosmétique égal à la profondeur et
+  différent du nominal est écarté (M6 3,0 ✗, M4 8,0 ✗ ; le repli formule du
+  mineur ISO — nominal − 1,08253·pas — prend le relais : M6 Ø4,891, M4 Ø3,3).
+- `cotation_plan` : le dict `thread_length` propage désormais
+  `pitch_mm`/`cosmetic_diameter_mm`/`nominal_mm` (absents au V143).
+- `_cree_dimension` : une dimension angulaire écartée (`Type2=3`) est supprimée
+  et la méthode **suivante** est essayée (avant : abandon immédiat — cause des
+  3 refus M6 en face au V143) ; la cascade forcée gagne l'orientation opposée.
+- `_essai_entites141` : entité unique (cercle) → `AddDiameterDimension2`/
+  `AddRadialDimension2` forcés au lieu du H/V du plan qui créait l'angulaire ;
+  pied de projection sur les droites sans extrémités (le point des params est
+  arbitraire le long de la droite — « Ø15 en haut de coupe » du V143).
+- Branche `thread_length` : paires au rayon cosmétique représenté **en tête**
+  des variantes (V143 : le budget face était brûlé sur les paires « inset » au
+  rayon nominal avant d'atteindre les variantes cosmétiques, fausses de toute
+  façon).
+
+Tests I/J/K livrés (garde, cascade, diamètre forcé). Run terrain attendu :
+M6 posé **en face** par le moteur entités ; « 3 » en cote linéaire réelle
+relue 3,00 ; Ø15 coupé ancré au droit de la pièce.

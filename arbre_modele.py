@@ -67,6 +67,19 @@ def parse_designation(texte):
     }
 
 
+def _cosmetique_sain(v, depth, nominal):
+    """§144 : le Diameter_mm lu sur les paramètres de définition d'un filetage
+    cosmétique vaut en fait la profondeur aveugle (terrain V143 : M6 3,0 =
+    profondeur, M4 8,0 = profondeur — l'extraction lit la mauvaise propriété).
+    Écarter cette valeur fausse ; le repli formule du mineur ISO prend le
+    relais à la pose. Un Ø cosmétique interne crédible vaut le nominal."""
+    if v is None:
+        return None
+    if depth is not None and abs(v - depth) <= 0.01 and (nominal is None or abs(v - nominal) > 0.05):
+        return None
+    return v
+
+
 def _params(frec):
     return frec.get("params") or {}
 
@@ -113,7 +126,7 @@ def _thread_cosmetic(frec, parent_name):
         "drill_diameter_mm": None,
         "drill_depth_mm": None,
         "drill_point_deg": None,
-        "cosmetic_diameter_mm": diam_cos,
+        "cosmetic_diameter_mm": _cosmetique_sain(diam_cos, depth, nominal),
         "callout_raw": str(callout) if callout else None,
         "feature_name": frec.get("name") or parent_name or "?",
         "parent_feature_name": parent_name,
@@ -177,7 +190,7 @@ def _thread_wizard(frec):
         "drill_diameter_mm": drill_diam,
         "drill_depth_mm": drill_depth,
         "drill_point_deg": drill_point,
-        "cosmetic_diameter_mm": _num(_params(sub_cos).get("Diameter_mm")) if sub_cos else None,
+        "cosmetic_diameter_mm": _cosmetique_sain(_num(_params(sub_cos).get("Diameter_mm")), depth, des.get("nominal_mm")) if sub_cos else None,
         "callout_raw": str(callout) if callout else None,
         "feature_name": frec.get("name") or "?",
         "parent_feature_name": frec.get("name"),

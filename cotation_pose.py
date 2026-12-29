@@ -973,7 +973,11 @@ def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
         # (§56) : une cote linéaire horizontale/verticale explicite, jamais
         # l'angulaire que AddDimension2 choisit entre deux arêtes
         # perpendiculaires (terrain §55 : 1570,80 mm = 90 degrés).
-        methodes = [methode_forcee, "AddDimension2"]
+        if methode_forcee in ("AddHorizontalDimension2", "AddVerticalDimension2"):  # §144 : l'autre orientation en 2e essai (angulaire écartée puis relancée, V143 M6 face)
+            _autre144 = "AddVerticalDimension2" if methode_forcee == "AddHorizontalDimension2" else "AddHorizontalDimension2"
+            methodes = [methode_forcee, _autre144, "AddDimension2"]
+        else:
+            methodes = [methode_forcee, "AddDimension2"]
     elif len(pts) == 1:
         if kind in ("diameter", "thread"):
             methodes = ["AddDiameterDimension2", "AddDimension2"]
@@ -985,11 +989,11 @@ def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
         dx = pts[-1][0] - pts[0][0]
         dy = pts[-1][1] - pts[0][1]
         if abs(dy) <= 1e-7 + 0.01 * abs(dx):
-            methodes = ["AddHorizontalDimension2", "AddDimension2"]
+            methodes = ["AddHorizontalDimension2", "AddVerticalDimension2", "AddDimension2"]  # §144 : cascade orientations (angulaire écartée, jamais laissée)
         elif abs(dx) <= 1e-7 + 0.01 * abs(dy):
-            methodes = ["AddVerticalDimension2", "AddDimension2"]
+            methodes = ["AddVerticalDimension2", "AddHorizontalDimension2", "AddDimension2"]
         else:
-            methodes = ["AddDimension2"]
+            methodes = ["AddHorizontalDimension2", "AddVerticalDimension2", "AddDimension2"]
     model = _late(model)  # creation en liaison tardive (meme raison que _selectionne)
     # retourne (ok, detail, valeur_relue_mm, objet_cree)
     dernier = ""
@@ -1027,7 +1031,8 @@ def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
                     _supprime_dimension(model, res)
                 except Exception:
                     pass
-                return False, f"{nom_methode}: dimension angulaire écartée (Type2=3, §87)", None, None
+                dernier = f"{nom_methode}: dimension angulaire écartée (Type2=3, §87)"  # §144 : supprimée, méthode suivante essayée (avant : abandon immédiat, V143)
+                continue
         return True, detail, valeur, res
     return False, dernier, None, None
 
@@ -2267,11 +2272,11 @@ def _geom_entites141(model, vue):
                 e1 = (ends[1][0] * 1000.0, ends[1][1] * 1000.0, ends[1][2] * 1000.0)
                 d_e = _unitaire(tuple(e1[k] - e0[k] for k in range(3)))
                 if d_e is not None:
-                    lignes.append({"ent": ent, "point": e0, "dir": d_e, "ends": (e0, e1)})
+                    lignes.append({"ent": ent, "point": e0, "dir": d_e, "ends": (e0, e1), "par": par})
                     continue
             lignes.append({"ent": ent,
                            "point": (par[0] * 1000.0, par[1] * 1000.0, par[2] * 1000.0),
-                           "dir": d, "ends": None})
+                           "dir": d, "ends": None, "par": par})
     for ent in cache.get("verts") or []:
         vals = _valeurs(_com_get(ent, "GetPoint")[0])
         if vals and len(vals) >= 3:
@@ -2434,6 +2439,7 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
                                           for k in range(3)) if _L141.get("ends") else _L141["point"])
     for _S141 in geom["sommets"]:
         _rep141[id(_S141["ent"])] = _S141["point"]
+    _lignes141 = {id(_L141["ent"]): _L141 for _L141 in geom["lignes"]}  # §144
     _refus141 = []
     for _score141, _ents141, _pts141 in cand:
         if deadline is not None and time.monotonic() > deadline:
@@ -2455,8 +2461,16 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
         if _nb141 is not None and _nb141 < len(_ents141):
             _refus141.append(f"nb sélection {_nb141}<{len(_ents141)}")
             continue
-        _pts_src141 = [_rep141.get(id(_e141)) or (_pts141[_j141] if _j141 < len(_pts141) else _pts141[0])
-                       for _j141, _e141 in enumerate(_ents141)]  # §142 : ancrage entité
+        _pts_src141 = []
+        for _j141, _e141 in enumerate(_ents141):
+            _hint141 = _pts141[_j141] if _j141 < len(_pts141) else (_pts141[0] if _pts141 else None)
+            _pt141 = None
+            _L141 = _lignes141.get(id(_e141))
+            if _L141 is not None and not _L141.get("ends") and _hint141 is not None and _L141.get("par"):
+                _foot141 = _ligne_foot85(_L141["par"], _hint141)  # §144 : pied au droit de l'indice (le point de params est arbitraire le long de la droite — Ø15 en haut de coupe au V143)
+                if _foot141 is not None:
+                    _pt141 = _foot141[1]
+            _pts_src141.append(_pt141 or _rep141.get(id(_e141)) or _hint141)  # §142 : ancrage entité
         _pts_f141 = []
         _proj141 = True
         for _p141 in _pts_src141:
@@ -2469,8 +2483,11 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
             _refus141.append("projection repère refusée")
             continue
         _cx141, _cy141 = _place_texte(vue, _pts_f141, rang)
+        _mf141 = methode_forcee
+        if len(_ents141) == 1:  # §144 : entité unique = cercle -> diamètre/rayon, pas le H/V forcé du plan (angulaire sur cercle de profil, V143 M6 face)
+            _mf141 = "AddRadialDimension2" if kind == "radius" else "AddDiameterDimension2"
         _okc, _detc, _val, _cree = _cree_dimension(
-            model, kind, _pts_f141, _cx141, _cy141, methode_forcee=methode_forcee)
+            model, kind, _pts_f141, _cx141, _cy141, methode_forcee=_mf141)
         if not _okc:
             _refus141.append(f"création refusée ({_detc})")
             continue
@@ -6138,6 +6155,28 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                                     _fil131.append(_var131)
                                         if _fil131:
                                             _var_vue = _fil131
+                    if kind == "thread_length" and _face_v is not None \
+                            and isinstance(_face_v.get("diameter_mm"), (int, float)):  # §144 : paires au rayon cosmétique représenté en tête — la longueur filetée se pique sur les lignes dessinées du filetage représenté (face -> fin cosmétique), pas sur les génératrices au nominal (V143 : jamais atteintes dans le budget)
+                        _cote144 = dict(cote)
+                        _cote144.setdefault("nominal_mm", float(_face_v["diameter_mm"]))
+                        _cos144 = _points_longueur_thread139(
+                            _face_v, variantes, float(cote.get("value_mm") or 0.0),
+                            bbox_min, bbox_max, vue, _cote144,
+                            float(_face_v["diameter_mm"]) / 2.0)
+                        _vus144 = set()
+                        _tete144 = []
+                        for _p144 in _cos144:
+                            _k144 = tuple(tuple(round(float(x), 3) for x in _pt144) for _pt144 in _p144)
+                            if _k144 not in _vus144:
+                                _vus144.add(_k144)
+                                _tete144.append(_p144)
+                        if _tete144:
+                            _reste144 = []
+                            for _v144 in _var_vue:
+                                _k144 = tuple(tuple(round(float(x), 3) for x in _pt144) for _pt144 in _v144)
+                                if _k144 not in _vus144:
+                                    _reste144.append(_v144)
+                            _var_vue = _tete144 + _reste144
                     # §81 terrain test3 : le chanfrein plat était posé
                     # en linéaire nu (« 10 » sans angle ni C) — notation
                     # fabricant « C10 × 45° » sur la cote.

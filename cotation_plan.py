@@ -1652,6 +1652,9 @@ def build_cotation_plan(data: dict) -> dict:
                 "entities": _dim.get("entities") or [_fc57.get("face_id")],
                 "points_mm": _vars57[0], "points_variantes_mm": _vars57,
                 "measure_dir_mm": list(_axe57),
+                "pitch_mm": _dim.get("pitch_mm"),  # §144 : rayon cosmétique à la pose
+                "cosmetic_diameter_mm": _dim.get("cosmetic_diameter_mm"),
+                "nominal_mm": _dim.get("nominal_mm"),
             })
 
         # Perçages radiaux : position axiale + profondeur borgne éventuelle.

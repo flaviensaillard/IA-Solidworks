@@ -250,6 +250,53 @@ finally:
 assert _appels143 and abs(_appels143[0] - 4.891 / 2.0) < 1e-9, _appels143
 print("H OK rayon cosmétique en tête : ", _appels143)
 
+# I) §144 garde cosmétique : Diameter_mm d'extraction = profondeur (3,0/8,0)
+#    -> écarté ; Ø cosmétique crédible (4,891 externe, 4,0 interne = nominal) gardé.
+import arbre_modele as _am144
+assert _am144._cosmetique_sain(3.0, 3.0, 6.0) is None
+assert _am144._cosmetique_sain(8.0, 8.0, 4.0) is None
+assert _am144._cosmetique_sain(4.891, 3.0, 6.0) == 4.891
+assert _am144._cosmetique_sain(4.0, 8.0, 4.0) == 4.0
+print("I OK garde cosmétique §144")
+
+# J) §144 création : angulaire (Type2=3) supprimée puis méthode suivante essayée.
+class FakeDimAng141(FakeDim141):
+    def __init__(self, v_m):
+        super().__init__(v_m)
+        self.Type2 = 3
+
+
+class FakeModelAng141(FakeModel141):
+    def AddHorizontalDimension2(self, x, y, z):
+        self.created.append("AddHorizontalDimension2")
+        d = FakeDimAng141(0.01)
+        self.dims.append(d)
+        return d
+
+
+m = FakeModelAng141()
+m.val_m = 0.010
+_okj, _detj, _valj, _creej = cp._cree_dimension(
+    m, "overall", [(0.0, 0.0), (0.01, 0.0)], 0.02, 0.02,
+    methode_forcee="AddHorizontalDimension2")
+assert _okj and abs(_valj - 10.0) < 0.01, (_okj, _detj, _valj)
+assert m.created == ["AddHorizontalDimension2", "AddVerticalDimension2"], m.created
+print("J OK cascade après angulaire : ", _detj)
+
+# K) §144 entité unique (cercle) : le H/V forcé du plan est remplacé par
+#    AddDiameterDimension2 (angulaire sur cercle de profil au V143).
+m = FakeModel141()
+m.val_m = 0.010
+e_cercle2 = FakeEnt141(m)
+params = {id(e_cercle2): ("circle", [-0.009, 0.0, 0.0, 1.0, 0.0, 0.0, 0.005])}
+vue = vue141([e_cercle2], [], [], params)
+st, pts, nb, det = cp._pose_dimension(
+    m, vue, [(-12.0, 0.0, 5.0)], 0, kind="thread", attendu_mm=10.0,
+    methode_forcee="AddHorizontalDimension2", deadline=_dl())
+assert st == "ok" and m.created == ["AddDiameterDimension2"], (st, det, m.created)
+print("K OK cercle unique -> diamètre forcé : ", det)
+
 print("OK §141")
+
 
 
