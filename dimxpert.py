@@ -1357,18 +1357,57 @@ def harvest(vue, model=None):
     obj_brut = vue["obj"]
     obj = _cast_typed(obj_brut, "IView") or obj_brut
     diag = []
+    obj_sel = obj
     if model is not None:
         nom_vue = str(vue.get("nom") or "")
         for etiquette, cible in (("doc", model), ("doc dynamique", _dynamique(model))):
             try:
                 res_act = cible.ActivateView(nom_vue)
-                diag.append(f"ActivateView via {etiquette} -> {_decrit(res_act)}")
+                diag.append(f"ActivateView via {etiquette} -> {res_act!r}"[:110])
                 break
             except Exception as exc:
                 diag.append(f"ActivateView via {etiquette} -> exception "
                             f"{type(exc).__name__}: {str(exc)[:80]}")
+        # Patron officiel (exemples VBA/VB.NET 2024-2025 « Hide and Show
+        # All Edges ») : sélectionner la vue (SelectByID2 DRAWINGVIEW),
+        # la relire via GetSelectedObject6, puis le composant racine par
+        # RootDrawingComponent.Component pour GetVisibleEntities2.
+        ext_obj = _val(model, "Extension")
+        ext = _cast_typed(ext_obj, "IModelDocExtension") or ext_obj or _dynamique(ext_obj)
+        if ext is not None:
+            res_sel = None
+            try:
+                res_sel = ext.SelectByID2(nom_vue, "DRAWINGVIEW", 0.0, 0.0, 0.0, True, 0, None, 0)
+                diag.append(f"SelectByID2 vue -> {res_sel!r}"[:110])
+            except Exception as exc:
+                diag.append(f"SelectByID2 vue -> exception {type(exc).__name__}: {str(exc)[:80]}")
+            if res_sel:
+                selmgr_obj = _val(model, "SelectionManager")
+                selmgr = _cast_typed(selmgr_obj, "ISelectionMgr") or selmgr_obj
+                sel_obj = None
+                try:
+                    if selmgr is not None:
+                        sel_obj = selmgr.GetSelectedObject6(1, -1)
+                except Exception as exc:
+                    diag.append(f"GetSelectedObject6 -> exception {type(exc).__name__}: {str(exc)[:80]}")
+                if sel_obj is not None:
+                    obj_sel = _cast_typed(sel_obj, "IView") or sel_obj
+                    diag.append(f"vue sélectionnée -> {_decrit(sel_obj)} nom={_call(obj_sel, 'GetName2')}")
+        else:
+            diag.append("SelectByID2 vue -> extension illisible")
+    comp_racine = None
+    comp_racine_brut = None
+    for etiquette_vue, cible_vue in (("vue sélectionnée", obj_sel), ("vue d'origine", obj)):
+        dc_brut = _val(cible_vue, "RootDrawingComponent")
+        dc = _cast_typed(dc_brut, "IDrawingComponent") or dc_brut
+        comp_brut = _val(dc, "Component")
+        diag.append(f"RootDrawingComponent via {etiquette_vue} -> composant {_decrit(comp_brut)}")
+        if comp_brut is not None and comp_racine is None:
+            comp_racine_brut = comp_brut
+            comp_racine = _cast_typed(comp_brut, "IComponent2") or comp_brut
     comps = []
-    for etiquette, cible in (("vue typée", obj), ("vue dynamique", _dynamique(obj_brut))):
+    for etiquette, cible in (("vue typée", obj_sel), ("vue d'origine", obj),
+                             ("vue dynamique", _dynamique(obj_brut))):
         try:
             brut_v = cible.GetVisibleComponents()
             diag.append(f"GetVisibleComponents via {etiquette} -> {_decrit(brut_v)}")
@@ -1397,8 +1436,10 @@ def harvest(vue, model=None):
         return listes
 
     plans = [
-        (obj, comp, "typée/comp"),
-        (_dynamique(obj_brut), comps[0] if comps else None, "dynamique/compbrut"),
+        (obj_sel, comp_racine, "sélectionnée/racine"),
+        (obj, comp_racine, "typée/racine"),
+        (obj, comp, "typée/composants"),
+        (_dynamique(obj_brut), comp_racine_brut, "dynamique/racinebrute"),
         (_dynamique(obj_brut), None, "dynamique/None"),
     ]
     par_type = {cle: [] for cle, _t in _TYPES_VUE}
@@ -1411,7 +1452,7 @@ def harvest(vue, model=None):
             break
         par_type = res_lire
     if not any(par_type.values()):
-        alt2 = lire(obj, comp, "GetVisibleEntities", "legacy")
+        alt2 = lire(obj_sel, comp_racine, "GetVisibleEntities", "legacy")
         if any(alt2.values()):
             par_type = alt2
     brut = {cle: len(par_type.get(cle, [])) for cle, _t in _TYPES_VUE}

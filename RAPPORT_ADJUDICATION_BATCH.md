@@ -6153,3 +6153,36 @@ sur le dispatch sous-jacent) :
   §§158-159), voies dynamiques avec VARIANT byref en repli,
   chaque voie toujours journalisée. Test O/F adaptés en
   comportement (mêmes assertions). Suite 4/4 verte.
+
+### §173 — Terrain : enregistrement confirmé ; récolte = patron officiel SelectByID2 + RootDrawingComponent
+
+Relance après §172 : « plan enregistré (Save3 entiers via doc
+typé) » — l'enregistrement fonctionne enfin sur cette machine.
+Récolte toujours à 0, mais les diagnostics resserrent : 
+`ActivateView` répond (booléen, via le document typé), tandis
+que `GetVisibleComponents` rend None sans exception sur la vue
+typée, et les lectures avec composant None rendent None (ou
+exception serveur sur les silhouettes de la vue de face).
+
+Sources officielles relues le 2026-12-21 — exemples « Hide and
+Show All Edges in Drawing View » (VB.NET 2025 / VBA 2024) : le
+patron complet y est documenté —
+1. `Extension.SelectByID2(nom, "DRAWINGVIEW", 0,0,0, True, 0,
+   Nothing, swSelectOptionDefault)` sélectionne la vue ;
+2. `SelectionManager.GetSelectedObject6(1, -1)` la relit ;
+3. `view.RootDrawingComponent.Component` donne LE composant à
+   passer à `GetVisibleEntities2`/`GetVisibleEntityCount2`.
+C'est ce composant racine (et non celui de
+`GetVisibleComponents`, absent ici) qui manquait à la récolte.
+
+Correctif §173 : dans `harvest`, après l'activation, sélection
+de la vue par l'extension (castée `IModelDocExtension`, repli
+brut/dynamique), relecture via `GetSelectedObject6` (castée
+`ISelectionMgr`), résolution du composant racine
+(`RootDrawingComponent` casté `IDrawingComponent` →
+`Component` casté `IComponent2`) sur la vue sélectionnée puis
+celle d'origine ; plans de lecture étendus
+(sélectionnée/racine, typée/racine, typée/composants,
+dynamique/racinebrute, dynamique/None), legacy en dernier.
+Résultats d'activation/sélection journalisés en valeur brute.
+Suite 4/4 verte.
