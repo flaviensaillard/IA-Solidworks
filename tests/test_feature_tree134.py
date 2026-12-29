@@ -1,17 +1,28 @@
 # -*- coding: utf-8 -*-
-"""§134 Phase A (workflow arbre de création, validé utilisateur) :
-l'extraction dump l'arbre de features du modèle en lecture seule —
-définitions (Depth/Diameter -> mm, angles -> degrés), cotes affichées
-des features, cotes des esquisses (GetDimensions), sous-features.
-Test sur faux arbre COM (aucun SolidWorks)."""
-import sys, os
+"""§134 Phase A (workflow arbre de création) + correctifs §135 terrain
+test2 : dump lecture seule de l'arbre — listes BLANCHES par interface
+(plus de Diameter_mm=3000 parasite sur Révolution), esquisses
+'ProfileFeature' détectées (Type2/driven présents), cotes affichées,
+sous-features filetage. Faux arbre COM, aucun SolidWorks requis."""
+import copy, sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import solidworks_model_geometry as mg
 
 _rac = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _src = open(os.path.join(_rac, "solidworks_model_geometry.py"), encoding="utf-8").read()
 assert '"feature_tree": feature_tree' in _src and '"1.6.0"' in _src
-assert "def _extract_feature_tree" in _src
+assert "def _extract_feature_tree" in _src and "_IFACE_PROPS134" in _src
+assert "_params_definition134" not in _src  # §135 : sac générique supprimé
+
+
+def _typed(obj, iface=None):
+    """Fausse fabrique typée : copie distincte si l'interface est
+    déclarée sur l'objet, None sinon (comme un QI raté)."""
+    if obj is None:
+        return None
+    if iface in getattr(obj, "_ifaces", set()):
+        return copy.copy(obj)
+    return None
 
 
 class _FakeDim:
@@ -31,6 +42,7 @@ class _FakeDisplay:
 
 
 class _FakeSketch:
+    _ifaces = {"ISketch"}
     def __init__(self, dims):
         self._dims = dims
     def GetDimensions(self):
@@ -42,10 +54,10 @@ class _FakeSketch:
 
 
 class _FakeDefn:
-    Depth = 0.005
-    Diameter = 0.006
-    EndCondition = 1
-    Angle = 1.5707963
+    def __init__(self, ifaces=(), **props):
+        self._ifaces = set(ifaces)
+        for _k, _v in props.items():
+            setattr(self, _k, _v)
 
 
 class _FakeFeat:
@@ -82,34 +94,55 @@ class _FakeDoc:
         self.FirstFeature = first
 
 
-_sub = _FakeFeat("Filetage cosmétique M6", "CosmeticThread", defn=_FakeDefn())
-_sketch_dims = [_FakeDim("D1", "D1@Esquisse1", 0.010), _FakeDim("D2", "D2@Esquisse1", 0.005, type2=2)]
-_f2 = _FakeFeat("Révolution1", "Revolution", defn=_FakeDefn(),
-                disp=_FakeDisplay(_FakeDim("D1", "D1@Révolution1", 0.020)))
-_f1 = _FakeFeat("Esquisse1", "Sketch", sketch=_FakeSketch(_sketch_dims), nxt=_f2)
-_f3 = _FakeFeat("Boss-Extrude1", "Extrude", defn=_FakeDefn(), subs=[_sub])
-_f2._next = _f3
+# Esquisse1 (type COM FR 'ProfileFeature' — le cas raté au §134 terrain)
+_sketch_dims = [_FakeDim("D1", "D1@Esquisse1", 0.015, type2=14),
+                _FakeDim("D8", "D8@Esquisse1", 0.020, type2=1)]
+_f1 = _FakeFeat("Esquisse1", "ProfileFeature", sketch=_FakeSketch(_sketch_dims))
+# Révolution : appâts Diameter/BlindDepth hors liste blanche
+_rev_defn = _FakeDefn(("IRevolveFeatureData",), Angle=1.5707963, Diameter=3.0, BlindDepth=3.0)
+_cos_defn = _FakeDefn(("ICosmeticThreadFeatureData",), ThreadCallout="M6x1.0",
+                      BlindDepth=0.003, Diameter=0.004891, EndCondition=0, DiameterType=3)
+_f2 = _FakeFeat("Révolution1", "Revolution", defn=_rev_defn,
+                subs=[_FakeFeat("Représentation de filetage1", "CosmeticThread", defn=_cos_defn)],
+                disp=_FakeDisplay(_FakeDim("D1", "D1@Révolution1", 6.2831853071796)))
+# Chanfrein : appâts Diameter/BlindDepth (terrain §134 : 1000 mm !)
+_cham_defn = _FakeDefn(("IChamferFeatureData",), Distance=0.0008, Angle=0.78539816339745,
+                       Diameter=1.0, BlindDepth=1.0, ChamferType=1)
+_f3 = _FakeFeat("Chanfrein1", "Chamfer", defn=_cham_defn)
+# HoleWzd : ThreadCallout numérique parasite à filtrer
+_hole_defn = _FakeDefn(("IWizardHoleFeatureData2",), ThreadDepth=0.008, HoleDepth=0.0115,
+                       Diameter=0.0033, EndCondition=0, ThreadCallout=0.0)
+_f4 = _FakeFeat("Trou taraudé M4x0.7", "HoleWzd", defn=_hole_defn)
+_f1._next = _f2; _f2._next = _f3; _f3._next = _f4
 
-_arbre = mg._extract_feature_tree(_FakeDoc(_f1), [], typed=lambda obj, iface=None: obj)
-assert [f["name"] for f in _arbre] == ["Esquisse1", "Révolution1", "Boss-Extrude1"], _arbre
+_arbre = mg._extract_feature_tree(_FakeDoc(_f1), [], typed=_typed)
+assert [f["name"] for f in _arbre] == ["Esquisse1", "Révolution1", "Chanfrein1", "Trou taraudé M4x0.7"], _arbre
 
-_esk = _arbre[0]["sketch"]
+_esk = _arbre[0]["sketch"]  # §135 : ProfileFeature maintenant détectée
 assert _esk["dimension_source"] == "GetDimensions", _esk
-assert [d["system_value"] for d in _esk["dimensions"]] == [0.010, 0.005], _esk
-assert _esk["dimensions"][0]["name"] == "D1" and _esk["dimensions"][1]["type2"] == 2
+assert [d["system_value"] for d in _esk["dimensions"]] == [0.015, 0.020], _esk
+assert _esk["dimensions"][0]["type2"] == 14  # type2 préservé (Ø vs linéaire)
 assert _esk["point_count"] == 7 and _esk["segment_count"] == 5
 
-_params = _arbre[1]["params"]
-assert _params["Depth_mm"] == 5.0 and _params["Diameter_mm"] == 6.0, _params
+_params = _arbre[1]["params"]  # §135 : liste blanche Révolution
 assert abs(_params["Angle_deg"] - 90.0) < 0.01, _params
-assert _params["EndCondition"] == 1
+assert "Diameter_mm" not in _params and "BlindDepth_mm" not in _params, _params
 
 _dd = _arbre[1]["display_dimensions"]
-assert len(_dd) == 1 and _dd[0]["full_name"] == "D1@Révolution1" and _dd[0]["system_value"] == 0.020, _dd
+assert len(_dd) == 1 and _dd[0]["system_value"] == 6.2831853071796, _dd
 
-_subs = _arbre[2]["subfeatures"]
+_subs = _arbre[1]["subfeatures"]
 assert len(_subs) == 1 and _subs[0]["type"] == "CosmeticThread", _subs
-assert _subs[0]["params"]["Depth_mm"] == 5.0
+assert _subs[0]["params"]["ThreadCallout"] == "M6x1.0", _subs
+assert _subs[0]["params"]["BlindDepth_mm"] == 3.0 and _subs[0]["params"]["Diameter_mm"] == 4.891, _subs
 
-print("§134 Phase A : arbre de features (définitions, cotes affichées, esquisses, sous-features) OK")
+_params_ch = _arbre[2]["params"]  # §135 : Chanfrein sans parasites
+assert _params_ch["Distance_mm"] == 0.8 and abs(_params_ch["Angle_deg"] - 45.0) < 0.01, _params_ch
+assert "Diameter_mm" not in _params_ch and "BlindDepth_mm" not in _params_ch, _params_ch
+
+_params_h = _arbre[3]["params"]  # §135 : HoleWzd propre
+assert _params_h["ThreadDepth_mm"] == 8.0 and _params_h["Diameter_mm"] == 3.3, _params_h
+assert "ThreadCallout" not in _params_h, _params_h
+
+print("§134/§135 Phase A : arbre (listes blanches, ProfileFeature+Type2, cotes affichées, sous-features) OK")
 print("OK")

@@ -890,11 +890,20 @@ def _extract_model_cosmetic_threads(
 # l'arbre donne vs le plan inféré B-Rep actuel. Entiers bruts SI
 # (mètres/radians) conservés tels quels pour les cotes d'esquisse ;
 # conversions mm/degrés appliquées seulement aux propriétés nommées.
-_LONG_PROPS134 = ("Depth", "Depth2", "HoleDepth", "DrillDepth", "ThreadDepth",
-                  "BlindDepth", "Diameter", "Radius", "Distance", "Distance2")
-_ANGLE_PROPS134 = ("Angle", "Angle2", "DraftAngle", "ChamferAngle")
-_STR_PROPS134 = ("ThreadCallout", "Size", "ThreadDesignation")
-_INT_PROPS134 = ("EndCondition", "ThreadType", "DiameterType", "ChamferType")
+# §135 (retour terrain Phase A test2) : listes BLANCHES par interface.
+# Le §134 lisait un sac générique de propriétés sur toute définition ->
+# valeurs parasites prouvées terrain (Révolution Diameter_mm=3000,
+# Chanfrein Diameter_mm=1000, ThreadCallout=0.0 du HoleWzd) : chaque
+# interface ne lit désormais que SES propriétés, et seulement via un
+# cast réel (cd is not defn) — jamais en late-bound aveugle.
+_IFACE_PROPS134 = {
+    "IWizardHoleFeatureData2": (("HoleDepth", "ThreadDepth", "Diameter", "Depth"), (), (), ("EndCondition", "ThreadType")),
+    "IExtrudeFeatureData2": (("Depth", "Depth2"), (), (), ("EndCondition",)),
+    "IRevolveFeatureData": ((), ("Angle",), (), ()),
+    "ICosmeticThreadFeatureData": (("Diameter", "BlindDepth"), (), ("ThreadCallout", "Size"), ("EndCondition", "DiameterType")),
+    "IChamferFeatureData": (("Distance", "Distance2"), ("Angle", "Angle2"), (), ("ChamferType",)),
+    "IFilletFeatureData": (("Radius",), (), (), ()),
+}
 
 
 def _def_val134(defn, nom, *args):
@@ -905,34 +914,84 @@ def _def_val134(defn, nom, *args):
         return None
 
 
-def _params_definition134(defn):
-    """Propriétés nommées d'une définition de feature (lecture seule)."""
+def _read_props134(obj, longs, angles, strs, ints):
+    """Lit UNIQUEMENT les propriétés de la liste blanche d'une interface."""
     params: dict[str, Any] = {}
-    if defn is None:
+    if obj is None:
         return params
-    for _nom in _LONG_PROPS134:
-        _v = _def_val134(defn, _nom)
+    for _nom in longs:
+        _v = _def_val134(obj, _nom)
         if isinstance(_v, (int, float)) and not isinstance(_v, bool):
             params[f"{_nom}_mm"] = round(float(_v) * 1000.0, 4)
         elif isinstance(_v, (list, tuple)):
             _vals = [round(float(x) * 1000.0, 4) for x in _v if isinstance(x, (int, float))]
             if _vals:
                 params[f"{_nom}_mm"] = _vals
-    for _nom in _ANGLE_PROPS134:
-        _v = _def_val134(defn, _nom)
+    for _nom in angles:
+        _v = _def_val134(obj, _nom)
         if isinstance(_v, (int, float)) and not isinstance(_v, bool):
             params[f"{_nom}_deg"] = round(math.degrees(float(_v)), 4)
-    for _nom in _STR_PROPS134:
-        _v = _def_val134(defn, _nom)
+    for _nom in strs:
+        _v = _def_val134(obj, _nom)
         if isinstance(_v, str) and _v:
             params[_nom] = _v
-        elif isinstance(_v, (int, float)) and not isinstance(_v, bool):
-            params[_nom] = _v
-    for _nom in _INT_PROPS134:
-        _v = _def_val134(defn, _nom)
+    for _nom in ints:
+        _v = _def_val134(obj, _nom)
         if isinstance(_v, int) and not isinstance(_v, bool):
             params[_nom] = _v
     return params
+
+
+def _params_feature134(feat, typed):
+    """§135 : paramètres de définition d'une feature, listes blanches
+    par interface via casts réels uniquement. Sans fabrique typée
+    (typed=None), repli late-bound limité filetage cosmétique/HoleWzd."""
+    params: dict[str, Any] = {}
+    try:
+        defn = _com_value(feat, "GetDefinition")
+    except Exception:
+        defn = None
+    if defn is None:
+        return params
+    for _iface, _spec in _IFACE_PROPS134.items():
+        try:
+            _cd = _cast(typed, defn, _iface)
+        except Exception:
+            continue
+        if _cd is None or _cd is defn:
+            continue
+        for _k, _v in _read_props134(_cd, *_spec).items():
+            params.setdefault(_k, _v)
+    if typed is None:
+        for _iface in ("ICosmeticThreadFeatureData", "IWizardHoleFeatureData2"):
+            for _k, _v in _read_props134(defn, *_IFACE_PROPS134[_iface]).items():
+                params.setdefault(_k, _v)
+    return params
+
+
+def _sketch_rec134(feat, typed):
+    """§135 : enregistrement esquisse d'une feature. Le type COM FR
+    renvoie 'ProfileFeature' (jamais 'Sketch') pour les esquisses :
+    le §134 ratait Esquisse1/2/3 terrain (Type2/driven absents)."""
+    _sk = None
+    try:
+        _sk = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
+    except Exception:
+        pass
+    if _sk is None:
+        try:
+            _sk = _cast(typed, _com_value(feat, "GetDefinition"), "ISketch")
+        except Exception:
+            pass
+    if _sk is None:
+        return None
+    _dims, _src = _sketch_dims134(_sk)
+    return {
+        "dimensions": _dims,
+        "dimension_source": _src,
+        "point_count": _sketch_count134(_sk, ("GetSketchPointsCount2", "GetPointCount")),
+        "segment_count": _sketch_count134(_sk, ("GetSegmentCount2", "GetSegmentCount")),
+    }
 
 
 def _display_dims134(feat):
@@ -1037,45 +1096,13 @@ def _extract_feature_tree(model_doc, warnings, *, typed=None):
             pass
         _supp = _def_val134(feat, "IsSuppressed")
         rec["suppressed"] = bool(_supp) if isinstance(_supp, (int, bool)) else None
-        try:
-            defn = _com_value(feat, "GetDefinition")
-        except Exception:
-            defn = None
-        params = _params_definition134(defn)
-        for _iface in ("IWizardHoleFeatureData2", "IExtrudeFeatureData2",
-                       "IRevolveFeatureData", "ICosmeticThreadFeatureData",
-                       "IFilletFeatureData", "IChamferFeatureData"):
-            if defn is None:
-                break
-            try:
-                _cd = _cast(typed, defn, _iface)
-                if _cd is not None and _cd is not defn:
-                    for _k, _v in _params_definition134(_cd).items():
-                        params.setdefault(_k, _v)
-            except Exception:
-                pass
-        rec["params"] = params
+        rec["params"] = _params_feature134(feat, typed)  # §135
         rec["display_dimensions"] = _display_dims134(feat)
         _type_low = str(rec.get("type") or "").lower()
-        if "sketch" in _type_low:
-            _sk = None
-            try:
-                _sk = _cast(typed, _com_value(feat, "GetSpecificFeature2"), "ISketch")
-            except Exception:
-                pass
-            if _sk is None and defn is not None:
-                try:
-                    _sk = _cast(typed, defn, "ISketch")
-                except Exception:
-                    pass
-            if _sk is not None:
-                _dims, _src = _sketch_dims134(_sk)
-                rec["sketch"] = {
-                    "dimensions": _dims,
-                    "dimension_source": _src,
-                    "point_count": _sketch_count134(_sk, ("GetSketchPointsCount2", "GetPointCount")),
-                    "segment_count": _sketch_count134(_sk, ("GetSegmentCount2", "GetSegmentCount")),
-                }
+        if "sketch" in _type_low or "profile" in _type_low:  # §135
+            _skrec = _sketch_rec134(feat, typed)
+            if _skrec is not None:
+                rec["sketch"] = _skrec
         _subs: list[dict[str, Any]] = []
         try:
             _sub = _cast(typed, _com_value(feat, "GetFirstSubFeature"), "IFeature")
@@ -1086,8 +1113,13 @@ def _extract_feature_tree(model_doc, warnings, *, typed=None):
                 try:
                     _srec["name"] = str(_com_value(_sub, "Name") or "")
                     _srec["type"] = str(_com_value(_sub, "GetTypeName2") or "")
-                    _srec["params"] = _params_definition134(_com_value(_sub, "GetDefinition"))
+                    _srec["params"] = _params_feature134(_sub, typed)  # §135
                     _srec["display_dimensions"] = _display_dims134(_sub)
+                    _tslow = str(_srec.get("type") or "").lower()  # §135
+                    if "sketch" in _tslow or "profile" in _tslow:
+                        _skrec = _sketch_rec134(_sub, typed)
+                        if _skrec is not None:
+                            _srec["sketch"] = _skrec
                 except Exception:
                     pass
                 _subs.append(_srec)
