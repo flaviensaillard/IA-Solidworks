@@ -307,30 +307,115 @@ def _doc_dessin(doc_plan):
     return cast if cast is not None else _dynamique(doc_plan)
 
 
-def _vues_du_plan(doc_plan):
-    """Vues modèle du plan (la première vue retournée est la feuille)."""
-    dessin = _doc_dessin(doc_plan)
+def _essai(obj, nom, *args):
+    """(résultat, erreur) d'un appel — pour les diagnostics de traversée."""
+    if obj is None:
+        return None, "objet None"
+    try:
+        m = getattr(obj, nom)
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+    try:
+        return m(*args), None
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+
+
+def _ref_vue(vue):
+    """Document modèle référencé : objet, ou chemin (GetReferencedModelName)."""
+    ref = _val(vue, "ReferencedDocument")
+    if ref is not None:
+        return ref
+    chemin = _texte(_call(vue, "GetReferencedModelName"))
+    return chemin  # chaîne ou None
+
+
+def _chaine_depuis_premiere(premiere, journal, etiquette):
     vues = []
-    vue = _call(dessin, "GetFirstView")
-    if vue is None:
-        vue = _call(doc_plan, "GetFirstView")
+    vue, err = premiere, None
     garde = 0
     while vue is not None and garde < 200:
         garde += 1
         nom = _texte(_val(vue, "GetName2")) or _texte(_call(vue, "GetName2")) or f"vue{garde}"
-        ref = _val(vue, "ReferencedDocument")
+        ref = _ref_vue(vue)
         vues.append({"obj": vue, "nom": nom, "ref": ref, "rang": garde})
-        suiv = _call(vue, "GetNextView")
+        suiv, err = _essai(vue, "GetNextView")
         if suiv is vue:
             break
         vue = suiv
-    # La vue feuille n'a pas de document référencé et arrive en tête.
-    return [v for v in vues if v["ref"] is not None] or vues[1:]
+    if journal is not None:
+        detail = ", ".join(f"{v['nom']}(ref={'oui' if v['ref'] else 'non'})" for v in vues) or "(chaîne vide)"
+        journal.append(f"[dimxpert officiel] vues[{etiquette}] : {len(vues)} élement(s) — {detail}"
+                       + (f" ; GetNextView: {err}" if err and vues else ""))
+    return vues
+
+
+def _vues_du_plan(doc_plan, journal=None):
+    """Vues modèle du plan, stratégies successives journalisées.
+
+    La première vue retournée par GetFirstView est la feuille. Si la
+    chaîne ne donne aucune vue référencée, repli sur GetViews (toutes
+    les feuilles, tableaux imbriqués aplatis).
+    """
+    candidates = []
+    dessin = _doc_dessin(doc_plan)
+    if journal is not None:
+        journal.append(f"[dimxpert officiel] vues : cast IDrawingDoc "
+                       f"{'ok' if _cast_typed(doc_plan, 'IDrawingDoc') is not None else 'indisponible'}")
+    premiere, err = _essai(dessin, "GetFirstView")
+    if premiere is None and err:
+        if journal is not None:
+            journal.append(f"[dimxpert officiel] vues : GetFirstView(cast) -> {err}")
+        premiere, err = _essai(doc_plan, "GetFirstView")
+        if journal is not None and premiere is None:
+            journal.append(f"[dimxpert officiel] vues : GetFirstView(brut) -> {err}")
+    if premiere is not None:
+        candidates.append(_chaine_depuis_premiere(premiere, journal, "GetFirstView"))
+    vues_ref = [v for c in candidates for v in c if v.get("ref") is not None]
+    if vues_ref:
+        return vues_ref
+    # Repli : GetViews sur toutes les feuilles (tableaux imbriqués).
+    for etiquette, cible in (("GetViews cast", dessin), ("GetViews brut", doc_plan)):
+        plat, err = _essai(cible, "GetViews")
+        if plat is None:
+            if journal is not None:
+                journal.append(f"[dimxpert officiel] vues : {etiquette} -> {err}")
+            continue
+        objs = []
+
+        def aplati(o, profondeur=0):
+            if o is None or profondeur > 4:
+                return
+            if isinstance(o, (list, tuple)):
+                for x in o:
+                    aplati(x, profondeur + 1)
+                return
+            objs.append(o)
+
+        aplati(plat)
+        liste = []
+        for i, o in enumerate(objs, start=1):
+            nom = _texte(_val(o, "GetName2")) or _texte(_call(o, "GetName2")) or f"vue{i}"
+            liste.append({"obj": o, "nom": nom, "ref": _ref_vue(o), "rang": i})
+        if journal is not None:
+            detail = ", ".join(f"{v['nom']}(ref={'oui' if v['ref'] else 'non'})" for v in liste) or "(vide)"
+            journal.append(f"[dimxpert officiel] vues[{etiquette}] : {len(liste)} élément(s) — {detail}")
+        candidates.append(liste)
+        vues_ref = [v for v in liste if v.get("ref") is not None]
+        if vues_ref:
+            return vues_ref
+    # Dernier recours : chaîne complète moins la feuille (premier élément).
+    for c in candidates:
+        if len(c) > 1:
+            return c[1:]
+    return candidates[0] if candidates else []
 
 
 def _modele_depuis_vues(vues):
     for v in vues:
         ref = v.get("ref")
+        if isinstance(ref, str) and ref.strip():
+            return ref, None
         if ref is not None:
             chemin = _texte(_val(ref, "GetPathName"))
             if chemin:
@@ -500,7 +585,10 @@ def main(argv=None):
     if ouvert_plan:
         titres_plan_fermer = _texte(_val(doc_plan, "GetTitle"))
 
-    vues = _vues_du_plan(doc_plan)
+    if ouvert_plan:
+        time.sleep(1.0)
+        _call(_doc_dessin(doc_plan), "ForceRebuild3", False)
+    vues = _vues_du_plan(doc_plan, journal)
     journal.append(f"[dimxpert officiel] {len(vues)} vue(s) modèle : "
                    + ", ".join(str(v.get("nom")) for v in vues))
     deja = sum(_nb_cotes(v["obj"]) for v in vues)

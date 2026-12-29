@@ -5835,3 +5835,15 @@ traversée des vues et pour l'import des annotations (InsertModel-
 Annotations est aussi une méthode de dessin) ; l'enregistrement
 reste sur le document d'origine. Test I (feuille écartée, vues
 modèle traversées). Suite 4/4 verte.
+
+### §161 — Terrain V160 : toujours 0 vue — traversée auto-diagnostiquante multi-stratégies
+
+Le cast IDrawingDoc seul n'a pas suffi (0 vue au V160, cause non
+visible car les erreurs étaient avalées). `_vues_du_plan` réécrit en
+stratégies journalisées : cast GetFirstView (avec l'erreur réelle),
+brut si besoin, repli `GetViews` toutes feuilles (tableaux aplatis),
+référence modèle lue aussi par `GetReferencedModelName` (chemin) quand
+l'objet est None. Attente + ForceRebuild après ouverture fraîche. Le
+prochain journal listera chaque tentative et ce qu'elle a vu — la
+cause restante deviendra lisible au lieu d'être devinée. Test J
+(repli GetViews). Suite 4/4 verte.

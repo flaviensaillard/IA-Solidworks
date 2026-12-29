@@ -246,4 +246,26 @@ assert [v["nom"] for v in _vues] == ["Vue de mise en plan2", "Vue en coupe A-A"]
 assert "_cast_typed" in _src and "IDrawingDoc" in _src, "cast IDrawingDoc requis (§160 terrain V159 : 0 vue)"
 print("I OK vues : feuille écartée, 2 vues modèle traversées via IDrawingDoc")
 
+# J) §161 : repli GetViews si la chaîne GetFirstView ne donne que la feuille.
+class _PlanGetViews:
+    def __init__(self, feuille, vues_modeles):
+        self._feuille = feuille
+        self._vm = vues_modeles
+
+    def GetFirstView(self):
+        return self._feuille
+
+    def GetViews(self):
+        return [[self._feuille, self._vm[0]], [self._vm[1]]]
+
+
+_f2 = _VueFake("Feuille1", None)
+_m1 = _VueFake("VueA", _ref_modele)
+_m2 = _VueFake("VueB", _ref_modele)
+_j2 = _JournalCap()
+_vues_j = dx._vues_du_plan(_PlanGetViews(_f2, [_m1, _m2]), _j2)
+assert [v["nom"] for v in _vues_j] == ["VueA", "VueB"], (_vues_j, _j2.lignes)
+assert any("GetViews" in l for l in _j2.lignes), _j2.lignes
+print("J OK repli GetViews : vues modèle retrouvées, tentatives journalisées")
+
 print("OK dimxpert154")
