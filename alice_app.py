@@ -25,7 +25,7 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-pose-dx", "--alice-cotation-extract", "--alice-export-png"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-pose-dx", "--alice-cotation-extract", "--alice-amont-zero-extract", "--alice-export-png"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
@@ -34,6 +34,10 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-ext
         from cotation_extraction import main as _cot_extract_main
 
         raise SystemExit(_cot_extract_main(sys.argv[2:]))
+    if sys.argv[1] == "--alice-amont-zero-extract":  # §153 : extraction Cotation 1 réécrite de zéro
+        from amont_zero153 import main as _amont_main
+
+        raise SystemExit(_amont_main(sys.argv[2:]))
     if sys.argv[1] == "--alice-cotation-pose":
         from cotation_pose import main as _pose_main
 
@@ -766,11 +770,18 @@ class AliceApp(ctk.CTk):
                         f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Lecture…",
                         "#7c3aed",
                     )
-                    _extract_cmd = (
-                        [py_exe, "--alice-cotation-extract"]
-                        if getattr(sys, "frozen", False)
-                        else [py_exe, str(APP_DIR / "cotation_extraction.py")]
-                    )
+                    if mode_cotation == 1:  # §153 : Cotation 1 = amont ZÉRO (extraction+schéma réécrits dans amont_zero153.py)
+                        _extract_cmd = (
+                            [py_exe, "--alice-amont-zero-extract", "--extract"]
+                            if getattr(sys, "frozen", False)
+                            else [py_exe, str(APP_DIR / "amont_zero153.py"), "--extract"]
+                        )
+                    else:
+                        _extract_cmd = (
+                            [py_exe, "--alice-cotation-extract"]
+                            if getattr(sys, "frozen", False)
+                            else [py_exe, str(APP_DIR / "cotation_extraction.py")]
+                        )
                     try:
                         p1 = subprocess.run(
                             _extract_cmd + [str(drawing), str(raw_json)],
@@ -789,7 +800,12 @@ class AliceApp(ctk.CTk):
                         continue
                     self._set_status(f"{prefix}Calcul du plan de cotation : {drawing.name}…")
                     data = json.loads(raw_json.read_text(encoding="utf-8"))
-                    plan = build_cotation_plan(data)
+                    if mode_cotation == 1:  # §153 : schéma ZÉRO (plus l'ancien planner pour la Cotation 1)
+                        from amont_zero153 import build_plan_zero
+
+                        plan = build_plan_zero(data)
+                    else:
+                        plan = build_cotation_plan(data)
                     plan_path = raw_dir / f"{drawing.stem}_cotation.json"
                     plan_path.write_text(
                         json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"

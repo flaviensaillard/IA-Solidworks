@@ -54,6 +54,7 @@ _hidden = [
     "cotation_pose",
     "cotation_extraction",
     "pose_zero152",  # §152 : moteur dimxpert zéro (Cotation 1)
+    "amont_zero153",  # §153 : amont Cotation 1 zéro (extraction+schéma)
     "customtkinter",
     "PIL.Image",
     "darkdetect",

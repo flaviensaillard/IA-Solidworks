@@ -5674,3 +5674,51 @@ F cosmétique, G silhouette comptée, Z0 zéro-import). Suite 59/59.
 Non validé terrain (pas de SolidWorks ici) : le journal du premier
 run dira d'abord la projection choisie par vue et les comptes
 bruts/récoltés — diagnostic avant toute cote.
+
+### §153 — Amont Cotation 1 réécrit ENTIÈREMENT de zéro (amont_zero153.py)
+
+Retour utilisateur sur le §152 : « l'amont est inchangé… de 0 je t'ai
+dit ! » Le moteur de pose était neuf mais consommait les JSON de
+l'ancienne extraction et de l'ancien planner. §153 réécrit l'amont
+entier de la Cotation 1 dans un fichier neuf, `amont_zero153.py`,
+zéro import des anciens modules amont (garde test Z0 : scan de source
++ AST des imports ; stdlib + win32com/pythoncom/ctypes seulement).
+
+Contenu réécrit de zéro :
+- **Extraction** : modèle référencé retrouvé depuis les vues du plan,
+  faces B-Rep lues par les paramètres de surface officiels
+  (Cylinder/Plane/Cone/TorusParams, boîtes, fonction source par face),
+  boîte globale = union des boîtes de faces, arbre de création
+  (features, sous-features, cotes affichées, cotes d'esquisses,
+  définitions par listes blanches d'interfaces avec casts typés —
+  parasites Diameter/BlindDepth écartés comme au terrain §134).
+- **Faits** : filetages (désignation nominale+pas ; foret lu sur la
+  définition du trou / son esquisse ; Diameter cosmétique jamais
+  utilisé pour dimensionner — règle terrain §144 réappliquée),
+  chanfreins distance×angle, congés rayon. Le nom HoleWzd (« …M4x0.71 »
+  compteur collé au pas) ne prime jamais sur le ThreadCallout du
+  cosmétique fils.
+- **Schéma** : axe principal = plus gros cylindre ; tronçons entre
+  stations d'épaulements planaires (longueur + Ø par tronçon, Ø omis
+  quand la désignation du filetage externe le tient lieu) ; longueur
+  totale ; une désignation par filetage (+ longueur filetée en externe
+  seulement — profondeur interne jamais dimensionnée) ; chanfrein
+  jambe×angle + Ø d'embouchure ; R par tore. Item sans géométrie =
+  note au rapport, jamais de cote inventée. Périmètre assumé : pièces
+  tournées ; hors périmètre, plan vide noté.
+
+Bonne surprise de la cartographie : l'ancien JSON d'extraction
+n'écrivait que `bounding_box.min_mm/max_mm`, alors que le moteur §152
+cherche `bbox_min_mm/bbox_max_mm` — l'ancien amont aurait fait
+échouer le nouveau moteur dès la boîte. Le format §153 écrit les deux
+niveaux correctement.
+
+Câblage : Cotation 1 = extraction `amont_zero153 --extract` (dev +
+exe gelé via `--alice-amont-zero-extract`), schéma `build_plan_zero`
+(import paresseux), pose `pose_zero152` (§152). Cotation 2/3
+inchangées. Spec à jour. Tests : `test_amont_zero153.py` (fakes COM
+faces/arbre avec parasites, faits M6x1.0/M4x0.7 foret Ø3,3, schéma
+12 cotes façon test2 sans aucun « 8 », repli honnête). Suite 60/60.
+Non validé terrain (pas de SolidWorks ici) : le journal d'extraction
+§153 dira d'abord les faces/features réellement lues — diagnostic
+avant toute cote.
