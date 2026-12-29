@@ -57,7 +57,7 @@ if _SRC_OK:
     assert ov2["Y"].get("texte_all") == "Ø15", ov2
     assert ov2["X"].get("texte_all") is None, "l'axial ne porte jamais le Ø"
     _ch2 = [d for d in p2["dimensions"] if d["kind"] == "chamfer"]
-    assert _ch2 and _ch2[0]["label"] == "Ø4.4 × 45°", _ch2  # §81 : embouchure externe (Ø7.6 faux avant)
+    assert _ch2 and _ch2[0]["label"] == "0.8 × 45°" and _ch2[0]["mouth_diameter_mm"] == 4.4, _ch2  # §149 : jambe×angle (Ø embouchure 4,4 en champ, Ø7.6 faux avant §81)
 
     p3 = cplan.build_cotation_plan(charge_src("pièce test 3"))
     assert p3["type_piece"] == "fraisage", p3.get("type_piece")  # §80 (ex-prismatique)

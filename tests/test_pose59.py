@@ -155,7 +155,7 @@ assert _posée_dans125("M6x1.0", "Vue de mise en plan2"), journal  # §132 : ins
 # face réelle) ; désignation nue seule, comme la référence.
 assert _posée_dans125("M4x0.7", "Vue en coupe A-A"), journal
 assert not _posée_dans125("M4x0.7 prof. 8", "Vue en coupe A-A"), journal
-assert _posée_dans125("Ø4.4 × 45°", "Vue en coupe A-A"), journal  # §137 : chanfrein de bouche d'alésage = INTERNE (adjacent Ø4,4 sous enveloppe) -> coupe d'abord (§113), repli Ø par vue
+assert _posée_dans125("0.8 × 45°", "Vue en coupe A-A"), journal  # §149 : libellé planner jambe×angle (fini "Ø4.4 × 45°", le Ø4,4 est le col) ; §137 : INTERNE (adjacent Ø4,4 sous enveloppe) -> coupe d'abord (§113), repli Ø par vue dans l'ancien moteur
 assert _posée_dans125("R1", "Vue de mise en plan2"), journal  # §125 : congé extérieur hors coupe d'abord (§113 strict)
 assert not any("Tronçon intérieur Ø3.3 L5" in _l and "[posée]" in _l for _l in journal), journal  # §127 : tronçon intérieur couvert par l'appel M4 + profondeur (plan de référence test2) — pas de cote de longueur propre
 print("vues §59/§61 OK ; textes:", m.textes)

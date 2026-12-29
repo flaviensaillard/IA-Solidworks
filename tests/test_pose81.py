@@ -49,14 +49,14 @@ if _SRC_OK:
     rad2 = [d for d in ov2 if d.get("texte_all")]
     assert len(ov2) == 2 and len(rad2) == 1 and rad2[0]["texte_all"] == "Ø15", ov2
     ch2 = [d for d in p2["dimensions"] if d["kind"] == "chamfer"]
-    assert ch2 and ch2[0]["label"] == "Ø4.4 × 45°" and ch2[0]["value_mm"] == 4.4, ch2
+    assert ch2 and ch2[0]["label"] == "0.8 × 45°" and ch2[0]["value_mm"] == 4.4 and ch2[0]["mouth_diameter_mm"] == 4.4 and ch2[0]["leg_mm"] == 0.8, ch2  # §149
     assert any("retiré (§81)" in n for n in p2["notes"]), p2["notes"]
 
     p4 = cplan.build_cotation_plan(charge_src("pièce test 4"))
     ov4 = [d for d in p4["dimensions"] if d["kind"] == "overall"]
     assert len(ov4) == 2, ov4  # un radial 100 + l'axial 50 (Y retiré §81)
     ch4 = sorted(d["label"] for d in p4["dimensions"] if d["kind"] == "chamfer")
-    assert ch4 == ["Ø26 × 45°", "Ø98 × 45°"], ch4
+    assert ch4 == ["1 × 45°", "2 × 45°"], ch4  # §149 : jambe×angle (réf. test4), plus Ø<embouchure>
     slots4 = [d for d in p4["dimensions"] if d["kind"] == "slot_width"]
     assert len(slots4) == 1 and slots4[0]["label"].endswith("(×8)"), slots4
     spac4 = [d for d in p4["dimensions"] if d["kind"] == "spacing"]
@@ -70,7 +70,7 @@ if _SRC_OK:
 
     p1 = cplan.build_cotation_plan(charge_src("pièce test 1"))
     assert len(p1["dimensions"]) == 9, len(p1["dimensions"])
-    print("plan §81 : Ø4.4/Ø26/Ø98, overall radial unique, rainures ×8 OK")
+    print("plan §81+§149 : jambe×angle 0.8/1/2, overall radial unique, rainures ×8 OK")
 else:
     print("test_pose81 : parties plan sautées (sources absentes du dépôt)")
 

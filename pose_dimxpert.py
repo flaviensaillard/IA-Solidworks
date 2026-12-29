@@ -54,7 +54,7 @@ from cotation_pose import (
     _supprime_dimension, _unitaire, _valeurs, _vues_plan, vers_feuille,
     _active_le_plan, _bbox, _documents_ouverts, _faces_par_id,
     _flag_members, _ouvre_plan, calibre_vues,  # §147 : ouverture/calibration éprouvées (run V146 : plan non ouvert -> arrêt)
-    _extremites_silh85, _force_lineaire138, _set_text_litteral138,  # §148 : extrémités silhouettes + texte littéral éprouvés (run V146 : silhouettes sans courbe perdues, SetText(0) muet sans DisplayAsLinear)
+    _extremites_silh85, _force_lineaire138, _set_text_litteral138, _pose_chamfer_natif,  # §148 + §149 : cote de chanfrein native (DimXpert distance×angle) : extrémités silhouettes + texte littéral éprouvés (run V146 : silhouettes sans courbe perdues, SetText(0) muet sans DisplayAsLinear)
 )
 
 _TOL = 0.06       # appariement entité <-> valeur du schéma (mm)
@@ -479,15 +479,63 @@ def _cands_axial(spec, face, vues, geoms, valeur):
             yield ("axial", vue, ents, reps)
 
 
-def _cands_chanfrein(spec, face, vues, geoms, valeur):
-    """§148 : diamètre d'embouchure par les EXTRÉMITÉS des génératrices
-    du cône (et sommets) : même station axiale, distances à l'axe ≈ Ø/2
-    des deux côtés. Les points d'embouchure en coupe ne sont pas des
-    sommets modèle (run V146 : paires de sommets introuvables) — ce
-    sont les extrémités bornées des lignes du cône. Repli axial en chaîne."""
+def _cands_chanfrein(spec, face, vues, geoms, valeur, jambe=None):
+    """§149 : le chanfrein DimXpert est une cote distance × angle — la
+    vraie cote native est tentée par l'appelant (_pose_spec_dx).
+    Replis entités, dans l'ordre doctrine des vues :
+    (1) JAMBE : paire de cercles d'embouchure/base coaxiaux en vue de
+        profil (direction ⟂ axe), centres à `jambe` axial — la cote
+        créée relit la jambe (0,8 test2), texte « 0,8 × 45° » naturel.
+    (2) EMBOUCHURE (§148) : extrémités des génératrices au rayon
+        Ø/2 des deux côtés, même station — la cote relit le Ø
+        d'embouchure, texte littéral jambe × angle côté appelant.
+    La chaîne axiale §148 (qui mesurait l'embouchure en longueur)
+    est retirée : candidate parasite sans sémantique chanfrein."""
     axe = _axe_spec(spec, face)
     orig = _origine_spec(spec, face)
     diam = float(valeur)
+    if jambe is None:
+        jambe = spec.get("leg_mm") or spec.get("axial_mm")
+    _ang = spec.get("angle_deg")
+    if not isinstance(_ang, (int, float)) and face is not None and isinstance(face.get("half_angle_rad"), (int, float)):
+        _ang = math.degrees(float(face["half_angle_rad"]))
+    _tan = math.tan(math.radians(float(_ang))) if isinstance(_ang, (int, float)) and float(_ang) > 0 else 1.0
+    _paire_rayons = None
+    if face is not None:
+        _box = face.get("face_box_size_mm") or []
+        _iax = max(range(3), key=lambda kk: abs(axe[kk]))
+        if len(_box) == 3 and isinstance(_box[_iax], (int, float)) and float(_box[_iax]) > 0.02:
+            _trans = [float(_box[kk]) for kk in range(3) if kk != _iax]
+            if _trans and max(_trans) > 0.05:
+                _rmax_f = max(_trans) / 2.0
+                _rmin_f = max(0.0, _rmax_f - float(_box[_iax]) * _tan)
+                if _rmax_f - _rmin_f > 0.05:
+                    _paire_rayons = (_rmin_f, _rmax_f)
+    if _paire_rayons is None and isinstance(jambe, (int, float)) and float(jambe) > 0:
+        _r_mouth = diam / 2.0
+        _r_autre = _r_mouth - float(jambe) * _tan if spec.get("interne") else _r_mouth + float(jambe) * _tan
+        if _r_autre > 0.05:
+            _paire_rayons = tuple(sorted((_r_mouth, _r_autre)))
+    if isinstance(jambe, (int, float)) and float(jambe) > 0 and _paire_rayons:
+        for vue in _ordre_vues(vues, bool(spec.get("interne"))):
+            _g = geoms.get(id(vue))
+            if not _g:
+                continue
+            _vdir = vue.get("dir")
+            if _vdir is not None and abs(_dot(_vdir, axe)) > 0.3:
+                continue  # vue d'axe : cercles concentriques, pas d'écart axial lisible
+            _cerc = [C for C in _g["cercles"]
+                     if C.get("axe") is not None and abs(_dot(C["axe"], axe)) > 0.99
+                     and _dist_pt_droite(C["centre"], orig, axe) <= 0.1]
+            for i in range(len(_cerc)):
+                for j in range(i + 1, len(_cerc)):
+                    _rayons = sorted((float(_cerc[i]["rayon"]), float(_cerc[j]["rayon"])))
+                    if abs(_rayons[0] - _paire_rayons[0]) > _TOL or abs(_rayons[1] - _paire_rayons[1]) > _TOL:
+                        continue
+                    if abs(abs(_dot(_cerc[j]["centre"], axe) - _dot(_cerc[i]["centre"], axe)) - float(jambe)) > _TOL:
+                        continue
+                    yield ("chanfrein-jambe", vue, [_cerc[i]["ent"], _cerc[j]["ent"]],
+                           [_cerc[i]["centre"], _cerc[j]["centre"]])
     for vue in _ordre_vues(vues, bool(spec.get("interne"))):
         g = geoms.get(id(vue))
         if not g:
@@ -512,8 +560,7 @@ def _cands_chanfrein(spec, face, vues, geoms, valeur):
                 perp = _sub(rel, _mul(axe, _dot(rel, axe)))
                 if abs(math.sqrt(max(0.0, _dot(perp, perp))) - diam) > _TOL:
                     continue
-                yield ("chanfrein", vue, [items[i][1], items[j][1]], [pi, pj])
-    yield from _cands_axial(spec, face, vues, geoms, valeur)
+                yield ("chanfrein-emb", vue, [items[i][1], items[j][1]], [pi, pj])
 
 
 # --------------------------------------------------------------------------
@@ -666,7 +713,7 @@ def _cree_dx(model, vue, ents, reps_mm, type_dim, est_silh):
 # Texte des cotes (parties de la DisplayDimension, vérifié par relecture)
 # --------------------------------------------------------------------------
 
-def _texte_dx(res, spec, type_dim, vue=None):  # §148 : vue pour _force_lineaire138
+def _texte_dx(res, spec, type_dim, vue=None, jambe_litterale=False):  # §148 : vue pour _force_lineaire138 ; §149 : jambe littérale si repli embouchure
     disp = _cast(res, "IDisplayDimension") or _late(res)
 
     def gt(i):
@@ -703,21 +750,32 @@ def _texte_dx(res, spec, type_dim, vue=None):  # §148 : vue pour _force_lineair
         t1b = gt(1)
         ok = "Ø" in t1b or "<MOD-DIAM>" in t1b
         return (ok, "Ø forcé et relu" if ok else "Ø NON obtenu")
-    if type_dim == "chanfrein":
-        t1 = gt(1)
-        if "Ø" not in t1 and "<MOD-DIAM>" not in t1:
-            st(1, "Ø")
+    if type_dim == "chanfrein":  # §149 : DimXpert distance × angle — JAMAIS "Ø<embouchure> × angle" (le Ø4,4 du test2 est le col, coïncidence)
         ang = spec.get("angle_deg")
         if not isinstance(ang, (int, float)):
             m = re.search(r"×\s*([0-9]+(?:[.,][0-9]+)?)\s*°", str(spec.get("label") or ""))
             ang = float(m.group(1).replace(",", ".")) if m else None
+        jamb = spec.get("leg_mm") or spec.get("axial_mm")
+        if jambe_litterale and isinstance(jamb, (int, float)) and isinstance(ang, (int, float)):
+            # Repli embouchure : la cote créée mesure le Ø, le texte
+            # affiché est la jambe × angle du cône (littéral §138
+            # éprouvé sur les filetages) — revendiqué seulement relu.
+            txt149 = f"{_fmt_fr(jamb)} × {_fmt_fr(ang)}°"
+            _force_lineaire138(res, vue, spec.get("value_mm"))
+            ok_lit = _set_text_litteral138(res, txt149)
+            t0 = gt(0).replace(" ", "")
+            ok = bool(ok_lit) and txt149.replace(" ", "") in t0
+            return (ok, "texte littéral jambe×angle vérifié (cote Ø embouchure masquée)" if ok else f"texte littéral jambe NON vérifié ({gt(0)!r})")
+        t1 = gt(1)
+        if "Ø" in t1 or "<MOD-DIAM>" in t1:
+            st(1, "")  # §149 : plus de Ø parasite sur une jambe
         if isinstance(ang, (int, float)):
             sfx = f" × {_fmt_fr(ang)}°"
             t2 = gt(2)
             if "°" not in t2:
                 st(2, t2 + sfx)
-        ok = "°" in (gt(2) or "") or "×" in (gt(2) or "")
-        return (ok, "angle lu" if ok else "angle NON lu")
+        ok = ("°" in (gt(2) or "") or "×" in (gt(2) or "")) and "Ø" not in gt(1)
+        return (ok, "jambe sans Ø, angle lu" if ok else "angle/Ø parasite NON conforme")
     if type_dim == "rayon":
         if "Ø" in gt(1):
             st(1, "R")
@@ -744,9 +802,10 @@ def _label_spec(spec):
     return f"{spec.get('kind')} {spec.get('value_mm')}"
 
 
-def _pose_spec_dx(model, spec, face, vues, geoms, journal):
+def _pose_spec_dx(model, spec, face, vues, geoms, journal, bbox_min=None, bbox_max=None):  # §149 : bbox pour la cote de chanfrein native
     """Retourne (posée, vue_posée). Journalise [posée]/[non posée]."""
     kind = str(spec.get("kind") or "")
+    jambe = None  # §149 : rempli par la branche chamfer
     valeur = spec.get("value_mm")
     label = _label_spec(spec)
     if kind == "thread":
@@ -764,14 +823,37 @@ def _pose_spec_dx(model, spec, face, vues, geoms, journal):
         cands = _cands_rayon(spec, vues, geoms, valeur)
     elif kind == "chamfer":
         type_dim = "chanfrein"
-        cands = _cands_chanfrein(spec, face, vues, geoms, valeur)  # §148 : embouchure par extrémités, repli axial chaîné
+        jambe = spec.get("leg_mm") or spec.get("axial_mm")  # §149 : jambe axiale affichée (0,8 test2)
+        valeur = float(spec.get("mouth_diameter_mm") or valeur) if valeur is not None else valeur  # Ø d'embouchure (candidats/repli)
+        if face is not None and bbox_min is not None and bbox_max is not None and isinstance(face.get("reference_radius_mm"), (int, float)):
+            _sauve(model)  # §139/§149 : sauvegarde forcée AVANT l'outil natif (mort COM possible pendant la sélection)
+            _refus_nat149 = []
+            for _vn149 in _ordre_vues(vues, bool(spec.get("interne"))):
+                try:
+                    _okn149, _detn149 = _pose_chamfer_natif(  # §79/§115 éprouvé : jambe+angle relus dans le texte créé, jamais acceptée sans preuve
+                        model, _vn149, face, spec, bbox_min, bbox_max,
+                        deadline=time.monotonic() + 6.0)
+                except Exception as _e149:
+                    if type(_e149).__name__ == "_ComMort":  # §139 : COM serveur mort — plan déjà sauvegardé ci-dessus, arrêt journalisé plutôt que cascade
+                        journal.append(f"[arrêt] COM mort pendant la cote de chanfrein native ({label}) — plan sauvegardé avant l'essai (§139) : {_e149}")
+                        raise
+                    _okn149, _detn149 = False, "" 
+                if _okn149:
+                    _vn149["_rang_dx"] = int(_vn149.get("_rang_dx") or 0) + 1
+                    journal.append(f"[posée] {label} dans « {_vn149.get('nom')} » [{_detn149} ; cote de chanfrein native distance×angle vérifiée]")
+                    if _refus_nat149:
+                        journal.append(f"  (essais refusés pour {label} : {'; '.join(_refus_nat149[:3])})")
+                    return (True, _vn149)
+                _refus_nat149.append(f"{_vn149.get('nom')}[natif]: refusé")
+            _refus_avant149 = _refus_nat149
+        cands = _cands_chanfrein(spec, face, vues, geoms, valeur, jambe)  # §149 : jambe cercles de profil, puis embouchure §148
     elif kind in ("turned_segment", "overall"):
         type_dim = "lineaire"
         cands = _cands_axial(spec, face, vues, geoms, valeur)
     else:
         journal.append(f"[non posée] {label} : type « {kind} » non géré par le moteur dimxpert")
         return (False, None)
-    refus = []
+    refus = list(locals().get("_refus_avant149") or [])
     essais = 0
     for _type_c, vue, ents, reps in cands:
         if essais >= 8:
@@ -782,12 +864,13 @@ def _pose_spec_dx(model, spec, face, vues, geoms, journal):
         if not ok:
             refus.append(f"{vue.get('nom')}[{_type_c}]: {det}")
             continue
-        if val is None or valeur is None or abs(val - float(valeur)) > _TOL_LEC + 1e-9:  # §148 : epsilon flottant (3.35 vs 3.3 refusé à 5e-14 près, V146)
+        _attendu149 = float(jambe) if (_type_c == "chanfrein-jambe" and isinstance(jambe, (int, float))) else valeur  # §149 : jambe relue sur candidat jambe, Ø sur embouchure
+        if val is None or _attendu149 is None or abs(val - float(_attendu149)) > _TOL_LEC + 1e-9:  # §148 : epsilon flottant (3.35 vs 3.3 refusé à 5e-14 près, V146)
             _supprime_dimension(model, res)
             _clear(model)
-            refus.append(f"{vue.get('nom')}[{_type_c}]: valeur relue {val} != {valeur}")
+            refus.append(f"{vue.get('nom')}[{_type_c}]: valeur relue {val} != {_attendu149}")
             continue
-        ok_t, det_t = _texte_dx(res, spec, type_dim, vue)
+        ok_t, det_t = _texte_dx(res, spec, type_dim, vue, jambe_litterale=(_type_c == "chanfrein-emb"))  # §149
         if not ok_t:
             _supprime_dimension(model, res)
             _clear(model)
@@ -1114,7 +1197,7 @@ def main(argv=None):
                 ok, vue_ok = _pose_thread_length_dx(
                     model, spec, face, vues, geoms, bbox_min, bbox_max, journal, vue_pref=vue_fonction)
             else:
-                ok, vue_ok = _pose_spec_dx(model, spec, face, vues, geoms, journal)
+                ok, vue_ok = _pose_spec_dx(model, spec, face, vues, geoms, journal, bbox_min=bbox_min, bbox_max=bbox_max)  # §149
             if ok and vue_ok is not None:
                 if kind == "thread":
                     vue_fonction = vue_ok

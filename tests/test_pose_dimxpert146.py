@@ -206,8 +206,33 @@ assert ok, journal
 assert m.created[0] == "AddHorizontalDimension2", m.created
 print("D OK segment axial par stations : ", journal[-1][:90])
 
-# E) §148 chanfrein : diamètre d'embouchure par les extrémités des
-#    génératrices du cône (pas des sommets modèle).
+# E) §149 chanfrein : jambe axiale par les cercles d'embouchure/base
+#    en vue de profil — valeur relue = jambe (0,8), texte sans Ø,
+#    suffixe angle. (Fini « Ø4.4 × 45° » : le 4,4 est le Ø du col.)
+m = FakeModelDX()
+m.val_m = 0.0008
+e_mouth, e_base = FakeEntDX(), FakeEntDX()
+vue = _vue_dx(m, "Vue en coupe A-A", {})
+geoms = {id(vue): {"cercles": [
+    {"ent": e_mouth, "centre": (0.0, 0.0, 0.0), "axe": (-1.0, 0.0, 0.0), "rayon": 2.2, "silh": False},
+    {"ent": e_base, "centre": (-0.8, 0.0, 0.0), "axe": (-1.0, 0.0, 0.0), "rayon": 3.0, "silh": False}],
+    "lignes": [], "sommets": []}}
+spec = {"kind": "chamfer", "value_mm": 4.4, "mouth_diameter_mm": 4.4, "leg_mm": 0.8,
+        "axial_mm": 0.8, "angle_deg": 45.0,
+        "label": "0.8 × 45°", "axis": "X", "entities": []}
+face = {"origin_mm": [0.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0], "diameter_mm": 4.4}
+journal = []
+ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
+assert ok and vue_ok is vue, journal
+assert m.created[0] in ("AddHorizontalDimension2", "AddVerticalDimension2"), m.created
+assert "Ø" not in m.dims[-1].textes.get(1, ""), m.dims[-1].textes
+assert "45°" in m.dims[-1].textes.get(2, ""), m.dims[-1].textes
+assert any("[posée] 0.8 × 45°" in j for j in journal), journal
+assert vue["objet"].sel == [(e_mouth, False), (e_base, True)], vue["objet"].sel
+print("E OK chanfrein jambe par cercles de profil : ", journal[-1][:90])
+
+# G) §149 repli embouchure (§148) : extrémités des génératrices au Ø,
+#    mais texte LITTÉRAL jambe × angle vérifié relu — jamais « Ø4.4 × 45° ».
 m = FakeModelDX()
 m.val_m = 0.0044
 ent_ca, ent_cb = FakeEntDX(), FakeEntDX()
@@ -216,16 +241,14 @@ LCA = {"ent": ent_ca, "point": (-20.0, 2.2, 0.0), "dir": (0.77, -0.64, 0.0),
 LCB = {"ent": ent_cb, "point": (-20.0, -2.2, 0.0), "dir": (0.77, 0.64, 0.0),
        "ends": ((-20.0, -2.2, 0.0), (-19.2, -1.65, 0.0)), "silh": False}
 vue = _vue_dx(m, "Vue en coupe A-A", {})
-geoms = {id(vue): {"cercles": [], "aternelles": [], "lignes": [LCA, LCB], "sommets": []}}
-spec = {"kind": "chamfer", "value_mm": 4.4, "angle_deg": 45.0,
-        "label": "Ø4.4 × 45°", "axis": "X", "entities": []}
-face = {"origin_mm": [0.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0], "diameter_mm": 4.4}
+geoms = {id(vue): {"cercles": [], "lignes": [LCA, LCB], "sommets": []}}
 journal = []
-ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
-assert ok, journal
-assert m.created[0] in ("AddHorizontalDimension2", "AddVerticalDimension2"), m.created  # E : delta sheet selon le mtv du fake
-assert "45°" in m.dims[-1].textes.get(2, ""), m.dims[-1].textes
-print("E OK chanfrein embouchure par extrémités : ", journal[-1][:90])
+ok, vue_ok = dx._pose_spec_dx(m, dict(spec), face, [vue], geoms, journal)
+assert ok and vue_ok is vue, journal
+assert m.dims[-1].textes.get(0) == "0,8 × 45°", m.dims[-1].textes  # littéral jambe, virgule FR
+assert any("[posée] 0.8 × 45°" in j for j in journal), journal
+assert any("littéral jambe" in j for j in journal), journal
+print("G OK repli embouchure en littéral jambe×angle : ", journal[-1][:90])
 
 # F) §148 longueur filetée cosmétique : picking d'arête échantillonné
 #    le long du trait (face libre -> fond), création + relecture.

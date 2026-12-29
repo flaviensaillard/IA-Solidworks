@@ -803,7 +803,11 @@ def build_cotation_plan(data: dict) -> dict:
             # cylindre adjacent au rayon max de la boîte), GRAND rayon
             # pour un chanfrein interne (base sur l'alésage au rayon
             # min). Avant : r_ref + boîte*tan(45°) = Ø7,6 pour le
-            # chanfrein Ø4,4 du test2 (r_ref est au plan de la base Ø6).
+            # chanfrein du test2 (r_ref est au plan de la base Ø6).
+            # §149 : cet Ø d'embouchure (test2 : 4,4 — égal par
+            # coïncidence au Ø du col sous le boss !) ne sert plus
+            # qu'aux candidatures d'entités/repli ; l'affichage est
+            # jambe × angle (DimXpert, réf. test2 « 0,8 × 45° »).
             _tan81 = math.tan(float(demi))
             _ad81 = max(range(3), key=lambda _k81: abs(axe[_k81]))
             _trans81 = [float(box[_k81] or 0.0) for _k81 in range(3) if _k81 != _ad81]
@@ -832,15 +836,21 @@ def build_cotation_plan(data: dict) -> dict:
                 d_ouv = 2.0 * float(r_ref)
             _dim_ch136 = {
                 "kind": "chamfer", "axis": axe_local_dom(axe),
-                "value_mm": round(d_ouv, 4), "angle_deg": round(angle_deg, 3),
-                "axial_mm": round(axial, 4), "leg_mm": round(axial, 4),  # §81
-                "designation": f"Ø{_fmt(d_ouv)} × {_fmt(angle_deg)}°",
+                # §149 : value_mm CONSERVÉ = Ø d'embouchure (compat
+                # anciens moteurs/repli) ; affichage DimXpert =
+                # jambe axiale × angle (« 0.8 × 45° » test2), jamais
+                # « Ø<embouchure> × angle » (4,4 du test2 = Ø du col).
+                "value_mm": round(d_ouv, 4), "mouth_diameter_mm": round(d_ouv, 4),
+                "angle_deg": round(angle_deg, 3),
+                "axial_mm": round(axial, 4), "leg_mm": round(axial, 4),  # §81 + §149
+                "designation": f"{_fmt(axial)} × {_fmt(angle_deg)}°",
                 "view": None, "entities": [cone.get("face_id")],
-                "label": f"Ø{_fmt_cote(d_ouv)} × {_fmt_cote(angle_deg)}°",
+                "label": f"{_fmt_cote(axial)} × {_fmt_cote(angle_deg)}°",
             }
             # §136 : intention arbre (C distance×angle) appariée par
-            # angle + jambe axiale — jointe en champs, la désignation
-            # d'embouchure B-Rep reste celle posée (pose inchangée).
+            # angle + jambe axiale — jointe en champs. §149 : la
+            # désignation B-Rep est désormais jambe × angle, même
+            # forme que designation_intention (fin du « Ø4,4 × 45° »).
             _ch_best136 = None
             _ch_score136 = None
             for _ch136 in _chamfers_arbre136:

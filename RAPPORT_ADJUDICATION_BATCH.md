@@ -5523,3 +5523,38 @@ chaîné ; picking cosmétique échantillonné le long du trait
 (duo extrémités, mono segment, duo 0,5->0,97, mono 0,25) ; tolérance de
 relecture + epsilon flottant ; tous les essais refusés journalisés
 même quand un candidat pose ensuite. Tests E/F ; suite verte.
+
+### §149 — « Ø4,4 × 45° » : le chanfrein du haut du boss, mal étiqueté (question utilisateur)
+
+Question terrain : « Ø4,4 × 45°, c'est censé être quoi ce machin ?? »
+Réponse établie sur preuves : c'est le chanfrein du sommet du boss Ø6
+(`con_0001 Chanfrein1`, origine x=-0,8, boîte [0,8 × 6 × 6] : bande
+axiale 0,8 sur Ø6). Sa référence est « 0,8 × 45° » (plan test2) ; le
+planner §81 étiquetait la cote par son Ø d'embouchure (petit Ø de la
+bande conique : 6 - 2×0,8 = 4,4) — qui tombe BAR EXACTEMENT sur le
+Ø4,4 du col sous le boss (déjà coté par ailleurs), d'où l'absurdité
+apparente et un risque de confusion machiniste. DimXpert ne code
+jamais un chanfrein « Ø × angle » : ses options connues sont
+Distance × Angle / Distance × Distance / C (aide Dassault) ; toutes
+les références utilisateur (test2 0,8×45°, test4 2×45° et 1×45°, test3
+10×45°) sont en jambe × angle. L'intention arbre §136 portait déjà
+la bonne forme (distance arbre 0,8) — seule l'étiquette B-Rep du
+planner était fausse.
+
+Correctifs §149 (avant tout run V148, qui aurait pu poser le mauvais
+libellé grâce aux candidats d'embouchure) :
+
+- planner : `designation`/`label` chanfrein = jambe axiale × angle
+  (`leg_mm` existant) ; Ø d'embouchure conservé en `mouth_diameter_mm`
+  (et `value_mm` inchangé = embouchure, compat anciens moteurs) ;
+- moteur dimxpert : cote de chanfrein NATIVE d'abord
+  (`_pose_chamfer_natif` §79 éprouvé, jambe/angle relus dans le texte
+  créé §115/§120), sauvegarde forcée avant (§139), mort COM
+  journalisée en [arrêt] ; replis entités ensuite — (1) jambe axiale
+  entre cercles d'embouchure/base en vue de profil (valeur relue =
+  jambe, aucun Ø parasite), (2) embouchure §148 en texte LITTÉRAL
+  jambe×angle vérifié par relecture (§138) ; chaîne axiale §148
+  retirée (mesurait l'embouchure en longueur : parasite) ;
+- tests : E réécrit (jambe par cercles), G ajouté (repli embouchure,
+  littéral « 0,8 × 45° » relu), assertions planner 79/81/arbre136/59
+  basculées sur jambe×angle. Suite complète verte (58/58).

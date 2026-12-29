@@ -102,7 +102,7 @@ assert _thrds[1]["depth_mm"] == 8.0 and _thrds[1]["interne"] is True and _thrds[
 assert _thrds[1]["drill_diameter_mm"] == 3.3
 _ch = [d for d in _plan["dimensions"] if d["kind"] == "chamfer"][0]
 assert _ch["intention_distance_mm"] == 0.8 and abs(_ch["intention_angle_deg"] - 45.0) < 0.01, _ch
-assert _ch["designation"].startswith("Ø")  # embouchure B-Rep inchangée (§136 : champs joints seulement)
+assert _ch["designation"] == "0.8 × 45°" and _ch["mouth_diameter_mm"] == 4.4, _ch  # §149 : jambe×angle (fini Ø<embouchure>)
 _r = [d for d in _plan["dimensions"] if d["kind"] == "radius"][0]
 assert _r["rayon_arbre_mm"] == 1.0 and _r["source_arbre"] == "Congé1", _r
 assert _plan["arbre_faits"]["threads"] and len(_plan["arbre_faits"]["threads"]) == 2
