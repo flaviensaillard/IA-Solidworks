@@ -153,12 +153,15 @@ cp.vers_feuille = lambda vue, pt: (0.2, 0.2)
 try:
     _VUE79 = {"nom": "Vue profil", "outline_mm": (100.0, 100.0, 300.0, 250.0)}
     _m = _Model79()
+    # §118 : SetPosition en échec + position relue (0,0) HORS contour
+    # (100..300) -> note refusée plutôt qu'orpheline (terrain
+    # journal-8 : notes empilées hors vues en centre_vue §114).
     assert cp._note_texte(_m, _VUE79, (0.0, 0.0, 0.0), "UPE 140",
-                          centre_vue=True) is True
+                          centre_vue=True) is False
     assert _m.ordre.index("zoom") < _m.ordre.index("note"), _m.ordre
     _m2 = _Model79()
     assert cp._note_texte(_m2, _VUE79, (0.0, 0.0, 0.0), "UPE 140") is False
-    print("bulle centre_vue §79 : zoom avant création, échec SetPosition toléré OK")
+    print("bulle centre_vue §118 : zoom avant création, placement vérifié OK")
 finally:
     cp._pause, cp.vers_feuille = _orig_pause, _orig_vf
 

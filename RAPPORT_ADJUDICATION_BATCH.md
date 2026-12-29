@@ -4903,3 +4903,61 @@ encore ouvert : trait d'axe — chantier séparé inchangé).
 Honnêteté de la base : si une cote du planner ne peut pas être
 posée, elle est journalisée `[non posée]` plutôt que remplacée
 par du bruit natif. Dossier « code piece test 1 » intact.
+
+---
+
+## §118 — Run journal-8 lu : encore l'ancien pipeline (exe pré-§117) + 3 défauts qui survivraient au §117, corrigés
+
+Run terrain test2 reçu (journal-8 / extraction-16 / PNG-12 /
+bilan-19) : le journal montre `[spike autodim §88]` (+5/+21),
+`[suppression §92/natif seul]` (20 suppressions) et les
+mini-plans §§111-113 — c'est le build §116, **pas encore le
+§117** : l'exe du poste doit être reconstruit depuis le code
+§117+§118 avant le prochain run. Le plan résultant explique le
+« n'importe quoi » : chanfrein doublé (natif RD20 gardé +
+chanfrein planner RD5 reposé par le mini-plan extérieurs), R1
+doublé (RD17 natif + RD6 planner, l'analyseur le signale),
+tronçon Ø15 L5 reposé EN COUPE par le mini-plan, tronçons
+intérieurs absents (par construction du natif-seul §99), notes
+filetage empilées hors des vues en bas à gauche, et 3 faux
+manquants analyseur (M4, profondeur, longueur M6) alors que les
+notes sont sur le plan (extraction-16 : N00003/N00004).
+
+Trois de ces défauts survivraient au §117 ; corrigés ici
+(`cotation_pose.py`, `analyze_drawing.py`, tests §79/§114
+alignés, `tests/test_pose118.py`, suites **38/38**) :
+
+1. **Notes centre_vue placées et relues** : l'hypothèse §79/§114
+   « InsertNote naît au centre écran de la vue zoomée » est
+   fausse sur ce poste (les deux notes naissent au même endroit
+   hors vues). `_note_texte(centre_vue)` place maintenant
+   explicitement à la cible bornée dans le contour de la vue
+   (§113) et RELIT la position ; hors contour après deux essais
+   la note est supprimée et False est rendu (l'appelant
+   journalise « à écrire à la main » — jamais d'orpheline).
+2. **Analyseur : les notes d'appel comptent** — `_plan_has_
+   thread_cote` accepte les textes de notes, les nominaux de
+   taraudage couvrent l'avant-trou Ø3,3, `prof.` lu en note
+   couvre les profondeurs d'usinage et de taraudage, et la note
+   « Longueur filetage M6x1.0 3 » couvre la longueur de filetage
+   (pas optionnel : modèle « M6 », note « M6x1.0 »). Vérifié sur
+   l'extraction réelle du run : les 3 erreurs disparaissent ; ne
+   reste que le trait d'axe (chantier séparé inchangé) et
+   l'alerte R1 doublé (que le §117 propre ne produira plus).
+3. **Registre §89 dans la boucle** : le chanfrein est consommé
+   par classe AVANT le garde-fou `_classe_cote85` (qui vaut None
+   pour lui — le §115 était inatteignable dans la boucle, d'où
+   le doublon RD20+RD5) ; et la préférence de vue retombe sur
+   toute vue pour les Ø/R (le poseur vise la coupe sans vue
+   axiale, §114 ; refuser la native de coupe reposait le R1 en
+   doublon RD17+RD6) — les linéaires gardent le refus §115.
+
+Protokole : reconstruire `dist\Alice\Alice.exe` depuis §118,
+cocher « Repartir propre », **Cotation 1 une fois**. Attendu au
+journal : `[nettoyage §116]`, `[base saine §117]`, aucune ligne
+`[spike]`, notes M4/longueur DANS leurs vues (ou journalisées
+« à écrire à la main » si le placement est refusé), chanfrein et
+R1 en un seul exemplaire, tronçons intérieurs posés en coupe.
+Reste connu : trait d'axe absent en coupe (création de
+centerline, chantier séparé). Dossier « code piece test 1 »
+intact (analyseur consigné non resynchronisé, comme §114).

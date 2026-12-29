@@ -2242,11 +2242,46 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
         if an is not None:
             an = _late(an)
             _flag_members(an, "SetPosition", "GetPosition")
-            if not centre_vue:
-                # §114 (terrain test2 post-§113 : notes orphelines au
-                # pied de la feuille) : en centre_vue la note naît au
-                # centre écran (vue zoomée) — SetPosition la déportait
-                # hors feuille ; on ne déplace plus, elle reste visible.
+            if centre_vue:
+                # §118 (terrain test2 journal-8, run §116 : les deux
+                # notes filetage naissent empilées hors des vues, en
+                # bas à gauche de la feuille) : l'hypothèse §79/§114
+                # « la note naît au centre écran de la vue zoomée » est
+                # fausse sur ce poste. On place donc explicitement à
+                # la cible bornée DANS le contour (§113 : nx,ny déjà
+                # clampées sur le point de la feature) et on RELIT :
+                # hors contour après deux essais = note supprimée et
+                # False (l'appelant journalise « à écrire à la main »
+                # plutôt qu'une orpheline illisible sur le plan).
+                # Position illisible = acceptée (tolérance §79 : aucune
+                # preuve qu'elle soit hors vue).
+                _place118 = False
+                for _essai118 in (1, 2):
+                    try:
+                        an.SetPosition(float(nx), float(ny), 0.0)
+                    except Exception:
+                        pass
+                    _pr118 = None
+                    try:
+                        _pr118 = an.GetPosition()
+                    except Exception:
+                        _pr118 = None
+                    if _pr118 is None or len(_pr118) < 2:
+                        _place118 = True
+                        break
+                    if not (outline and len(outline) >= 4):
+                        _place118 = True
+                        break
+                    _px118 = float(_pr118[0]) * 1000.0
+                    _py118 = float(_pr118[1]) * 1000.0
+                    if (float(outline[0]) - 5.0 <= _px118 <= float(outline[2]) + 5.0
+                            and float(outline[1]) - 5.0 <= _py118 <= float(outline[3]) + 5.0):
+                        _place118 = True
+                        break
+                if not _place118:
+                    _supprime_annotation(model, an)
+                    return False
+            else:
                 an.SetPosition(float(nx), float(ny), 0.0)
             if not centre_vue:
                 _pr77 = None
@@ -2281,12 +2316,11 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
                         _supprime_annotation(model, an)
                         return False
     except Exception:
-        if not centre_vue:
-            try:
-                _supprime_annotation(model, _late(note).GetAnnotation())
-            except Exception:
-                pass
-        return bool(centre_vue)  # §79 : en centre_vue la note est déjà visible
+        try:
+            _supprime_annotation(model, _late(note).GetAnnotation())
+        except Exception:
+            pass
+        return False  # §118 : placement non vérifié = pas d'orpheline sur le plan
     _pause(0.25)
     return True
 
@@ -3110,8 +3144,17 @@ def _consomme_existant89(registre, cote, vues_coupe=None):
         _pref89 = [(_i89, _e89) for _i89, _e89 in _cands89
                    if (str(_e89[2]) in vues_coupe) == _interieur89]
         if not _pref89:
-            return None
-        _cands89 = _pref89
+            # §118 (terrain journal-8 : R1 natif gardé en coupe RD17,
+            # puis R1 du planner reposé en coupe RD6 = doublon
+            # signalé par l'analyseur) : pour les Ø/R, le poseur vise
+            # lui-même la coupe quand aucune vue axiale n'existe
+            # (§114 coupe_defaut) — refuser la native de coupe
+            # provoque le doublon. Les linéaires (tronçons) gardent
+            # le refus : la repose hors coupe reste voulue (§115).
+            if _cl89 not in ("diam", "radius"):
+                return None
+        else:
+            _cands89 = _pref89
     return registre.pop(_cands89[0][0])
 
 
@@ -4296,6 +4339,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         _dl_holder84[0] = time.monotonic() + _BUDGET_COTE_S  # §84 : budget par cote, toutes vues/tentatives confondues
         _NB_DLG87[0] = 0  # §87 : plafond dialogues par cote (pas par appel)
         # §85 C : cote déjà importée du modèle dans cette session -> ne pas reposer
+        if kind == "chamfer":  # §118 : consommé PAR CLASSE (§115) — _classe_cote85 vaut None pour les chanfreins, le garde-fou §85/§89 ci-dessous ne les atteignait jamais (doublon journal-8 : natif RD20 gardé + chanfrein planner RD5)
+            _ech118 = _consomme_existant89(_pool_existant89, cote, vues_coupe=_noms_coupe89)
+            if _ech118 is not None:
+                journal.append(f"[déjà présente] {cote.get('label')} — chanfrein existant sur le plan (§89 registre par classe, non reposé)")
+                continue
         _cl85 = _classe_cote85(cote)
         _v85 = cote.get("value_mm")
         if _cl85 and isinstance(_v85, (int, float)):

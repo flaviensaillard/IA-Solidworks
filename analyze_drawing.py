@@ -397,7 +397,52 @@ def _thread_nominal_mm(entry: dict[str, Any]) -> float | None:
     _d = (entry or {}).get("diameter_mm")
     return float(_d) if isinstance(_d, (int, float)) else None
 
-def _plan_has_thread_cote(desig: str | None, nominal_mm: Any, dims: list[dict[str, Any]]) -> bool:
+def _notes_textes118(notes: Any) -> list[str]:
+    """§118 : textes des notes du plan (extraites par le probe)."""
+    return [str(_n.get("text") or "") for _n in (notes or []) if isinstance(_n, dict)]
+
+
+def _note_thread_profs118(notes_texts: list[str]) -> dict[str, list[float]]:
+    """§118 : nominal -> profondeurs lues dans les notes d'appel
+    (« M4x0.7, prof. 8 » posé par Alice §§112-113 en repli du Ø nu).
+    Terrain journal-8 (extraction-16) : la note EST sur le plan mais
+    l'analyseur ne lisait que les cotes — conflit « M4 manquant »
+    alors que l'appel est écrit, simplement mal placé (pose §118)."""
+    _out118: dict[str, list[float]] = {}
+    for _t118 in notes_texts or []:
+        for _m118 in re.finditer(
+            r"(?<![A-Z0-9])M\s*(\d+(?:[.,]\d+)?)(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?\s*,?\s*(?:prof\.?|↧|depth)\s*(\d+(?:[.,]\d+)?)",
+            str(_t118), re.IGNORECASE,
+        ):
+            _nom118 = _norm_thread_nominal("M" + _m118.group(1))
+            if _nom118:
+                try:
+                    _out118.setdefault(_nom118, []).append(float(_m118.group(2).replace(",", ".")))
+                except ValueError:
+                    pass
+    return _out118
+
+
+def _note_longueurs118(desig: str | None, notes_texts: list[str]) -> list[float]:
+    """§118 : longueurs lues dans les notes « Longueur filetage
+    M6x1.0 3 » (repli §112 quand SW refuse la cote linéaire)."""
+    if not desig:
+        return []
+    _desig_u118 = re.sub(r"\s+", "", desig).upper().replace("×", "X")
+    _out118 = []
+    for _t118 in notes_texts or []:
+        _tu118 = re.sub(r"\s+", "", str(_t118)).upper().replace("×", "X")
+        _m118 = re.search(  # pas optionnel : modèle « M6 », note « M6x1.0 3 »
+            rf"LONGUEURFILETAGE{re.escape(_desig_u118)}(?:X[0-9]+(?:[.,][0-9]+)?)?([0-9]+(?:[.,][0-9]+)?)", _tu118)
+        if _m118:
+            try:
+                _out118.append(float(_m118.group(1).replace(",", ".")))
+            except ValueError:
+                pass
+    return _out118
+
+
+def _plan_has_thread_cote(desig: str | None, nominal_mm: Any, dims: list[dict[str, Any]], notes_texts: list[str] | None = None) -> bool:
     """True when the plan already carries a thread dimension: cosmetic-
     thread cote at major/nominal value, or designation written in a
     callout text. (« pièce test 2-4 » lot probe: filetage M6 du modèle.)"""
@@ -426,6 +471,13 @@ def _plan_has_thread_cote(desig: str | None, nominal_mm: Any, dims: list[dict[st
         if _is_cosmetic_thread_dim(_d) and isinstance(_target, (int, float)):
             _v = _dim_value_mm(_d)
             if _v is not None and abs(float(_v) - float(_target)) <= TOL_MM:
+                return True
+    if notes_texts:  # §118 : l'appel peut vivre en note (repli §112)
+        for _t118 in notes_texts:
+            _tu118 = re.sub(r"\s+", "", str(_t118)).upper()
+            if _desig_u and re.search(
+                rf"(?<![A-Z0-9]){re.escape(_desig_u)}(?![0-9])", _tu118
+            ):
                 return True
     return False
 
@@ -1699,6 +1751,9 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
 def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     dims = data.get("dimensions") or []
     notes = data.get("notes") or []
+    _notes_txt118 = _notes_textes118(notes)  # §118 : appels en notes reconnus
+    _note_profs118 = _note_thread_profs118(_notes_txt118)
+    _note_profs_all118 = [_v118 for _vs118 in _note_profs118.values() for _v118 in _vs118]
     cyl_comps = data.get("cylindrical_face_comparisons") or []
 
     dim_values_mm: list[float] = []
@@ -2497,6 +2552,15 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         _vv2 = _dim_value_mm(_d)
                         if _vv2:
                             _tap_nominals.append(float(_vv2))
+                for _tn118 in _notes_txt118:  # §118 : « M4x0.7, prof. 8 » en note couvre le Ø3,3
+                    for _mn118 in re.finditer(
+                        r"(?<![A-Z0-9])M\s*([0-9]+(?:[.,][0-9]+)?)(?:\s*[x×]\s*[0-9]+(?:[.,][0-9]+)?)?",
+                        _tn118, re.IGNORECASE,
+                    ):
+                        try:
+                            _tap_nominals.append(float(_mn118.group(1).replace(",", ".")))
+                        except ValueError:
+                            pass
                 if any(0.0 < n - diam <= 1.5 for n in _tap_nominals):
                     continue
             is_likely_tap_drill = any(abs(diam - td) <= 0.02 for td in iso_tap_drill_values)
@@ -2557,7 +2621,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                                 break
                         if _ct_hit is not None:
                             _desig_ct = _thread_designation_from_entry(_ct_hit, diam)
-                            if _plan_has_thread_cote(_desig_ct, _thread_nominal_mm(_ct_hit), dims):
+                            if _plan_has_thread_cote(_desig_ct, _thread_nominal_mm(_ct_hit), dims, _notes_txt118):  # §118 : en cote ou en note
                                 msg = None
                             else:
                                 msg = f"Il manque la cote du filetage {_desig_ct} sur le plan."
@@ -2666,6 +2730,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         if not _lens:
             continue
         _pool_len = _pinned_by_axis[_ax_dom] + _axisless_vals
+        _pool_len = _pool_len + _note_longueurs118(_desig_ct, _notes_txt118)  # §118 : repli note §112
         if not any(_value_present(_l, _pool_len) for _l in _lens):
             report["findings"].append({
                 "severity": "warning" if downgrade_machined_errors else "error",
@@ -3097,6 +3162,10 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 if re.search(rf"(?:↧|prof|depth)?\s*{re.escape(f'{depth_mm:g}')}", _joined, re.IGNORECASE):
                     found_in_text = True
                     break
+            if not found_in_text and any(  # §118 : « prof. 8 » lu en note d'appel
+                abs(_pv118 - float(depth_mm)) <= TOL_MM for _pv118 in _note_profs_all118
+            ):
+                found_in_text = True
             if not found_in_text:
                 _lbl_m = _feat_label(None, fname, "", False, _thread_lbl)
                 report["findings"].append({
@@ -3747,6 +3816,16 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         ):
                             found_depth_txt = True
                             break
+                if not found_depth_txt:  # §118 : note « M4x0.7, prof. 8 » du nominal de CETTE face
+                    _mmn118 = re.search(r"M\d+(?:[.,]\d+)?", _fname_c or "")
+                    _nomn118 = _norm_thread_nominal(_mmn118.group(0)) if _mmn118 else None
+                    if _nomn118 and _note_profs118.get(_nomn118):
+                        found_depth_txt = True
+                    elif any(
+                        abs(_pv118 - float(cyl_len)) <= TOL_MM
+                        for _pv118 in _note_profs_all118
+                    ):
+                        found_depth_txt = True
                 if not found_depth_txt and re.search(
                     r"taraud|\btap", _fname_c, re.IGNORECASE
                 ):

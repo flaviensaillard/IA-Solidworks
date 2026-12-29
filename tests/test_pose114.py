@@ -68,7 +68,7 @@ print("doctrine Ø conditionnée vue axiale §114 OK")
 class _FakeAnn114:
     def __init__(self): self.setpos = []
     def SetPosition(self, x, y, z): self.setpos.append((x, y, z))
-    def GetPosition(self): return (0.1, 0.1, 0.0)
+    def GetPosition(self): return (0.1, 0.1, 0.0)  # dans le contour 0..500 mm
 
 class _FakeNote114:
     def __init__(self, ann): self.ann = ann
@@ -91,9 +91,14 @@ _VUE114 = {"nom": "Vue en coupe A-A",
 _m114 = _FakeModel114()
 _ok114 = cp._note_texte(_m114, _VUE114, (0, 0, 0), "M4x0,7, prof. 8", centre_vue=True)
 assert _ok114 is True, _ok114
-assert _m114.notes == ["M4x0,7, prof. 8"] and _m114.ann.setpos == [], (
+# §118 : le centre_vue place EXPLICITEMENT (cible bornée dans le
+# contour) puis relit — l'hypothèse §114 « née au centre écran » a
+# produit des notes empilées hors vues au terrain journal-8.
+assert _m114.notes == ["M4x0,7, prof. 8"] and len(_m114.ann.setpos) == 1, (
     _m114.notes, _m114.ann.setpos)
-print("note centre_vue sans déplacement §114 OK")
+_sx114, _sy114, _sz114 = _m114.ann.setpos[0]
+assert 0.01 <= _sx114 <= 0.49 and 0.01 <= _sy114 <= 0.49 and _sz114 == 0.0, _m114.ann.setpos
+print("note centre_vue placée et relue §118 OK")
 
 # ---------- c) analyseur : (20) couvre en référence ----------
 def _donnees114(avec_paren=True):
