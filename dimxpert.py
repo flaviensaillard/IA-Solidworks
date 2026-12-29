@@ -1200,22 +1200,36 @@ def _decrit(v):
 
 def build_projection(vue, bbox_min, bbox_max):
     """Choisit la variante de transform dont la boîte projetée épouse
-    le contour (GetOutline) ; écart > 10 mm => vue écartée, pas de pose."""
+    le contour (GetOutline) ; si le contour est illisible, repli sur
+    le centre de la vue (Position) ; écart > seuil => vue écartée."""
     obj = vue["obj"]
-    outline_brut = _call(obj, "GetOutline")
+    outline_brut, outline_exc = None, None
+    try:
+        outline_brut = obj.GetOutline()
+    except Exception as exc:
+        outline_exc = f"{type(exc).__name__}: {str(exc)[:120]}"
     outline = _floats(outline_brut, 4)
     mt_brut = _val(obj, "ModelToViewTransform")
     mt = _cast_typed(mt_brut, "IMathTransform") or mt_brut
     arr_brut = _val(mt, "ArrayData") if mt is not None else None
     arr = _floats(arr_brut, 16)
     pos = _floats(_call(obj, "GetXform"), 3)
-    if outline is None:
-        return False, f"projection non vérifiable : contour illisible (GetOutline -> {_decrit(outline_brut)})"
-    if arr is None:
+    pos_brute = _val(obj, "Position")
+    viewpos = _floats(pos_brute, 2)
+    if arr is None and outline is not None:
         return False, ("projection non vérifiable : transform illisible "
                        f"(ModelToViewTransform -> {_decrit(mt_brut)}, ArrayData -> {_decrit(arr_brut)})")
-    o_min = (outline[0] * 1000.0, outline[1] * 1000.0)
-    o_max = (outline[2] * 1000.0, outline[3] * 1000.0)
+    if outline is None and (arr is None or viewpos is None):
+        morceaux = [f"GetOutline -> {_decrit(outline_brut)}"]
+        if outline_exc:
+            morceaux.append(f"exception {outline_exc}")
+        if arr is None:
+            morceaux.append(f"transform illisible (ArrayData -> {_decrit(arr_brut)})")
+        if viewpos is None:
+            morceaux.append(f"position illisible (Position -> {_decrit(pos_brute)})")
+        return False, "projection non vérifiable : contour illisible (" + " ; ".join(morceaux) + ")"
+    o_min = (outline[0] * 1000.0, outline[1] * 1000.0) if outline is not None else None
+    o_max = (outline[2] * 1000.0, outline[3] * 1000.0) if outline is not None else None
     R = [[arr[0], arr[1], arr[2]], [arr[4], arr[5], arr[6]], [arr[8], arr[9], arr[10]]]
     Rt = [[R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]], [R[0][2], R[1][2], R[2][2]]]
     t_arr = (arr[3], arr[7])
@@ -1239,19 +1253,30 @@ def build_projection(vue, bbox_min, bbox_max):
             pts = [proj(c) for c in coins]
             xs = [p[0] * 1000.0 for p in pts]
             ys = [p[1] * 1000.0 for p in pts]
-            err = (abs(min(xs) - o_min[0]) + abs(max(xs) - o_max[0])
-                   + abs(min(ys) - o_min[1]) + abs(max(ys) - o_max[1]))
+            if outline is not None:
+                err = (abs(min(xs) - o_min[0]) + abs(max(xs) - o_max[0])
+                       + abs(min(ys) - o_min[1]) + abs(max(ys) - o_max[1]))
+            else:
+                err = (abs((min(xs) + max(xs)) / 2.0 - viewpos[0] * 1000.0)
+                       + abs((min(ys) + max(ys)) / 2.0 - viewpos[1] * 1000.0))
             if meilleure is None or err < meilleure[0]:
                 meilleure = (err, proj, mat)
     err, proj, mat = meilleure
-    if err > 40.0:  # somme des 4 écarts de bornes : ~10 mm par borne
-        return False, f"projection non vérifiable : écart contour {err:.1f} mm > seuil"
+    if outline is not None:
+        if err > 40.0:  # somme des 4 écarts de bornes : ~10 mm par borne
+            return False, f"projection non vérifiable : écart contour {err:.1f} mm > seuil"
+        detail_ok = f"projection vérifiée, écart contour {err:.2f} mm (somme bornes)"
+    else:
+        if err > 10.0:
+            return False, (f"projection non vérifiable : écart centre {err:.1f} mm > seuil "
+                           "(contour illisible, repli Position)")
+        detail_ok = f"projection vérifiée par centre (contour illisible), écart centre {err:.2f} mm"
     vue["proj"] = proj
     vue["mat"] = mat
     vdir = _unit(tuple(mat[2]))
     vue["dir"] = vdir
     vue["coupe"] = "coupe" in str(vue.get("nom") or "").lower()
-    return True, f"projection vérifiée, écart contour {err:.2f} mm (somme bornes)"
+    return True, detail_ok
 
 
 def sheet_point_m(vue, p_mm):

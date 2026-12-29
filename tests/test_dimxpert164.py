@@ -760,9 +760,10 @@ class _InnerMT:
 
 
 class _ViewMT:
-    def __init__(self, mt, outline=(-0.02, -0.0075, 0.0, 0.0075)):
+    def __init__(self, mt, outline=(-0.02, -0.0075, 0.0, 0.0075), position=(-0.01, 0.0)):
         self._mt = mt
         self._outline = outline
+        self._position = position
 
     def GetOutline(self):
         return list(self._outline) if self._outline is not None else None
@@ -773,6 +774,10 @@ class _ViewMT:
     @property
     def ModelToViewTransform(self):
         return self._mt
+
+    @property
+    def Position(self):
+        return list(self._position) if self._position is not None else None
 
     def GetXform(self):
         return [0.0, 0.0, 1.0]
@@ -786,12 +791,16 @@ dx._MODULE_SW_TENTE = True
 _ok_n, _det_n = dx.build_projection(_vue_mt, (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
 assert not _ok_n and "transform illisible" in _det_n, _det_n
 _ok_c, _det_c = dx.build_projection(
-    {"obj": _ViewMT(_InnerMT(_ARR_MT), outline=None), "nom": "VueX", "rang": 0},
+    {"obj": _ViewMT(_InnerMT(_ARR_MT), outline=None, position=None), "nom": "VueX", "rang": 0},
     (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
 assert not _ok_c and "contour illisible" in _det_c, _det_c
 dx._MODULE_SW = types.SimpleNamespace(IMathTransform=_Deleg)
 _ok_m, _det_m = dx.build_projection(_vue_mt, (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
 assert _ok_m, _det_m
+_ok_p, _det_p = dx.build_projection(
+    {"obj": _ViewMT(_RawCom(_InnerMT(_ARR_MT)), outline=None), "nom": "VueX", "rang": 0},
+    (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
+assert _ok_p and "centre" in _det_p, _det_p
 dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve2
 print("N OK §167 transform brut : diagnostic séparé, cast IMathTransform vérifié")
 

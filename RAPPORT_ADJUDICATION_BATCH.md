@@ -6012,3 +6012,26 @@ qu'un seul filetage arbre, « M4x0.71 » — la désignation a capté
 un « 1 » parasite (probablement le compteur du nom de feature)
 et le cosmétique M6 n'a pas été relevé. À traiter après la
 projection, sur preuve du prochain journal.
+
+### §168 — Terrain : GetOutline rend None — repli vérification par centre (Position)
+
+Relance après §167 : modèle toujours lu complet, et le nouveau
+diagnostic séparé tranche — « contour illisible (GetOutline ->
+None) » sur les deux vues. Le contour est donc illisible sur
+cette machine (appel sans exception visible côté résultat ;
+l'exception éventuelle est désormais capturée au journal), alors
+que noms et références de vues répondent. Le transform n'a pas
+encore pu être jugé (le contour était testé en premier).
+
+Correctif §168 : `build_projection` vérifie d'abord le contour
+quand il est lisible (comportement inchangé) ; sinon, repli sur
+le centre de la vue — propriété documentée `IView.Position`
+(centre en coordonnées feuille, mètres) : la variante de
+transform retenue est celle dont la boîte projetée a son centre
+au plus près de `Position` (seuil : écart somme ≤ 10 mm), avec
+l'écart chiffré au journal (« vérifiée par centre » ou rejetée
+avec l'écart). Si les trois lectures échouent, le détail liste
+chaque valeur brute et l'exception `GetOutline` éventuelle — le
+prochain journal sera conclusif quoi qu'il arrive. Test N
+étendu : contour absent + Position présente + transform brut
+casté → vérifiée par centre. Suite 4/4 verte.
