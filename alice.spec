@@ -50,6 +50,7 @@ _hidden = [
     "analyze_drawing",
     "cotation_plan",
     "schema_dimxpert",  # §123 : schéma DimXpert maison (import paresseux dans cotation_plan)
+    "arbre_modele",  # §136 Phase B : lecteur arbre de création (import paresseux dans cotation_plan)
     "cotation_pose",
     "cotation_extraction",
     "customtkinter",

@@ -238,6 +238,23 @@ def build_cotation_plan(data: dict) -> dict:
     toriques = mg.get("toroidal_faces") or []
     threads = mg.get("model_cosmetic_threads") or []
 
+    # §136 Phase B : faits de l'arbre de création (feature_tree §134) —
+    # priorité arbre pour désignation/profondeur des filetages,
+    # intentions chanfrein/congé en champs joints. Jamais bloquant :
+    # arbre absent/pauvre -> listes vides, planner B-Rep inchangé.
+    _faits136: dict = {}
+    try:
+        import arbre_modele as _arb136
+        _faits136 = _arb136.faits_arbre(data) or {}
+    except Exception:
+        _faits136 = {}
+    _threads_arbre136 = _faits136.get("threads") or []
+    _chamfers_arbre136 = _faits136.get("chamfers") or []
+    _fillets_arbre136 = _faits136.get("fillets") or []
+    _utilises136: set = set()
+    _chamfers_utilises136: set = set()
+    _fillets_utilises136: set = set()
+
     dimensions: list[dict] = []
     notes: list[str] = []
 
@@ -357,6 +374,28 @@ def build_cotation_plan(data: dict) -> dict:
         _travers77 = (thr.get("end_condition") == 1)
         if _travers77:
             prof = None
+        # §136 : l'arbre prime sur la désignation/profondeur B-Rep
+        # (même nominal) — source lue dans la fonction du modèle.
+        _ft136 = None
+        for _cand136 in _threads_arbre136:
+            if id(_cand136) in _utilises136:
+                continue
+            _nomc136 = _cand136.get("nominal_mm")
+            if (isinstance(nominal, (int, float)) and isinstance(_nomc136, (int, float))
+                    and abs(float(_nomc136) - float(nominal)) <= 0.05):
+                _ft136 = _cand136
+                break
+            if nominal is None and designation and _cand136.get("designation") == designation:
+                _ft136 = _cand136
+                break
+        if _ft136 is not None:
+            _utilises136.add(id(_ft136))
+            if _ft136.get("designation"):
+                designation = _ft136["designation"]
+            if isinstance(_ft136.get("nominal_mm"), (int, float)):
+                nominal = float(_ft136["nominal_mm"])
+            if isinstance(_ft136.get("depth_mm"), (int, float)) and not _travers77:
+                prof = float(_ft136["depth_mm"])
         g = groupe_du_thread(thr)
         entites = [f.get("face_id") for f in g["faces"]] if g else []
         info = {"designation": designation, "nominal_mm": nominal,
@@ -405,10 +444,68 @@ def build_cotation_plan(data: dict) -> dict:
             # §132 (référence test2 : « M4x0.7 » nu en coupe, profondeur en cote axiale « 8 ») : plus de « prof. » dans l'inscription du taraudage — la profondeur part en cote axiale à la pose (cotation_pose, bloc profondeur §112/§132).
             _dim_f["profondeur_en_longueur"] = True
             _dim_f["label"] = designation
+        if _ft136 is not None:  # §136 : provenance arbre
+            _dim_f["source_arbre"] = _ft136.get("feature_name") or "feature_tree"
+            if isinstance(_ft136.get("pitch_mm"), (int, float)):
+                _dim_f["pitch_mm"] = _ft136["pitch_mm"]
+            for _k136 in ("drill_diameter_mm", "drill_depth_mm", "drill_point_deg"):
+                if isinstance(_ft136.get(_k136), (int, float)):
+                    _dim_f[_k136] = _ft136[_k136]
         dimensions.append(_dim_f)
         if g is None:
             notes.append(f"Filetage {designation or '?'} non rattaché à un cylindre "
                          "(feature parente introuvable dans les faces cylindriques).")
+
+    # §136 Phase B : filetages lus dans l'arbre sans équivalent B-Rep
+    # (ex. taraudage M4 dont aucune face Ø4 n'existe en coupe — trou
+    # V133) : ajoutés au plan, rattachés au groupe portant le foret
+    # (taraudage) ou le Ø nominal (extérieur). Points et thread_length
+    # sont générés plus bas (§57) par le même chemin que les B-Rep.
+    for _ft136 in _threads_arbre136:
+        if id(_ft136) in _utilises136:
+            continue
+        _des136 = _ft136.get("designation") or ""
+        _nom136 = _ft136.get("nominal_mm")
+        if not _des136 or not isinstance(_nom136, (int, float)):
+            continue
+        _prof136 = _ft136.get("depth_mm")
+        _prof136 = float(_prof136) if isinstance(_prof136, (int, float)) and _prof136 > 0 else None
+        _cible136 = _ft136.get("drill_diameter_mm") or float(_nom136)
+        _g136 = None
+        for _gcand in groupes:
+            if any(isinstance(_fc1.get("diameter_mm"), (int, float))
+                   and abs(float(_fc1["diameter_mm"]) - float(_cible136)) <= 0.06
+                   for _fc1 in _gcand["faces"]):
+                _g136 = _gcand
+                break
+        _int136 = _ft136.get("interne")
+        if _int136 is None:
+            _int136 = bool(_ft136.get("drill_diameter_mm"))
+        _dim136 = {
+            "kind": "thread", "axis": _g136["axe_local"] if _g136 else None,
+            "designation": _des136, "nominal_mm": float(_nom136),
+            "depth_mm": _prof136, "traversant": _prof136 is None,
+            "view": None,
+            "entities": [f.get("face_id") for f in _g136["faces"]] if _g136 else [],
+            "label": _des136, "interne": bool(_int136),
+            "source_arbre": _ft136.get("feature_name") or "feature_tree",
+        }
+        if isinstance(_ft136.get("pitch_mm"), (int, float)):
+            _dim136["pitch_mm"] = _ft136["pitch_mm"]
+        for _k136 in ("drill_diameter_mm", "drill_depth_mm", "drill_point_deg"):
+            if isinstance(_ft136.get(_k136), (int, float)):
+                _dim136[_k136] = _ft136[_k136]
+        if _dim136["interne"] and _prof136:
+            _dim136["profondeur_en_longueur"] = True  # §132 : axiale séparée à la pose
+        threads_infos.append({
+            "designation": _des136, "nominal_mm": float(_nom136),
+            "depth_mm": _prof136, "traversant": _prof136 is None,
+            "parent_feature_name": _ft136.get("parent_feature_name"),
+            "parent_type": str(_ft136.get("source") or ""),
+            "groupe": _g136})
+        dimensions.append(_dim136)
+        notes.append(f"Filetage {_des136} lu dans l'arbre de création "
+                     f"(feature {_ft136.get('feature_name') or '?'}) : ajouté au plan (§136).")
 
     # --- 3a) Rainures : paires de demi-cylindres d'une même feature --------
     # Une rainure (oblongue) = 2 faces cylindriques en demi-cylindre
@@ -546,13 +643,23 @@ def build_cotation_plan(data: dict) -> dict:
         cle = (str(f.get("source_feature_name") or ""), round(float(r), 3))
         par_conge.setdefault(cle, []).append(f)
     for (_feat, rval), faces_c in sorted(par_conge.items(), key=lambda kv: kv[0][1]):
-        dimensions.append({
+        _dim_r136 = {
             "kind": "radius", "axis": axe_local_dom(_vec3(faces_c[0].get("axis")) or (0, 0, 1)),
             "value_mm": round(float(rval), 4), "count": len(faces_c),
             "designation": f"R{_fmt(rval)}",
             "view": None, "entities": [f.get("face_id") for f in faces_c],
             "label": f"R{_fmt_cote(rval)}" + (f" (×{len(faces_c)})" if len(faces_c) > 1 else ""),
-        })
+        }
+        for _fi136 in _fillets_arbre136:  # §136
+            if id(_fi136) in _fillets_utilises136:
+                continue
+            _rv136 = _fi136.get("radius_mm")
+            if isinstance(_rv136, (int, float)) and abs(float(_rv136) - float(rval)) <= 0.06:
+                _fillets_utilises136.add(id(_fi136))
+                _dim_r136["rayon_arbre_mm"] = round(float(_rv136), 4)
+                _dim_r136["source_arbre"] = _fi136.get("feature_name") or "feature_tree"
+                break
+        dimensions.append(_dim_r136)
 
     # --- 4) Chanfreins (cônes) ----------------------------------------------
     for cone in coniques:
@@ -606,14 +713,38 @@ def build_cotation_plan(data: dict) -> dict:
             d_ouv = 2.0 * (_rmax81 if _interne81 else _rmin81)
             if d_ouv <= 0.05:
                 d_ouv = 2.0 * float(r_ref)
-            dimensions.append({
+            _dim_ch136 = {
                 "kind": "chamfer", "axis": axe_local_dom(axe),
                 "value_mm": round(d_ouv, 4), "angle_deg": round(angle_deg, 3),
                 "axial_mm": round(axial, 4), "leg_mm": round(axial, 4),  # §81
                 "designation": f"Ø{_fmt(d_ouv)} × {_fmt(angle_deg)}°",
                 "view": None, "entities": [cone.get("face_id")],
                 "label": f"Ø{_fmt_cote(d_ouv)} × {_fmt_cote(angle_deg)}°",
-            })
+            }
+            # §136 : intention arbre (C distance×angle) appariée par
+            # angle + jambe axiale — jointe en champs, la désignation
+            # d'embouchure B-Rep reste celle posée (pose inchangée).
+            _ch_best136 = None
+            _ch_score136 = None
+            for _ch136 in _chamfers_arbre136:
+                if id(_ch136) in _chamfers_utilises136:
+                    continue
+                _ang136 = _ch136.get("angle_deg")
+                _dis136 = _ch136.get("distance_mm")
+                if not isinstance(_ang136, (int, float)) or abs(float(_ang136) - angle_deg) > 2.0:
+                    continue
+                _score136 = abs(float(_ang136) - angle_deg) * 10.0
+                if isinstance(_dis136, (int, float)):
+                    _score136 += abs(float(_dis136) - axial)
+                if _ch_score136 is None or _score136 < _ch_score136:
+                    _ch_score136 = _score136
+                    _ch_best136 = _ch136
+            if _ch_best136 is not None:
+                _chamfers_utilises136.add(id(_ch_best136))
+                _dim_ch136["intention_distance_mm"] = _ch_best136.get("distance_mm")
+                _dim_ch136["intention_angle_deg"] = _ch_best136.get("angle_deg")
+                _dim_ch136["source_arbre"] = _ch_best136.get("feature_name") or "feature_tree"
+            dimensions.append(_dim_ch136)
         else:
             notes.append(
                 f"Cône {cone.get('face_id')} de {angle_deg:.0f}° "
@@ -633,13 +764,23 @@ def build_cotation_plan(data: dict) -> dict:
                 break
         par_rayon.setdefault(cle if cle is not None else float(r), []).append(tor)
     for rval, faces_r in sorted(par_rayon.items()):
-        dimensions.append({
+        _dim_r136 = {
             "kind": "radius", "axis": axe_local_dom(_vec3(faces_r[0].get("axis")) or (0, 0, 1)),
             "value_mm": round(rval, 4), "count": len(faces_r),
             "designation": f"R{_fmt(rval)}",
             "view": None, "entities": [f.get("face_id") for f in faces_r],
             "label": f"R{_fmt_cote(rval)}" + (f" (×{len(faces_r)})" if len(faces_r) > 1 else ""),
-        })
+        }
+        for _fi136 in _fillets_arbre136:  # §136 : rayon lu dans l'arbre
+            if id(_fi136) in _fillets_utilises136:
+                continue
+            _rv136 = _fi136.get("radius_mm")
+            if isinstance(_rv136, (int, float)) and abs(float(_rv136) - float(rval)) <= 0.06:
+                _fillets_utilises136.add(id(_fi136))
+                _dim_r136["rayon_arbre_mm"] = round(float(_rv136), 4)
+                _dim_r136["source_arbre"] = _fi136.get("feature_name") or "feature_tree"
+                break
+        dimensions.append(_dim_r136)
 
     # --- 6) Positions des centres (tous axes de groupe, §77) ----------------
     # §77 (terrain test5) : la v1 ne générait les positions que pour les
@@ -2071,6 +2212,7 @@ def build_cotation_plan(data: dict) -> dict:
                   "model_axes_for_local": {a: order["XYZ".index(a)] for a in "XYZ"}},
         "dimensions": dimensions,
         "schema_123": _schema123_rapport,  # §123 : rapport du schéma DimXpert maison
+        "arbre_faits": _faits136 or None,  # §136 Phase B : faits arbre lus dans le JSON
         "profile_section_dims": [  # §100 : section du profilé non cotée (§72)
             {"kind": d.get("kind"), "axis": d.get("axis"),
              "value_mm": d.get("value_mm")}
