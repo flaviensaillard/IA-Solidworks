@@ -6615,3 +6615,35 @@ Correctif §188 :
 Tests AC1-AC3. Suite 4/4 verte. (Ce run reste au §185 :
 l'arbre y est encore tronqué, le §186 s'y appliquera au
 rebuild §188.)
+
+### §189 — Terrain §188 : politique de vues validée (Ø6/R1 en principale) ; arbre et cosmétique M4 toujours aveugles
+
+Journal post-§188 : 13/13 enregistré et fermé, **Ø6 en
+principale** (politique §188 effective) et **R1 en
+principale** (le candidat rayon-arc a répondu avant l'arc
+de section). Restent aveugles : (1) l'arbre — listing
+strictement identique, aucun cosmétique malgré l'appel
+officiel §186 : `GetNextSubFeature()` sans argument ne
+rend rien sur les sous-features des wrappers typés terrain
+(ni le rejeu dynamique ne suffira peut-être) ; (2) le
+cosmétique du taraudage — aucun candidat « cosmetique »
+(candidats vides, aucun refus consommé avant le repli
+foret 3,30) : les lignes au Ø majeur ne sont pas récoltées
+comme entités par GetVisibleEntities2.
+
+Correctif §189 :
+- Arbre : rejeu dynamique de GetNextSubFeature dans la
+  chaîne, puis repli officiel `IFeatureManager::
+  GetFeatures(False)` (top-level + toutes les child
+  features) pour les seuls cosmétiques absents, avec
+  propriétaire via `GetOwnerFeature` — `faits_arbre`
+  sait reconstruire le parent depuis owner_*.
+- Taraudage interne : nouveau premier essai par **picking
+  aux coordonnées** des lignes cosmétiques Ø nominal
+  (stations bouche/profondeur du modèle, rayon nominal/2,
+  valeur relue = nominal exigée, littéral ensuite) —
+  même mécanisme que la longueur filetée externe ;
+  replis inchangés ensuite (entités cosmétiques, foret).
+  Le schéma du taraudage porte désormais depth_mm et les
+  stations axiales du foret.
+Tests AD1-AD2. Suite 4/4 verte.

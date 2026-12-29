@@ -1678,4 +1678,56 @@ assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7" or \
     _vue["obj"].dims[-1].textes.get(1) == "M4x0.7", _vue["obj"].dims[-1].textes
 print("AC3 OK §188 taraudage : lignes cosmétiques Ø nominal retenues avant le foret")
 
+# ---------------------------------------------------------------------------
+# AD) §189 Terrain §188 : arbre toujours tronqué malgré l'appel
+# officiel (wrappers typés) -> repli GetFeatures(False) + owner ;
+# lignes cosmétiques du taraudage non récoltées -> picking.
+# ---------------------------------------------------------------------------
+class _Feat189(_Feat186):
+    def GetOwnerFeature(self):
+        return getattr(self, "_owner", None)
+
+
+_rev189 = _Feat189("Révolution1", "Revolution",
+                   subs=[_Feat189("EsquisseRev", "ProfileFeature")])
+_hole189 = _Feat189("Trou taraudé M4x0.71", "HoleWzd",
+                    {"Diameter": 0.0033, "HoleDepth": 0.0115},
+                    subs=[_Feat189("EsquisseTrou", "ProfileFeature")])
+_cosM6_189 = _Feat189("Représentation de filetage", "CosmeticThread",
+                      {"ThreadCallout": "M6x1.0", "Size": "M6x1.0",
+                       "BlindDepth": 0.003, "Diameter": 0.006})
+_cosM6_189._owner = _rev189
+_cosM4_189 = _Feat189("Filetage de perçage1", "CosmeticThread",
+                      {"ThreadCallout": "Trou taraudé M4x0.7", "BlindDepth": 0.008})
+_cosM4_189._owner = _hole189
+_rev189._next = _hole189
+_fm189 = types.SimpleNamespace(
+    GetFeatures=lambda top=False: [_rev189, _cosM6_189, _hole189, _cosM4_189])
+_doc189 = types.SimpleNamespace(FirstFeature=_rev189, FeatureManager=_fm189)
+_arbre189 = dx.read_feature_tree(_doc189)
+assert [r.get("type") for r in _arbre189].count("CosmeticThread") == 2, \
+    [(r.get("type"), r.get("name")) for r in _arbre189]
+_faits189 = {t["designation"]: t for t in dx.faits_arbre(_arbre189)["threads"]}
+assert _faits189["M6x1.0"]["interne"] is False and \
+    abs(_faits189["M6x1.0"]["depth_mm"] - 3.0) <= 1e-9, _faits189
+assert _faits189["M4x0.7"]["interne"] is True and \
+    abs(_faits189["M4x0.7"]["drill_diameter_mm"] - 3.3) <= 1e-9, _faits189
+print("AD1 OK §189 arbre : GetFeatures(False) retrouve les cosmétiques tronqués")
+
+_m = FakeModel()
+_m.val_m = 0.004
+_m.Extension.SelectByID2 = lambda *a: True
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_j = JournalCap()
+_ok189, _vo189 = dx.pose_thread_cosmetic_pick(
+    _m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0, "pitch_mm": 0.7,
+         "designation": "M4x0.7", "label": "M4x0.7", "interne": True, "axis": "X",
+         "depth_mm": 8.0, "station_a_mm": -19.5, "station_b_mm": -8.0,
+         "entities": ["cyl_drill"]},
+    dict(_FACE6, diameter_mm=3.3, face_id="cyl_drill"), [_vue], {}, _j)
+assert _ok189 and _vo189 is _vue, _j.lignes
+assert any("cosmétique picking" in l and "4.00 mm relue" in l for l in _j.lignes), _j.lignes
+assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
+print("AD2 OK §189 taraudage : picking cosmétique Ø nominal, littéral posé")
+
 print("OK dimxpert164")

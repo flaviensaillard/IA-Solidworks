@@ -825,6 +825,11 @@ def _enreg_feature(feat, profondeur=0, doc=None):
             # le cosmétique M6, 2e sous-feature, jamais atteint).
             suiv = _call(sous, "GetNextSubFeature")
             if suiv is None:
+                # Rejeu dynamique : les wrappers typés perdent
+                # parfois la méthode (terrain §186 : aucun suivant
+                # lu malgré l'appel officiel).
+                suiv = _call(_dynamique(sous), "GetNextSubFeature")
+            if suiv is None:
                 suiv = _call(feat, "GetNextSubFeature", sous)
             if suiv is None or _dispatch_propre(suiv) is _dispatch_propre(sous):
                 break
@@ -848,6 +853,39 @@ def read_feature_tree(doc):
         if suiv is None or _dispatch_propre(suiv) is _dispatch_propre(feat):
             break
         feat = _cast_typed(suiv, "IFeature") or suiv
+    # §189 Terrain : la chaîne des sous-features reste tronquée
+    # sur les wrappers typés malgré l'appel officiel (§186) —
+    # repli officiel GetFeatures(False) (aide API : top-level +
+    # toutes les child features) pour les seuls cosmétiques,
+    # propriétaire relu via GetOwnerFeature.
+    def _vus(recs):
+        vus = set()
+        pile = list(recs)
+        while pile:
+            r = pile.pop(0)
+            vus.add((r.get("name"), r.get("type")))
+            pile.extend(r.get("subfeatures") or [])
+        return vus
+
+    if not any("thread" in str(t or "").lower() for _n, t in _vus(arbre)):
+        fm_obj = _val(doc, "FeatureManager")
+        fm = _cast_typed(fm_obj, "IFeatureManager") or fm_obj or _dynamique(fm_obj)
+        vus = _vus(arbre)
+        for f in _seq(_call(fm, "GetFeatures", False)):
+            rec = _enreg_feature(f, 2, doc)
+            if not rec or "thread" not in str(rec.get("type") or "").lower():
+                continue
+            if (rec.get("name"), rec.get("type")) in vus:
+                continue
+            own = _call(f, "GetOwnerFeature")
+            rec["owner_name"] = _texte(_val(own, "Name"))
+            rec["owner_type"] = (_texte(_call(own, "GetTypeName2"))
+                                 or _texte(_call(own, "GetTypeName"))
+                                 or _texte(_val(own, "GetTypeName2"))
+                                 or _texte(_val(own, "GetTypeName")))
+            rec["owner_params"] = _params_definition(own, doc) \
+                if rec["owner_type"] == "HoleWzd" and own is not None else {}
+            arbre.append(rec)
     return arbre
 
 
@@ -939,6 +977,12 @@ def faits_arbre(arbre):
         nom = str(rec.get("name") or "")
         params = rec.get("params") or {}
         if typ == "CosmeticThread":
+            if parent is None and rec.get("owner_name"):
+                # §189 : cosmétique relu par GetFeatures(False),
+                # propriétaire porté par l'enregistrement.
+                parent = {"name": rec.get("owner_name"),
+                          "type": rec.get("owner_type") or "",
+                          "params": rec.get("owner_params") or {}}
             txt = _texte(params.get("ThreadCallout")) or _texte(params.get("Size")) \
                 or (parent or {}).get("name")
             des, nominal, pas = _designation(txt)
@@ -1195,6 +1239,9 @@ def build_schema(data):
                 "nominal_mm": _nombre(t.get("nominal_mm")), "pitch_mm": t.get("pitch_mm"),
                 "designation": des, "label": des, "interne": True,
                 "drill_diameter_mm": cible, "axis": lettre,
+                "depth_mm": _nombre(t.get("depth_mm")),
+                "station_a_mm": round(_intervalle_axial(f, axe)[0], 6),
+                "station_b_mm": round(_intervalle_axial(f, axe)[1], 6),
                 "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
             }]
             blocs.append((des, specs))
@@ -2635,6 +2682,14 @@ def pose_spec(model, spec, face, vues, geoms, journal):
         journal.append(f"[dimxpert maison] non posée : {label} (type « {kind} » non géré)")
         return (False, None)
 
+    # §189 : taraudage interne d'abord par picking cosmétique aux
+    # coordonnées (les lignes Ø majeur ne sont pas récoltées).
+    if kind == "thread" and spec.get("interne"):
+        ok_pick, vue_pick = pose_thread_cosmetic_pick(model, spec, face, vues,
+                                                      geoms, journal)
+        if ok_pick:
+            return (True, vue_pick)
+
     essais = 0
     for cand in cands:
         # §188 : hors coupe sauf fonction exclusive à la coupe
@@ -2698,6 +2753,93 @@ def _pick(ext, x_m, y_m, append):
             except Exception:
                 continue
     return False
+
+
+def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
+    """Taraudage interne sur la représentation cosmétique par
+    picking aux coordonnées (§189) : les lignes cosmétiques au
+    Ø majeur ne sont pas récoltées comme entités (terrain §188 :
+    aucun candidat « cosmetique », repli foret) — sélection par
+    points feuille aux stations bouche/profondeur du modèle au
+    rayon nominal/2, comme la longueur filetée externe.
+    Valeur relue = nominal exigée, littéral ensuite."""
+    label = _label_of(spec)
+    nominal = _nombre(spec.get("nominal_mm")) or _nombre(spec.get("value_mm"))
+    depth = _nombre(spec.get("depth_mm"))
+    if face is None or not nominal or not depth:
+        return (False, None)
+    axe = _axis_of(spec, face)
+    orig = _origin_of(face)
+    a_f, b_f = spec.get("station_a_mm"), spec.get("station_b_mm")
+    if not isinstance(a_f, (int, float)) or not isinstance(b_f, (int, float)):
+        a_f, b_f = _intervalle_axial(face, axe)
+    if b_f < a_f:
+        a_f, b_f = b_f, a_f
+    segments = [(a_f, a_f + depth), (b_f, b_f - depth)]
+    ext = _val(model, "Extension")
+    r = float(nominal) / 2.0
+    for vue in _view_order(vues, True, axe):
+        mat = vue.get("mat")
+        if mat is None:
+            continue
+        for v_rad in (tuple(mat[1]), tuple(mat[0])):
+            v_rad = _unit(v_rad)
+            if v_rad is None:
+                continue
+            for s0, s1 in segments:
+                for signe in (1.0, -1.0):
+                    p0m = tuple(_point_sur_axe(axe, orig, s0)[k] + signe * r * v_rad[k]
+                                for k in range(3))
+                    p1m = tuple(_point_sur_axe(axe, orig, s1)[k] + signe * r * v_rad[k]
+                                for k in range(3))
+                    sp0 = sheet_point_m(vue, p0m)
+                    sp1 = sheet_point_m(vue, p1m)
+                    if sp0 is None or sp1 is None:
+                        continue
+                    _activate_view(model, vue.get("nom"))
+                    _clear_sel(model)
+                    if not (_pick(ext, sp0[0], sp0[1], False)
+                            and _pick(ext, sp1[0], sp1[1], True)):
+                        continue
+                    fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
+                        else "AddHorizontalDimension2"
+                    res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
+                    if res is None:
+                        continue
+                    val = _dim_value(res)
+                    if val is None or abs(val - float(nominal)) > TOL_LEC + 1e-9:
+                        sup, det_sup = delete_dim(model, vue, res)
+                        _clear_sel(model)
+                        journal.append(
+                            f"[dimxpert maison] taraudage cosmétique refusé : "
+                            f"{vue.get('nom')} valeur relue {val} != {nominal} ; "
+                            f"supprimée={sup} ; {det_sup[:1500]}")
+                        if not sup:
+                            journal.append(f"[dimxpert maison] arrêt {label} : fausse cote "
+                                           f"NON supprimable — arrêt global.")
+                            raise PoseAbort
+                        continue
+                    ok_t, det_t = apply_text(res, spec,
+                                             {"tag": "cosmetique-pick",
+                                              "mode": "lineaire_radial"})
+                    if not ok_t:
+                        sup, det_sup = delete_dim(model, vue, res)
+                        _clear_sel(model)
+                        journal.append(
+                            f"[dimxpert maison] taraudage cosmétique refusé : "
+                            f"{vue.get('nom')} {det_t} ; supprimée={sup} ; {det_sup[:1500]}")
+                        if not sup:
+                            journal.append(f"[dimxpert maison] arrêt {label} : fausse cote "
+                                           f"NON supprimable — arrêt global.")
+                            raise PoseAbort
+                        continue
+                    _clear_sel(model)
+                    journal.append(
+                        f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                        f"[cosmétique picking Ø{_fmt(nominal)} aux stations du modèle, "
+                        f"{val:.2f} mm relue ; {det_t} ; entités sélectionnées]")
+                    return (True, vue)
+    return (False, None)
 
 
 def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
