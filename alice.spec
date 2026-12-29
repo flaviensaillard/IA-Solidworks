@@ -19,7 +19,7 @@ SPECDIR = os.path.dirname(os.path.abspath(SPEC))
 
 # §130 : version embarquée dans l'exe, générée au build depuis le HEAD
 # git (« §129 » -> « V129 ») et lue au lancement par
-# cotation_pose._resout_version_alice() — le titre de la fenêtre
+# alice_app lit alice_version.txt — le titre de la fenêtre
 # affiche alors le code RÉEL de l'exe, jamais une constante figée.
 _ALICE_VERSION = "V130"  # repli si git indisponible au build
 try:
@@ -48,13 +48,7 @@ _hidden = [
     "solidworks_probe",
     "solidworks_model_geometry",
     "analyze_drawing",
-    "cotation_plan",
-    "schema_dimxpert",  # §123 : schéma DimXpert maison (import paresseux dans cotation_plan)
-    "arbre_modele",  # §136 Phase B : lecteur arbre de création (import paresseux dans cotation_plan)
-    "cotation_pose",
-    "cotation_extraction",
-    "pose_zero152",  # §152 : moteur dimxpert zéro (Cotation 1)
-    "amont_zero153",  # §153 : amont Cotation 1 zéro (extraction+schéma)
+    "dimxpert",  # §154 : cotation DimXpert officielle (feuille vierge)
     "customtkinter",
     "PIL.Image",
     "darkdetect",

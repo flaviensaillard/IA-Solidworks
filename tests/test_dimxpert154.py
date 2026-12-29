@@ -1,0 +1,170 @@
+# -*- coding: utf-8 -*-
+"""§154 : cotation DimXpert officielle de zéro (dimxpert.py) — fakes COM :
+schéma appliqué une seule fois via AutoDimensionScheme, import des
+annotations vue par vue avec gain mesuré, garde zéro ancien moteur."""
+import ast
+import sys
+import types
+
+sys.path.insert(0, ".")
+import dimxpert as dx
+
+_src = open("dimxpert.py", encoding="utf-8").read()
+for _interdit in ("cotation_extraction", "cotation_plan", "schema_dimxpert",
+                  "arbre_modele", "solidworks_model_geometry", "cotation_pose",
+                  "pose_dimxpert", "pose_zero152", "amont_zero153", "export_png"):
+    assert _interdit not in _src, f"réutilisation interdite : {_interdit}"
+_mods = set()
+for _n in ast.walk(ast.parse(_src)):
+    if isinstance(_n, ast.Import):
+        _mods.update(a.name.split(".")[0] for a in _n.names)
+    elif isinstance(_n, ast.ImportFrom) and _n.module:
+        _mods.add(_n.module.split(".")[0])
+assert _mods <= {"sys", "time", "pathlib", "ctypes", "win32com", "pythoncom", "__future__"}, _mods
+print("Z0 OK zéro import ancien moteur :", sorted(_mods))
+
+
+class _JournalCap:
+    def __init__(self):
+        self.lignes = []
+
+    def append(self, t):
+        self.lignes.append(t)
+
+
+class _FeatDX:
+    def __init__(self, nom, typ, n_ann):
+        self.Name = nom
+        self.Type = typ
+        self._n = n_ann
+
+    def GetAppliedAnnotationCount(self):
+        return self._n
+
+
+class _PartDX:
+    def __init__(self, nb_avant, feats_apres):
+        self._nb = nb_avant
+        self._feats = feats_apres
+        self.scheme_calls = 0
+        self.option_vue = object()
+
+    def GetFeatureCount(self):
+        return self._nb
+
+    def GetAutoDimSchemeOption(self):
+        return self.option_vue
+
+    def AutoDimensionScheme(self, option):
+        self.scheme_calls += 1
+        assert option is self.option_vue
+        self._nb = len(self._feats)
+        return True
+
+    def GetFeatures(self):
+        return list(self._feats)
+
+
+class _SchemaDX:
+    def __init__(self, partie):
+        self.DimXpertPart = partie
+
+
+class _ExtDX:
+    def __init__(self, partie):
+        self._partie = partie
+        self.appels = []
+
+    def DimXpertManager(self, nom, creer):
+        self.appels.append((nom, creer))
+        return _SchemaDX(self._partie)
+
+
+def _doc_modele(partie):
+    return types.SimpleNamespace(Extension=_ExtDX(partie))
+
+
+# A) Aucun schéma : AutoDimensionScheme lancé une fois, option par défaut.
+_j = _JournalCap()
+_partie = _PartDX(0, [_FeatDX("Cylinder1", 1, 2), _FeatDX("Fillet1", 2, 1)])
+ok, nb = dx.appliquer_schema_dans_modele(_doc_modele(_partie), _j)
+assert ok and nb == 2 and _partie.scheme_calls == 1, (_j.lignes, _partie.scheme_calls)
+assert any("AutoDimensionScheme" in l for l in _j.lignes), _j.lignes
+assert any("Cylinder1" in l for l in _j.lignes), _j.lignes
+print("A OK schéma créé une fois via AutoDimensionScheme(option défaut)")
+
+# B) Schéma existant : jamais rejoué.
+_j = _JournalCap()
+_partie = _PartDX(3, [_FeatDX("Hole1", 5, 4)])
+ok, nb = dx.appliquer_schema_dans_modele(_doc_modele(_partie), _j)
+assert ok and nb == 3 and _partie.scheme_calls == 0, _partie.scheme_calls
+print("B OK schéma existant non rejoué (zéro doublon)")
+
+# C) API DimXpert absente : arrêt propre, rien posé.
+_j = _JournalCap()
+_doc_sans = types.SimpleNamespace(Extension=types.SimpleNamespace())
+ok, nb = dx.appliquer_schema_dans_modele(_doc_sans, _j)
+assert not ok and nb == 0 and any("injoignables" in l for l in _j.lignes), _j.lignes
+print("C OK API absente : arrêt journalisé, zéro cote devinée")
+
+
+class _Vue:
+    def __init__(self, nom, nb_cotes):
+        self.nom = nom
+        self.dims = [object() for _ in range(nb_cotes)]
+        self.ImportAnnotations = False
+
+    def GetDisplayDimensions(self):
+        return list(self.dims)
+
+
+class _Plan:
+    def __init__(self, vues):
+        self._vues = {id(v): v for v in vues}
+        self.rebuilds = 0
+
+    def ForceRebuild3(self, a):
+        self.rebuilds += 1
+
+    def InsertModelAnnotations3(self, vue_obj):
+        v = self._vues[id(vue_obj)]
+        v.dims.extend([object(), object(), object()])
+        return object()
+
+
+# D) Import vue par vue : propriétés armées, méthode utilisée, gain mesuré.
+_va, _vb = _Vue("Vue de mise en plan2", 1), _Vue("Vue en coupe A-A", 0)
+_plan = _Plan([_va, _vb])
+_j = _JournalCap()
+gain = dx.importer_annotations_dimxpert(
+    _plan, [{"obj": _va, "nom": _va.nom}, {"obj": _vb, "nom": _vb.nom}], _j)
+assert gain == 6, (_j.lignes, gain)
+assert _va.ImportAnnotations is True and _vb.ImportAnnotations is True
+assert _plan.rebuilds == 2, _plan.rebuilds
+assert any("+3" in l for l in _j.lignes), _j.lignes
+print("D OK import annotations : +3/+3 mesuré, voies journalisées")
+
+# E) Save3 avec byref factice : enregistrement confirmé.
+class _DocSave:
+    def Save3(self, opt, e1, e2):
+        return True
+
+
+_j = _JournalCap()
+assert dx._enregistrer(_DocSave(), "x.SLDDRW", _j) is True
+assert any("Save3" in l for l in _j.lignes), _j.lignes
+print("E OK enregistrement du plan via Save3")
+
+# F) UI §154 : plus de Cotation 1/2/3 ni d'export ; DimXpert + Analyser + MAJ + IA conservés.
+_gui = open("alice_app.py", encoding="utf-8").read()
+for _mort in ("Cotation 1", "Cotation 2", "Cotation 3", "PNG des plans",
+              "Exporter le rapport", "alice-cotation", "Repartir propre",
+              "cotation_pose", "cotation_plan", "pose_zero152", "amont_zero153",
+              "pose_dimxpert", "cotation_extraction", "export_png"):
+    assert _mort not in _gui, f"reste de l'ancien monde dans l'UI : {_mort}"
+for _vivant in ("Cotation DimXpert", "--alice-dimxpert", "Mettre à jour Alice",
+                "Modèle IA (Ollama local)", "def _run_pipeline", "Vérification MAJ"):
+    assert _vivant in _gui, f"élément conservé manquant dans l'UI : {_vivant}"
+print("F OK UI : Cotation 1/2/3 détruites ; DimXpert, Analyser, MAJ, choix IA présents")
+
+print("OK dimxpert154")

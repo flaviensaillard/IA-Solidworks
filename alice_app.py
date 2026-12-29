@@ -25,31 +25,15 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-pose-dx", "--alice-cotation-extract", "--alice-amont-zero-extract", "--alice-export-png"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-dimxpert"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
         raise SystemExit(_extract_main(sys.argv[2:], tool_name="solidworks_extractor"))
-    if sys.argv[1] == "--alice-cotation-extract":
-        from cotation_extraction import main as _cot_extract_main
+    if sys.argv[1] == "--alice-dimxpert":  # §154 : cotation DimXpert officielle (feuille vierge)
+        from dimxpert import main as _dimxpert_main
 
-        raise SystemExit(_cot_extract_main(sys.argv[2:]))
-    if sys.argv[1] == "--alice-amont-zero-extract":  # §153 : extraction Cotation 1 réécrite de zéro
-        from amont_zero153 import main as _amont_main
-
-        raise SystemExit(_amont_main(sys.argv[2:]))
-    if sys.argv[1] == "--alice-cotation-pose":
-        from cotation_pose import main as _pose_main
-
-        raise SystemExit(_pose_main(sys.argv[2:]))
-    if sys.argv[1] == "--alice-cotation-pose-dx":  # §152 : moteur dimxpert réécrit à zéro (Cotation 1) — ne plus pointer l'ancien moteur
-        from pose_zero152 import main as _dx_main
-
-        raise SystemExit(_dx_main(sys.argv[2:]))
-    if sys.argv[1] == "--alice-export-png":
-        from export_png import main as _png_main
-
-        raise SystemExit(_png_main(sys.argv[2:]))
+        raise SystemExit(_dimxpert_main(sys.argv[2:]))
     from analyze_drawing import main as _analyze_main
 
     raise SystemExit(_analyze_main(sys.argv[2:]))
@@ -59,15 +43,19 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from PIL import Image
 
-from cotation_plan import build_cotation_plan, render_plan_text
-from cotation_pose import _ALICE_POSE_VERSION  # §119 : version visible en titre (exe reconstruit ?)
-
 APP_DIR = (
     Path(sys.executable).resolve().parent
     if getattr(sys, "frozen", False)
     else Path(__file__).resolve().parent
 )
 _BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+
+# §154 : version du build lue depuis le fichier généré par alice.spec
+# (« V153 »…), repli local si absent — aucun ancien module n'est lu.
+try:
+    _ALICE_VERSION = (_BUNDLE_DIR / "alice_version.txt").read_text(encoding="utf-8").strip() or "V154"
+except Exception:
+    _ALICE_VERSION = "V154"
 LOGO_PATH = _BUNDLE_DIR / "logo_application_round.png"
 if not LOGO_PATH.is_file():
     LOGO_PATH = APP_DIR / "logo_application_round.png"
@@ -254,35 +242,13 @@ def _check_update_status(start: Path) -> str:
         return "unknown"
 
 
-def _resume_apres_pose(report: dict) -> list[str]:
-    """Resume le releve d'analyse apres pose (manquants restants).
-
-    Les findings de l'analyseur ne portent que severity/rule/message :
-    pas de geometrie exploitable pour poser — ce releve sert de
-    controle independant a posteriori, pas de generateur (§48).
-    """
-    findings = report.get("findings") or []
-    erreurs = [f for f in findings if f.get("severity") == "error"]
-    warns = [f for f in findings if f.get("severity") == "warning"]
-    lignes = [
-        f"Analyse après pose : {len(erreurs)} manquant(s), "
-        f"{len(warns)} alerte(s) restant(s)."
-    ]
-    for f in (erreurs + warns)[:15]:
-        lignes.append(f"  - [{f.get('severity')}] {f.get('message', '')}")
-    if len(erreurs) + len(warns) > 15:
-        lignes.append("  - ... (détail dans le rapport complet)")
-    return lignes
-
-
 def lister_plans_dossier(folder: Path) -> list[Path]:
     """Tous les .SLDDRW d'un dossier, sous-dossiers IGNORÉS (§82).
 
     Seuls les plans directement présents dans `folder` sont retenus :
     ni les sous-dossiers ni leur contenu n'entrent dans le lot —
-    pour l'analyse, les cotations de lot (Cotation 1/2) et l'export
-    PNG, qui passent tous par cette liste (demande utilisateur §82 ;
-    le récursif §69 est abandonné). Tri par nom (ordre stable d'un
+    pour l'analyse et la cotation DimXpert, qui passent tous deux par
+    cette liste. Tri par nom (ordre stable d'un
     lot), fichiers temporaires SolidWorks (~$...) exclus.
     """
     racine = Path(folder)
@@ -301,7 +267,7 @@ class AliceApp(ctk.CTk):
         ctk.set_appearance_mode("system")
         ctk.set_default_color_theme("blue")
 
-        self.title(f"Alice SolidWorks Assistante — {_ALICE_POSE_VERSION}")  # §130 : V129 réel de l'exe (plus de « pose §122 » figé)
+        self.title(f"Alice SolidWorks Assistante — {_ALICE_VERSION}")
         self.geometry("820x660")
         self.minsize(700, 560)
         # Icône native de la fenêtre (barre des tâches / Alt+Tab) : logo Alice.
@@ -313,12 +279,6 @@ class AliceApp(ctk.CTk):
 
         self.selected_file: Path | None = None
         self.last_report_text: str = ""
-        # §71 : methode de cotation choisie par les boutons Cotation 1/2.
-        # §78 : decision utilisateur — Cotation 2 SEULE methode de
-        # reference (defaut = 2) ; Cotation 1 conservee comme filet
-        # manuel ponctuel, sans plus aucun developpement ni validation.
-        self.cotation_mode: int = 2
-
         # Header
         header = ctk.CTkFrame(self, fg_color="transparent")
         header.pack(fill="x", padx=20, pady=(16, 8))
@@ -332,58 +292,14 @@ class AliceApp(ctk.CTk):
             header, text="⚙ Paramètres", width=120, command=self._open_settings
         ).pack(side="right", padx=(0, 4))
 
-        # §71 : deux methodes de cotation distinctes, sans rien casser.
-        # §78 : Cotation 2 = defaut et seule methode validee a terme ;
-        # Cotation 1 = filet manuel (ne nettoie jamais, §71 intact).
-        # Cotation 1 = methode historique (§65-§69) : extraction -> plan
-        # -> pose -> analyse, AUCUN nettoyage. Cotation 2 = meme chaine
-        # + passe de nettoyage des doublons designees par l'analyseur
-        # (§70) puis re-analyse. Le lot dossier (§69) fonctionne pareil
-        # dans les deux modes.
-        self.cotation2_btn = ctk.CTkButton(
-            header, text="Cotation 2", width=120, state="disabled",
-            command=lambda: self._start_cotation(2),
+        # §154 : UNE seule cotation — la méthode DimXpert officielle
+        # (schéma DimXpert du modèle importé dans les vues du plan).
+        self.dimxpert_btn = ctk.CTkButton(
+            header, text="Cotation DimXpert", width=150, state="disabled",
+            command=self._start_dimxpert,
             fg_color="#7c3aed", hover_color="#6d28d9",
         )
-        self.cotation2_btn.pack(side="right", padx=(0, 4))
-
-        self.cotation_btn = ctk.CTkButton(
-            header, text="Cotation 1", width=120, state="disabled",
-            command=lambda: self._start_cotation(1),
-            fg_color="#7c3aed", hover_color="#6d28d9",
-        )
-        self.cotation_btn.pack(side="right", padx=(0, 4))
-
-        # §93 EXPÉRIMENTAL : Cotation 3 — Qwen (Ollama local) pilote
-        # LIBREMENT les outils natifs SolidWorks (« juste pour voir »).
-        # Aucun nettoyage RD automatique : on observe le pilotage pur,
-        # l'analyse après pose reste affichée.
-        self.cotation3_btn = ctk.CTkButton(
-            header, text="Cotation 3 (IA libre)", width=120, state="disabled",
-            command=lambda: self._start_cotation(3),
-            fg_color="#0f766e", hover_color="#115e59",
-        )
-        self.cotation3_btn.pack(side="right", padx=(0, 4))
-
-        # §116 : case « repartir propre » — avant cotation, Alice
-        # efface TOUTES les cotes et notes des vues du plan (feuille
-        # vierge), puis cote normalement. À cocher pour repartir sur
-        # des bases saines sur un plan déjà coté (runs répétés).
-        self.repartir_propre_var = ctk.BooleanVar(value=False)
-        self.repartir_propre_chk = ctk.CTkCheckBox(
-            header, text="Repartir propre", width=130,
-            variable=self.repartir_propre_var,
-        )
-        self.repartir_propre_chk.pack(side="right", padx=(0, 4))
-
-        # §74 : export PNG des plans sélectionnés (fichier ou dossier) à
-        # côté des .SLDDRW, côté long 3000 px — évite de rouvrir chaque
-        # plan à la main pour les rapports de lot.
-        self.png_btn = ctk.CTkButton(
-            header, text="PNG des plans", width=120, state="disabled",
-            command=self._start_export_png,
-        )
-        self.png_btn.pack(side="right", padx=(0, 4))
+        self.dimxpert_btn.pack(side="right", padx=(0, 4))
 
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="x", expand=True)
@@ -448,10 +364,6 @@ class AliceApp(ctk.CTk):
         )
         self.version_btn.pack(side="left", padx=(4, 0), pady=10)
 
-        self.export_btn = ctk.CTkButton(
-            footer, text="Exporter le rapport (.txt)", state="disabled", command=self._export_report
-        )
-        self.export_btn.pack(side="right")
         self._start_update_check()
 
     def _pick_file(self) -> None:
@@ -465,10 +377,7 @@ class AliceApp(ctk.CTk):
         self.selected_files = [self.selected_file]
         self.file_label.configure(text=self.selected_file.name)
         self.analyze_btn.configure(state="normal")
-        self.cotation_btn.configure(state="normal")
-        self.cotation2_btn.configure(state="normal")
-        self.cotation3_btn.configure(state="normal")
-        self.png_btn.configure(state="normal")
+        self.dimxpert_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -487,10 +396,7 @@ class AliceApp(ctk.CTk):
         self.selected_files = files
         self.file_label.configure(text=f"{folder.name} ({len(files)} plans)")
         self.analyze_btn.configure(state="normal")
-        self.cotation_btn.configure(state="normal")
-        self.cotation2_btn.configure(state="normal")
-        self.cotation3_btn.configure(state="normal")
-        self.png_btn.configure(state="normal")
+        self.dimxpert_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name} (sous-dossiers ignorés)")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -503,7 +409,6 @@ class AliceApp(ctk.CTk):
             self.output.delete("1.0", "end")
             self.output.insert("1.0", text)
             self.last_report_text = text
-            self.export_btn.configure(state="normal" if text.strip() else "disabled")
 
         self.after(0, _update)
 
@@ -511,7 +416,6 @@ class AliceApp(ctk.CTk):
         if not getattr(self, "selected_files", None):
             return
         self.analyze_btn.configure(state="disabled")
-        self.export_btn.configure(state="disabled")
         self._set_output("")
         threading.Thread(target=self._run_pipeline, daemon=True).start()
 
@@ -628,431 +532,99 @@ class AliceApp(ctk.CTk):
         finally:
             self.after(0, lambda: self.analyze_btn.configure(state="normal"))
 
-    def _export_report(self) -> None:
-        if not self.last_report_text or not self.selected_file:
-            return
-        save_path = filedialog.asksaveasfilename(
-            title="Exporter le rapport d'Alice",
-            initialfile=f"avis_alice_{self.selected_file.stem}.txt",
-            defaultextension=".txt",
-            filetypes=[("Fichier texte", "*.txt"), ("Markdown", "*.md")],
-        )
-        if not save_path:
-            return
-        Path(save_path).write_text(self.last_report_text, encoding="utf-8")
-        messagebox.showinfo("Export réussi", f"Rapport enregistré dans :\n{save_path}")
-
     # ------------------------------------------------------------------
-    # Cotation automatique (fonctionnalité séparée de l'analyse)
+    # Cotation DimXpert (méthode officielle, §154 — seul mode de cotation)
     # ------------------------------------------------------------------
 
-    def _start_cotation(self, mode: int = 2) -> None:
-        # §71 : mode 1 = historique (sans nettoyage), mode 2 = avec
-        # passe de nettoyage des doublons (§70).
-        # §78 : defaut = 2 (Cotation 2, seule methode de reference) ;
-        # le mode 1 ne reste accessible que via son bouton dedie.
+    def _start_dimxpert(self) -> None:
         if not getattr(self, "selected_files", None):
             return
-        # §93 : mode 3 = expérimental IA libre (Qwen pilote, voir
-        # _pilote_llm93) ; modes 1/2 inchangés (§71/§78).
-        self.cotation_mode = mode if mode in (1, 2, 3) else 2
-        self.cotation_btn.configure(state="disabled")
-        self.cotation2_btn.configure(state="disabled")
-        self.cotation3_btn.configure(state="disabled")
-        self.png_btn.configure(state="disabled")
-        self._set_status(f"Cotation {self.cotation_mode} : extraction du plan…",
-                         f"Cotation {self.cotation_mode}…", "#7c3aed")
-        threading.Thread(target=self._run_cotation, daemon=True).start()
+        self.dimxpert_btn.configure(state="disabled")
+        self.analyze_btn.configure(state="disabled")
+        self._set_status("Cotation DimXpert : schéma du modèle puis import dans les vues…",
+                         "DimXpert…", "#7c3aed")
+        threading.Thread(target=self._run_dimxpert, daemon=True).start()
 
-    def _start_export_png(self) -> None:
-        # §74 : export PNG des plans sélectionnés (fichier ou dossier).
-        if not getattr(self, "selected_files", None):
-            return
-        self.cotation_btn.configure(state="disabled")
-        self.cotation2_btn.configure(state="disabled")
-        self.cotation3_btn.configure(state="disabled")
-        self.png_btn.configure(state="disabled")
-        self._set_status("Export PNG des plans…", "PNG…", "#7c3aed")
-        threading.Thread(target=self._run_export_png, daemon=True).start()
-
-    def _run_export_png(self) -> None:
-        drawings = list(getattr(self, "selected_files", []))
-        py_exe = sys.executable
-        _cmd74 = ([py_exe, "--alice-export-png"] if getattr(sys, "frozen", False)
-                  else [py_exe, str(APP_DIR / "export_png.py")])
-        _cmd74 += ["3000"] + [str(d) for d in drawings]
-        _lignes74: list[str] = []
-        try:
-            import queue as _q74
-            import time as _t74
-            _file74 = _q74.Queue()
-
-            def _reader74(proc, q):
-                try:
-                    while True:
-                        _l = proc.stdout.readline()
-                        if not _l:
-                            break
-                        q.put(_l)
-                except Exception:
-                    pass
-                q.put(None)
-
-            _proc74 = subprocess.Popen(
-                _cmd74, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, errors="replace")
-            threading.Thread(target=_reader74, args=(_proc74, _file74), daemon=True).start()
-            _last74 = _t74.time()
-            while True:
-                try:
-                    _item74 = _file74.get(timeout=1.0)
-                except _q74.Empty:
-                    if _proc74.poll() is not None:
-                        break
-                    if _t74.time() - _last74 > 240:
-                        _proc74.kill()
-                        _lignes74.append(
-                            "Export PNG interrompu (240 s sans sortie) : "
-                            "SolidWorks semblait figé (dialogue resté ouvert ?).")
-                        break
-                    continue
-                if _item74 is None:
-                    break
-                _txt74 = _item74.strip()
-                if _txt74:
-                    _lignes74.append(_txt74)
-                    _last74 = _t74.time()
-                    self._set_status(_txt74[:110])
-            try:
-                _proc74.wait(timeout=10)
-            except Exception:
-                _proc74.kill()
-                _proc74.wait()
-        except Exception as _exc74:
-            _lignes74.append(f"Export PNG interrompu ({type(_exc74).__name__} : {_exc74}).")
-        finally:
-            _nb74 = sum(1 for _l in _lignes74 if _l.startswith("[export]") and "->" in _l)
-            self._set_status(
-                f"Export PNG terminé : {_nb74}/{len(drawings)} plan(s) exporté(s) (3000 px, à côté des .SLDDRW).",
-                "PNG ✓", "#16a34a")
-            self.after(0, lambda: (self.cotation_btn.configure(state="normal"),
-                                   self.cotation2_btn.configure(state="normal"),
-                                   self.cotation3_btn.configure(state="normal"),
-                                   self.png_btn.configure(state="normal")))
-
-    def _run_cotation(self) -> None:
+    def _run_dimxpert(self) -> None:
         sections: list[str] = []
         try:
             drawings: list[Path] = list(getattr(self, "selected_files", []))
-            # §71 : methode choisie (1 = historique, 2 = + nettoyage).
-            # §78 : defaut Cotation 2 (methode de reference unique).
-            mode_cotation = getattr(self, "cotation_mode", 2) if getattr(self, "cotation_mode", 2) in (1, 2, 3) else 2  # §93 : 3 = IA libre (Qwen)
             py_exe = sys.executable
             raw_dir = APP_DIR / "raw_json"
             raw_dir.mkdir(exist_ok=True)
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
-                # §69 : chaque plan est isole (try par fichier) — une
-                # erreur sur un plan ne tue plus le lot ; le journal du
-                # plan est sauvegarde des sa fin (raw_json), pas seulement
-                # a la fin du dossier.
+                cmd = (
+                    [py_exe, "--alice-dimxpert"]
+                    if getattr(sys, "frozen", False)
+                    else [py_exe, str(APP_DIR / "dimxpert.py")]
+                )
+                sections.append(f"=== {drawing.name} ===")
+                self._set_status(f"{prefix}Cotation DimXpert : {drawing.name}…", "DimXpert…", "#7c3aed")
                 try:
-                    # Extraction cotation : Alice ouvre le plan elle-même si
-                    # besoin (lecture seule silencieuse, cycle de vie du probe,
-                    # refermé ensuite) ; s'il est déjà ouvert, il est réutilisé
-                    # tel quel. JSON séparé (<plan>_cotation_src) pour ne jamais
-                    # écraser le JSON d'analyse.
-                    raw_json = raw_dir / f"{drawing.stem}_cotation_src.json"
-                    if raw_json.exists():
-                        raw_json.unlink()
-                    self._set_status(
-                        f"{prefix}Lecture du plan (Alice l'ouvre si besoin) : {drawing.name}…",
-                        f"{idx}/{len(drawings)}" if len(drawings) > 1 else "Lecture…",
-                        "#7c3aed",
-                    )
-                    if mode_cotation == 1:  # §153 : Cotation 1 = amont ZÉRO (extraction+schéma réécrits dans amont_zero153.py)
-                        _extract_cmd = (
-                            [py_exe, "--alice-amont-zero-extract", "--extract"]
-                            if getattr(sys, "frozen", False)
-                            else [py_exe, str(APP_DIR / "amont_zero153.py"), "--extract"]
-                        )
-                    else:
-                        _extract_cmd = (
-                            [py_exe, "--alice-cotation-extract"]
-                            if getattr(sys, "frozen", False)
-                            else [py_exe, str(APP_DIR / "cotation_extraction.py")]
-                        )
-                    try:
-                        p1 = subprocess.run(
-                            _extract_cmd + [str(drawing), str(raw_json)],
-                            capture_output=True,
-                            text=True,
-                            timeout=600,
-                        )
-                    except subprocess.TimeoutExpired:
-                        sections.append(f"=== {drawing.name} ===\nLecture du plan interrompue (délai dépassé).")
-                        continue
-                    if p1.returncode != 0:
-                        sortie_ext = ((p1.stdout or "") + (p1.stderr or "")).strip()
-                        sections.append(
-                            f"=== {drawing.name} ===\nLecture du plan impossible :\n{sortie_ext}"
-                        )
-                        continue
-                    self._set_status(f"{prefix}Calcul du plan de cotation : {drawing.name}…")
-                    data = json.loads(raw_json.read_text(encoding="utf-8"))
-                    if mode_cotation == 1:  # §153 : schéma ZÉRO (plus l'ancien planner pour la Cotation 1)
-                        from amont_zero153 import build_plan_zero
+                    import queue as _queue
 
-                        plan = build_plan_zero(data)
-                    else:
-                        plan = build_cotation_plan(data)
-                    plan_path = raw_dir / f"{drawing.stem}_cotation.json"
-                    plan_path.write_text(
-                        json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8"
-                    )
-                    # Phase 2 : pose des cotes dans SolidWorks + enregistrement copie
-                    self._set_status(f"{prefix}Pose des cotes dans SolidWorks : {drawing.name}…")
-                    if mode_cotation == 1:  # §152 : Cotation 1 = moteur dimxpert ZÉRO (pose_zero152.py, zéro import ancien moteur)
-                        _pose_cmd = (
-                            [py_exe, "--alice-cotation-pose-dx"]
-                            if getattr(sys, "frozen", False)
-                            else [py_exe, str(APP_DIR / "pose_zero152.py")]
-                        )
-                    else:
-                        _pose_cmd = (
-                            [py_exe, "--alice-cotation-pose"]
-                            if getattr(sys, "frozen", False)
-                            else [py_exe, str(APP_DIR / "cotation_pose.py")]
-                        )
-                    # §65 : journal de pose STREAMÉ dans le statut (avant :
-                    # capture muette jusqu'à la fin — un dialogue d'appel
-                    # de perçage resté ouvert derrière Alice donnait
-                    # l'impression d'un programme qui « tourne en rond »).
-                    sortie_pose = ""
-                    try:
-                        import queue as _queue65
-                        import time as _time65
-                        _file65 = _queue65.Queue()
+                    file_q: _queue.Queue = _queue.Queue()
 
-                        def _reader65(proc, q):
-                            try:
-                                while True:
-                                    _ligne = proc.stdout.readline()
-                                    if not _ligne:
-                                        break
-                                    q.put(_ligne)
-                            except Exception:
-                                pass
-                            q.put(None)
-
-                        # §68 : décodage tolérant (errors=replace : le
-                        # lecteur ne meurt jamais sur un octet) et flags
-                        # d'invocation d'avant §65 (le CREATE_NO_WINDOW
-                        # ajouté en §65 est retiré : invoquer comme le
-                        # subprocess.run qui fonctionnait au terrain).
-                        _args_pose65 = [str(raw_json), str(plan_path), str(drawing)]
-                        if mode_cotation == 3:  # §93 : Qwen pilote librement (Ollama local requis)
-                            _args_pose65.append("--llm-libre")
-                        elif mode_cotation == 1:  # §117 base saine : planner déterministe seul (plus d'AutoDimension automatique)
-                            _args_pose65.append("--planner-seul")
-                        if getattr(self, "repartir_propre_var", None) is not None and self.repartir_propre_var.get():  # §116
-                            _args_pose65.append("--repartir-propre")
-                        _env65 = None
-                        if mode_cotation == 3:  # §95 : modèle IA choisi dans Paramètres
-                            _env65 = dict(os.environ)
-                            _env65["ALICE_LLM_MODELE"] = self.model_var.get()
-                        _proc65 = subprocess.Popen(
-                            _pose_cmd + _args_pose65,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, errors="replace", env=_env65,
-                        )
-                        threading.Thread(target=_reader65, args=(_proc65, _file65),
-                                         daemon=True).start()
-                        _lignes65: list[str] = []
-                        _deadline65 = _time65.time() + 1500
-                        _last65 = _time65.time()
-                        _derniere65 = ""
-                        while True:
-                            try:
-                                _item65 = _file65.get(timeout=1.0)
-                            except _queue65.Empty:
-                                if _proc65.poll() is not None:
-                                    break
-                                if _time65.time() > _deadline65:
-                                    _proc65.kill()
-                                    _lignes65.append(
-                                        "Pose interrompue (délai dépassé) : "
-                                        "vérifie SolidWorks (dialogue d'appel de perçage resté ouvert ?)")
-                                    break
-                                # §69 : inactivite prolongee (aucune ligne
-                                # au journal) = pose figee (COM muet) : on
-                                # coupe pour ne pas bloquer le lot 25 min.
-                                # Exception : attente du clic OK sur le
-                                # dialogue d'appel de percage (ligne
-                                # [appel]) — l'utilisateur clique peut-etre.
-                                if (_lignes65 and "[appel]" not in _derniere65
-                                        and _time65.time() - _last65 > 240):
-                                    _proc65.kill()
-                                    _lignes65.append(
-                                        "Pose interrompue (240 s sans ligne de journal) : "
-                                        "SolidWorks semblait figé ; plan suivant du lot.")
-                                    break
-                                continue
-                            if _item65 is None:
-                                break
-                            _txt65 = _item65.strip()
-                            if _txt65:
-                                _lignes65.append(_txt65)
-                                _last65 = _time65.time()
-                                _derniere65 = _txt65
-                                self._set_status(f"{prefix}Pose : {_txt65[:110]}")
+                    def _reader(proc, q=file_q):
                         try:
-                            _proc65.wait(timeout=10)
+                            while True:
+                                ligne = proc.stdout.readline()
+                                if not ligne:
+                                    break
+                                q.put(ligne)
                         except Exception:
-                            _proc65.kill()
-                            _proc65.wait()
-                        sortie_pose = "\n".join(_lignes65).strip()
-                    except Exception as _exc65:
-                        sortie_pose = f"Pose interrompue ({type(_exc65).__name__} : {_exc65})."
-                    # Boucle de verification (§48) : extraction + analyse du
-                    # plan fraichement enregistre (meme chaine que le bouton
-                    # Analyser) ; releve complet dans raw_json, resume dans
-                    # le journal. Non bloquant : la pose est deja sauvee.
-                    releve_txt = ""
-                    try:
-                        self._set_status(f"{prefix}Analyse après pose : {drawing.name}…")
-                        raw_analyse = raw_dir / f"{drawing.stem}.json"
-                        if raw_analyse.exists():
-                            raw_analyse.unlink()
-                        _extract_cmd2 = (
-                            [py_exe, "--alice-extract"]
-                            if getattr(sys, "frozen", False)
-                            else [py_exe, str(APP_DIR / "solidworks_extractor.py")]
-                        )
-                        p4 = subprocess.run(
-                            _extract_cmd2 + [str(drawing), "--include-model-geometry",
-                                             "--out", str(raw_analyse)],
-                            capture_output=True, text=True, timeout=600,
-                        )
-                        if p4.returncode != 0:
-                            releve_txt = "Analyse après pose impossible (extraction du plan coté)."
-                        else:
-                            _analyze_cmd2 = (
-                                [py_exe, "--alice-analyze"]
-                                if getattr(sys, "frozen", False)
-                                else [py_exe, str(APP_DIR / "analyze_drawing.py")]
-                            )
-                            rapport_path = raw_dir / f"{drawing.stem}_apres_pose.json"
-                            if rapport_path.exists():
-                                rapport_path.unlink()
-                            p5 = subprocess.run(
-                                _analyze_cmd2 + [str(raw_analyse), "--out", str(rapport_path)],
-                                capture_output=True, text=True, timeout=300,
-                            )
-                            if p5.returncode != 0:
-                                releve_txt = "Analyse après pose impossible (analyse)."
-                            else:
-                                rapport = json.loads(rapport_path.read_text(encoding="utf-8"))
-                                releve_txt = "\n".join(_resume_apres_pose(rapport))
-                                releve_txt += f"\nRapport complet : {rapport_path.name}"
-                                # §70 : passe de nettoyage — l'analyseur designe les doublons
-                                # exacts (a_supprimer) ; la pose les retire, puis on re-analyse.
-                                _cibles70 = []
-                                for _f70 in rapport.get("findings") or []:
-                                    for _n70 in _f70.get("a_supprimer") or []:
-                                        if _n70 and str(_n70) not in _cibles70:
-                                            _cibles70.append(str(_n70))
-                                # §71 : Cotation 1 ne nettoie JAMAIS (methode
-                                # historique intacte) ; Cotation 2 supprime
-                                # les doublons designees puis re-analyse.
-                                if _cibles70 and mode_cotation == 2:
-                                    releve_txt += ("\nDoublons détectés ("
-                                                   + ", ".join(_cibles70)
-                                                   + ") : nettoyage en cours…")
-                                    try:
-                                        _pn70 = subprocess.run(
-                                            _pose_cmd + [str(raw_json), str(plan_path), str(drawing),
-                                                        "--nettoyage", str(rapport_path)],
-                                            capture_output=True, text=True, timeout=600)
-                                        _sortie_net70 = ((_pn70.stdout or "") + (_pn70.stderr or "")).strip()
-                                    except Exception as _exc70:
-                                        _sortie_net70 = f"nettoyage interrompu ({_exc70})"
-                                    releve_txt += "\nNettoyage des doublons :\n" + (_sortie_net70 or "(aucune sortie)")
-                                    try:
-                                        if raw_analyse.exists():
-                                            raw_analyse.unlink()
-                                        _pn71 = subprocess.run(
-                                            _extract_cmd2 + [str(drawing), "--include-model-geometry",
-                                                           "--out", str(raw_analyse)],
-                                            capture_output=True, text=True, timeout=600)
-                                        if _pn71.returncode == 0:
-                                            if rapport_path.exists():
-                                                rapport_path.unlink()
-                                            _pn72 = subprocess.run(
-                                                _analyze_cmd2 + [str(raw_analyse), "--out", str(rapport_path)],
-                                                capture_output=True, text=True, timeout=300)
-                                            if _pn72.returncode == 0:
-                                                rapport = json.loads(rapport_path.read_text(encoding="utf-8"))
-                                                releve_txt += ("\nAnalyse après nettoyage :\n"
-                                                             + "\n".join(_resume_apres_pose(rapport)))
-                                    except Exception:
-                                        pass
-                    except Exception as exc:
-                        releve_txt = f"Analyse après pose impossible ({exc})."
-                    sections.append(
-                        f"=== {drawing.name} ===\n{render_plan_text(plan)}\n"
-                        f"Plan de cotation enregistré : {plan_path.name}\n"
-                        f"Pose des cotes :\n{sortie_pose or '(aucune sortie)'}"
-                        + (f"\n{releve_txt}" if releve_txt else "")
-                    )
-                    # §69 : journal du plan sauvegarde des sa fin (un
-                    # crash ou un kill ensuite ne perd pas le lot) et
-                    # sortie progressive dans la fenetre popup.
-                    try:
-                        (raw_dir / f"{drawing.stem}_journal.txt").write_text(
-                            sections[-1], encoding="utf-8")
-                    except Exception:
-                        pass
-                    self._set_output("\n\n".join(sections))
-                except Exception as exc_file:
-                    sections.append(
-                        f"=== {drawing.name} ===\nErreur pendant la cotation "
-                        f"(plan ignoré, le dossier continue) : {exc_file}")
-                    try:
-                        (raw_dir / f"{drawing.stem}_journal.txt").write_text(
-                            sections[-1], encoding="utf-8")
-                    except Exception:
-                        pass
-                    self._set_output("\n\n".join(sections))
-            # §69 : bilan du lot (comptage des lignes de pose des journaux)
-            if sections:
-                _tot_posees = sum(1 for _sec in sections for _l in _sec.splitlines()
-                                   if _l.startswith("[posée]"))
-                _tot_non = sum(1 for _sec in sections for _l in _sec.splitlines()
-                                if _l.startswith("[non posée]"))
-                sections.append(
-                    f"Bilan Cotation {mode_cotation} : {len(drawings)} plan(s) traités, {_tot_posees} cote(s) "
-                    f"posée(s), {_tot_non} non posée(s).")
+                            pass
+                        q.put(None)
+
+                    proc = subprocess.Popen(
+                        cmd + [str(drawing)], stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, text=True, errors="replace")
+                    threading.Thread(target=_reader, args=(proc,), daemon=True).start()
+                    deadline = time.time() + 900
+                    lignes_plan: list[str] = []
+                    while True:
+                        try:
+                            item = file_q.get(timeout=1.0)
+                        except _queue.Empty:
+                            if time.time() > deadline:
+                                proc.kill()
+                                lignes_plan.append("Cotation interrompue (délai dépassé).")
+                                break
+                            continue
+                        if item is None:
+                            break
+                        lignes_plan.append(item.rstrip("\n"))
+                        self._set_output("\n\n".join(sections + ["\n".join(lignes_plan)]))
+                    proc.wait()
+                    sections.append("\n".join(lignes_plan))
+                    (raw_dir / f"{drawing.stem}_dimxpert_journal.txt").write_text(
+                        "\n".join(lignes_plan), encoding="utf-8")
+                    if proc.returncode == 0:
+                        sections.append(f"[{drawing.name}] cotation DimXpert terminée (voir journal ci-dessus).")
+                    else:
+                        sections.append(f"[{drawing.name}] échec ou import sans gain — voir le journal ci-dessus.")
+                except Exception as exc:
+                    sections.append(f"[{drawing.name}] erreur de lancement : {exc}")
+            if len(drawings) > 1:
                 try:
-                    (raw_dir / "bilan_dossier.txt").write_text(
+                    (raw_dir / "bilan_dimxpert_dossier.txt").write_text(
                         "\n\n".join(sections), encoding="utf-8")
                 except Exception:
                     pass
-            self._set_status("Plan de cotation prêt.", "Cotation", "#7c3aed")
+            self._set_status("Cotation DimXpert terminée.", "DimXpert", "#7c3aed")
         except Exception as exc:
-            sections.append(f"Erreur pendant la cotation : {exc}")
-            self._set_status("Erreur pendant la cotation.", "Erreur", "#dc2626")
+            sections.append(f"Erreur pendant la cotation DimXpert : {exc}")
+            self._set_status("Erreur pendant la cotation DimXpert.", "Erreur", "#dc2626")
         finally:
             texte = "\n\n".join(sections) if sections else "Aucun plan traité."
-            self.after(0, lambda: self._show_cotation_plan(texte))
-            self.after(0, lambda: (self.cotation_btn.configure(state="normal"),
-                                   self.cotation2_btn.configure(state="normal"),
-                                   self.cotation3_btn.configure(state="normal"),
-                                   self.png_btn.configure(state="normal")))
+            self.after(0, lambda: self._show_journal(texte))
+            self.after(0, lambda: (self.dimxpert_btn.configure(state="normal"),
+                                   self.analyze_btn.configure(state="normal")))
 
-    def _show_cotation_plan(self, texte: str) -> None:
+    def _show_journal(self, texte: str) -> None:
         win = ctk.CTkToplevel(self)
-        win.title("Plan de cotation — Alice")
+        win.title("Cotation DimXpert — journal")
         win.geometry("720x560")
         win.minsize(520, 380)
         try:
@@ -1062,7 +634,7 @@ class AliceApp(ctk.CTk):
             pass
         ctk.CTkLabel(
             win,
-            text="Cotes posées dans SolidWorks (voir le journal) ; plan enregistré sur lui-même. Relis et déplace ce qui doit l'être.",
+            text="Schéma DimXpert du modèle importé dans les vues ; plan enregistré sur lui-même (modèle non enregistré).",
             text_color="gray",
         ).pack(anchor="w", padx=16, pady=(14, 4))
         box = ctk.CTkTextbox(win, wrap="word", font=ctk.CTkFont(size=12))
@@ -1071,7 +643,6 @@ class AliceApp(ctk.CTk):
         box.configure(state="disabled")
 
         def copie_journal():
-            """Copie le journal complet dans le presse-papiers (un clic)."""
             try:
                 win.clipboard_clear()
                 win.clipboard_append(texte)
@@ -1103,7 +674,7 @@ class AliceApp(ctk.CTk):
             win, text="Modèle IA (Ollama local)", font=ctk.CTkFont(size=15, weight="bold")
         ).pack(anchor="w", padx=20, pady=(16, 4))
         ctk.CTkOptionMenu(
-            win, variable=self.model_var, values=["alice-cotation", "qwen3.5:4b", "qwen2.5:7b", "qwen3:8b", "qwen2.5:14b", "qwen3:14b", "qwen2.5:3b"], width=200
+            win, variable=self.model_var, values=["qwen3.5:4b", "qwen2.5:7b", "qwen3:8b", "qwen2.5:14b", "qwen3:14b", "qwen2.5:3b"], width=200
         ).pack(anchor="w", padx=20, pady=(0, 4))
         ctk.CTkLabel(
             win,

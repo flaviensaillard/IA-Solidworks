@@ -5722,3 +5722,49 @@ faces/arbre avec parasites, faits M6x1.0/M4x0.7 foret Ø3,3, schéma
 Non validé terrain (pas de SolidWorks ici) : le journal d'extraction
 §153 dira d'abord les faces/features réellement lues — diagnostic
 avant toute cote.
+
+### §154 — DESTRUCTION demandée : Cotation 1/2/3 supprimées, cotation DimXpert officielle repartie de zéro
+
+Consigne utilisateur explicite : « ON REPART DE 0 DANS ALICE. Plus de
+cotation 1, 2, 3. On garde seulement le bouton de mise à jour, le
+choix de l'IA et Analyser qui fonctionne à peu près. Le reste tu
+détruis entièrement, même les fichiers qui sont derrière Alice, et tu
+repars d'une feuille vierge avec pour seul objectif : faire une
+cotation avec la même méthode et identique à ce que fait DimXpert. »
+
+Détruit (git rm) : `cotation_pose.py`, `cotation_plan.py`,
+`cotation_extraction.py`, `schema_dimxpert.py`, `arbre_modele.py`,
+`pose_dimxpert.py`, `pose_zero152.py`, `amont_zero153.py`,
+`export_png.py`, l'archive `code piece test 1/` (copie de l'ancien
+code), `RECHERCHE_COTATION_AUTO.md`, et 57 fichiers de tests de
+l'ancien monde cotation. UI supprimée : boutons Cotation 1/2/3,
+« Repartir propre », « PNG des plans », « Exporter le rapport », modes
+1/2/3 et leurs workers.
+
+Conservé, à la lettre : le bouton de mise à jour (Paramètres +
+vérification MAJ du pied), le choix du modèle IA (Paramètres,
+Ollama), et Analyser avec son backend (`solidworks_probe.py`,
+`solidworks_model_geometry.py`, `analyze_drawing.py`,
+`solidworks_extractor.py`) — sans quoi Analyser ne fonctionne plus.
+Racine du dépôt : 6 fichiers .py (alice_app, dimxpert, analyze,
+probe, model_geometry, extractor).
+
+Nouveau, feuille vierge : `dimxpert.py`, cotation par l'API officielle
+DimXpert en deux temps — (1) modèle : `DimXpertManager("Default")` →
+`IDimXpertPart.AutoDimensionScheme(option par défaut)` si aucun schéma
+n'existe (schéma existant jamais rejoué) ; (2) plan : import des
+annotations DimXpert vue par vue (propriétés d'import du
+PropertyManager de vue, sinon InsertModelAnnotations), reconstruction,
+comptage des cotes affichées avant/après journalisé, enregistrement
+du plan seul (le modèle n'est jamais enregistré). API absente ou gain
+nul : arrêt journalisé, zéro cote devinée — plus aucun moteur maison
+derrière. Un seul bouton UI : « Cotation DimXpert ».
+
+Version du titre relue depuis `alice_version.txt` généré par la spec
+(fini l'import d'un ancien module de pose). Spec nettoyée (un seul
+hidden import cotation : dimxpert). Tests restants : 4 fichiers verts
+(dimxpert154 neuf — schéma une fois, non-rejeu, API absente, import
++gain mesuré, Save3, garde UI ; feature_tree134/pose108/pose82 =
+backend Analyser conservé). Non validé terrain : le journal dira le
+nombre de fonctions DimXpert reconnues, la voie d'import confirmée
+par l'API sur cette version, et le gain par vue.
