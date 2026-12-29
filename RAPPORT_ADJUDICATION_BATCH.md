@@ -4805,3 +4805,42 @@ un seul chanfrein (le natif 0,8 × 45°), Ø4,4 de gorge unique,
 tronçons Ø10/Ø15 L5 reposés sur la vue non coupée, tronçon
 intérieur Ø6 L5 seul en coupe. Dossier « code piece test 1 »
 intact.
+
+---
+
+## §116 — Repartir propre : feuille vierge avant cotation (bases saines)
+
+Retour utilisateur sur la capture post-§115 : « là sur le plan ça
+devient n'importe quoi, il faut repartir sur des bases saines ».
+Diagnostic : le même fichier a subi sept runs (§111→§115) avec
+sauvegarde à chaque fois ; les couches s'accumulent (notes
+orphelines §113 que plus aucune règle ne voit — les notes ne
+figurent pas dans les cotes lues —, chanfreins doublés §114,
+cotes déplacées d'une vue à l'autre). Les règles par valeurs
+suppriment proprement les cotes, mais un plan déjà coté multi-runs
+n'est pas un point de départ sain.
+
+Correctif (`cotation_pose.py`, `alice_app.py`,
+`tests/test_pose116.py`, suites 36/36) :
+
+1. **`_nettoie_tout116`** : avant toute cotation (flag
+   `--repartir-propre`), suppression de TOUTES les cotes
+   (`GetDisplayDimensions`, suppression prouvée §92) et de toutes
+   les notes de vues (`_notes_objets_vue83` : GetAnnotations type
+   note, repli GetNotes) de chaque vue activée. Le cartouche
+   (TitleBlock) n'est jamais touché. Journal par vue + bilan
+   (« feuille vierge : N cote(s) et M note(s) supprimée(s) »),
+   échecs comptés sans jamais interrompre.
+2. **Option GUI** : case « Repartir propre » dans l'en-tête
+   (à côté des boutons Cotation 1/2/3), décochée par défaut —
+   elle efface aussi les cotes manuelles éventuelles, donc
+   action explicite de l'utilisateur. Flag CLI équivalent pour
+   tous les modes (1/2/3) : la passe propre précède la branche
+   du mode choisi, inchangée ensuite.
+
+Procédure terrain pour la pièce test 2 : mettre à jour Alice,
+cocher « Repartir propre », lancer Cotation 1 UNE fois (le
+journal doit ouvrir sur `[repartir propre §116] ... feuille
+vierge`), vérifier le plan résultant. Alternative manuelle
+équivalente : fermer le plan SANS enregistrer et en créer un
+neuf depuis la pièce. Dossier « code piece test 1 » intact.

@@ -356,6 +356,17 @@ class AliceApp(ctk.CTk):
         )
         self.cotation3_btn.pack(side="right", padx=(0, 4))
 
+        # §116 : case « repartir propre » — avant cotation, Alice
+        # efface TOUTES les cotes et notes des vues du plan (feuille
+        # vierge), puis cote normalement. À cocher pour repartir sur
+        # des bases saines sur un plan déjà coté (runs répétés).
+        self.repartir_propre_var = ctk.BooleanVar(value=False)
+        self.repartir_propre_chk = ctk.CTkCheckBox(
+            header, text="Repartir propre", width=130,
+            variable=self.repartir_propre_var,
+        )
+        self.repartir_propre_chk.pack(side="right", padx=(0, 4))
+
         # §74 : export PNG des plans sélectionnés (fichier ou dossier) à
         # côté des .SLDDRW, côté long 3000 px — évite de rouvrir chaque
         # plan à la main pour les rapports de lot.
@@ -816,6 +827,8 @@ class AliceApp(ctk.CTk):
                             _args_pose65.append("--llm-libre")
                         elif mode_cotation == 1:  # §99 : natif + suppression seulement (aucune autre pose)
                             _args_pose65.append("--natif-seul")
+                        if getattr(self, "repartir_propre_var", None) is not None and self.repartir_propre_var.get():  # §116
+                            _args_pose65.append("--repartir-propre")
                         _env65 = None
                         if mode_cotation == 3:  # §95 : modèle IA choisi dans Paramètres
                             _env65 = dict(os.environ)

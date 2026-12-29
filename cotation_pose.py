@@ -3976,6 +3976,60 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
     return _n
 
 
+def _nettoie_tout116(model, vues, journal) -> int:
+    """§116 REPARTIR PROPRE (demande utilisateur : « sur le plan ça
+    devient n'importe quoi, il faut repartir sur des bases saines ») :
+    supprime TOUTES les cotes (GetDisplayDimensions) et TOUTES les
+    notes de vues (GetAnnotations type note / GetNotes via
+    `_notes_objets_vue83`) de chaque vue, AVANT AutoDimension/pose.
+    Les runs répétés sur un plan déjà coté accumulaient orphelines
+    et doublons que les règles par valeurs ne rattrapent pas (les
+    notes n'y figurent même pas). Le cartouche (TitleBlock) n'est
+    jamais touché. Journal par vue + bilan ; échecs comptés
+    (« à retirer à la main »), jamais d'exception propagée."""
+    _nd116 = _nn116 = _ne116 = 0
+    for _vue116 in vues or []:
+        if not isinstance(_vue116, dict):
+            continue
+        _obj116 = _vue116.get("objet")
+        if _obj116 is None:
+            continue
+        _nom116 = str(_vue116.get("nom") or "")
+        try:
+            _active_vue(model, _nom116, force=True)
+        except Exception:
+            pass
+        _pause(0.25)
+        _nd_v116 = 0
+        try:
+            _dims116 = list(_items(_com_get(_obj116, "GetDisplayDimensions")[0]))
+        except Exception:
+            _dims116 = []
+        for _dd116 in _dims116:
+            _disp116 = _cast(_dd116, "IDisplayDimension") or _dd116
+            if _supprime_dimension(model, _disp116):
+                _nd_v116 += 1
+            else:
+                _ne116 += 1
+        _nn_v116 = 0
+        try:
+            _notes116 = list(_notes_objets_vue83(_obj116))
+        except Exception:
+            _notes116 = []
+        for _an116 in _notes116:
+            if _supprime_annotation(model, _an116):
+                _nn_v116 += 1
+            else:
+                _ne116 += 1
+        _nd116 += _nd_v116
+        _nn116 += _nn_v116
+        if _nd_v116 or _nn_v116:
+            journal.append(f"[repartir propre §116] « {_nom116} » : {_nd_v116} cote(s) + {_nn_v116} note(s) supprimée(s)")
+    journal.append(f"[repartir propre §116] feuille vierge : {_nd116} cote(s) et {_nn116} note(s) supprimée(s)"
+                   + (f" ; {_ne116} échec(s) à retirer à la main" if _ne116 else ""))
+    return _nd116 + _nn116
+
+
 def _spike_autodim88(model, vues, journal) -> int:
     """§88 SPIKE (§92 : actif par défaut, ALICE_SPIKE_AUTODIM=0 pour
     désactiver) : cotation native
@@ -5830,6 +5884,11 @@ def main(argv=None) -> int:
     _mode_natif99 = "--natif-seul" in argv
     if _mode_natif99:
         argv = [a for a in argv if a != "--natif-seul"]
+    # §116 : "--repartir-propre" — efface cotes + notes des vues avant
+    # cotation (bases saines ; case GUI « Repartir propre »).
+    _mode_propre116 = "--repartir-propre" in argv
+    if _mode_propre116:
+        argv = [a for a in argv if a != "--repartir-propre"]
     if len(argv) < 3:
         _print_sur("Usage : cotation_pose.py <extraction.json> <plan_cotation.json> <plan.sldrw>", flush=True)
         return 2
@@ -5941,6 +6000,8 @@ def main(argv=None) -> int:
             return False
 
     try:
+        if _mode_propre116:  # §116 : feuille vierge avant toute cotation (modes 1/2/3)
+            _nettoie_tout116(doc, vues_ok, journal)
         if _cibles_nettoyage is not None:
             # §70 : nettoyage des doublons seulement (pas de pose).
             journal.append(
