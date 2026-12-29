@@ -268,4 +268,26 @@ assert [v["nom"] for v in _vues_j] == ["VueA", "VueB"], (_vues_j, _j2.lignes)
 assert any("GetViews" in l for l in _j2.lignes), _j2.lignes
 print("J OK repli GetViews : vues modèle retrouvées, tentatives journalisées")
 
+# K) §162 : « Default » refusé -> nom de la configuration active, échecs journalisés.
+class _ExtConfig:
+    def DimXpertManager(self, nom, creer):
+        if nom == "MaConfig":
+            return _SchemaDX(_PartDX(1, [_FeatDX("Cylinder1", 1, 1)]))
+        return None
+
+
+class _DocConfig:
+    Extension = _ExtConfig()
+
+    def GetActiveConfiguration(self):
+        return types.SimpleNamespace(Name="MaConfig")
+
+
+_j = _JournalCap()
+_schema, _partie = dx._manager_dimxpert(_DocConfig(), _j)
+assert _partie is not None and _partie.GetFeatureCount() == 1, _j.lignes
+assert any("manager[" in l for l in _j.lignes), _j.lignes
+assert any("obtenus" in l for l in _j.lignes), _j.lignes
+print("K OK manager : repli nom de configuration, chaque tentative journalisée")
+
 print("OK dimxpert154")

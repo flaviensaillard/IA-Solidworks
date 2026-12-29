@@ -427,18 +427,65 @@ def _modele_depuis_vues(vues):
 # Étape 1 (modèle) : schéma DimXpert officiel
 # ---------------------------------------------------------------------------
 
-def _manager_dimxpert(doc_modele):
-    """(manager, partie DimXpert) ou (None, None) si l'API est absente."""
-    ext = _val(doc_modele, "Extension")
-    if ext is None:
+def _nom_configuration(doc_modele):
+    cfg = _call(doc_modele, "GetActiveConfiguration")
+    nom = _texte(_val(cfg, "Name")) if cfg is not None else None
+    if nom:
+        return nom
+    return _texte(_val(doc_modele, "ActiveConfigurationName"))
+
+
+def _manager_dimxpert(doc_modele, journal=None):
+    """(manager, partie DimXpert) ou (None, None) si l'API est absente.
+
+    Voies successives journalisées (les erreurs avalées rendaient le
+    terrain V161 illisible) : extension en liaison dynamique d'abord
+    (Invoke par nom, indépendante des enveloppes makepy), puis
+    propriété Extension de l'objet tel quel, puis cast typé
+    IModelDocExtension. Schéma essayé : « Default », puis le nom de la
+    configuration active (les deux formes vues dans les exemples
+    officiels de l'aide API).
+    """
+    def note(texte):
+        if journal is not None:
+            journal.append(texte)
+
+    noms_schema = ["Default"]
+    cfg = _nom_configuration(doc_modele)
+    if cfg and cfg not in noms_schema:
+        noms_schema.append(cfg)
+
+    voies = []
+    dyn = _dynamique(doc_modele)
+    ext_dyn = _val(dyn, "Extension") if dyn is not None else None
+    if ext_dyn is not None:
+        voies.append(("dynamique", ext_dyn))
+    ext_brut = _val(doc_modele, "Extension")
+    if ext_brut is not None and all(ext_brut is not v for _e, v in voies):
+        voies.append(("propriété", ext_brut))
+    ext_cast = _cast_typed(doc_modele, "IModelDocExtension")
+    if ext_cast is not None:
+        voies.append(("castée", ext_cast))
+    if not voies:
+        note("[dimxpert officiel] manager : aucune Extension accessible sur le modèle")
         return None, None
-    schema = _call(ext, "DimXpertManager", "Default", True)
-    if schema is None:
-        return None, None
-    partie = _val(schema, "DimXpertPart")
-    if partie is None:
-        partie = _call(schema, "GetDimXpertPart")
-    return schema, partie
+
+    for etiquette, ext in voies:
+        for nom_schema in noms_schema:
+            schema, err = _essai(ext, "DimXpertManager", nom_schema, True)
+            if schema is None:
+                note(f"[dimxpert officiel] manager[{etiquette} « {nom_schema} »] -> {err or 'None'}")
+                continue
+            partie = _val(schema, "DimXpertPart")
+            if partie is None:
+                partie, err2 = _essai(schema, "GetDimXpertPart")
+                if partie is None:
+                    note(f"[dimxpert officiel] manager[{etiquette} « {nom_schema} »] schéma ok, "
+                         f"mais DimXpertPart illisible ({err2})")
+                    continue
+            note(f"[dimxpert officiel] manager[{etiquette} « {nom_schema} »] schéma + partie DimXpert obtenus")
+            return schema, partie
+    return None, None
 
 
 def _nb_features_dimxpert(partie):
@@ -453,7 +500,7 @@ def appliquer_schema_dans_modele(doc_modele, journal):
 
     Retourne (ok, nb_features) ; journalise la liste DimXpert relue.
     """
-    schema, partie = _manager_dimxpert(doc_modele)
+    schema, partie = _manager_dimxpert(doc_modele, journal)
     if partie is None:
         journal.append("[dimxpert officiel] DimXpertManager/DimXpertPart injoignables "
                        "sur ce document (add-in MBD absent ou version sans l'API) : arrêt, "

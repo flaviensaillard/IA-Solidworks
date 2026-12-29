@@ -5847,3 +5847,15 @@ l'objet est None. Attente + ForceRebuild après ouverture fraîche. Le
 prochain journal listera chaque tentative et ce qu'elle a vu — la
 cause restante deviendra lisible au lieu d'être devinée. Test J
 (repli GetViews). Suite 4/4 verte.
+
+### §162 — Terrain V161 : vues OK (GetViews), Manager DimXpert injoignable en silence
+
+Journal V161 décisif : `GetFirstView` ne rend que la feuille
+(`GetNextView` en « Membre introuvable » sur la vue feuille typée),
+mais le repli GetViews retrouve les 2 vues et le modèle
+(`C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test
+2.SLDPRT`). Blocage suivant : `_manager_dimxpert` avalait ses erreurs.
+Réécrit en voies journalisées : Extension en liaison dynamique,
+propriété brute, cast typé IModelDocExtension ; schéma « Default »
+puis nom de la configuration active (les deux formes des exemples
+officiels) ; DimXpertPart lu avec erreur affichée. Test K. Suite 4/4.
