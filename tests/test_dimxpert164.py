@@ -1730,4 +1730,62 @@ assert any("cosmétique picking" in l and "4.00 mm relue" in l for l in _j.ligne
 assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
 print("AD2 OK §189 taraudage : picking cosmétique Ø nominal, littéral posé")
 
+# ---------------------------------------------------------------------------
+# AE) §190 Terrain §189 : cosmétiques trouvés mais paramètres None
+# (fuites d'interfaces) -> lecture cosmétique isolée ; Edge en
+# propriété ; picking M4 diagnostiqué quand il échoue.
+# ---------------------------------------------------------------------------
+_appels190 = []
+
+
+class _Def190:
+    Distance = 9.9  # appât type Chamfer : ne doit jamais fuiter
+    ThreadCallout = "M6x1.0"
+    Size = "M6x1.0"
+    BlindDepth = 0.003
+    Diameter = 0.005
+
+    def AccessSelections(self, doc, comp):
+        _appels190.append(doc)
+        return True
+
+    def ReleaseSelectionAccess(self):
+        _appels190.append("release")
+
+
+class _Arete190:
+    def GetCurve(self):
+        return types.SimpleNamespace(
+            IsCircle=True, CircleParams=[-0.002, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003])
+
+
+_def190 = _Def190()
+_def190.Edge = _Arete190()  # propriété, pas méthode
+_feat190 = types.SimpleNamespace(GetDefinition=lambda: _def190)
+_doc190 = object()
+_prm190 = dx._params_definition(_feat190, _doc190, "CosmeticThread")
+assert _prm190.get("ThreadCallout") == "M6x1.0" and \
+    abs(_prm190.get("BlindDepth_mm") - 3.0) <= 1e-9 and \
+    abs(_prm190.get("Diameter_mm") - 5.0) <= 1e-9, _prm190
+assert "Distance_mm" not in _prm190 and "Distance" not in _prm190, _prm190
+assert abs(_prm190.get("EdgeRadius_mm") - 3.0) <= 1e-9 and \
+    _prm190.get("EdgeCentre_mm") == [-2.0, 0.0, 0.0], _prm190
+assert _appels190 and _appels190[0] is _doc190 and "release" in _appels190, _appels190
+print("AE1 OK §190 cosmétique isolé : paramètres lus, aucune fuite d'interface")
+
+_info190 = dx._thread_edge_info(types.SimpleNamespace(Edge=_Arete190()))
+assert abs(_info190.get("EdgeRadius_mm") - 3.0) <= 1e-9, _info190
+print("AE2 OK §190 arête : Edge en propriété lu (centre/rayon)")
+
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_j = JournalCap()
+_ok190, _vo190 = dx.pose_thread_cosmetic_pick(
+    _m, {"kind": "thread", "nominal_mm": 4.0, "designation": "M4x0.7",
+         "label": "M4x0.7", "interne": True, "axis": "X", "entities": ["cyl_drill"]},
+    dict(_FACE6, diameter_mm=3.3), [_vue], {}, _j)
+assert not _ok190 and any("profondeur absente" in l or "profondeur=None" in l
+                          for l in _j.lignes), _j.lignes
+print("AE3 OK §190 picking : profondeur absente diagnostiquée au journal")
+
 print("OK dimxpert164")

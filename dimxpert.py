@@ -656,7 +656,11 @@ def _thread_edge_info(data_obj):
     après AccessSelections, CosmeticThreadFeatureData.Edge()
     donne l'arête circulaire sélectionnée à l'insertion
     (Insert > Annotations > Cosmetic Thread)."""
-    edge = _call(data_obj, "Edge")
+    # Edge est une propriété côté API (l'exemple VBA l'assigne) :
+    # _val la lit directement ; repli méthode si elle rend un callable.
+    edge = _val(data_obj, "Edge")
+    if callable(edge):
+        edge = _call(data_obj, "Edge") or edge()
     if edge is None:
         return {}
     cur = _cast_typed(_call(edge, "GetCurve"), "ICurve") or _call(edge, "GetCurve")
@@ -672,7 +676,58 @@ def _thread_edge_info(data_obj):
             "EdgeAxis": [round(p[3 + k], 8) for k in range(3)]}
 
 
-def _params_definition(feat, doc=None):
+def _params_cosmetique(feat, doc):
+    """Lecture isolée d'un filetage cosmétique (§190 Terrain :
+    appel=None taille=None diam=None malgré AccessSelections —
+    la boucle multi-interfaces lisait d'abord des propriétés
+    d'autres interfaces sur l'objet brut via des wrappers sans
+    QueryInterface). Candidats : cast ICosmeticThreadFeatureData,
+    enveloppe dynamique (noms), objet brut ; AccessSelections
+    tolérant (None puis callout null), Edge après accès."""
+    raw = _call(feat, "GetDefinition")
+    if raw is None:
+        return {}
+    candidats = []
+    casted = _cast_typed(raw, "ICosmeticThreadFeatureData")
+    if casted is not None:
+        candidats.append(casted)
+    for cand in (_dynamique(raw), raw):
+        if cand is not None and all(cand is not c for c in candidats):
+            candidats.append(cand)
+    sorts = {}
+    for obj in candidats:
+        acces = False
+        if doc is not None:
+            for comp in (None, _callout_null()):
+                r, err = _essai(obj, "AccessSelections", doc, comp)
+                if err is None and r is not None:
+                    acces = True
+                    break
+        lus = {}
+        for cle in _DEFS_PAR_INTERFACE["ICosmeticThreadFeatureData"]:
+            v = _val(obj, cle)
+            if v is None:
+                continue
+            if isinstance(v, str):
+                if v.strip():
+                    lus[cle] = v
+            elif cle in _CLES_MM and isinstance(v, (int, float)) and not isinstance(v, bool):
+                lus[f"{cle}_mm"] = round(float(v) * 1000.0, 6)
+            elif isinstance(v, (int, float, bool)):
+                lus[cle] = v
+        lus.update(_thread_edge_info(obj))
+        if acces:
+            _call(obj, "ReleaseSelectionAccess")
+        for k, v in lus.items():
+            sorts.setdefault(k, v)
+        if sorts.get("ThreadCallout") or sorts.get("Size"):
+            break
+    return sorts
+
+
+def _params_definition(feat, doc=None, feat_type=None):
+    if feat_type == "CosmeticThread":
+        return _params_cosmetique(feat, doc)
     raw = _call(feat, "GetDefinition")
     if raw is None:
         return {}
@@ -740,7 +795,7 @@ def _diag_threads(arbre):
             prm = rec.get("params") or {}
             ligne = (f"{rec.get('type')} nom={rec.get('name')} "
                      f"appel={prm.get('ThreadCallout')!r} taille={prm.get('Size')!r} "
-                     f"diam_mm={prm.get('Diameter_mm')}")
+                     f"diam_mm={prm.get('Diameter_mm')} prof_mm={prm.get('BlindDepth_mm')}")
             if prm.get("EdgeRadius_mm") is not None:
                 ligne += (f" arête_r={prm.get('EdgeRadius_mm')} "
                           f"centre={prm.get('EdgeCentre_mm')}")
@@ -797,13 +852,14 @@ def _cotes_esquisse(feat):
 def _enreg_feature(feat, profondeur=0, doc=None):
     if feat is None:
         return None
+    # L'exemple officiel 2024 lit GetTypeName() pour repérer
+    # les CosmeticThread ; GetTypeName2 en repli prioritaire.
+    typ = (_texte(_call(feat, "GetTypeName2")) or _texte(_val(feat, "GetTypeName2"))
+           or _texte(_call(feat, "GetTypeName")) or _texte(_val(feat, "GetTypeName")))
     rec = {
         "name": _texte(_val(feat, "Name")),
-        # L'exemple officiel 2024 lit GetTypeName() pour repérer
-        # les CosmeticThread ; GetTypeName2 en repli prioritaire.
-        "type": _texte(_call(feat, "GetTypeName2")) or _texte(_val(feat, "GetTypeName2"))
-                or _texte(_call(feat, "GetTypeName")) or _texte(_val(feat, "GetTypeName")),
-        "params": _params_definition(feat, doc),
+        "type": typ,
+        "params": _params_definition(feat, doc, typ),
         "display_dimensions": _cotes_affichees(feat),
         "sketch_dimensions": _cotes_esquisse(feat),
         "subfeatures": [],
@@ -2766,7 +2822,11 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
     label = _label_of(spec)
     nominal = _nombre(spec.get("nominal_mm")) or _nombre(spec.get("value_mm"))
     depth = _nombre(spec.get("depth_mm"))
-    if face is None or not nominal or not depth:
+    if not nominal or not depth:
+        journal.append(f"[dimxpert maison] taraudage cosmétique picking impossible : "
+                       f"nominal={nominal} profondeur={depth} (repli foret)")
+        return (False, None)
+    if face is None:
         return (False, None)
     axe = _axis_of(spec, face)
     orig = _origin_of(face)
@@ -2778,6 +2838,7 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
     segments = [(a_f, a_f + depth), (b_f, b_f - depth)]
     ext = _val(model, "Extension")
     r = float(nominal) / 2.0
+    nb_pick_ok = 0
     for vue in _view_order(vues, True, axe):
         mat = vue.get("mat")
         if mat is None:
@@ -2798,8 +2859,10 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                         continue
                     _activate_view(model, vue.get("nom"))
                     _clear_sel(model)
-                    if not (_pick(ext, sp0[0], sp0[1], False)
-                            and _pick(ext, sp1[0], sp1[1], True)):
+                    p0_ok = _pick(ext, sp0[0], sp0[1], False)
+                    if p0_ok:
+                        nb_pick_ok += 1
+                    if not (p0_ok and _pick(ext, sp1[0], sp1[1], True)):
                         continue
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
@@ -2839,6 +2902,9 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                         f"[cosmétique picking Ø{_fmt(nominal)} aux stations du modèle, "
                         f"{val:.2f} mm relue ; {det_t} ; entités sélectionnées]")
                     return (True, vue)
+    journal.append(f"[dimxpert maison] taraudage cosmétique picking sans sélection "
+                   f"(r={r:g} mm, stations {a_f:g}..{b_f:g} prof={depth:g}, "
+                   f"sélections={nb_pick_ok}) ; repli foret")
     return (False, None)
 
 

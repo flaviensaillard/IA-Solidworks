@@ -6647,3 +6647,33 @@ Correctif §189 :
   Le schéma du taraudage porte désormais depth_mm et les
   stations axiales du foret.
 Tests AD1-AD2. Suite 4/4 verte.
+
+### §190 — Terrain §189 : cosmétiques trouvés, paramètres None ; lecture cosmétique isolée
+
+Journal post-§189 : le repli GetFeatures(False) fonctionne
+— les deux cosmétiques sont listés (Représentation de
+filetage1, Filetage de perçage1, 24 features), mais
+`appel=None taille=None diam=None` pour les deux, sans
+arête : la lecture des paramètres reste aveugle. Le M4
+retombe sur le foret (3,30, picking échoué en silence,
+aucune ligne). Cause la plus probable : la boucle
+multi-interfaces de `_params_definition` lit d'abord des
+propriétés d'autres interfaces sur l'objet brut (wrappers
+makepy créés sans QueryInterface par CastTo/repli), et
+`AccessSelections(doc, None)` peut être refusé au
+marshaling ; de plus `Edge` est une propriété et non une
+méthode (l'exemple officiel l'assigne).
+
+Correctif §190 :
+- `_params_cosmetique` dédié (dès que le type lu est
+  CosmeticThread) : cast cosmétique seul, puis enveloppe
+  dynamique par noms, puis brut ; AccessSelections
+  essayé avec None puis callout null, Release après
+  lecture ; aucune propriété d'autre interface ne peut
+  fuiter ni court-circuiter la lecture.
+- `_thread_edge_info` : Edge lu en propriété d'abord.
+- Diagnostic arbre : profondeur (BlindDepth_mm) ajoutée.
+- Picking taraudage : journal explicite si profondeur/
+  nominal absents, et bilan « sans sélection » (r,
+  stations, nombre de sélections réussies) avant repli.
+Tests AE1-AE3. Suite 4/4 verte.
