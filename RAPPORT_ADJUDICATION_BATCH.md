@@ -5242,3 +5242,19 @@ intact.
 **Preuve en simulation** (journal fake de `test_pose59`, réaligné) : `[posée] M6x1.0 en face [6.00 relue ; texte posé ; DisplayAsLinear relu]`, `[posée] M4x0.7 en coupe [4.00 relue …]`, `[posée] M4x0.7 prof. 8 en coupe [8.00 relue]` (libellé de journal de la cote axiale, pas l'inscription du plan). `tests/test_thread132.py` créé ; `test_pose126/128/59` réalignés ; suite 49/49.
 
 **Reste à prouver terrain** : l'existence de lignes de filetage cosmétique au Ø nominal dans la cache d'entités de la coupe (la paire au nominal y est mesurée à 4,00 si elles existent ; sinon repli note exacte §132, inscription toujours conforme au format de référence). Le run V131 en cours reste valide pour les silhouettes (§131-A) et DisplayAsLinear relu (§131-B).
+
+## §133 — Diagnostic silhouettes borné au journal, DisplayAsLinear en liaison tardive, budgets chanfrein/R1 réparés
+
+**Verdict du run V131 (journal-18/PNG-22).** Acquis : tronçon Ø15 L5 enfin posé **en face** (filtre de portée §131-C + budgets §129) ; thread_length a eu un vrai essai en coupe (rejet « dimension angulaire » — sélection sur cône+paroi, reste à traiter après les silhouettes). Échecs : Ø/M6 toujours refusés en face (« plus proche à 12,5 mm » Ø10 inchangé, M6 5,0→4,0, R1 5,4→2,2 — les distances bougent, le matcher reçoit quelque chose) ; « DisplayAsLinear illisible » sur M6 **et** M4 ; chanfrein tué à 0,0 s ×2 en face (budget)[^1] ; R1 affamée (17,7 s en face, coupe à 2,3 s).
+
+**Vérification hors ligne décisive** : rejeu du planner sur l'extraction jointe au run — les points Ø10/Ø6 visés sont **dans** l'emprise axiale des tronçons (stations s0/s1/mi-course, ex. Ø10 mi-course x=-17,5 → feuille y=149,7 ∈ [137,2 ; 162,2]). Le « 12,5 mm » est la distance aux cercles d'extrémité : le matcher segments ne reçoit donc toujours aucune géométrie de silhouette utilisable — l'espace des courbes/extrémités renvoyées par `ISilhouetteEdge` (modèle ? vue ?) reste à trancher sur pièces, d'où le diagnostic.
+
+**Correctifs §133.**
+- **Diagnostic silhouettes** : `_diag_silhouettes85` journalisé une fois par vue à silhouettes à l'énumération `[entités §85]` — compteurs courbes/extrémités/tess lisibles + exemple d'extrémités brutes (m) et projetées en feuille. Borné, transitoire (à retirer quand l'identification marchera).
+- **DisplayAsLinear** : chaîne réécrite tout en liaison tardive (`_late` sur chaque candidat et sur les sources `GetFirst3`/`GetAnnotation`/`DisplayDimension`) — les dispatch bruts « unknown » de `Add*Dimension2` n'exposent aucun membre sans enveloppe (journal-18 : tous les candidats échouaient).
+- **Chanfrein** : budgets frais de 8 s pour les deux replis Ø d'embouchure (l'essai natif consommait les 20 s de la cote ; le repli partait à 0,0 s).
+- **R1 (radius tore)** : plafond de 8 s par vue + refus par vue journalisés + échec final explicite (patron §129), au lieu de 17,7 s brûlées en face.
+
+**Vérification.** `tests/test_pose133.py` créé (faux COM : chaîne DisplayAsLinear, diagnostic sur fausse silhouette) ; suite 50/50. Le prochain run (V133 = §132 inscriptions + §133) doit rapporter `[diag silhouettes §133]` en face, « DisplayAsLinear relu » ou « NON retiré » honnête, des essais chanfrein réels et R1 bornée par vue.
+
+[^1]: Le `[diag §86]` « cache froid » du journal-18 était un faux diagnostic : durée 0,0 s = échéance déjà dépassée à l'entrée du repli, pas un cache froid.

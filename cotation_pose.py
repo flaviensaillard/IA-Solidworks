@@ -1110,22 +1110,29 @@ def _force_lineaire131(cree):
     était posée sur le mauvais objet et l'échec avalé. Chaîne essayée :
     cast IDisplayDimension, GetFirst3(), annotation. Le détail
     retourné n'est revendiqué que si la relecture confirme True."""
+    # §133 (journal-18 : « DisplayAsLinear illisible » malgré la chaîne §131) : les objets COM bruts de Add*Dimension2/GetFirst3 sont des dispatch « unknown » sans membres — TOUT candidat est enveloppé par _late() (liaison tardive) avant pose/relecture, et la source GetFirst3/GetAnnotation part aussi de l'objet enveloppé.
     _cands131 = []
+    _cree_late131 = _late(cree)
     try:
         _c131 = _cast(cree, "IDisplayDimension")
         if _c131 is not None:
-            _cands131.append(_c131)
+            _cands131.append(_late(_c131))
     except Exception:
         pass
-    for _nom131 in ("GetFirst3", "GetDisplayDimension"):
+    for _nom131 in ("GetFirst3", "GetDisplayDimension", "DisplayDimension"):
         try:
-            _src131 = cree if _nom131 == "GetFirst3" else _com_get(cree, "GetAnnotation")[0]
-            _o131 = _com_get(_src131, _nom131)[0] if _src131 is not None else None
+            if _nom131 == "GetFirst3":
+                _o131 = _com_get(_cree_late131, _nom131)[0]
+            elif _nom131 == "GetDisplayDimension":
+                _an131 = _com_get(_cree_late131, "GetAnnotation")[0]
+                _o131 = _com_get(_late(_an131), _nom131)[0] if _an131 is not None else None
+            else:  # propriété DisplayDimension éventuelle selon version
+                _o131 = _com_get(_cree_late131, _nom131)[0]
             if _o131 is not None:
-                _cands131.append(_o131)
+                _cands131.append(_late(_o131))
         except Exception:
             pass
-    _cands131.append(_late(cree))
+    _cands131.append(_cree_late131)
     for _disp131 in _cands131:
         if _disp131 is None:
             continue
@@ -2985,6 +2992,33 @@ def _extremites_silh85(ent, cache):
     return _res85
 
 
+def _diag_silhouettes85(vue, cache):
+    """§133 : diagnostic borné des silhouettes d'une vue (journal-18 :
+    matchers toujours aveugles en face malgré le cast §131 — on lit
+    enfin ce que GetCurve/extrémités/tess renvoient RÉELLEMENT
+    (lisibilité + exemple d'extrémités brutes et en feuille)."""
+    _n_c = _n_e = _n_t = 0
+    _ex = ""
+    for _ent in cache.get("silh") or []:
+        if _courbe_entite85(_ent, cache) is not None:
+            _n_c += 1
+        _ends = _extremites_silh85(_ent, cache)
+        if _ends:
+            _n_e += 1
+            if not _ex:
+                _f1 = vers_feuille(vue, (_ends[0][0] * 1000.0, _ends[0][1] * 1000.0, _ends[0][2] * 1000.0))
+                _f2 = vers_feuille(vue, (_ends[1][0] * 1000.0, _ends[1][1] * 1000.0, _ends[1][2] * 1000.0))
+                if _f1 is not None and _f2 is not None:
+                    _ex = (f" ex. extrémités brutes m ({_ends[0][0]:.3f},{_ends[0][1]:.3f},{_ends[0][2]:.3f})"
+                           f"->({_ends[1][0]:.3f},{_ends[1][1]:.3f},{_ends[1][2]:.3f}) feuille mm "
+                           f"({float(_f1[0]) * 1000:.1f},{float(_f1[1]) * 1000:.1f})->({float(_f2[0]) * 1000:.1f},{float(_f2[1]) * 1000:.1f})")
+        if _tess_feuille85(vue, _ent, cache):
+            _n_t += 1
+    _nom_vue = vue.get("nom") if isinstance(vue, dict) else "?"
+    return (f"[diag silhouettes §133] « {_nom_vue} » : "
+            f"{len(cache.get('silh') or [])} silhouettes, courbes {_n_c}, extrémités {_n_e}, tess pts {_n_t};{_ex}")
+
+
 def _params_courbe85(ent, cache):
     """('circle'|'line', params modèle en m) de la courbe d'une arête de
     vue, cachés par id(entité). CircleParams = [centre, axe, rayon] ;
@@ -4611,6 +4645,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         try:
             _c85 = _entites_vue85(model, _vue85)
             journal.append(f"[entités §85] {_vue85.get('nom')}: {len(_c85['edges'])} arêtes, {len(_c85['verts'])} sommets, {len(_c85['silh'])} silhouettes")
+            if _c85.get("silh"):  # §133 : une ligne de diagnostic par vue à silhouettes (transitoire, bornée)
+                try:
+                    journal.append(_diag_silhouettes85(_vue85, _c85))
+                except Exception:
+                    pass
         except Exception:
             pass
 
@@ -5201,10 +5240,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     attendu=2.0 * _r_grand,
                     methode_forcee="AddDiameterDimension2",
                     texte_prefix="Ø", texte_suffix=_sfx_c,
+                    deadline=time.monotonic() + 8.0,  # §133 : budget FRAIS pour le repli (journal-18 : l'essai natif avait mangé les 20 s de la cote, repli tué à 0,0 s)
                     note_extra="diamètre d'embouchure × angle")
                 if not _ok_c:
                     pose(cote, vue, _variantes_c[0], variantes=_variantes_c,
                          texte_prefix="Ø", texte_suffix=_sfx_c,
+                         deadline=time.monotonic() + 8.0,  # §133 : idem
                          note_extra="diamètre d'embouchure × angle")
 
             elif kind == "radius":
@@ -5252,6 +5293,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         _vues_r.sort(key=lambda v: (1 if _est_coupe(v) else 0))  # §125 : §113 strict — congé extérieur hors coupe d'abord, coupe en recours
                         if not _vues_r and vue is not None:
                             _vues_r = [vue]
+                        _pose_r_ok = False  # §133
                         for _i_rv, _vue_rv in enumerate(_vues_r):
                             _ws_r = []
                             for _w_r in (_dirs_feuille(_vue_rv)
@@ -5280,12 +5322,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 _ok_r, _det_r = pose(
                                     cote, _vue_rv, [_pts_r[0]],
                                     variantes=[[p] for p in _pts_r],
-                                    journaliser=(_i_rv == len(_vues_r) - 1))
+                                    journaliser=False,  # §133 : refus par vue en [essai §126], échec final ci-dessous
+                                    deadline=min(_dl_holder84[0] or float("inf"), time.monotonic() + 8.0))  # §133 : plafond par vue (journal-18 : 17,7 s brûlées en face, coupe affamée)
                                 if _ok_r:
+                                    _pose_r_ok = True
                                     break
                     if not _pts_r:
                         echec(cote, "point de sélection indéterminé")
                         continue
+                    elif not _pose_r_ok:  # §133
+                        echec(cote, "rayon refusé dans toutes les vues candidates (§133)")
                 else:
                     rayon_ext = float(cote["value_mm"])
                     pts_cercle = _points_sur_cercle(face, rayon_ext)
