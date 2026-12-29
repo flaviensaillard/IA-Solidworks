@@ -564,6 +564,8 @@ def build_cotation_plan(data: dict) -> dict:
             for _k136 in ("drill_diameter_mm", "drill_depth_mm", "drill_point_deg"):
                 if isinstance(_ft136.get(_k136), (int, float)):
                     _dim_f[_k136] = _ft136[_k136]
+            if isinstance(_ft136.get("cosmetic_diameter_mm"), (int, float)):  # §143 : Ø mineur représenté (longueur filetée)
+                _dim_f["cosmetic_diameter_mm"] = _ft136["cosmetic_diameter_mm"]
         dimensions.append(_dim_f)
         if g is None:
             notes.append(f"Filetage {designation or '?'} non rattaché à un cylindre "
@@ -608,6 +610,8 @@ def build_cotation_plan(data: dict) -> dict:
         for _k136 in ("drill_diameter_mm", "drill_depth_mm", "drill_point_deg"):
             if isinstance(_ft136.get(_k136), (int, float)):
                 _dim136[_k136] = _ft136[_k136]
+        if isinstance(_ft136.get("cosmetic_diameter_mm"), (int, float)):  # §143
+            _dim136["cosmetic_diameter_mm"] = _ft136["cosmetic_diameter_mm"]
         if _dim136["interne"] and _prof136:
             _dim136["profondeur_en_longueur"] = True  # §132 : axiale séparée à la pose
         threads_infos.append({

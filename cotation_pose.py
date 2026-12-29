@@ -1631,6 +1631,15 @@ def _points_longueur_thread139(face, pts_profil, profondeur_mm, bbox_min, bbox_m
     sur une vraie génératrice sélectionnable gagne (journal-22 :
     profondeur M4 en échec budget au seul rayon face)."""
     _rayons139 = []
+    _cos143 = (cote or {}).get("cosmetic_diameter_mm")  # §143 : rayon mineur du filetage REPRESENTE (arbre) — la longueur filetée se dimensionne sur les lignes cosmétiques dessinées (face -> fin cosmétique), invisibles dans GetVisibleEntities2 (V142 diag)
+    if isinstance(_cos143, (int, float)) and _cos143 > 0:
+        _rayons139.append(float(_cos143) / 2.0)
+    else:
+        _pitch143 = (cote or {}).get("pitch_mm")
+        _nom143 = (cote or {}).get("nominal_mm")
+        if (isinstance(_pitch143, (int, float)) and isinstance(_nom143, (int, float))
+                and _pitch143 > 0 and _nom143 > _pitch143):
+            _rayons139.append((float(_nom143) - 1.08253 * float(_pitch143)) / 2.0)  # mineur ISO extérieur de base
     _dr139 = (cote or {}).get("drill_diameter_mm")
     if isinstance(_dr139, (int, float)) and _dr139 > 0:
         _rayons139.append(float(_dr139) / 2.0)
@@ -3657,64 +3666,75 @@ def _tess_feuille85(vue, ent, cache):
 def _select_entite_objet85(model, obj_vue, ent, append):
     """Sélectionne une entité de vue par son handle (§85 B).
 
-    §141 : voie officielle Dassault D'ABORD — ISelectionMgr.CreateSelectData
-    avec View = la vue de dessin, puis IEntity.Select4 (les exemples
-    officiels « GetVisibleComponents and Entities » sélectionnent ainsi
-    les entités de GetVisibleEntities2 ; sans SelectData.View, le contexte
-    de vue est ambigu en liaison tardive). Replis inchangés :
-    IView.SelectEntity, Select4 sans data, cast ISilhouetteEdge.
-    Constat par le compteur quand il est lisible."""
+    §143 : échelle constatée par le compteur de sélection — entité brute
+    Select4(seldata) (exemple officiel Dassault : les entités de
+    GetVisibleEntities2 sont déjà en contexte de vue), cast
+    ISilhouetteEdge Select2 puis Select (les silhouettes ne répondent PAS
+    à Select4 : terrain V142, vue de face « sélection objet refusée » sur
+    M6/R1/Ø10/tronçons alors que la coupe passait), Select4 sur le cast,
+    IView.SelectEntity, replis sans data. SelectData.View = la vue quand
+    elle est créable."""
     _avant85 = None
     try:
         _avant85 = _nb_selectionnes(model)
     except Exception:
         _avant85 = None
-    _ok85 = False
+
+    def _constate85():
+        if _avant85 is None:
+            return False
+        try:
+            _a85 = _nb_selectionnes(model)
+            return _a85 is not None and _a85 > _avant85
+        except Exception:
+            return False
+
+    _sel_data143 = None
     try:
-        _sm141, _ = _com_get(_late(model), "SelectionManager")
-        _sel_data141 = None
-        if _sm141 is not None:
-            _fn_sd141 = getattr(_late(_sm141), "CreateSelectData", None)
-            if callable(_fn_sd141):
-                _sel_data141 = _fn_sd141()
-                if _sel_data141 is not None and obj_vue is not None:
+        _sm143, _ = _com_get(_late(model), "SelectionManager")
+        if _sm143 is not None:
+            _fn_sd143 = getattr(_late(_sm143), "CreateSelectData", None)
+            if callable(_fn_sd143):
+                _sel_data143 = _fn_sd143()
+                if _sel_data143 is not None and obj_vue is not None:
                     try:
-                        _late(_sel_data141).View = obj_vue
+                        _late(_sel_data143).View = obj_vue
                     except Exception:
                         pass
-        if _sel_data141 is not None:
-            _sil141 = _cast(ent, "ISilhouetteEdge")
-            _cible141 = _sil141 if _sil141 is not None else _late(ent)
-            _fn_sel141 = getattr(_cible141, "Select4", None)
-            if not callable(_fn_sel141):
-                _fn_sel141 = getattr(_cible141, "Select2", None)
-            if callable(_fn_sel141):
-                _ok85 = bool(_fn_sel141(bool(append), _sel_data141))
     except Exception:
-        _ok85 = False
-    if not _ok85:
+        _sel_data143 = None
+    _sil143 = None
+    try:
+        _sil143 = _cast(ent, "ISilhouetteEdge")
+    except Exception:
+        _sil143 = None
+    _datas143 = [_sel_data143, None] if _sel_data143 is not None else [None]
+    _seq143, _vues143 = [], set()
+    for _data143 in _datas143:
+        _cibles143 = [(_late(ent), "Select4")]
+        if _sil143 is not None:
+            _cibles143 += [(_sil143, "Select2"), (_sil143, "Select"), (_sil143, "Select4")]
+        for _cible143, _nom143 in _cibles143:
+            _cle143 = (id(_cible143), _nom143, _data143 is not None)
+            if _cle143 not in _vues143:
+                _vues143.add(_cle143)
+                _seq143.append((_cible143, _nom143, _data143))
+    for _cible143, _nom143, _data143 in _seq143:
+        _fn143 = getattr(_cible143, _nom143, None)
+        if not callable(_fn143):
+            continue
         try:
-            _ok85 = bool(_late(obj_vue).SelectEntity(ent, bool(append)))
+            _r143 = bool(_fn143(bool(append), _data143))
         except Exception:
-            _ok85 = False
-    if not _ok85:
-        try:
-            _ok85 = bool(_late(ent).Select4(bool(append), None))
-        except Exception:
-            _ok85 = False
-    if not _ok85:  # §131 : une silhouette se sélectionne via ISilhouetteEdge
-        try:
-            _sil85 = _cast(ent, "ISilhouetteEdge")
-            _ok85 = bool(_late(_sil85).Select4(bool(append), None))
-        except Exception:
-            _ok85 = False
-    if not _ok85 and _avant85 is not None:
-        try:
-            _apres85 = _nb_selectionnes(model)
-            _ok85 = _apres85 is not None and _apres85 > _avant85
-        except Exception:
-            pass
-    return _ok85
+            continue
+        if _r143 or _constate85():
+            return True
+    try:
+        if bool(_late(obj_vue).SelectEntity(ent, bool(append))) or _constate85():
+            return True
+    except Exception:
+        pass
+    return _constate85()
 
 def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
                           vertex_dabord=False, deadline=None,

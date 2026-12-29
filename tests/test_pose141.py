@@ -210,5 +210,46 @@ assert st == "ok" and "moteur entités §141" in det, (st, det)
 assert cb.sel4 and ct.sel4, (cb.sel4, ct.sel4)
 print("F OK §142 overall 20 par cercles-stations : ", det)
 
+# G) §143 silhouette : Select4 muet (retour False, compteur inchangé),
+#    Select2 du cast ISilhouetteEdge sélectionne (voie officielle [2][3]).
+class FakeSilh141(FakeEnt141):
+    def Select4(self, append, data):
+        self.sel4.append((append, data))
+        return False
+
+    def Select2(self, append, data):
+        self.sel2 = (append, data)
+        self.model.nb += 1
+        return True
+
+
+m = FakeModel141()
+_sil143 = FakeSilh141(m)
+_vue143 = vue141([], [], [_sil143], {})
+_ok143 = cp._select_entite_objet85(m, _vue143["objet"], _sil143, False)
+assert _ok143 and getattr(_sil143, "sel2", None) is not None, (_ok143, getattr(_sil143, "sel2", None))
+print("G OK silhouette sélectionnée via Select2 (§143)")
+
+# H) §143 rayon cosmétique en tête des variantes de _points_longueur_thread139.
+_appels143 = []
+_orig143 = cp._points_longueur_thread
+
+
+def _capture143(*a, **k):
+    _appels143.append(k.get("rayon_cible"))
+    return [[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)]]
+
+
+cp._points_longueur_thread = _capture143
+try:
+    cp._points_longueur_thread139({}, [], 3.0, [0, 0, 0], [1, 1, 1], {},
+                                  {"cosmetic_diameter_mm": 4.891,
+                                   "drill_diameter_mm": 3.3, "nominal_mm": 6.0}, 3.0)
+finally:
+    cp._points_longueur_thread = _orig143
+assert _appels143 and abs(_appels143[0] - 4.891 / 2.0) < 1e-9, _appels143
+print("H OK rayon cosmétique en tête : ", _appels143)
+
 print("OK §141")
+
 
