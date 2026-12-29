@@ -1,0 +1,4 @@
+# Runtime/build dependencies for the Windows SolidWorks 2023 prototype.
+# Use the 64-bit Python on the SolidWorks workstation.
+pywin32>=306
+pyinstaller>=6.0

@@ -1,0 +1,1098 @@
+"""Automatic SolidWorks 2023 dimensioning on a copy of a document.
+
+Target: Windows + SOLIDWORKS 2023 SP5.0 + pywin32.  The source document is
+never opened for editing.  Drawings use IDrawingDoc.AutoDimension and parts use
+IDimXpertPart.AutoDimensionScheme.  The operation is deliberately all-or-nothing:
+an API failure discards the temporary copy instead of saving a partial result.
+
+This module is a prototype, not a certification engine.  The independent checks
+in dimension_quality.py can find useful warning cases, but cannot prove design
+intent, full constraint, or the absence of every possible duplicate.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
+
+from dimension_quality import summarize_quality
+from solidworks_probe import (
+    _SLDWORKS_TLB,
+    _SWCONST_TLB,
+    _as_idispatch,
+    _dimension_reference_evidence,
+    _items,
+    _persist_fingerprint,
+    _typed_factory,
+    extract_probe,
+)
+
+APP_VERSION = "0.1.0"
+TARGET_SOLIDWORKS = "2023 SP5.0"
+_MAX_ANNOTATIONS = 10_000
+_MAX_VIEWS = 1_000
+
+# These two values are stable swDocumentTypes_e/swOpenDocOptions_e values.  The
+# AutoDimension enums are read from the installed 2023 swconst type library.
+_SW_DOC_PART_FALLBACK = 1
+_SW_DOC_DRAWING_FALLBACK = 3
+_SW_OPEN_SILENT_FALLBACK = 1
+# Official 2023 IDimXpertAutoDimSchemeOption.FeatureFilters documentation:
+# "default is all features or 8191".
+_SW_DIMXPERT_ALL_FEATURE_FILTERS = 8191
+
+_SCHEME_CONSTANTS = {
+    "baseline": "swAutodimSchemeBaseline",
+    "ordinate": "swAutodimSchemeOrdinate",
+    "chain": "swAutodimSchemeChain",
+}
+
+
+class SolidWorksAutoError(RuntimeError):
+    """A user-facing error; ``report`` is populated when a run report exists."""
+
+    def __init__(self, message: str, report: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.report = report
+
+
+def _try_call(obj: Any, name: str, *args: Any) -> tuple[Any, str | None]:
+    """Call a COM member while retaining the original failure for diagnostics."""
+    if obj is None:
+        return None, "objet COM absent"
+    try:
+        member = getattr(obj, name)
+        if callable(member):
+            return member(*args), None
+        if args:
+            raise TypeError(f"{name} n'est pas une méthode")
+        return member, None
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {str(exc)[:300]}"
+
+
+def _call(obj: Any, name: str, *args: Any) -> Any:
+    value, _error = _try_call(obj, name, *args)
+    return value
+
+
+def _text(value: Any) -> str | None:
+    if value is None:
+        return None
+    try:
+        result = str(value)
+    except Exception:
+        return None
+    return result if result else None
+
+
+def _integer(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if number != number or abs(number) == float("inf"):
+        return None
+    rounded = round(number)
+    return int(rounded) if abs(number - rounded) <= 1e-9 else None
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if result == result and abs(result) != float("inf") else None
+
+
+def _bool_result(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (-1, 0, 1):
+        return bool(value)
+    return None
+
+
+def _hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _same_path(left: Path, right: Path) -> bool:
+    try:
+        if left.samefile(right):
+            return True
+    except OSError:
+        pass
+    return os.path.normcase(str(left.resolve(strict=False))) == os.path.normcase(
+        str(right.resolve(strict=False))
+    )
+
+
+def _default_output(input_path: Path) -> Path:
+    candidate = input_path.with_name(f"{input_path.stem}_cote_auto{input_path.suffix}")
+    if not candidate.exists():
+        return candidate
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    candidate = input_path.with_name(f"{input_path.stem}_cote_auto_{stamp}{input_path.suffix}")
+    counter = 2
+    while candidate.exists():
+        candidate = input_path.with_name(
+            f"{input_path.stem}_cote_auto_{stamp}_{counter}{input_path.suffix}"
+        )
+        counter += 1
+    return candidate
+
+
+def _constant(session: "SolidWorksSession", name: str) -> int:
+    value = getattr(session.constants, name, None)
+    result = _integer(value)
+    if result is None:
+        raise SolidWorksAutoError(
+            f"La constante SolidWorks 2023 {name} est indisponible. "
+            "Vérifiez que la bibliothèque de types SolidWorks 2023 est installée."
+        )
+    return result
+
+
+def _document_constant(session: "SolidWorksSession", name: str, fallback: int) -> int:
+    value = getattr(session.constants, name, None)
+    result = _integer(value)
+    return fallback if result is None else result
+
+
+def _stable_value(value: Any, depth: int = 0) -> Any:
+    """Convert only scalar/array data suitable for a diagnostic fingerprint."""
+    if depth > 4 or value is None:
+        return None
+    if isinstance(value, (str, bytes, bytearray)):
+        return str(value)
+    if isinstance(value, bool) or isinstance(value, (int, float)):
+        return value
+    number = _number(value)
+    if number is not None:
+        return round(number, 9)
+    try:
+        values = _items(value)
+    except Exception:
+        return None
+    if not values or (len(values) == 1 and values[0] is value):
+        return None
+    return [_stable_value(item, depth + 1) for item in values]
+
+
+def _point_value(value: Any) -> Any:
+    if value is None:
+        return None
+    coordinates = []
+    for axis in ("X", "Y", "Z"):
+        number = _number(_call(value, axis))
+        if number is None:
+            number = _number(getattr(value, axis, None))
+        if number is None:
+            return _stable_value(value)
+        coordinates.append(round(number, 9))
+    return coordinates
+
+
+def _entity_fingerprint(session: "SolidWorksSession", model: Any, entity: Any, type_code: int | None) -> tuple[str | None, str]:
+    """Return a diagnostic fingerprint and its provenance.
+
+    Persistent references are preferred.  Geometric fallbacks are needed for
+    some drawing entities for which SolidWorks returns a constant placeholder.
+    Neither kind of fingerprint proves design intent; quality checks therefore
+    call the result a candidate rather than a certified identity.
+    """
+    if entity is None:
+        return None, "null_entity"
+    extension = _call(model, "Extension")
+    reference = _call(extension, "GetPersistReference3", entity)
+    fingerprint = _persist_fingerprint(reference)
+    if fingerprint is not None:
+        return fingerprint, "persistent_reference"
+
+    keys: list[str] = [f"type:{type_code if type_code is not None else 'unknown'}"]
+    for method in ("GetID", "GetName"):
+        value = _stable_value(_call(entity, method))
+        if value is not None:
+            keys.append(f"{method}:{value}")
+    for method in ("GetCurveParams2", "GetCurveParams", "CircleParams", "LineParams"):
+        value = _stable_value(_call(entity, method))
+        if value is not None:
+            keys.append(f"{method}:{value}")
+    for method in ("GetStartPoint2", "GetEndPoint2", "GetCenterPoint2", "GetPoint"):
+        value = _point_value(_call(entity, method))
+        if value is not None:
+            keys.append(f"{method}:{value}")
+    for method in ("GetStartVertex", "GetEndVertex"):
+        vertex = _call(entity, method)
+        if vertex is not None:
+            try:
+                vertex = session.typed(vertex, "IVertex")
+            except Exception:
+                pass
+            value = _point_value(_call(vertex, "GetPoint"))
+            if value is not None:
+                keys.append(f"{method}:{value}")
+    radius = _number(_call(entity, "GetRadius"))
+    if radius is not None:
+        keys.append(f"radius:{radius:.9f}")
+    if len(keys) == 1:
+        return None, "unresolved"
+    fingerprint = hashlib.sha256(
+        "|".join(keys).encode("utf-8", errors="replace")
+    ).hexdigest()
+    return fingerprint, "geometric_fallback"
+
+
+class SolidWorksSession:
+    """Own the COM initialization and the type-library connection."""
+
+    def __init__(self) -> None:
+        self.pythoncom: Any = None
+        self.client: Any = None
+        self.gencache: Any = None
+        self.sw: Any = None
+        self.api: Any = None
+        self.typed: Callable[[Any, str], Any] | None = None
+        self.constants: Any = None
+        self.revision: str | None = None
+        self.started_by_us = False
+        self.com_initialized = False
+        self.warnings: list[str] = []
+        self._no_callout: Any = None
+
+    def connect(self) -> None:
+        if os.name != "nt":
+            raise SolidWorksAutoError(
+                "La cotation automatique nécessite Windows et SolidWorks 2023 SP5. "
+                "Aucun fichier n’a été modifié."
+            )
+        try:
+            import pythoncom
+            import win32com.client
+            from win32com.client import gencache
+        except ImportError as exc:
+            raise SolidWorksAutoError(
+                "pywin32 est requis. Sur le PC SolidWorks, installez Python 64 bits "
+                "puis exécutez : python -m pip install pywin32"
+            ) from exc
+        self.pythoncom = pythoncom
+        self.client = win32com.client
+        self.gencache = gencache
+        try:
+            pythoncom.CoInitializeEx(pythoncom.COINIT_APARTMENTTHREADED)
+            self.com_initialized = True
+        except Exception as exc:
+            raise SolidWorksAutoError(f"Initialisation COM impossible : {exc}") from exc
+        try:
+            try:
+                self.sw = pythoncom.GetActiveObject("SldWorks.Application")
+            except Exception:
+                self.sw = win32com.client.DispatchEx("SldWorks.Application")
+                self.started_by_us = True
+            try:
+                self.sw.Visible = True
+            except Exception:
+                pass
+            # Load the installed 2023 type library (revision 31), rather than
+            # guessing AutoDimension enum values from another SolidWorks release.
+            module = gencache.EnsureModule(*_SLDWORKS_TLB)
+            self.api = module.ISldWorks(_as_idispatch(self.sw, pythoncom))
+            self.typed = _typed_factory(module, pythoncom)
+            const_module = gencache.EnsureModule(*_SWCONST_TLB)
+            self.constants = getattr(const_module, "constants", None)
+            if self.constants is None:
+                raise SolidWorksAutoError("La bibliothèque swconst 2023 ne fournit pas ses constantes.")
+            self.revision = _text(_call(self.api, "RevisionNumber"))
+            self._validate_revision()
+        except SolidWorksAutoError:
+            self.shutdown()
+            raise
+        except Exception as exc:
+            self.shutdown()
+            raise SolidWorksAutoError(
+                "Impossible de charger l’API SolidWorks 2023. Vérifiez SolidWorks 2023 SP5, "
+                f"pywin32 et l’enregistrement COM ({type(exc).__name__}: {exc})."
+            ) from exc
+
+    def _validate_revision(self) -> None:
+        revision = (self.revision or "").strip()
+        normalized = revision.lower()
+        if not revision:
+            raise SolidWorksAutoError(
+                "SolidWorks n’a pas fourni son numéro de version ; impossible de confirmer la cible 2023 SP5."
+            )
+        parts = normalized.split(".")
+        numeric_target = (
+            len(parts) >= 3
+            and all(part.isdigit() for part in parts[:3])
+            and tuple(int(part) for part in parts[:3]) == (31, 5, 0)
+        )
+        textual_target = normalized.replace(" ", "") in {
+            "2023sp5",
+            "2023sp5.0",
+            "2023sp05",
+            "2023sp05.0",
+        }
+        if not numeric_target and not textual_target:
+            raise SolidWorksAutoError(
+                f"SolidWorks détecté ({revision}) au lieu de la cible {TARGET_SOLIDWORKS} "
+                "(révision API 31.5.0). Aucune modification n’a été faite."
+            )
+
+    @property
+    def no_callout(self) -> Any:
+        if self._no_callout is None:
+            from win32com.client import VARIANT
+
+            variant_type = getattr(self.pythoncom, "VT_DISPATCH", 9)
+            self._no_callout = VARIANT(variant_type, None)
+        return self._no_callout
+
+    def ensure_not_open(self, path: Path) -> None:
+        existing, error = _try_call(self.api, "GetOpenDocumentByName", str(path))
+        if error:
+            raise SolidWorksAutoError(
+                f"Impossible de vérifier les documents SolidWorks ouverts pour {path.name}: {error}"
+            )
+        if existing is not None:
+            raise SolidWorksAutoError(
+                f"Le fichier {path.name} est déjà ouvert dans SolidWorks. Fermez-le avant "
+                "de lancer la cotation ; le prototype ne réutilise pas un document dont "
+                "les sélections ou modifications sont indeterminées."
+            )
+
+    def open_document(self, path: Path, document_type: int) -> Any:
+        self.ensure_not_open(path)
+        opened, error = _try_call(
+            self.api,
+            "OpenDoc6",
+            str(path),
+            document_type,
+            _document_constant(self, "swOpenDocOptions_Silent", _SW_OPEN_SILENT_FALLBACK),
+            "",
+            0,
+            0,
+        )
+        if error:
+            raise SolidWorksAutoError(f"SolidWorks n’a pas pu ouvrir {path.name}: {error}")
+        document = opened[0] if isinstance(opened, (tuple, list)) and opened else opened
+        if document is None:
+            raise SolidWorksAutoError(f"SolidWorks a retourné aucun document pour {path.name}.")
+        return document
+
+    def close_document(self, document: Any) -> None:
+        if document is None or self.api is None:
+            return
+        title = _text(_call(document, "GetTitle")) or _text(_call(document, "GetPathName"))
+        path = _text(_call(document, "GetPathName"))
+        if not title:
+            return
+        _result, error = _try_call(self.api, "CloseDoc", title)
+        if error:
+            raise SolidWorksAutoError(f"Impossible de fermer le document SolidWorks : {error}")
+        if path:
+            remaining, remaining_error = _try_call(self.api, "GetOpenDocumentByName", path)
+            if remaining_error or remaining is not None:
+                raise SolidWorksAutoError(
+                    "La fermeture du document SolidWorks n’a pas pu être confirmée."
+                )
+
+    def discard_document(self, document: Any) -> list[str]:
+        """Best-effort CloseDoc for cleanup; return any cleanup warnings."""
+        if document is None or self.api is None:
+            return []
+        title = _text(_call(document, "GetTitle")) or _text(_call(document, "GetPathName"))
+        if not title:
+            return ["Le titre du document temporaire est indisponible ; fermeture non confirmée."]
+        _result, error = _try_call(self.api, "CloseDoc", title)
+        return [] if not error else [f"Fermeture du document temporaire impossible : {error}"]
+
+    def shutdown(self) -> None:
+        try:
+            application = self.api if self.api is not None else self.sw
+            if self.started_by_us and application is not None:
+                _call(application, "ExitApp")
+        except Exception:
+            pass
+        if self.com_initialized and self.pythoncom is not None:
+            try:
+                self.pythoncom.CoUninitialize()
+            except Exception:
+                pass
+            self.com_initialized = False
+
+
+def _snapshot_drawing(session: SolidWorksSession, model: Any, path: Path) -> dict[str, Any]:
+    result = extract_probe(
+        model,
+        typed=session.typed,
+        drawing_name=path.name,
+        solidworks_revision=session.revision,
+        include_view_lines=False,
+        include_dimensions=True,
+        compare_visible_edges=False,
+        view_edge_visibility_only=False,
+        include_model_geometry=False,
+        constants=session.constants,
+    )
+    return {
+        "dimensions": result.get("dimensions") or [],
+        "features": [],
+        "dimxpert_annotations": [],
+        "warnings": list(result.get("warnings") or []),
+        "extraction": result,
+    }
+
+
+def _dimxpert_part(session: SolidWorksSession, model: Any) -> tuple[Any, list[str]]:
+    warnings: list[str] = []
+    configuration_manager = _call(model, "ConfigurationManager")
+    configuration = _call(configuration_manager, "ActiveConfiguration")
+    if configuration is None:
+        configuration = _call(configuration_manager, "GetActiveConfiguration")
+    configuration_name = _text(_call(configuration, "Name"))
+    if not configuration_name:
+        configuration_name = "Default"
+    extension = _call(model, "Extension")
+    manager = _call(extension, "DimXpertManager", configuration_name, True)
+    if manager is None:
+        manager = _call(extension, "get_DimXpertManager", configuration_name, True)
+    if manager is None:
+        warnings.append("DimXpertManager indisponible ; vérifiez le module DimXpert/MBD de SolidWorks.")
+        return None, warnings
+    part = _call(manager, "DimXpertPart")
+    if part is None:
+        part = _call(manager, "get_DimXpertPart")
+    if part is None:
+        warnings.append("IDimXpertPart n’a pas pu être obtenu pour la configuration active.")
+    return part, warnings
+
+
+def _read_dimxpert_features(part: Any, warnings: list[str]) -> list[dict[str, Any]]:
+    if part is None:
+        return []
+    raw_features, error = _try_call(part, "GetFeatures")
+    if error or raw_features is None:
+        warnings.append(f"La liste des features DimXpert n’a pas pu être lue : {error or 'retour vide'}.")
+        return []
+    result: list[dict[str, Any]] = []
+    for feature in _items(raw_features)[:_MAX_ANNOTATIONS]:
+        if feature is None:
+            continue
+        name = _text(_call(feature, "Name")) or _text(_call(feature, "GetName")) or "feature inconnue"
+        feature_type = _integer(_call(feature, "Type"))
+        if feature_type is None:
+            feature_type = _integer(_call(feature, "GetType"))
+        applied_count = _integer(_call(feature, "GetAppliedAnnotationCount"))
+        applied = _items(_call(feature, "GetAppliedAnnotations"))
+        result.append(
+            {
+                "name": name,
+                "type": feature_type,
+                "applied_annotation_count": applied_count,
+                "applied_annotations": [
+                    _text(_call(annotation, "Name")) or _text(_call(annotation, "GetName"))
+                    for annotation in applied
+                    if annotation is not None
+                ],
+                "suppressed": _bool_result(_call(feature, "IsSuppressed")),
+            }
+        )
+    return result
+
+
+def _read_dimxpert_annotations(part: Any, warnings: list[str]) -> list[dict[str, Any]]:
+    if part is None:
+        return []
+    raw_annotations, error = _try_call(part, "GetAnnotations")
+    if error or raw_annotations is None:
+        warnings.append(f"Les annotations DimXpert n’ont pas pu être lues : {error or 'retour vide'}.")
+        return []
+    result: list[dict[str, Any]] = []
+    for annotation in _items(raw_annotations)[:_MAX_ANNOTATIONS]:
+        if annotation is None:
+            continue
+        name = _text(_call(annotation, "Name")) or _text(_call(annotation, "GetName")) or "annotation inconnue"
+        display = _call(annotation, "GetDisplayEntity")
+        nominal = _number(_call(annotation, "GetNominalValue"))
+        result.append(
+            {
+                "name": name,
+                "type": _integer(_call(annotation, "Type")),
+                "display_entity_name": _text(_call(display, "GetName")),
+                "nominal_system_value": nominal,
+                "suppressed": _bool_result(_call(annotation, "IsSuppressed")),
+            }
+        )
+    return result
+
+
+def _read_native_dimension(
+    session: SolidWorksSession,
+    model: Any,
+    annotation: Any,
+    display: Any,
+    dimension: Any,
+    index: int,
+) -> dict[str, Any]:
+    annotation_name = _text(_call(annotation, "GetName"))
+    dimension_name = _text(_call(dimension, "FullName"))
+    annotation_id = f"modele/{annotation_name or dimension_name or index + 1}"
+    raw_value = _call(dimension, "GetSystemValue2", "")
+    if raw_value is None:
+        raw_value = _call(dimension, "SystemValue")
+    value = _number(raw_value)
+    if value is None and isinstance(raw_value, (tuple, list)):
+        value = next((_number(item) for item in raw_value if _number(item) is not None), None)
+    display_type = _integer(_call(display, "GetType"))
+    model_type = _integer(_call(dimension, "GetType")) if dimension is not None else None
+    text_parts: dict[str, str | None] = {}
+    for part, code in (("prefix", 1), ("suffix", 2), ("callout_above", 3), ("callout_below", 4)):
+        text_parts[part] = _text(_call(display, "GetText", code))
+
+    raw_types = _call(annotation, "GetAttachedEntityTypes")
+    raw_entities, entities_error = _try_call(annotation, "GetAttachedEntities3")
+    if entities_error:
+        raw_entities, entities_error = _try_call(annotation, "GetAttachedEntities2")
+    entity_types = _items(raw_types)
+    entities_raw = _items(raw_entities)
+    entities: list[dict[str, Any]] = []
+    for entity_index, raw_entity in enumerate(entities_raw):
+        type_code = _integer(entity_types[entity_index]) if entity_index < len(entity_types) else None
+        fingerprint, fingerprint_source = _entity_fingerprint(session, model, raw_entity, type_code)
+        entities.append(
+            {
+                "index": entity_index,
+                "type_code": type_code,
+                "persistent_reference_available": fingerprint_source == "persistent_reference",
+                "fingerprint_source": fingerprint_source,
+                "reference_fingerprint_sha256": fingerprint,
+            }
+        )
+    if entities_error:
+        attachment_status = "read_error"
+    elif raw_entities is None:
+        attachment_status = "null_return"
+    elif not entities_raw:
+        attachment_status = "empty"
+    else:
+        attachment_status = "entities_returned"
+    record: dict[str, Any] = {
+        "annotation_id": annotation_id,
+        "annotation_name": annotation_name,
+        "model_dimension_name": dimension_name,
+        "sheet": "",
+        "view": "modele",
+        "view_context_id": "PART",
+        "system_value": value,
+        "dimension_type_code": display_type,
+        "model_dimension_type_code": model_type,
+        "diametric": _bool_result(_call(display, "Diametric")),
+        "show_parenthesis": _bool_result(_call(display, "ShowParenthesis")),
+        "driven_state": _bool_result(_call(dimension, "DrivenState")) if dimension is not None else None,
+        "reference_dimension_evidence": _dimension_reference_evidence(display, dimension),
+        "display_text_parts": text_parts,
+        "attached_entities": entities,
+        "attachment_status": attachment_status,
+        "warnings": [],
+    }
+    if display_type == 1 or model_type == 1:
+        record["angular_shorter_side_length"] = None
+    if entities_error:
+        record["warnings"].append(f"Lecture des entités attachées impossible : {entities_error}")
+    elif raw_entities is None:
+        record["warnings"].append("GetAttachedEntities3/2 a retourné None ; identité géométrique indéterminée.")
+    return record
+
+
+def _snapshot_part(session: SolidWorksSession, model: Any) -> dict[str, Any]:
+    warnings: list[str] = []
+    part, part_warnings = _dimxpert_part(session, model)
+    warnings.extend(part_warnings)
+    dimensions: list[dict[str, Any]] = []
+    first, first_error = _try_call(model, "GetFirstAnnotation2")
+    if first_error:
+        first, first_error = _try_call(model, "GetFirstAnnotation")
+    current = first
+    # Keep the objects alive as well as their ids; otherwise Python can reuse an
+    # id after a COM wrapper is garbage-collected and look like a false cycle.
+    visited: dict[int, Any] = {}
+    index = 0
+    while current is not None and index < _MAX_ANNOTATIONS:
+        if id(current) in visited:
+            warnings.append("Cycle détecté dans les annotations du modèle ; parcours interrompu.")
+            break
+        visited[id(current)] = current
+        try:
+            annotation = session.typed(current, "IAnnotation")
+        except Exception as exc:
+            warnings.append(f"Annotation du modèle illisible : {type(exc).__name__}: {exc}")
+            annotation = None
+        if annotation is not None:
+            annotation_type = _integer(_call(annotation, "GetType"))
+            if annotation_type == 4:  # swDisplayDimension
+                raw_display = _call(annotation, "GetSpecificAnnotation")
+                try:
+                    display = session.typed(raw_display, "IDisplayDimension")
+                except Exception:
+                    display = raw_display
+                raw_dimension = _call(display, "GetDimension2", 0)
+                try:
+                    dimension = session.typed(raw_dimension, "IDimension") if raw_dimension is not None else None
+                except Exception:
+                    dimension = raw_dimension
+                dimensions.append(
+                    _read_native_dimension(session, model, annotation, display, dimension, index)
+                )
+        next_annotation, next_error = _try_call(annotation, "GetNext3") if annotation is not None else (None, "annotation unavailable")
+        if next_error:
+            next_annotation, next_error = _try_call(current, "GetNext3")
+        if next_error:
+            next_annotation, next_error = _try_call(current, "GetNext2")
+        if next_error:
+            next_annotation, next_error = _try_call(current, "GetNext")
+        if next_error:
+            warnings.append(f"Parcours des annotations interrompu : {next_error}")
+            break
+        current = next_annotation
+        index += 1
+    if index >= _MAX_ANNOTATIONS and current is not None:
+        warnings.append("Limite de annotations atteinte ; extraction incomplète.")
+    features = _read_dimxpert_features(part, warnings)
+    dimxpert_annotations = _read_dimxpert_annotations(part, warnings)
+    if dimxpert_annotations and not dimensions:
+        warnings.append(
+            "Des annotations DimXpert existent mais aucune display dimension native n’a été lue ; "
+            "les contrôles de doublons sont incomplets."
+        )
+    return {
+        "dimensions": dimensions,
+        "features": features,
+        "dimxpert_annotations": dimxpert_annotations,
+        "warnings": warnings,
+    }
+
+
+def _snapshot(session: SolidWorksSession, model: Any, path: Path, kind: str) -> dict[str, Any]:
+    if kind == "drawing":
+        return _snapshot_drawing(session, model, path)
+    return _snapshot_part(session, model)
+
+
+def _drawing_views(session: SolidWorksSession, model: Any) -> list[dict[str, Any]]:
+    drawing = session.typed(model, "IDrawingDoc")
+    raw_groups, error = _try_call(drawing, "GetViews")
+    if error or raw_groups is None:
+        raise SolidWorksAutoError(f"Impossible de lire les vues du plan : {error or 'retour vide'}.")
+    groups = _items(raw_groups)
+    views: list[dict[str, Any]] = []
+    for sheet_index, group in enumerate(groups, start=1):
+        raw_views = _items(group)
+        if not raw_views:
+            continue
+        try:
+            sheet_view = session.typed(raw_views[0], "IView")
+            sheet_name = _text(_call(sheet_view, "GetName2")) or f"Feuille {sheet_index}"
+        except Exception:
+            sheet_name = f"Feuille {sheet_index}"
+        # GetViews returns the sheet view first, followed by model views.
+        for view_index, raw_view in enumerate(raw_views[1:], start=1):
+            try:
+                view = session.typed(raw_view, "IView")
+                name = _text(_call(view, "GetName2")) or _text(_call(view, "GetName"))
+            except Exception as exc:
+                raise SolidWorksAutoError(f"Vue illisible sur {sheet_name} : {exc}") from exc
+            if not name:
+                name = f"Vue {view_index}"
+            views.append(
+                {
+                    "key": f"{sheet_name}/{name}/{sheet_index}/{view_index}",
+                    "sheet": sheet_name,
+                    "name": name,
+                    "view": view,
+                }
+            )
+            if len(views) > _MAX_VIEWS:
+                raise SolidWorksAutoError("Trop de vues dans le plan ; opération interrompue.")
+    if not views:
+        raise SolidWorksAutoError("Aucune vue de modèle exploitable dans ce plan.")
+    duplicate_names = {name for name, count in Counter(v["name"] for v in views).items() if count > 1}
+    if duplicate_names:
+        raise SolidWorksAutoError(
+            "Des noms de vues sont dupliqués (" + ", ".join(sorted(duplicate_names)) +
+            ") ; la sélection automatique serait ambiguë. Renommez-les dans SolidWorks."
+        )
+    return views
+
+
+def _select_drawing_view(session: SolidWorksSession, model: Any, view_info: dict[str, Any]) -> None:
+    drawing = session.typed(model, "IDrawingDoc")
+    name = view_info["name"]
+    activated, error = _try_call(drawing, "ActivateView", name)
+    if error or activated is False or activated is None:
+        raise SolidWorksAutoError(f"Impossible d’activer la vue '{name}' : {error or 'retour False/None'}.")
+    _call(model, "ClearSelection2", True)
+    extension = _call(model, "Extension")
+    selected, error = _try_call(
+        extension,
+        "SelectByID2",
+        name,
+        "DRAWINGVIEW",
+        0,
+        0,
+        0,
+        False,
+        0,
+        session.no_callout,
+        0,
+    )
+    if error or _bool_result(selected) is not True:
+        raise SolidWorksAutoError(f"Impossible de sélectionner la vue '{name}' : {error or 'sélection refusée'}.")
+
+
+def _rebuild(model: Any) -> bool:
+    for name, args in (("EditRebuild3", ()), ("ForceRebuild3", (True,)), ("Rebuild", ())):
+        result, error = _try_call(model, name, *args)
+        if not error and result is not False:
+            return True
+    return False
+
+
+def _apply_drawing(
+    session: SolidWorksSession,
+    model: Any,
+    scheme: str,
+    progress: Callable[[str, int], None],
+) -> list[dict[str, Any]]:
+    views = _drawing_views(session, model)
+    drawing = session.typed(model, "IDrawingDoc")
+    scheme_value = _constant(session, _SCHEME_CONSTANTS[scheme])
+    entities_all = _constant(session, "swAutodimEntitiesAll")
+    horizontal_above = _constant(session, "swAutodimHorizontalPlacementAbove")
+    vertical_right = _constant(session, "swAutodimVerticalPlacementRight")
+    success = _constant(session, "swAutodimStatusSuccess")
+    reports: list[dict[str, Any]] = []
+    for index, view_info in enumerate(views, start=1):
+        name = view_info["name"]
+        progress(f"Vue {index}/{len(views)} : {name}", 10 + int(65 * index / len(views)))
+        try:
+            _select_drawing_view(session, model, view_info)
+            status, error = _try_call(
+                drawing,
+                "AutoDimension",
+                entities_all,
+                scheme_value,
+                horizontal_above,
+                scheme_value,
+                vertical_right,
+            )
+            if error:
+                raise SolidWorksAutoError(f"AutoDimension a échoué sur '{name}' : {error}")
+            status_code = _integer(status)
+            if status_code is None:
+                raise SolidWorksAutoError(f"Statut AutoDimension illisible sur '{name}'.")
+            if status_code != success:
+                raise SolidWorksAutoError(
+                    f"AutoDimension a retourné le statut {status_code} sur '{name}' ; "
+                    "la copie partielle n’est pas enregistrée."
+                )
+            if not _rebuild(model):
+                raise SolidWorksAutoError(f"Reconstruction SolidWorks impossible après '{name}'.")
+            reports.append({"view": view_info["key"], "status": "success", "status_code": status_code})
+        finally:
+            _call(model, "ClearSelection2", True)
+    return reports
+
+
+def _dimxpert_options_report(options: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for name in ("ScopeAllFeature", "FeatureFilters", "PartType", "PatternType", "PolarPatternHoleCount", "ToleranceType"):
+        value = _call(options, name)
+        result[name] = value if isinstance(value, (str, int, float, bool)) or value is None else repr(value)
+    return result
+
+
+def _apply_part(
+    session: SolidWorksSession,
+    model: Any,
+    progress: Callable[[str, int], None],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    progress("Initialisation du schéma DimXpert…", 15)
+    part, warnings = _dimxpert_part(session, model)
+    if part is None:
+        raise SolidWorksAutoError(
+            "DimXpert n’est pas disponible pour cette pièce. Vérifiez le module DimXpert/MBD "
+            "de SolidWorks 2023 SP5."
+        )
+    options, error = _try_call(part, "GetAutoDimSchemeOption")
+    if error or options is None:
+        raise SolidWorksAutoError(f"GetAutoDimSchemeOption a échoué : {error or 'retour vide'}.")
+    try:
+        options.ScopeAllFeature = True
+    except Exception as exc:
+        raise SolidWorksAutoError(f"Impossible d’activer ScopeAllFeature : {exc}") from exc
+    try:
+        options.FeatureFilters = _SW_DIMXPERT_ALL_FEATURE_FILTERS
+    except Exception as exc:
+        raise SolidWorksAutoError(f"Impossible d’activer tous les filtres DimXpert : {exc}") from exc
+    options_report = _dimxpert_options_report(options)
+    options_report["FeatureFilters_source"] = "Documentation API 2023 : all features = 8191"
+    progress("Application du schéma DimXpert à tous les features…", 35)
+    _call(model, "ClearSelection2", True)
+    result, error = _try_call(part, "AutoDimensionScheme", options)
+    _call(model, "ClearSelection2", True)
+    if error:
+        raise SolidWorksAutoError(
+            "AutoDimensionScheme a échoué. Pour une pièce avec des datums personnalisés, "
+            "le schéma doit être adapté ; aucune copie partielle n’est enregistrée. "
+            f"Détail : {error}"
+        )
+    if _bool_result(result) is not True:
+        raise SolidWorksAutoError(
+            "DimXpert a refusé ou n’a pas confirmé le schéma automatique. Vérifiez les références, "
+            "les datums et les options DimXpert ; aucune copie partielle n’est enregistrée."
+        )
+    try:
+        part.ShowToleranceStatus = True
+    except Exception as exc:
+        warnings.append(f"ShowToleranceStatus n’a pas pu être activé : {exc}")
+    if not _rebuild(model):
+        raise SolidWorksAutoError("Reconstruction SolidWorks impossible après AutoDimensionScheme.")
+    return warnings, options_report
+
+
+def _save_document(model: Any) -> list[str]:
+    warnings: list[str] = []
+    result, error = _try_call(model, "Save")
+    if error or result is False:
+        result, error = _try_call(model, "Save2", True)
+        if error or result is False:
+            raise SolidWorksAutoError(f"Échec de sauvegarde SolidWorks : {error or 'retour False'}.")
+    save_flag = _call(model, "GetSaveFlag")
+    if _bool_result(save_flag) is True:
+        raise SolidWorksAutoError("Le document reste marqué modifié après sauvegarde ; enregistrement interrompu.")
+    if save_flag is None:
+        warnings.append("GetSaveFlag n’a pas pu confirmer l’état de sauvegarde.")
+    return warnings
+
+
+def _write_report(path: Path, report: dict[str, Any]) -> Path:
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    return path
+
+
+def _report_path(destination: Path, suffix: str) -> Path:
+    candidate = destination.with_name(f"{destination.stem}_{suffix}.json")
+    if not candidate.exists():
+        return candidate
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    counter = 2
+    while True:
+        candidate = destination.with_name(f"{destination.stem}_{suffix}_{stamp}_{counter}.json")
+        if not candidate.exists():
+            return candidate
+        counter += 1
+
+
+def _public_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
+    # Keep the run report useful without duplicating the very large raw probe.
+    return {
+        "dimensions": snapshot.get("dimensions") or [],
+        "features": snapshot.get("features") or [],
+        "dimxpert_annotations": snapshot.get("dimxpert_annotations") or [],
+        "warnings": snapshot.get("warnings") or [],
+    }
+
+
+def run_automatic_dimensioning(
+    input_file: str | os.PathLike[str],
+    output_file: str | os.PathLike[str] | None = None,
+    *,
+    scheme: str = "baseline",
+    strict_duplicates: bool = True,
+    progress: Callable[[str, int], None] | None = None,
+) -> dict[str, Any]:
+    """Run automatic dimensioning on a new copy and return a JSON report.
+
+    The input is never opened for editing.  A duplicate candidate in the same
+    view blocks saving when ``strict_duplicates`` is true.  Other findings are
+    retained as warnings; every successful output still requires human review.
+    """
+    if scheme not in _SCHEME_CONSTANTS:
+        raise ValueError(f"Schéma inconnu : {scheme}")
+    notify = progress or (lambda _message, _percent: None)
+    source = Path(input_file).expanduser().resolve()
+    if not source.is_file():
+        raise SolidWorksAutoError(f"Fichier introuvable : {source}")
+    suffix = source.suffix.lower()
+    if suffix not in (".slddrw", ".sldprt"):
+        raise SolidWorksAutoError("Formats acceptés : .SLDDRW (plan) et .SLDPRT (pièce).")
+    kind = "drawing" if suffix == ".slddrw" else "part"
+    destination = Path(output_file).expanduser().resolve() if output_file else _default_output(source)
+    if _same_path(source, destination):
+        raise SolidWorksAutoError("La sortie doit être une nouvelle copie ; le fichier source ne peut pas être la destination.")
+    if destination.exists():
+        raise SolidWorksAutoError(f"La sortie existe déjà : {destination}. Choisissez un autre nom.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    source_hash_before = _hash_file(source)
+    report: dict[str, Any] = {
+        "status": "en_cours",
+        "application_version": APP_VERSION,
+        "target_solidworks": TARGET_SOLIDWORKS,
+        "input": str(source),
+        "output_candidate": str(destination),
+        "document_type": kind,
+        "scheme": scheme if kind == "drawing" else "dimxpert_defaults",
+        "strict_duplicates": strict_duplicates,
+        "certification": "non certifiée — contrôle humain obligatoire",
+        "source_sha256_before": source_hash_before,
+        "warnings": [],
+    }
+    session = SolidWorksSession()
+    model: Any = None
+    copied = False
+    saved = False
+    report_path: Path | None = None
+    try:
+        notify("Connexion à SolidWorks 2023…", 5)
+        session.connect()
+        report["solidworks_revision"] = session.revision
+        report["warnings"].extend(session.warnings)
+        session.ensure_not_open(source)
+        session.ensure_not_open(destination)
+        notify("Copie du fichier source…", 8)
+        shutil.copy2(source, destination)
+        copied = True
+        document_type = _document_constant(
+            session,
+            "swDocDRAWING" if kind == "drawing" else "swDocPART",
+            _SW_DOC_DRAWING_FALLBACK if kind == "drawing" else _SW_DOC_PART_FALLBACK,
+        )
+        opened_model = session.open_document(destination, document_type)
+        try:
+            model = session.typed(opened_model, "IModelDoc2")
+        except Exception as exc:
+            session.discard_document(opened_model)
+            raise SolidWorksAutoError(f"Interface IModelDoc2 indisponible après ouverture : {exc}") from exc
+        notify("Lecture de l’état initial…", 10)
+        before = _snapshot(session, model, destination, kind)
+        report["warnings"].extend(before.get("warnings") or [])
+        if kind == "drawing":
+            view_reports = _apply_drawing(session, model, scheme, notify)
+            report["method"] = "IDrawingDoc.AutoDimension"
+            report["views"] = view_reports
+            report["datums"] = "défaut SolidWorks : entités les plus à gauche et en bas ; aucune face choisie"
+        else:
+            part_warnings, options_report = _apply_part(session, model, notify)
+            report["method"] = "IDimXpertPart.AutoDimensionScheme"
+            report["dimxpert_options"] = options_report
+            report["warnings"].extend(part_warnings)
+        notify("Contrôle indépendant des cotes…", 80)
+        after = _snapshot(session, model, destination, kind)
+        report["warnings"].extend(after.get("warnings") or [])
+        before_public = _public_snapshot(before)
+        after_public = _public_snapshot(after)
+        quality = summarize_quality(after_public["dimensions"], features=after_public["features"])
+        report["dimensions_before"] = len(before_public["dimensions"])
+        report["dimensions_after"] = len(after_public["dimensions"])
+        report["features_before"] = len(before_public["features"])
+        report["features_after"] = len(after_public["features"])
+        report["dimensions"] = after_public["dimensions"]
+        report["features"] = after_public["features"]
+        report["dimxpert_annotations"] = after_public["dimxpert_annotations"]
+        report["quality"] = quality
+        report["quality_before"] = summarize_quality(
+            before_public["dimensions"], features=before_public["features"]
+        )
+        if strict_duplicates and quality["blocking_findings"]:
+            report["status"] = "bloque_doublons"
+            report["output"] = None
+            report["message"] = (
+                f"Enregistrement bloqué : {len(quality['blocking_findings'])} candidat(s) de doublon "
+                "dans la même vue. Le fichier source est intact."
+            )
+            report["warnings"].extend(session.discard_document(model))
+            model = None
+            report["source_sha256_after"] = _hash_file(source)
+            report["source_unchanged"] = source_hash_before == report["source_sha256_after"]
+            if not report["source_unchanged"]:
+                raise SolidWorksAutoError("L’empreinte du fichier source a changé pendant le contrôle.")
+            if destination.exists():
+                destination.unlink()
+            report_path = _report_path(destination, "rapport_refuse")
+            report["report"] = str(report_path)
+            _write_report(report_path, report)
+            notify(report["message"], 90)
+            return report
+        notify("Enregistrement de la copie cotée…", 90)
+        report["warnings"].extend(_save_document(model))
+        saved = True
+        session.close_document(model)
+        model = None
+        if not destination.is_file() or destination.stat().st_size == 0:
+            raise SolidWorksAutoError("La copie cotée est absente ou vide après enregistrement.")
+        source_hash_after = _hash_file(source)
+        report["source_sha256_after"] = source_hash_after
+        report["source_unchanged"] = source_hash_before == source_hash_after
+        if not report["source_unchanged"]:
+            raise SolidWorksAutoError("L’empreinte du fichier source a changé ; opération annulée.")
+        report["output"] = str(destination)
+        report["output_sha256"] = _hash_file(destination)
+        report["status"] = "copie_creee_a_verifier"
+        report["message"] = (
+            "Copie cotée créée. Le rapport signale les points à vérifier ; "
+            "la cotation automatique ne certifie pas l’intention de fabrication."
+        )
+        report_path = _report_path(destination, "rapport")
+        report["report"] = str(report_path)
+        _write_report(report_path, report)
+        notify(report["message"], 100)
+        return report
+    except Exception as exc:
+        if model is not None:
+            report["warnings"].extend(session.discard_document(model))
+            model = None
+        if copied and not saved and destination.exists():
+            try:
+                destination.unlink()
+            except OSError as cleanup_error:
+                report["warnings"].append(f"Suppression de la copie temporaire impossible : {cleanup_error}")
+        try:
+            report["source_sha256_after"] = _hash_file(source)
+            report["source_unchanged"] = source_hash_before == report["source_sha256_after"]
+        except Exception as hash_error:
+            report["warnings"].append(f"Empreinte source finale indisponible : {hash_error}")
+        report["status"] = "erreur"
+        report["output"] = str(destination) if saved and destination.exists() else None
+        report["message"] = str(exc)
+        if report_path is None:
+            report_path = _report_path(destination, "erreur")
+            report["report"] = str(report_path)
+            try:
+                _write_report(report_path, report)
+            except Exception:
+                pass
+        if isinstance(exc, SolidWorksAutoError):
+            exc.report = report
+            raise
+        error = SolidWorksAutoError(str(exc), report)
+        raise error from exc
+    finally:
+        if model is not None:
+            session.discard_document(model)
+        session.shutdown()

@@ -1,0 +1,283 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import solidworks_auto as auto
+from solidworks_auto import (
+    SolidWorksAutoError,
+    _apply_drawing,
+    _apply_part,
+    _default_output,
+    _same_path,
+    run_automatic_dimensioning,
+)
+
+
+class PathTests(unittest.TestCase):
+    def test_default_output_does_not_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "piece.SLDPRT"
+            source.write_bytes(b"source")
+            first = _default_output(source)
+            self.assertNotEqual(first, source)
+            first.write_bytes(b"existing")
+            second = _default_output(source)
+            self.assertNotEqual(second, first)
+            self.assertNotEqual(second, source)
+
+    def test_same_path_detects_source_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "piece.SLDPRT"
+            source.write_bytes(b"source")
+            self.assertTrue(_same_path(source, source))
+
+    def test_invalid_extension_is_rejected_without_editing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "notes.txt"
+            source.write_bytes(b"source")
+            with self.assertRaises(SolidWorksAutoError):
+                run_automatic_dimensioning(source)
+            self.assertEqual(source.read_bytes(), b"source")
+
+    @unittest.skipIf(os.name == "nt", "Linux-only guard test")
+    def test_non_windows_run_does_not_create_a_document_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "piece.SLDPRT"
+            source.write_bytes(b"source")
+            destination = Path(directory) / "sortie.SLDPRT"
+            with self.assertRaises(SolidWorksAutoError):
+                run_automatic_dimensioning(source, destination)
+            self.assertEqual(source.read_bytes(), b"source")
+            self.assertFalse(destination.exists())
+
+
+class _FakeView:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def GetName2(self) -> str:
+        return self.name
+
+
+class _FakeDrawing:
+    def __init__(self, views: list[_FakeView], status: int = 0) -> None:
+        self.views = views
+        self.status = status
+        self.calls: list[tuple] = []
+
+    def GetViews(self) -> list[list[_FakeView]]:
+        return [[_FakeView("Feuille 1"), *self.views]]
+
+    def ActivateView(self, name: str) -> bool:
+        return True
+
+    def AutoDimension(self, *args: int) -> int:
+        self.calls.append(args)
+        return self.status
+
+
+class _FakeExtension:
+    def SelectByID2(self, *args: object) -> bool:
+        return True
+
+
+class _FakeModel:
+    def __init__(self) -> None:
+        self.Extension = _FakeExtension()
+
+    def ClearSelection2(self, _all: bool) -> None:
+        return None
+
+    def EditRebuild3(self) -> bool:
+        return True
+
+
+class _FakeSession:
+    def __init__(self) -> None:
+        self.constants = SimpleNamespace(
+            swAutodimSchemeBaseline=1,
+            swAutodimSchemeOrdinate=2,
+            swAutodimSchemeChain=3,
+            swAutodimEntitiesAll=1,
+            swAutodimHorizontalPlacementAbove=1,
+            swAutodimVerticalPlacementRight=1,
+            swAutodimStatusSuccess=0,
+        )
+        self.no_callout = None
+
+    def typed(self, obj: object, _interface: str) -> object:
+        return obj
+
+
+class FakeComOrchestrationTests(unittest.TestCase):
+    def test_revision_must_be_exact_2023_sp5(self) -> None:
+        for revision in ("31.5.0", "2023 SP5.0", "2023 SP05"):
+            with self.subTest(revision=revision):
+                session = auto.SolidWorksSession()
+                session.revision = revision
+                session._validate_revision()
+        for revision in ("", "31.0.0", "31.5.1", "31.4.0", "32.0.0", "2024 SP5.0"):
+            with self.subTest(revision=revision):
+                session = auto.SolidWorksSession()
+                session.revision = revision
+                with self.assertRaises(SolidWorksAutoError):
+                    session._validate_revision()
+
+    def test_drawing_calls_five_argument_autodimension(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1")])
+        model = _FakeModel()
+        # The fake model is also the drawing for this small orchestration test.
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        session = _FakeSession()
+        reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
+        self.assertEqual(len(drawing.calls), 1)
+        self.assertEqual(drawing.calls[0], (1, 1, 1, 1, 1))
+        self.assertEqual(reports[0]["status"], "success")
+
+    def test_drawing_error_status_is_not_accepted(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1")], status=7)
+        model = _FakeModel()
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        with self.assertRaises(SolidWorksAutoError):
+            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+
+    def test_part_uses_documented_all_feature_filter(self) -> None:
+        options = SimpleNamespace(ScopeAllFeature=False, FeatureFilters=0)
+
+        class Part:
+            ShowToleranceStatus = False
+
+            def GetAutoDimSchemeOption(self) -> object:
+                return options
+
+            def AutoDimensionScheme(self, received: object) -> bool:
+                self.received = received
+                return True
+
+        part = Part()
+        model = _FakeModel()
+        with patch("solidworks_auto._dimxpert_part", return_value=(part, [])):
+            warnings, report = _apply_part(_FakeSession(), model, lambda _m, _p: None)
+        self.assertTrue(options.ScopeAllFeature)
+        self.assertEqual(options.FeatureFilters, 8191)
+        self.assertIs(part.received, options)
+        self.assertTrue(part.ShowToleranceStatus)
+        self.assertEqual(report["FeatureFilters"], 8191)
+        self.assertEqual(warnings, [])
+
+
+class _FakeRunSession:
+    def __init__(self) -> None:
+        self.constants = SimpleNamespace(swDocPART=1, swDocDRAWING=3, swOpenDocOptions_Silent=1)
+        self.revision = "2023 SP5.0"
+        self.warnings: list[str] = []
+        self.model = object()
+
+    def connect(self) -> None:
+        return None
+
+    def ensure_not_open(self, _path: Path) -> None:
+        return None
+
+    def open_document(self, _path: Path, _document_type: int) -> object:
+        return self.model
+
+    def typed(self, obj: object, _interface: str) -> object:
+        return obj
+
+    def close_document(self, _model: object) -> None:
+        return None
+
+    def discard_document(self, _model: object) -> list[str]:
+        return []
+
+    def shutdown(self) -> None:
+        return None
+
+
+def _run_dim(annotation_id: str, value: float = 10.0, entity: str = "edge") -> dict:
+    return {
+        "annotation_id": annotation_id,
+        "sheet": "Feuille 1",
+        "view": "Vue 1",
+        "view_context_id": "S001/V001",
+        "system_value": value / 1000.0,
+        "dimension_type_code": 0,
+        "model_dimension_type_code": 0,
+        "diametric": False,
+        "reference_dimension_evidence": {},
+        "display_text_parts": {},
+        "attached_entities": [
+            {"reference_fingerprint_sha256": entity},
+            {"reference_fingerprint_sha256": entity + "-other"},
+        ],
+    }
+
+
+class FullRunWithFakeSessionTests(unittest.TestCase):
+    def _run(self, dimensions: list[dict], *, apply_error: bool = False):
+        temporary = tempfile.TemporaryDirectory()
+        directory = Path(temporary.name)
+        source = directory / "piece.SLDPRT"
+        source.write_bytes(b"source")
+        destination = directory / "sortie.SLDPRT"
+        session = _FakeRunSession()
+        snapshots = [
+            {"dimensions": [], "features": [], "dimxpert_annotations": [], "warnings": []},
+            {"dimensions": dimensions, "features": [], "dimxpert_annotations": [], "warnings": []},
+        ]
+
+        def apply_part(*_args, **_kwargs):
+            if apply_error:
+                raise SolidWorksAutoError("erreur simulée")
+            return [], {"ScopeAllFeature": True}
+
+        with (
+            patch.object(auto, "SolidWorksSession", return_value=session),
+            patch.object(auto, "_snapshot", side_effect=snapshots),
+            patch.object(auto, "_apply_part", side_effect=apply_part),
+            patch.object(auto, "_save_document", return_value=[]),
+        ):
+            try:
+                report = auto.run_automatic_dimensioning(source, destination)
+            except SolidWorksAutoError as exc:
+                report = exc.report
+            return temporary, source, destination, report
+
+    def test_success_writes_copy_and_report(self) -> None:
+        temporary, source, destination, report = self._run([_run_dim("A")])
+        self.addCleanup(temporary.cleanup)
+        self.assertEqual(report["status"], "copie_creee_a_verifier")
+        self.assertTrue(destination.exists())
+        self.assertTrue(Path(report["report"]).exists())
+        self.assertEqual(source.read_bytes(), b"source")
+        self.assertTrue(report["source_unchanged"])
+
+    def test_duplicate_blocks_and_removes_copy(self) -> None:
+        temporary, source, destination, report = self._run([_run_dim("A"), _run_dim("B")])
+        self.addCleanup(temporary.cleanup)
+        self.assertEqual(report["status"], "bloque_doublons")
+        self.assertFalse(destination.exists())
+        self.assertTrue(Path(report["report"]).exists())
+        self.assertEqual(source.read_bytes(), b"source")
+
+    def test_api_error_removes_copy_and_keeps_error_report(self) -> None:
+        temporary, source, destination, report = self._run([], apply_error=True)
+        self.addCleanup(temporary.cleanup)
+        self.assertEqual(report["status"], "erreur")
+        self.assertFalse(destination.exists())
+        self.assertTrue(Path(report["report"]).exists())
+        self.assertEqual(source.read_bytes(), b"source")
+
+
+if __name__ == "__main__":
+    unittest.main()
