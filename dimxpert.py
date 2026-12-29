@@ -452,6 +452,7 @@ def _manager_dimxpert(doc_modele, journal=None):
 
     noms_schema = ["Default"]
     cfg = _nom_configuration(doc_modele)
+    note(f"[dimxpert officiel] manager : configuration active = {cfg or '(illisible)'}")
     if cfg and cfg not in noms_schema:
         noms_schema.append(cfg)
 
@@ -495,11 +496,34 @@ def _nb_features_dimxpert(partie):
     return int(n) if n is not None else 0
 
 
-def appliquer_schema_dans_modele(doc_modele, journal):
+def _active_le_modele(sw, doc_modele, journal):
+    """Affiche le modèle dans la session (l'add-in MBD ne s'attache
+    qu'au document actif : terrain V162, DimXpertManager rendait None
+    sur un modèle jamais activé). Journalise le résultat."""
+    if sw is None:
+        return
+    chemin = _texte(_val(doc_modele, "GetPathName"))
+    titre = _texte(_val(doc_modele, "GetTitle"))
+    app = _app_typee(sw)
+    if app is not None and chemin:
+        res, err = _essai(app, "ActivateDoc3", chemin, False, 0, 0, 0)
+        journal.append(f"[dimxpert officiel] activation du modèle (typé) : "
+                       f"{'ok' if res is not None else err or 'None'}")
+    elif titre:
+        res = _call(sw, "ActivateDoc2", titre)
+        journal.append(f"[dimxpert officiel] activation du modèle (ActivateDoc2) : {res}")
+    actif = _val(sw, "ActiveDoc")
+    titre_actif = _texte(_val(actif, "GetTitle")) if actif is not None else None
+    journal.append(f"[dimxpert officiel] document actif après activation : {titre_actif or '(aucun)'}")
+    time.sleep(0.5)
+
+
+def appliquer_schema_dans_modele(doc_modele, journal, sw=None):
     """AutoDimensionScheme officiel si aucun schéma n'existe encore.
 
     Retourne (ok, nb_features) ; journalise la liste DimXpert relue.
     """
+    _active_le_modele(sw, doc_modele, journal)
     schema, partie = _manager_dimxpert(doc_modele, journal)
     if partie is None:
         journal.append("[dimxpert officiel] DimXpertManager/DimXpertPart injoignables "
@@ -659,7 +683,7 @@ def main(argv=None):
             return 1
         time.sleep(0.5)
 
-    ok, nb = appliquer_schema_dans_modele(doc_modele, journal)
+    ok, nb = appliquer_schema_dans_modele(doc_modele, journal, sw)
     if not ok:
         return 1
 

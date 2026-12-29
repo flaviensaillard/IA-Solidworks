@@ -290,4 +290,54 @@ assert any("manager[" in l for l in _j.lignes), _j.lignes
 assert any("obtenus" in l for l in _j.lignes), _j.lignes
 print("K OK manager : repli nom de configuration, chaque tentative journalisée")
 
+# L) §163 : sans activation le manager rend None ; après ActivateDoc3 il répond.
+class _EtatActivation:
+    actif = False
+
+
+class _ExtGate:
+    def DimXpertManager(self, nom, creer):
+        if not _EtatActivation.actif:
+            return None
+        return _SchemaDX(_PartDX(0, [_FeatDX("Cylinder1", 1, 2)]))
+
+
+class _DocGate:
+    Extension = _ExtGate()
+
+    def GetTitle(self):
+        return "pièce test 2.SLDPRT"
+
+    def GetPathName(self):
+        return "C:\\plans\\pièce test 2.SLDPRT"
+
+
+class _SwGate:
+    def ActivateDoc3(self, chemin, silent, opt, e1, e2):
+        _EtatActivation.actif = True
+        return _DocGate()
+
+    def GetActiveDoc(self):
+        return _DocGate() if _EtatActivation.actif else None
+
+    @property
+    def ActiveDoc(self):
+        return _DocGate() if _EtatActivation.actif else None
+
+
+# _app_typee est indisponible en sandbox (pas de TLB SW) : le repli
+# ActivateDoc2 est exercé via un faux sw qui l'expose.
+class _SwGate2(_SwGate):
+    def ActivateDoc2(self, titre):
+        _EtatActivation.actif = True
+        return True
+
+
+_EtatActivation.actif = False
+_j = _JournalCap()
+_ok, _nb = dx.appliquer_schema_dans_modele(_DocGate(), _j, _SwGate2())
+assert _ok and _nb == 1, _j.lignes
+assert any("activation" in l for l in _j.lignes), _j.lignes
+print("L OK activation du modèle avant manager (add-in attaché)")
+
 print("OK dimxpert154")

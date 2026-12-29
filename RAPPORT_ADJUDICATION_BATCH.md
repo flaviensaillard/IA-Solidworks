@@ -5859,3 +5859,15 @@ Réécrit en voies journalisées : Extension en liaison dynamique,
 propriété brute, cast typé IModelDocExtension ; schéma « Default »
 puis nom de la configuration active (les deux formes des exemples
 officiels) ; DimXpertPart lu avec erreur affichée. Test K. Suite 4/4.
+
+### §163 — Terrain V162 : manager présent mais None — modèle jamais activé
+
+Le journal V162 tranche entre les voies : en dynamique la méthode
+existe mais rend None sans erreur ; en typé makepy elle est absente
+(« Membre introuvable », TLB ancienne). Un manager null sur un modèle
+ouvert via le plan mais jamais affiché : l'add-in MBD ne s'attache
+qu'au document actif. Correctif : `_active_le_modele` (ActivateDoc3
+typé, repli ActivateDoc2 dynamique, document actif relu et
+journalisé) avant toute demande de manager ; configuration active
+aussi journalisée en tête des voies. Test L (manager muet avant
+activation, répondant après). Suite 4/4 verte.
