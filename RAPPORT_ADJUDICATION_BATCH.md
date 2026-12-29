@@ -5310,3 +5310,17 @@ intact.
 **Vérifications.** `tests/test_phaseC137.py` (détecteur interne : bouche d'alésage=True, sans cylindre adjacent=False, épaulement externe=False ; clôture : parenthèses, doublon Y/Z évité, audits tronçon/filetage, interne exempté) ; suite **53/53**.
 
 **Inchangé (toujours en attente, pivot gelé par l'utilisateur).** Silhouettes en face (M6 face, Ø10 face, thread_length face), `DisplayAsLinear` illisible (Ø parasite M6), ancrage M4 (4,40≠4,00) et sa profondeur axiale (budget) : verrous de pose connus, hors Phase C.
+
+## §138 — Pivot pose débloqué : M4 ancré sur le foret (arbre), DisplayAsLinear en cast direct + littéral, silhouettes par extrémités
+
+**Verdict V137 (journal-21 relu).** §137 prouvé terrain : `[posée] Ø4.4 × 45° dans « Vue en coupe A-A »` (repli Ø en coupe, 4,40 relue) — premier chanfrein Alice posé sur test2. Effet de bord visible au PNG-25 : doublon avec l'annotation « 0,8 x 45° » préexistante du plan utilisateur (même bord, deux formes). L'utilisateur débloque alors le pivot pose mis en attente depuis le V133 (« on débloque »).
+
+**Volet 1 — taraudage sur le foret.** Planner : si l'arbre donne `drill_diameter_mm` (§136, M4 : 3,3), les points du taraudage interne partent au **rayon du foret** (les deux blocs §57 ; sans foret connu, chemin §132 nominal inchangé). Pose, branche interne en coupe : attendu = foret (3,30 relue ⇔ sélection sur les vraies génératrices — fini le 4,40≠4,00 rejeté des journaux 19-21), paires recalibrées au rayon foret (`_recalibre_paires138`, milieu = axe), inscription **littérale** de la désignation (`_set_text_litteral138`, SetText(0) — exception §83 assumée : une désignation n'a pas de valeur numérique à lier). Profondeur axiale : budgets frais 8 s ajoutés aux deux appels pose de profondeur (l'holder de la cote filetage, consommé par la désignation, tuait la profondeur à 20 s au V136).
+
+**Volet 2 — Ø parasite M6.** `_force_lineaire138` : `DisplayAsLinear` posé/relu en **cast direct** (classes makepy comme le probe, SANS ré-enveloppe `_late`/dynamic qui perdait le typage aux §131/§133), chaîne de sources élargie (cast direct de la cote ; `GetDisplayDimension`/`GetFirstDisplayDimension(5)` sur casts IDimension puis IAnnotation, propriété ou méthode ; chaîne §131 en dernier recours). Si toujours illisible : **texte littéral** de la désignation (SetText(0), journalisé « texte littéral §138 ») — la forme de référence « M6x1.0 » sans valeur Ø affichée. Revendication toujours conditionnelle à la relecture/au succès d'écriture.
+
+**Volet 3 — face (silhouettes).** Diagnostic §133 + relecture du matcher : `_tess_feuille85` prioritisait `GetTessPts` de courbe — espace possiblement déjà vue (double projection par `vers_feuille` ⇒ « plus proche à 12,5 mm »). Réordonné : **extrémités d'abord** (espace modèle prouvé par le diag §133 : brutes m → feuille cohérent ; segment = corde, écart arc < tolérance pour les congés), tessellation en repli, cercle échantillonné inchangé.
+
+**Vérifications.** `tests/test_pose138.py` (recalibration paires, cast direct OK/refus propre sur faux COM durci en slots, littéral, extrémités ignorent une tessellation dans un autre espace, points M4 réels au rayon 1,65 sur JSON §134) ; `test_thread132` aligné (nominal seulement sans foret) ; suite **54/54**.
+
+**Inconnu terrain assumé.** Les noms de sources `GetDisplayDimension(5)` sur IDimension/IAnnotation et l'espace réel de `GetTessPts` ne sont tranchables que sur le poste — le journal V138 tranchera (détails « relu §138 » vs « littéral §138 », lignes face « segment feuille §85 » espérées).

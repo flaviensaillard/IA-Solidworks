@@ -1145,6 +1145,106 @@ def _force_lineaire131(cree):
     return " ; Ø parasite NON retiré (DisplayAsLinear illisible)"
 
 
+def _disp_lin_direct138(disp):
+    """§138 : pose/relecture DisplayAsLinear SUR l'objet casté, sans
+    ré-enveloppe _late (dynamic.Dispatch perd le typage)."""
+    try:
+        disp.DisplayAsLinear = True
+        return bool(disp.DisplayAsLinear)
+    except Exception:
+        return False
+
+
+def _force_lineaire138(cree, vue=None, attendu_mm=None):
+    """§138 (pivot débloqué par l'utilisateur) : DisplayAsLinear via
+    cast DIRECTS (pattern probe prouvé : classe d'interface makepy
+    autour de l'IDispatch, sans _late). Chaîne : (1) cast direct de
+    la cote ; (2) sources GetDisplayDimension /
+    GetFirstDisplayDimension(5) sur casts IDimension puis IAnnotation
+    (propriété ou méthode selon version — _com_get couvre les deux) ;
+    (3) chaîne historique §131/§133 en liaison tardive complète.
+    Revendiqué seulement si la relecture directe confirme True."""
+    _cands138 = []
+    try:
+        _cd138 = _cast(cree, "IDisplayDimension")
+        if _cd138 is not None:
+            _cands138.append(_cd138)
+    except Exception:
+        pass
+    _sources138 = []
+    try:
+        _dc138 = _cast(cree, "IDimension")
+        if _dc138 is not None:
+            _sources138.append(_dc138)
+    except Exception:
+        pass
+    try:
+        _an138 = _com_get(_late(cree), "GetAnnotation")[0]
+        if _an138 is not None:
+            try:
+                _ac138 = _cast(_an138, "IAnnotation")
+                if _ac138 is not None:
+                    _sources138.append(_ac138)
+            except Exception:
+                pass
+            _sources138.append(_late(_an138))
+    except Exception:
+        pass
+    for _src138 in _sources138:
+        for _nom138 in ("GetDisplayDimension", "GetFirstDisplayDimension", "GetFirstDisplayDimension5"):
+            _o138, _e138 = _com_get(_src138, _nom138)
+            if _o138 is None:
+                continue
+            for _cand138 in (_cast(_o138, "IDisplayDimension"), _o138):
+                if _cand138 is not None:
+                    _cands138.append(_cand138)
+    _vus138 = set()
+    for _disp138 in _cands138:
+        if _disp138 is None or id(_disp138) in _vus138:
+            continue
+        _vus138.add(id(_disp138))
+        if _disp_lin_direct138(_disp138):
+            return " ; filetage en linéaire forcé (DisplayAsLinear relu §138)"
+    _legacy138 = _force_lineaire131(cree)
+    if "NON retiré" not in _legacy138:
+        return _legacy138
+    return " ; Ø parasite NON retiré (DisplayAsLinear illisible)"
+
+
+def _set_text_litteral138(cree, texte):
+    """§138 : texte intégral littéral SetText(0) — exception §83
+    réservée aux désignations (pas de valeur numérique à lier) :
+    ancrage foret taraudage + repli DisplayAsLinear illisible."""
+    if cree is None or not texte:
+        return False
+    try:
+        _disp = _late(cree)
+        _flag_members(_disp, "SetText")
+        _disp.SetText(0, str(texte))
+        return True
+    except Exception:
+        return False
+
+
+def _recalibre_paires138(paires, rayon_cible):
+    """§138 : paires de génératrices opposées (même station, milieu =
+    point sur l'axe) ramenées au rayon_cible autour de leur milieu."""
+    out138 = []
+    for _paire in paires or []:
+        if not _paire or len(_paire) < 2:
+            continue
+        _p1, _p2 = _paire[0], _paire[1]
+        _mid = tuple((float(_p1[k]) + float(_p2[k])) / 2.0 for k in range(3))
+        _r = math.sqrt(sum((float(_p1[k]) - _mid[k]) ** 2 for k in range(3)))
+        if _r <= 1e-9 or abs(_r - rayon_cible) <= 0.01:
+            out138.append([tuple(float(x) for x in _p1), tuple(float(x) for x in _p2)])
+            continue
+        _f138 = rayon_cible / _r
+        out138.append([tuple(_mid[k] + (float(_p1[k]) - _mid[k]) * _f138 for k in range(3)),
+                       tuple(_mid[k] + (float(_p2[k]) - _mid[k]) * _f138 for k in range(3))])
+    return out138
+
+
 def _texte_cote(cree, prefixe=None, suffixe=None, tout=None,
                 attendu_mm=None) -> bool:
     """Ecrit prefixe/suffixe sur une cote fraichement creee (callout).
@@ -1918,7 +2018,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
                     attendu_mm=None, variantes=None,
                     texte_prefix=None, texte_suffix=None, texte_all=None,
                     vertex_dabord=False, methode_forcee=None,
-                    appel_percage=False, deadline=None):
+                    appel_percage=False, deadline=None, litteral=False):  # §138 : texte intégral littéral (désignations)
     """Projette les points modele en feuille, les selectionne, insere la cote.
 
     Sequence SolidworksMCP.add_dimension en liaison tardive, avec deux
@@ -2189,22 +2289,30 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             (texte_all and str(texte_all).strip().startswith("Ø"))
             or (texte_prefix and str(texte_prefix).strip() == "Ø"))
         texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
-        if texte_all or texte_prefix or texte_suffix:
+        if litteral and texte_all and _set_text_litteral138(cree, texte_all):  # §138 : désignation littérale (foret)
+            detail_crea += " ; texte de cote posé (littéral §138)"
+        elif texte_all or texte_prefix or texte_suffix:
             if str(kind or "") == "thread":  # §128 : linéaire AVANT le texte (journal-15 : « M Ø6x1.0 prof. 3 » malgré le forçage après coup — le rendu Ø de la valeur se décide à la création/au texte)
-                _force_lineaire131(cree)  # §131 : posé ici, vérifié en relecture après le texte (journal-17 : le Ø survivait malgré le journal)
+                _force_lineaire138(cree, vue, attendu_mm)  # §138 : cast direct d'abord (relève §131)
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all,
                            attendu_mm=attendu_mm):
                 detail_crea += " ; texte de cote posé"
-            if str(kind or "") == "thread":  # §128 : relecture du préfixe — un Ø résiduel y est retiré une fois, la relecture est journalisée ; §131 : linéaire relu, revendiqué seulement si vérifié
-                detail_crea += _force_lineaire131(cree)
-                try:
-                    _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
-                    _pf128 = _disp_t128.GetText(1) or ""
-                    if "Ø" in _pf128:
-                        _disp_t128.SetText(1, _pf128.replace("Ø", ""))
-                        detail_crea += f" ; Ø retiré du préfixe relu « {_pf128} »"
-                except Exception:
-                    pass
+            if str(kind or "") == "thread":  # §128 : relecture du préfixe — un Ø résiduel y est retiré une fois, la relecture est journalisée ; §138 : cast direct relu, repli littéral si illisible
+                _det138 = _force_lineaire138(cree, vue, attendu_mm)
+                detail_crea += _det138
+                _lit138 = False
+                if "NON retiré" in _det138 and texte_all and _set_text_litteral138(cree, texte_all):
+                    detail_crea += " ; texte littéral §138 (DisplayAsLinear illisible)"
+                    _lit138 = True
+                if not _lit138:
+                    try:
+                        _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
+                        _pf128 = _disp_t128.GetText(1) or ""
+                        if "Ø" in _pf128:
+                            _disp_t128.SetText(1, _pf128.replace("Ø", ""))
+                            detail_crea += f" ; Ø retiré du préfixe relu « {_pf128} »"
+                    except Exception:
+                        pass
             if _veut_diam81:
                 detail_crea += _verifie_diam_unique(cree, attendu_mm)
         elif kind in _KINDS_SANS_PREFIXE and _veut_diam81:
@@ -3087,6 +3195,27 @@ def _tess_feuille85(vue, ent, cache):
     if _cle85 in cache["tess"]:
         return cache["tess"][_cle85]
     _pts85 = []
+    # §138 (pivot débloqué) : extrémités D'ABORD — espace modèle prouvé
+    # (§133 diag : brutes m -> feuille cohérent), alors que GetTessPts
+    # peut déjà être en espace vue (double projection -> distances
+    # fausses type « plus proche à 12,5 mm », journals 17-21). Tess en
+    # repli (courbes : corde entre extrémités, écart < tolérance 2 mm).
+    _ends138 = None
+    try:
+        _ends138 = _extremites_silh85(ent, cache)
+    except Exception:
+        _ends138 = None
+    if _ends138:
+        for _pe138 in _ends138:
+            _se138 = vers_feuille(vue, (_pe138[0] * 1000.0, _pe138[1] * 1000.0, _pe138[2] * 1000.0))
+            if _se138 is not None:
+                _pts85.append(_se138)
+        if len(_pts85) == 2 and math.hypot((_pts85[1][0] - _pts85[0][0]) * 1000.0,
+                                           (_pts85[1][1] - _pts85[0][1]) * 1000.0) < 0.5:
+            _pts85 = []  # cercle fermé : extrémités confondues -> tess/échantillonnage ci-dessous
+    if len(_pts85) >= 2:
+        cache["tess"][_cle85] = _pts85
+        return _pts85
     try:
         _cr85 = _courbe_entite85(ent, cache)  # §131 : cast ISilhouetteEdge si besoin
         _brut85 = None
@@ -4656,7 +4785,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     def pose(cote, vue, points, note_extra=None, variantes=None, attendu=None,
              texte_prefix=None, texte_suffix=None, texte_all=None,
              vertex_dabord=False, methode_forcee=None, journaliser=True,
-             appel_percage=False, deadline=None):
+             appel_percage=False, deadline=None, litteral=False):  # §138
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
@@ -4686,7 +4815,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             texte_prefix=texte_prefix, texte_suffix=texte_suffix,
             texte_all=texte_all,
             vertex_dabord=vertex_dabord, methode_forcee=methode_forcee,
-            appel_percage=appel_percage,
+            appel_percage=appel_percage, litteral=litteral,  # §138
             deadline=(deadline if deadline is not None else _dl_holder84[0]))
         if statut == "ok":
             extra = f" — {note_extra}" if note_extra else ""
@@ -5063,10 +5192,25 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             # perçage portant la désignation + cote de
                             # longueur à la profondeur filetée — pas
                             # d'appel de perçage en coupe.
+                            # §138 (pivot débloqué) : foret lu dans l'arbre
+                            # (drill_diameter_mm §136) -> ancrage sur les
+                            # génératrices RÉELLES du foret (relue = foret,
+                            # sélectionnable) + inscription littérale de la
+                            # désignation. Sans foret connu : §132 nominal.
+                            _dr138 = cote.get("drill_diameter_mm")
+                            _att138 = float(nominal) if nominal else rayon * 2.0
+                            _pts138 = _pts_profil
+                            _lit138 = False
+                            if isinstance(_dr138, (int, float)) and nominal \
+                                    and 0 < float(_dr138) < float(nominal):
+                                _att138 = float(_dr138)
+                                _pts138 = _recalibre_paires138(
+                                    _pts_profil, float(_dr138) / 2.0) or _pts_profil
+                                _lit138 = bool(_court_p)
                             ok_pose, det_pose = pose(
-                                cote, _vue_p, _pts_profil[0], variantes=_pts_profil,
-                                attendu=float(nominal) if nominal else rayon * 2.0,  # §132 : paire au diamètre nominal (points du plan au rayon nominal)
-                                texte_all=_court_p or None,
+                                cote, _vue_p, _pts138[0], variantes=_pts138,
+                                attendu=_att138,
+                                texte_all=_court_p or None, litteral=_lit138,
                                 vertex_dabord=True,
                                 methode_forcee=_methode_depuis_mesure(
                                     _vue_p, cote.get("measure_dir_mm")),
@@ -5086,6 +5230,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                          vertex_dabord=True,
                                          methode_forcee=_methode_depuis_mesure(
                                              _vue_p, face.get("axis")),
+                                         deadline=time.monotonic() + 8.0,  # §138 : budget frais (holder filetage consommé par la désignation)
                                          journaliser=True)
                         else:
                             ok_pose, det_pose = pose(
@@ -5129,6 +5274,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                      vertex_dabord=True,
                                      methode_forcee=_methode_depuis_mesure(
                                          _vf132, face.get("axis")),
+                                     deadline=time.monotonic() + 8.0,  # §138 : idem
                                      journaliser=True)
                         if _fait132:
                             ok_pose = True

@@ -30,7 +30,8 @@ assert '_dim["profondeur_en_longueur"] = True' in _plan
 
 # --- pose : suffixe conditionné, attendu nominal, repli exact ---
 assert 'not cote.get("profondeur_en_longueur")' in _src
-assert "attendu=float(nominal) if nominal else rayon * 2.0" in _src
+assert "_att138 = float(nominal) if nominal else rayon * 2.0" in _src  # §138 : nominal seulement sans foret arbre
+assert "_att138 = float(_dr138)" in _src and "litteral=_lit138" in _src  # §138 : ancrage foret + inscription littérale
 assert "[note taraudage §132]" in _src and "rayon_cible=rayon" in _src
 # anciens replis hors référence : disparus
 assert '{_appel112} · ' not in _src

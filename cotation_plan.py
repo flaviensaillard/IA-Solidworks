@@ -1739,6 +1739,12 @@ def build_cotation_plan(data: dict) -> dict:
             _sh57 = float(_g57["point"][_A])
             _Rout_sh57 = _R_out_en57(_sh57)
             _rr57 = float(_dim.get("value_mm") or _dim.get("nominal_mm") or 0.0) / 2.0
+            if _dim.get("kind") == "thread" and _dim.get("interne"):  # §138 : ancrage foret (faces réelles)
+                _dr57b = _dim.get("drill_diameter_mm")
+                _nom57b = _dim.get("nominal_mm")
+                if isinstance(_dr57b, (int, float)) and isinstance(_nom57b, (int, float)) \
+                        and 0 < float(_dr57b) < float(_nom57b):
+                    _rr57 = float(_dr57b) / 2.0
             if _Rout_sh57 is None or _rr57 <= 0:
                 continue
             _u57 = _g57["axis"]
@@ -1790,8 +1796,12 @@ def build_cotation_plan(data: dict) -> dict:
             if _run57 is None:
                 continue
             if _interne57:
-                # §132 : taraudage interne coté au diamètre NOMINAL (génératrices au rayon nominal) — l'inscription « M4x0.7 » se décompose autour de 4,0 (§83) ; les génératrices du foret Ø3,3 ne portaient qu'un Ø nu sans texte (§112/§113).
-                _rr57 = float(_nom57) / 2.0
+                # §132 : taraudage interne coté au diamètre NOMINAL (génératrices au rayon nominal) — l'inscription « M4x0.7 » se décompose autour de 4,0 (§83) ; §138 (pivot débloqué) : si l'arbre donne le foret (drill_diameter_mm §136), points au rayon FORET — faces réelles sélectionnables en coupe, l'inscription part en littéral désignation à la pose (le nominal flottait : parois Ø4,4 relues 4,40 ≠ 4,00 rejetées, journal-19/20/21).
+                _dr57 = _dim.get("drill_diameter_mm")
+                if isinstance(_dr57, (int, float)) and 0 < float(_dr57) < float(_nom57):
+                    _rr57 = float(_dr57) / 2.0
+                else:
+                    _rr57 = float(_nom57) / 2.0
             _sts57 = [_run57[0], _run57[1], (_run57[0] + _run57[1]) / 2.0]
             _vars57 = []
             for _s57 in _sts57:
