@@ -1580,4 +1580,43 @@ assert abs(_prm186.get("EdgeRadius_mm") - 3.0) <= 1e-9 and \
 assert _appels186 == [_doc186, "release"], _appels186
 print("AA2 OK §186 cosmétique : AccessSelections(doc) -> Edge() -> ReleaseSelectionAccess")
 
+# ---------------------------------------------------------------------------
+# AB) §187 Terrain (§185) : récolte principale sans arêtes (0 cercle)
+# -> la cote 20 partait entre deux génératrices axiales (2356 mm
+# relue, suppression refusée). Les bouts de lignes axiales/diagonales
+# ne sont plus des appuis de longueur ; les transverses restent OK.
+# ---------------------------------------------------------------------------
+_eP1, _eP2, _eC1, _eC2 = object(), object(), object(), object()
+_vuep187 = {"obj": FakeView("VueP187"), "nom": "VueP187", "dir": (0.0, 0.0, -1.0),
+            "rang": 0, "coupe": False}
+_gp187 = {"cercles": [], "sommets": [],
+          "lignes": [_ligne(_eP1, (-20.0, 7.5, 0.0), (1.0, 0.0, 0.0),
+                            ends=((-20.0, 7.5, 0.0), (-8.0, 7.5, 0.0)), silh=True),
+                     _ligne(_eP2, (-2.0, 3.0, 0.0), (1.0, 0.0, 0.0),
+                            ends=((-2.0, 3.0, 0.0), (0.0, 3.0, 0.0)), silh=True)]}
+_vuec187 = {"obj": FakeView("VueC187"), "nom": "VueC187", "dir": (0.0, 0.0, -1.0),
+            "rang": 0, "coupe": True}
+_gc187 = {"cercles": [],
+          "sommets": [{"ent": _eC1, "point": (0.0, 3.0, 0.0)},
+                      {"ent": _eC2, "point": (-20.0, 3.0, 0.0)}],
+          "lignes": []}
+_spec187 = {"kind": "overall", "value_mm": 20.0, "axis": "X",
+            "points_mm": [[0.0, 0.0, 0.0], [-20.0, 0.0, 0.0]]}
+_cands187 = list(dx._cands_axial(_spec187, _FACE6, [_vuep187, _vuec187],
+                                 {id(_vuep187): _gp187, id(_vuec187): _gc187}, 20.0))
+assert _cands187 and all(c["vue"] is _vuec187 for c in _cands187), _cands187
+assert _cands187[0]["ents"] == [_eC1, _eC2], _cands187[0]
+print("AB1 OK §187 axial : génératrices axiales écartées, appuis de coupe retenus")
+
+_eT1, _eT2 = object(), object()
+_gc187b = {"cercles": [], "sommets": [],
+           "lignes": [_ligne(_eT1, (0.0, 3.0, 0.0), (0.0, 1.0, 0.0),
+                             ends=((0.0, -3.0, 0.0), (0.0, 3.0, 0.0)), silh=False),
+                      _ligne(_eT2, (-20.0, 3.0, 0.0), (0.0, 1.0, 0.0),
+                             ends=((-20.0, -3.0, 0.0), (-20.0, 3.0, 0.0)), silh=False)]}
+_cands187b = list(dx._cands_axial(_spec187, _FACE6, [_vuec187],
+                                  {id(_vuec187): _gc187b}, 20.0))
+assert any(c["ents"] == [_eT1, _eT2] for c in _cands187b), _cands187b
+print("AB2 OK §187 axial : lignes transverses de coupe toujours appuis valides")
+
 print("OK dimxpert164")

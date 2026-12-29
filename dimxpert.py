@@ -1937,14 +1937,21 @@ def delete_dim(model, vue, res):
         if choisi:
             break
     if not choisi and nom and ext is not None:
+        # §187 Terrain : le retour None masquait les exceptions de
+        # marshaling (« via extension(None) -> None » là où le run
+        # §182 donnait True) — _essai distingue exception et False,
+        # et l'Extension du document dynamique est aussi tentée.
+        ext_dyn_doc = _val(_dynamique(model), "Extension")
         for ext_label, ext_c in (("extension", ext),
-                                 ("extension dynamique", _dynamique(ext))):
+                                 ("extension dynamique", _dynamique(ext)),
+                                 ("extension doc dynamique", ext_dyn_doc)):
             if choisi:
                 break
             for co_label, co in (("None", None), ("callout", _callout_null())):
-                r = _call(ext_c, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
-                          False, 0, co, 0)
-                diag.append(f"SelectByID2 DIMENSION {nom!r} via {ext_label}({co_label}) -> {r!r}")
+                r, err = _essai(ext_c, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
+                                False, 0, co, 0)
+                diag.append(f"SelectByID2 DIMENSION {nom!r} via {ext_label}({co_label}) -> {r!r}"
+                            + (f" exc={err}" if err else ""))
                 if bool(r):
                     choisi = True
                     break
@@ -2275,6 +2282,15 @@ def _items_station(g, axe):
         items.append((_station(C["centre"], axe), C["ent"], C["centre"], bool(C.get("silh"))))
     for L in g["lignes"]:
         if L.get("ends"):
+            # §187 Terrain : les extrémités d'une génératrice axiale
+            # (ou diagonale) ne sont pas des appuis de longueur —
+            # l'entité sélectionnée serait la ligne elle-même et la
+            # cote linéaire mesurerait ligne-à-ligne (2356 mm relue
+            # sur le 20, récolte sans cercles en vue principale).
+            # Seules les lignes transverses (faces d'extrémité en
+            # coupe) gardent leurs extrémités comme appuis.
+            if L.get("dir") is not None and abs(_dot(L["dir"], axe)) > 0.3:
+                continue
             for e in L["ends"]:
                 items.append((_station(e, axe), L["ent"], e, bool(L.get("silh"))))
         elif L.get("dir") is not None and abs(_dot(L["dir"], axe)) < 0.3:
@@ -2504,7 +2520,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             return (True, vue, refus)
         sup, det_sup = delete_dim(model, vue, res)
         refus.append(f"{vue.get('nom')}[natif]: valeur relue {val}, textes {nums} "
-                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:600]}")
+                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:1500]}")
         journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
         if not sup:
             journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
@@ -2576,7 +2592,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
             refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: valeur relue {val} != {attendu} ; "
-                         f"supprimée={sup} ; {det_sup[:600]}")
+                         f"supprimée={sup} ; {det_sup[:1500]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote fausse NON supprimable en "
                                f"« {vue.get('nom')} » — {refus[-1]} — arrêt global.")
@@ -2587,7 +2603,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
             refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: {det_t} ; "
-                         f"supprimée={sup} ; {det_sup[:600]}")
+                         f"supprimée={sup} ; {det_sup[:1500]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote au texte refusé NON supprimable "
                                f"en « {vue.get('nom')} » — {refus[-1]} — arrêt global.")
@@ -2679,7 +2695,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                         sup, det_sup = delete_dim(model, vue, res)
                         _clear_sel(model)
                         refus.append(f"{vue.get('nom')}[cosmétique via {fn}]: valeur relue {val} != {valeur} ; "
-                                     f"supprimée={sup} ; {det_sup[:600]}")
+                                     f"supprimée={sup} ; {det_sup[:1500]}")
                         if not sup:
                             journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
                                            f"{refus[-1]} — arrêt global.")

@@ -6551,3 +6551,33 @@ littéral sur la paire de génératrices du tronçon Ø nominal
 (l'aide : en plan on cote le filetage circulaire et les
 côtés linéaires des représentations cosmétiques).
 Tests AA1-AA2. Suite 4/4 verte.
+
+### §187 — Terrain (§185) : récolte sans arêtes en principale → cote 20 entre génératrices (2356 mm) ; appuis axiaux durcis
+
+Journal post-§185 (le §186 n'était pas encore rebuild) :
+le listing « arbre filetage » confirme la troncature —
+seules les premières sous-features sont listées
+(Esquisse1, Esquisse2), aucun cosmétique ; le §186 poussé
+les lira toutes. Nouvel échec au premier essai : la récolte
+de la vue principale rend 0 arête / 0 cercle (silhouettes
+seules, `GetVisibleComponentCount -> 0`, état de vue
+différent des runs précédents). La cote 20 a alors été
+créée entre deux génératrices axiales sélectionnées comme
+lignes : **2356 mm relue**, suppression refusée dans
+l'enveloppe du document déjà ouvert (SelectByID2 rendait
+None partout, détail tronqué à 600 caractères), PoseAbort.
+
+Correctif §187 :
+- `_items_station` : les extrémités des lignes axiales ou
+  diagonales ne sont plus des appuis de longueur (l'entité
+  sélectionnée serait la ligne, cotée ligne-à-ligne) ; les
+  lignes transverses (faces d'extrémité en coupe) restent
+  admises. Sans cercles en principale, les longueurs
+  basculent donc en coupe (sommets/transverses) au lieu de
+  créer une cote absurde.
+- `delete_dim` : les tentatives SelectByID2 journalisent
+  les exceptions (_essai distingue exception et False — le
+  « -> None » masquait un marshaling refusé) et essaient
+  aussi l'Extension du document dynamique.
+- Détail des suppressions journalisé jusqu'à 1500 car.
+Tests AB1-AB2. Suite 4/4 verte.
