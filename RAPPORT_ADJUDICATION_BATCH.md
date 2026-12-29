@@ -6514,3 +6514,40 @@ Correctif §185 :
   de diagnostic liste toutes les features lues (type:nom)
   pour prouver si les sous-features cosmétiques sont atteintes.
 Tests Z1-Z4. Suite 4/4 verte.
+
+### §186 — Représentation de filetage : lecture corrigée selon l'aide officielle (traversée + AccessSelections)
+
+Retour utilisateur : un filetage cosmétique s'insère par
+Insertion > Annotations > Représentation de filetage — ce
+n'est ni une fonction volumique ni une esquisse. Recherche
+(aide officielle 2024) : il est inséré sur l'arête circulaire
+de départ, c'est une « absorbed feature » de l'item attaché
+(sous-feature dans l'arbre ; propriété SW2022 : possédée par
+la dernière feature partageant l'arête commune). L'exemple
+API officiel 2024 donne la traversée exacte : FirstFeature,
+GetFirstSubFeature, GetTypeName() == "CosmeticThread",
+GetDefinition, **AccessSelections(model)** avant Edge().
+Deux erreurs chez nous : (1) GetNextSubFeature était appelé
+sur le parent avec la sous-feature en argument — or la
+signature officielle se lit SUR la sous-feature, sans
+argument ; l'exception avalée tronquait chaque liste après
+la première sous-feature (le cosmétique, souvent 2e après
+l'esquisse, jamais atteint — d'où M6 absent et diagnostic
+vide) ; (2) aucun AccessSelections avant lecture.
+
+Correctif §186 :
+- Traversée officielle : GetNextSubFeature() sur la
+  sous-feature (repli ancien appel en secours), type lu
+  aussi via GetTypeName().
+- Cosmétique : AccessSelections(doc, None) avant lecture
+  des paramètres, Edge() capturée (centre/axe/rayon de
+  l'arête d'attache), ReleaseSelectionAccess() après —
+  cast typé et repli dynamique.
+- Diagnostic arbre : l'arête d'attache (r, centre) est
+  journalisée quand elle est lue.
+La cotation du filetage externe reste : désignation en
+littéral sur la paire de génératrices du tronçon Ø nominal
++ longueur par picking des traits cosmétiques du plan
+(l'aide : en plan on cote le filetage circulaire et les
+côtés linéaires des représentations cosmétiques).
+Tests AA1-AA2. Suite 4/4 verte.

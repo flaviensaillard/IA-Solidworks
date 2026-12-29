@@ -1472,4 +1472,112 @@ assert len(_diag_z) == 1 and "aucun type thread" in _diag_z[0] \
     and "Revolution:Rev1" in _diag_z[0] and "HoleWzd:Trou1" in _diag_z[0], _diag_z
 print("Z4 OK §185 diagnostic arbre : sans thread lu, l'arbre lu est listé")
 
+# ---------------------------------------------------------------------------
+# AA) §186 Recherche officielle : Insert > Annotations > Cosmetic
+# Thread = feature absorbée (sous-feature du propriétaire) ; lecture
+# par GetFirstSubFeature puis GetNextSubFeature() SUR la sous-feature
+# (sans argument), GetTypeName() == "CosmeticThread", puis
+# AccessSelections(doc) avant Edge() (exemple API 2024).
+# ---------------------------------------------------------------------------
+class _Feat186:
+    def __init__(self, name, typ, params=None, subs=None):
+        self._name = name
+        self._typ = typ
+        self._params = params or {}
+        self._subs = list(subs or [])
+        for _i, _s in enumerate(self._subs):
+            _s._next_sub = self._subs[_i + 1] if _i + 1 < len(self._subs) else None
+        self._next_sub = None
+        self._next = None
+
+    @property
+    def Name(self):
+        return self._name
+
+    def GetTypeName2(self):
+        return self._typ
+
+    def GetTypeName(self):
+        return self._typ
+
+    def GetDefinition(self):
+        return types.SimpleNamespace(**self._params)
+
+    def GetFirstSubFeature(self):
+        return self._subs[0] if self._subs else None
+
+    def GetNextSubFeature(self, *args):
+        if args:
+            raise TypeError("signature officielle : aucun argument")
+        return self._next_sub
+
+    def GetNextFeature(self):
+        return self._next
+
+    def GetFirstDisplayDimension(self):
+        return None
+
+    def GetSpecificFeature2(self):
+        return None
+
+
+_sk186 = _Feat186("EsquisseRev", "ProfileFeature")
+_cos186 = _Feat186("Représentation de filetage", "CosmeticThread",
+                   {"ThreadCallout": "M6x1.0", "Size": "M6x1.0",
+                    "BlindDepth": 0.003, "Diameter": 0.006})
+_rev186 = _Feat186("Révolution1", "Revolution", subs=[_sk186, _cos186])
+_skh186 = _Feat186("EsquisseTrou", "ProfileFeature")
+_cosh186 = _Feat186("Filetage de perçage1", "CosmeticThread",
+                    {"ThreadCallout": "Trou taraudé M4x0.7", "BlindDepth": 0.008})
+_hole186 = _Feat186("Trou taraudé M4x0.71", "HoleWzd", subs=[_skh186, _cosh186])
+_rev186._next = _hole186
+_arbre186 = dx.read_feature_tree(types.SimpleNamespace(FirstFeature=_rev186))
+assert [s["type"] for s in _arbre186[0]["subfeatures"]] == \
+    ["ProfileFeature", "CosmeticThread"], _arbre186[0]["subfeatures"]
+_faits186 = {t["designation"]: t for t in dx.faits_arbre(_arbre186)["threads"]}
+assert _faits186["M6x1.0"]["interne"] is False and \
+    abs(_faits186["M6x1.0"]["depth_mm"] - 3.0) <= 1e-9, _faits186
+assert _faits186["M4x0.7"]["interne"] is True and \
+    abs(_faits186["M4x0.7"]["depth_mm"] - 8.0) <= 1e-9, _faits186
+assert any("M6x1.0" in l for l in dx._diag_threads(_arbre186)), dx._diag_threads(_arbre186)
+print("AA1 OK §186 traversée : cosmétiques en 2e sous-feature atteints (M6 externe lu)")
+
+_appels186 = []
+
+
+class _Arete186:
+    def GetCurve(self):
+        return types.SimpleNamespace(
+            IsCircle=True, CircleParams=[-0.002, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003])
+
+    def GetCurveParams2(self):
+        return [-0.002, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003]
+
+
+class _Def186:
+    ThreadCallout = "M6x1.0"
+    BlindDepth = 0.003
+    Diameter = 0.006
+
+    def AccessSelections(self, doc, comp):
+        _appels186.append(doc)
+        return True
+
+    def Edge(self):
+        return _Arete186()
+
+    def ReleaseSelectionAccess(self):
+        _appels186.append("release")
+
+
+_doc186 = object()
+_prm186 = dx._params_definition(
+    types.SimpleNamespace(GetDefinition=lambda: _Def186()), _doc186)
+assert _prm186.get("ThreadCallout") == "M6x1.0" and \
+    abs(_prm186.get("BlindDepth_mm") - 3.0) <= 1e-9, _prm186
+assert abs(_prm186.get("EdgeRadius_mm") - 3.0) <= 1e-9 and \
+    _prm186.get("EdgeCentre_mm") == [-2.0, 0.0, 0.0], _prm186
+assert _appels186 == [_doc186, "release"], _appels186
+print("AA2 OK §186 cosmétique : AccessSelections(doc) -> Edge() -> ReleaseSelectionAccess")
+
 print("OK dimxpert164")

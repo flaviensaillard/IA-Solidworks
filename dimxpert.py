@@ -650,7 +650,29 @@ _CLES_MM = {"Distance", "Distance2", "Diameter", "BlindDepth", "ThreadDepth",
             "HoleDepth", "Radius", "Depth"}
 
 
-def _params_definition(feat):
+def _thread_edge_info(data_obj):
+    """Arête d'attache d'un filetage cosmétique (aide officielle
+    2024, exemple « Get Cosmetic Threads Features in a Part ») :
+    après AccessSelections, CosmeticThreadFeatureData.Edge()
+    donne l'arête circulaire sélectionnée à l'insertion
+    (Insert > Annotations > Cosmetic Thread)."""
+    edge = _call(data_obj, "Edge")
+    if edge is None:
+        return {}
+    cur = _cast_typed(_call(edge, "GetCurve"), "ICurve") or _call(edge, "GetCurve")
+    p = None
+    if cur is not None and _val(cur, "IsCircle"):
+        p = _floats(_val(cur, "CircleParams"), 7)
+    if p is None:
+        p = _floats(_call(edge, "GetCurveParams2"), 7)
+    if p is None:
+        return {}
+    return {"EdgeCentre_mm": [round(p[k] * 1000.0, 6) for k in range(3)],
+            "EdgeRadius_mm": round(p[6] * 1000.0, 6),
+            "EdgeAxis": [round(p[3 + k], 8) for k in range(3)]}
+
+
+def _params_definition(feat, doc=None):
     raw = _call(feat, "GetDefinition")
     if raw is None:
         return {}
@@ -661,6 +683,10 @@ def _params_definition(feat):
             if module is not None:
                 continue  # cast réel refusé : pas de lecture parasite
             obj = raw  # makepy indisponible : dynamique + liste blanche seule
+        # Patron officiel 2024 : AccessSelections avant de lire
+        # les données (et l'arête) d'un filetage cosmétique.
+        if interface == "ICosmeticThreadFeatureData" and doc is not None:
+            _call(obj, "AccessSelections", doc, None)
         sorts = {}
         for cle in cles:
             v = _val(obj, cle)
@@ -673,12 +699,18 @@ def _params_definition(feat):
                 sorts[f"{cle}_mm"] = round(float(v) * 1000.0, 6)
             elif isinstance(v, (int, float, bool)):
                 sorts[cle] = v
+        if interface == "ICosmeticThreadFeatureData":
+            sorts.update(_thread_edge_info(obj))
+            if doc is not None:
+                _call(obj, "ReleaseSelectionAccess")
         if sorts:
             return sorts
     # Repli cosmétique : les champs texte lus en dynamique sur
     # l'objet brut (le cast typé peut ne rien rendre).
     dyn = _dynamique(raw)
-    if dyn is not None and dyn is not raw:
+    if dyn is not None:
+        if doc is not None:
+            _call(dyn, "AccessSelections", doc, None)
         sorts = {}
         for cle in _DEFS_PAR_INTERFACE["ICosmeticThreadFeatureData"]:
             v = _val(dyn, cle)
@@ -686,7 +718,10 @@ def _params_definition(feat):
                 sorts[cle] = v
             elif cle in _CLES_MM and isinstance(v, (int, float)) and not isinstance(v, bool):
                 sorts[f"{cle}_mm"] = round(float(v) * 1000.0, 6)
-        if sorts.get("ThreadCallout") or sorts.get("Size"):
+        sorts.update(_thread_edge_info(dyn))
+        if doc is not None:
+            _call(dyn, "ReleaseSelectionAccess")
+        if sorts.get("ThreadCallout") or sorts.get("Size") or sorts.get("EdgeRadius_mm"):
             return sorts
     return {}
 
@@ -703,9 +738,13 @@ def _diag_threads(arbre):
         vus.append(f"{rec.get('type')}:{rec.get('name')}")
         if "thread" in str(rec.get("type") or "").lower():
             prm = rec.get("params") or {}
-            out.append(f"{rec.get('type')} nom={rec.get('name')} "
-                       f"appel={prm.get('ThreadCallout')!r} taille={prm.get('Size')!r} "
-                       f"diam_mm={prm.get('Diameter_mm')}")
+            ligne = (f"{rec.get('type')} nom={rec.get('name')} "
+                     f"appel={prm.get('ThreadCallout')!r} taille={prm.get('Size')!r} "
+                     f"diam_mm={prm.get('Diameter_mm')}")
+            if prm.get("EdgeRadius_mm") is not None:
+                ligne += (f" arête_r={prm.get('EdgeRadius_mm')} "
+                          f"centre={prm.get('EdgeCentre_mm')}")
+            out.append(ligne)
         pile.extend(rec.get("subfeatures") or [])
     if not out and vus:
         # Terrain §185 : aucun type thread dans l'arbre lu (M6
@@ -755,13 +794,16 @@ def _cotes_esquisse(feat):
     return out
 
 
-def _enreg_feature(feat, profondeur=0):
+def _enreg_feature(feat, profondeur=0, doc=None):
     if feat is None:
         return None
     rec = {
         "name": _texte(_val(feat, "Name")),
-        "type": _texte(_call(feat, "GetTypeName2")) or _texte(_val(feat, "GetTypeName2")),
-        "params": _params_definition(feat),
+        # L'exemple officiel 2024 lit GetTypeName() pour repérer
+        # les CosmeticThread ; GetTypeName2 en repli prioritaire.
+        "type": _texte(_call(feat, "GetTypeName2")) or _texte(_val(feat, "GetTypeName2"))
+                or _texte(_call(feat, "GetTypeName")) or _texte(_val(feat, "GetTypeName")),
+        "params": _params_definition(feat, doc),
         "display_dimensions": _cotes_affichees(feat),
         "sketch_dimensions": _cotes_esquisse(feat),
         "subfeatures": [],
@@ -771,10 +813,19 @@ def _enreg_feature(feat, profondeur=0):
         garde = 0
         while sous is not None and garde < 40:
             garde += 1
-            rec_s = _enreg_feature(_cast_typed(sous, "IFeature") or sous, profondeur + 1)
+            rec_s = _enreg_feature(_cast_typed(sous, "IFeature") or sous,
+                                   profondeur + 1, doc)
             if rec_s:
                 rec["subfeatures"].append(rec_s)
-            suiv = _call(feat, "GetNextSubFeature", sous)
+            # Aide officielle : GetNextSubFeature() se lit SUR la
+            # sous-feature, sans argument (« next sub-feature from
+            # the owner of this sub-feature ») — l'appel sur le
+            # parent avec argument rendait None et tronquait la
+            # liste après la première sous-feature (terrain §186 :
+            # le cosmétique M6, 2e sous-feature, jamais atteint).
+            suiv = _call(sous, "GetNextSubFeature")
+            if suiv is None:
+                suiv = _call(feat, "GetNextSubFeature", sous)
             if suiv is None or _dispatch_propre(suiv) is _dispatch_propre(sous):
                 break
             sous = suiv
@@ -790,7 +841,7 @@ def read_feature_tree(doc):
     garde = 0
     while feat is not None and garde < 500:
         garde += 1
-        rec = _enreg_feature(feat)
+        rec = _enreg_feature(feat, 0, doc)
         if rec:
             arbre.append(rec)
         suiv = _call(feat, "GetNextFeature")
