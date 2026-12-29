@@ -5941,3 +5941,45 @@ tronqué à ≤1 feature — le prochain journal confirmera les
 comptages au lieu de les deviner. Test M : enfants dispatch
 bruts factices, illisibles sans module makepy, lus avec
 (cylindre Ø6 + arbre de 2 features). Suite 4/4 verte.
+
+### §166 — Reprise documentée : sources publiques uniquement
+
+Rétractation de méthode : au §165, la correction a été obtenue en
+consultant l'ancien code supprimé dans l'historique git — violation
+directe de l'interdiction permanente « ne rien reprendre des
+anciens moteurs ». La correction est ré-implémentée et justifiée
+uniquement par des sources publiques, consultées le 2026-12-21 :
+
+- Aide API officielle SOLIDWORKS 2024 : `IPartDoc.GetBodies2(
+  BodyType, BVisibleOnly)` rend un tableau de corps ; `IBody2.
+  GetFaces()` rend un tableau d'`IFace2` ; `ISurface.CylinderParams`
+  = 7 doubles (origine, axe, rayon) ; `ConeParams2` = 11 doubles
+  (origine, axe, rayon, demi-angle, direction de référence) et
+  supplante `ConeParams` (obsolète) ; `TorusParams` = 8 doubles
+  (centre, axe, rayon majeur, rayon mineur) ; `PlaneParams` =
+  6 doubles (normale, point racine).
+- Guide officiel « Accessing SolidWorks Objects » : cast
+  `IModelDoc2`→`IPartDoc`, parcours corps→faces→surface, chaque
+  élément de tableau casté vers son interface (pratique publique
+  également illustrée par les exemples C# officiels).
+- Documentation/pratique publique pywin32 :
+  `win32com.client.CastTo(obj, "Interface")` lie un objet COM à
+  l'interface demandée.
+
+Modifications : `_cast_typed` tente d'abord `CastTo` (API publique
+pywin32), repli sur l'instanciation directe du wrapper makepy —
+même mécanisme, aucun changement de comportement attendu sur les
+chemins déjà prouvés (application, document de dessin) ; la
+branche cône lit en priorité `ConeParams2` (repli `ConeParams`),
+index rayon/demi-angle inchangés d'après l'aide officielle. Les
+casts d'enfants (`IBody2`/`IFace2`/`IFeature`) du §165 sont
+conservés mais leur justification provient désormais uniquement
+des types de retour documentés et de `CastTo` — plus de l'ancien
+code.
+
+Règle permanente pour la cotation, sans exception : aucun code
+d'avant le reset §154 n'est lu, copié ni consulté (modules
+supprimés, historique git, anciens tests). Sources admises :
+aide API officielle, forums et exemples publics, procédure
+DimXpert, journaux terrain de la présente session. Test K mis à
+jour (ConeParams2 factice de 11 valeurs). Suite 4/4 verte.

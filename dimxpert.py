@@ -234,19 +234,35 @@ def _dispatch_propre(obj):
 
 
 def _cast_typed(obj, interface):
-    """Cast typé makepy vers une interface (None si indisponible).
+    """Cast typé vers une interface COM (None si indisponible).
 
+    Pratique publique pywin32 : win32com.client.CastTo(obj, interface)
+    lie l'objet COM à l'interface demandée ; repli sur l'instanciation
+    directe du wrapper makepy (mécanisme équivalent de pywin32).
     Indispensable : un document rendu en IModelDoc2 typé n'expose pas
     les méthodes IDrawingDoc (GetFirstView…) — terrain V159 : 0 vue.
+    Sources : aide API officielle SOLIDWORKS 2024 (ISurface, IPartDoc,
+    IBody2) et documentation publique pywin32 (CastTo).
     """
-    module = _module_sw()
-    if module is None or obj is None:
+    if obj is None:
         return None
+    module = _module_sw()
+    if module is None:
+        return None
+    disp = _dispatch_propre(obj)
+    try:
+        import win32com.client
+
+        res = win32com.client.CastTo(disp, interface)
+        if res is not None:
+            return res
+    except Exception:
+        pass
     cls = getattr(module, interface, None)
     if cls is None:
         return None
     try:
-        return cls(_dispatch_propre(obj))
+        return cls(disp)
     except Exception:
         return None
 
@@ -584,7 +600,9 @@ def read_faces(part_doc):
                     **base,
                 })
             elif drapeau(surf, "IsCone"):
-                p = _floats(_val(surf, "ConeParams"), 7)
+                p = _floats(_val(surf, "ConeParams2"), 8)
+                if p is None:
+                    p = _floats(_val(surf, "ConeParams"), 7)
                 compteurs["conical_faces"] += 1
                 rec = {"face_id": f"con_{compteurs['conical_faces']:04d}", **base}
                 if p is not None:

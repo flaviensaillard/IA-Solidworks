@@ -517,6 +517,9 @@ class _SurfCone:
     IsCone = True
     IsToroid = False
     ConeParams = [-0.0008, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003, math.pi / 4]
+    # Aide officielle 2024 : ConeParams2 = 11 doubles (origine, axe,
+    # rayon, demi-angle, direction de référence) ; ConeParams obsolète.
+    ConeParams2 = [-0.0008, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003, math.pi / 4, 0.0, 1.0, 0.0]
 
 
 class _FaceF:
