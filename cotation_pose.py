@@ -2107,13 +2107,22 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             or (texte_prefix and str(texte_prefix).strip() == "Ø"))
         texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
         if texte_all or texte_prefix or texte_suffix:
+            if str(kind or "") == "thread":  # §128 : linéaire AVANT le texte (journal-15 : « M Ø6x1.0 prof. 3 » malgré le forçage après coup — le rendu Ø de la valeur se décide à la création/au texte)
+                try:
+                    _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
+                    _disp_t128.DisplayAsLinear = True
+                except Exception:
+                    pass
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all,
                            attendu_mm=attendu_mm):
                 detail_crea += " ; texte de cote posé"
-            if str(kind or "") == "thread":  # §126 (terrain journal-14 : « M Ø6x1.0 ») : la valeur d'une cote de filetage se rend SANS Ø (linéaire forcé, relecture du préfixe par l'analyseur sur le texte)
+            if str(kind or "") == "thread":  # §128 : relecture du préfixe — un Ø résiduel y est retiré une fois, la relecture est journalisée
                 try:
-                    _disp_t126 = _cast(cree, "IDisplayDimension") or _late(cree)
-                    _disp_t126.DisplayAsLinear = True
+                    _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
+                    _pf128 = _disp_t128.GetText(1) or ""
+                    if "Ø" in _pf128:
+                        _disp_t128.SetText(1, _pf128.replace("Ø", ""))
+                        detail_crea += f" ; Ø retiré du préfixe relu « {_pf128} »"
                     detail_crea += " ; filetage en linéaire forcé (pas de Ø parasite)"
                 except Exception:
                     pass
@@ -3073,6 +3082,27 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
                     _bd, _best = _d, _ent
             return _best if (_best is not None and _bd < 2.0) else None
 
+        def _match_segments_feuille85():  # §128
+            _best, _bd = None, 1e18
+            _tx, _ty = float(pt_feuille[0]) * 1000.0, float(pt_feuille[1]) * 1000.0
+            for _ent in cache["edges"] + cache["silh"]:
+                if _excl85(_ent):
+                    continue
+                if deadline is not None and time.monotonic() > deadline:
+                    _budget85[0] = True
+                    return None, _bd
+                _pts = _tess_feuille85(vue, _ent, cache)
+                for _i in range(len(_pts) - 1):
+                    _ax, _ay = float(_pts[_i][0]) * 1000.0, float(_pts[_i][1]) * 1000.0
+                    _bx, _by = float(_pts[_i + 1][0]) * 1000.0, float(_pts[_i + 1][1]) * 1000.0
+                    _dx, _dy = _bx - _ax, _by - _ay
+                    _L2 = _dx * _dx + _dy * _dy
+                    _t = 0.0 if _L2 <= 0 else max(0.0, min(1.0, ((_tx - _ax) * _dx + (_ty - _ay) * _dy) / _L2))
+                    _d = math.hypot(_tx - (_ax + _t * _dx), _ty - (_ay + _t * _dy))
+                    if _d < _bd:
+                        _bd, _best = _d, _ent
+            return (_best, _bd) if (_best is not None and _bd < 2.0) else (None, _bd)
+
         def _match_tess85():
             _best, _bd = None, 1e18
             for _ent in cache["edges"] + cache["silh"]:
@@ -3099,8 +3129,13 @@ def _selectionne_entite85(model, vue, point_mm, pt_feuille, append=False,
         _b85 = _match_lignes85()
         if _b85 is not None and _sel85(_b85):
             return True, "ligne §85"
+        _b85, _bd85 = _match_segments_feuille85()  # §128 : silhouettes par distance aux SEGMENTS de tessellation en feuille (les points seuls sont les extrémités — journal-15 : plus proche à 5-13 mm)
+        if _b85 is not None and _sel85(_b85):
+            return True, "segment feuille §85"
+        if _bd85 < 1e17 and (_plus_pro85[0] is None or _bd85 < _plus_pro85[0]):
+            _plus_pro85[0] = _bd85
         _b85, _bd85 = _match_tess85()
-        if _bd85 < 1e17:
+        if _bd85 < 1e17 and (_plus_pro85[0] is None or _bd85 < _plus_pro85[0]):
             _plus_pro85[0] = _bd85
         if _b85 is not None and _sel85(_b85):
             return True, "tess §85"
@@ -4896,7 +4931,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 _okf126, _detf126 = pose(
                                     cote, _vf112, _pts_profil[0], variantes=_pts_profil,
                                     attendu=rayon * 2.0,
-                                    texte_prefix=f"{_appel112} · Ø",
+                                    texte_prefix=f"{_appel112} · ",  # §128 : pas de Ø final — la valeur se rend Ø3,3 (journal-15 : « ØØ3,3 »)
                                     vertex_dabord=True,
                                     methode_forcee=_methode_depuis_mesure(
                                         _vf112, cote.get("measure_dir_mm")),
@@ -5198,6 +5233,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if not variantes:
                     echec(cote, "points de pose absents du plan")
                     continue
+                if kind == "thread_length" and len(variantes) > 1:  # §128 : la profondeur se mesure arête d'entrée -> ligne de fond ; les variantes rentrées (§123) sur la même génératrice font relire la pleine longueur (journal-15 : 7,20 != 3,00)
+                    _md128 = cote.get("measure_dir_mm") or []
+                    if len(_md128) == 3:
+                        def _span128(_v128):
+                            return abs(_dot(_v128[0], _md128) - _dot(_v128[1], _md128)) if len(_v128) >= 2 else 1e9
+                        variantes.sort(key=lambda _v128: abs(_span128(_v128) - float(cote.get("value_mm") or 0.0)))
                 mdir = cote.get("measure_dir_mm")
                 if cote.get("face_normal_mm"):
                     # Méplat largeur : vue de face de la normale du méplat.

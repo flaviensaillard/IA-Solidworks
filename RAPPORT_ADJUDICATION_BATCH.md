@@ -5181,3 +5181,17 @@ intact.
 **Vérification.** 45/45 suites vertes : `test_schema123` étendu (tronçon intérieur couvert retiré / conservé sans recoupement), `test_pose59` aligné (plus de pose du tronçon intérieur Ø3,3 — couvert par l'appel M4 §126). Dossier consigné intact.
 
 **Reste (après le run §126 en cours)** : la pose des Ø extérieurs en vue de face (échecs de sélection de silhouettes) — le journal `[essai §126]` du run en cours dira si refus de sélection ou de création ; §127 traitera la sélection de silhouettes par entité si confirmé. La chaîne axiale style référence (§128 optionnel).
+
+## §128 — Silhouettes appariées en espace feuille, filetage sans Ø parasite, thread_length « coin » d'abord
+
+**Contexte (run journal-15, §126 réel).** Les lignes `[essai §126]` livrent enfin la cause des échecs en vue de face : « entité §85: plus proche à 5.0 mm (seuil 2) » (M6), 12,5 mm (Ø10), 12,9 mm (tronçon Ø15), 12,3 mm (thread_length) — **aucune silhouette n'est jamais appariée** en vue de face : le matcher tessellation ne compare que des POINTS (les extrémités des droites), toujours loin du point visé à mi-ligne. Conséquences en cascade : Ø extérieurs en coupe (repli), R1 en coupe (relecture 15,00 en face = mauvaise entité), thread_length illisible. S'y ajoutent : « M Ø6x1.0 prof. 3 » malgré le linéaire forcé §126 (forçage après le texte, sans relecture) et « ØØ3,3 » (préfixe M4 terminé par Ø + valeur rendue Ø3,3). Le chanfrein natif, lui, se pose désormais en coupe après les échecs face bornés (§126 : plafond respecté) — « 0,8 × 45° » présent au PNG.
+
+**Correctifs §128.**
+1. **Matcher segments feuille** (`_match_segments_feuille85`) : distance du point visé aux segments de la polyline de tessellation projetée en feuille, pour arêtes + silhouettes, seuil 2 mm — inséré entre le matcher lignes (§params) et le matcher points. Une silhouette droite est appariée à ~0 mm.
+2. **Filetage sans Ø** : `DisplayAsLinear` forcé AVANT l'écriture du texte, puis **relecture du préfixe** (`GetText(1)`) avec retrait d'un Ø résiduel et journalisation de la relecture — fini « M Ø6x1.0 » sans diagnostic.
+3. **M4** : préfixe d'appel sans Ø final (« M4x0.7, prof. 8 · » + valeur Ø3,3 rendue par SW) — fini « ØØ3,3 ».
+4. **thread_length** : les variantes sont triées par portée la plus proche de la valeur (variantes « coin » d'abord) — les rentrées §123 sur la même génératrice faisaient relire la pleine longueur du boss (7,20 ≠ 3,00). Combiné à l'ancrage entrée du planner (§127), la cote doit lire 3,00 en face comme sur la référence.
+
+**Vérification.** 46/46 suites vertes : `test_pose128` nouveau (garde-fous source), `test_pose85` aligné (le matcher segments prend le cas tessellation — même entité, meilleur chemin). Dossier consigné intact.
+
+**Reste assumé** : à valider terrain que (a) les Ø extérieurs se posent enfin en face via les silhouettes, (b) le rendu du texte M6 perd son Ø (relecture journalisée sinon), (c) thread_length lit 3,00. Le doublon 5,00 RD4/RD6 et la chaîne axiale style référence restent des chantiers suivants.

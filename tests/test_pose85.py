@@ -146,7 +146,7 @@ assert _ok and _det == "cercle §85" and _vue_c["objet"].sels == [(_edge_c, Fals
 
 _vue_t = {"nom": "V", "objet": _ViewObj85([_edge_c], [])}
 _ok, _det = cp._selectionne_entite85(_model85, _vue_t, (6.0, 0.0, 0.0), (0.006, 0.0))
-assert _ok and _det == "tess §85", (_ok, _det)
+assert _ok and _det in ("tess §85", "segment feuille §85"), (_ok, _det)  # §128 : matcher segments feuille prioritaire sur les points de tessellation
 
 _vert = _Vert85([0.01, 0.0, 0.0])
 _vue_v = {"nom": "V", "objet": _ViewObj85([], [_vert])}
