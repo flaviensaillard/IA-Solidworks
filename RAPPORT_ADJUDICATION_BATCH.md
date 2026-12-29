@@ -6123,3 +6123,33 @@ Enregistrement réécrit en voies diagnostiquées une à une
 castée `IModelDocExtension` : SaveAs) avec résultat/exception
 de chaque voie au journal. Test O (activation + repli comp=None
 + diagnostics). Suite 4/4 verte.
+
+### §172 — Terrain : causes exactes livrées par les diagnostics — replis cast/dynamique
+
+Relance après §171 : projection toujours vérifiée, et chaque
+échec est désormais nommé au journal :
+- `ActivateView` : AttributeError sur le wrapper typé
+  IModelDoc2 (module makepy « SldWorks 2023 Type Library ») —
+  la méthode n'y existe pas sous ce nom.
+- `GetVisibleComponents` : TypeError (« NoneType not callable »)
+  sur l'objet vue tel quel.
+- `GetVisibleEntities2` : DISP_E_TYPEMISMATCH sur l'argument
+  composant (puArgErr=1 en ordre de pile inversé = 1er arg) —
+  conséquence directe : composant None faute de liste.
+- Enregistrement : `Save3` sur wrapper typé refuse les VARIANT
+  byref (« int() argument ... not 'VARIANT' ») ; `Save` rend
+  None ; `Extension.SaveAs` refuse la conversion Python→COM.
+
+Correctif §172, même patron public (cast `CastTo` puis repli
+liaison dynamique par nom, `win32com.client.dynamic.Dispatch`
+sur le dispatch sous-jacent) :
+- récolte : vue castée `IView` ; activation tentée sur le
+  document puis sur son enveloppe dynamique ; composants lus
+  en typé puis en dynamique, composant casté `IComponent2` ;
+  lectures d'entités en plans successifs (typée/comp casté,
+  dynamique/comp brut, dynamique/None), legacy en dernier.
+- enregistrement : entiers simples pour les sorties byref sur
+  les wrappers typés (patron de l'`OpenDoc6` typé prouvé terrain
+  §§158-159), voies dynamiques avec VARIANT byref en repli,
+  chaque voie toujours journalisée. Test O/F adaptés en
+  comportement (mêmes assertions). Suite 4/4 verte.

@@ -1171,33 +1171,36 @@ def _enregistrer(doc, chemin, journal):
         return False
     voies = []
     doc_t = _cast_typed(doc, "IModelDoc2") or doc
-    for etiquette, cible in (("doc", doc), ("doc typé", doc_t)):
-        for nom_meth in ("Save3", "Save"):
-            try:
-                if nom_meth == "Save3":
-                    res = cible.Save3(1, _byref_int(), _byref_int())
-                else:
-                    res = cible.Save()
-                detail = f"{nom_meth} via {etiquette} -> {_decrit(res)}"
-            except Exception as exc:
-                res = None
-                detail = f"{nom_meth} via {etiquette} -> exception {type(exc).__name__}: {str(exc)[:100]}"
-            voies.append(detail)
-            if res not in (None, False):
-                journal.append(f"[dimxpert maison] plan enregistré ({detail}).")
-                return True
+    doc_dyn = _dynamique(doc)
+    # Journal terrain §171 : sur wrapper typé, Save3 refuse les VARIANT
+    # byref (« int() argument ... not 'VARIANT' ») — les entiers simples
+    # passent (même patron que l'OpenDoc6 typé, prouvé §§158-159).
+    tentatives = [
+        ("Save3 entiers via doc typé", lambda: doc_t.Save3(1, 0, 0)),
+        ("Save3 entiers via doc", lambda: doc.Save3(1, 0, 0)),
+        ("Save3 byref via doc dynamique", lambda: doc_dyn.Save3(1, _byref_int(), _byref_int())),
+        ("Save via doc typé", lambda: doc_t.Save()),
+        ("Save via doc", lambda: doc.Save()),
+        ("Save via doc dynamique", lambda: doc_dyn.Save()),
+    ]
     ext_brute = _val(doc, "Extension")
-    ext = _cast_typed(ext_brute, "IModelDocExtension") or ext_brute
-    try:
-        res = ext.SaveAs(str(chemin), 0, 1, "", _byref_int(), _byref_int())
-        detail = f"Extension.SaveAs -> {_decrit(res)}"
-    except Exception as exc:
-        res = None
-        detail = f"Extension.SaveAs -> exception {type(exc).__name__}: {str(exc)[:100]}"
-    voies.append(detail)
-    if res not in (None, False):
-        journal.append(f"[dimxpert maison] plan enregistré ({detail}).")
-        return True
+    ext_t = _cast_typed(ext_brute, "IModelDocExtension") or ext_brute
+    ext_dyn = _dynamique(ext_brute)
+    tentatives.append(("Extension.SaveAs entiers via extension typée",
+                       lambda: ext_t.SaveAs(str(chemin), 0, 1, "", 0, 0)))
+    tentatives.append(("Extension.SaveAs byref via extension dynamique",
+                       lambda: ext_dyn.SaveAs(str(chemin), 0, 1, "", _byref_int(), _byref_int())))
+    for etiquette, appel in tentatives:
+        try:
+            res = appel()
+            detail = f"{etiquette} -> {_decrit(res)}"
+        except Exception as exc:
+            res = None
+            detail = f"{etiquette} -> exception {type(exc).__name__}: {str(exc)[:100]}"
+        voies.append(detail)
+        if res not in (None, False):
+            journal.append(f"[dimxpert maison] plan enregistré ({detail}).")
+            return True
     journal.append("[dimxpert maison] ENREGISTREMENT DU PLAN IMPOSSIBLE par les voies API tentées.")
     for v in voies:
         journal.append(f"[dimxpert maison] enregistrement : {v}")
@@ -1351,47 +1354,64 @@ _TYPES_VUE = (("aretes", 1), ("sommets", 2), ("silhouettes", 4))
 
 
 def harvest(vue, model=None):
-    obj = vue["obj"]
+    obj_brut = vue["obj"]
+    obj = _cast_typed(obj_brut, "IView") or obj_brut
     diag = []
     if model is not None:
+        nom_vue = str(vue.get("nom") or "")
+        for etiquette, cible in (("doc", model), ("doc dynamique", _dynamique(model))):
+            try:
+                res_act = cible.ActivateView(nom_vue)
+                diag.append(f"ActivateView via {etiquette} -> {_decrit(res_act)}")
+                break
+            except Exception as exc:
+                diag.append(f"ActivateView via {etiquette} -> exception "
+                            f"{type(exc).__name__}: {str(exc)[:80]}")
+    comps = []
+    for etiquette, cible in (("vue typée", obj), ("vue dynamique", _dynamique(obj_brut))):
         try:
-            res_act = model.ActivateView(str(vue.get("nom") or ""))
-            diag.append(f"ActivateView -> {_decrit(res_act)}")
+            brut_v = cible.GetVisibleComponents()
+            diag.append(f"GetVisibleComponents via {etiquette} -> {_decrit(brut_v)}")
+            comps = _seq(brut_v)
+            if comps:
+                break
         except Exception as exc:
-            diag.append(f"ActivateView -> exception {type(exc).__name__}: {str(exc)[:100]}")
-    comps_brut, comps_exc = None, None
-    try:
-        comps_brut = obj.GetVisibleComponents()
-    except Exception as exc:
-        comps_exc = f"{type(exc).__name__}: {str(exc)[:100]}"
-    comps = _seq(comps_brut)
-    diag.append("GetVisibleComponents -> " + _decrit(comps_brut)
-                + (f" exception {comps_exc}" if comps_exc else ""))
+            diag.append(f"GetVisibleComponents via {etiquette} -> exception "
+                        f"{type(exc).__name__}: {str(exc)[:80]}")
     comp = None
     if comps:
         comp = _cast_typed(comps[0], "IComponent2") or comps[0]
 
-    def lire(comp_arg, methode, etiquette):
+    def lire(cible, comp_arg, methode, etiquette):
         listes = {}
         for cle, typ in _TYPES_VUE:
             try:
-                brut_v = getattr(obj, methode)(comp_arg, typ)
+                brut_v = getattr(cible, methode)(comp_arg, typ)
                 lst = _seq(brut_v)
                 diag.append(f"{methode}({etiquette}, {cle}={typ}) -> {_decrit(brut_v)}")
             except Exception as exc:
                 lst = []
                 diag.append(f"{methode}({etiquette}, {cle}={typ}) -> exception "
-                            f"{type(exc).__name__}: {str(exc)[:100]}")
+                            f"{type(exc).__name__}: {str(exc)[:80]}")
             listes[cle] = lst
         return listes
 
-    par_type = lire(comp, "GetVisibleEntities2", "comp")
+    plans = [
+        (obj, comp, "typée/comp"),
+        (_dynamique(obj_brut), comps[0] if comps else None, "dynamique/compbrut"),
+        (_dynamique(obj_brut), None, "dynamique/None"),
+    ]
+    par_type = {cle: [] for cle, _t in _TYPES_VUE}
+    for cible, comp_arg, etiquette in plans:
+        if cible is None:
+            continue
+        res_lire = lire(cible, comp_arg, "GetVisibleEntities2", etiquette)
+        if any(res_lire.values()):
+            par_type = res_lire
+            break
+        par_type = res_lire
     if not any(par_type.values()):
-        alt = lire(None, "GetVisibleEntities2", "None")
-        if any(alt.values()):
-            par_type = alt
-    if not any(par_type.values()):
-        alt2 = lire(comp, "GetVisibleEntities", "comp-legacy")
+        alt2 = lire(obj, comp, "GetVisibleEntities", "legacy")
         if any(alt2.values()):
             par_type = alt2
     brut = {cle: len(par_type.get(cle, [])) for cle, _t in _TYPES_VUE}
