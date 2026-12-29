@@ -1374,6 +1374,10 @@ def harvest(vue, model=None):
         # RootDrawingComponent.Component pour GetVisibleEntities2.
         ext_obj = _val(model, "Extension")
         ext = _cast_typed(ext_obj, "IModelDocExtension") or ext_obj or _dynamique(ext_obj)
+        try:
+            model.ClearSelection2(True)
+        except Exception:
+            pass
         if ext is not None:
             res_sel = None
             try:
@@ -1395,16 +1399,42 @@ def harvest(vue, model=None):
                     diag.append(f"vue sélectionnée -> {_decrit(sel_obj)} nom={_call(obj_sel, 'GetName2')}")
         else:
             diag.append("SelectByID2 vue -> extension illisible")
+        try:
+            res_red = model.GraphicsRedraw2()
+            diag.append(f"GraphicsRedraw2 -> {res_red!r}"[:110])
+        except Exception as exc:
+            diag.append(f"GraphicsRedraw2 -> exception {type(exc).__name__}: {str(exc)[:80]}")
+        time.sleep(1.0)
     comp_racine = None
     comp_racine_brut = None
-    for etiquette_vue, cible_vue in (("vue sélectionnée", obj_sel), ("vue d'origine", obj)):
+    for etiquette_vue, cible_vue in (("vue sélectionnée", obj_sel), ("vue d'origine", obj),
+                                     ("vue dynamique", _dynamique(obj_brut))):
+        if cible_vue is None:
+            continue
         dc_brut = _val(cible_vue, "RootDrawingComponent")
         dc = _cast_typed(dc_brut, "IDrawingComponent") or dc_brut
         comp_brut = _val(dc, "Component")
-        diag.append(f"RootDrawingComponent via {etiquette_vue} -> composant {_decrit(comp_brut)}")
+        diag.append(f"RootDrawingComponent via {etiquette_vue} -> dc {_decrit(dc_brut)} composant {_decrit(comp_brut)}")
         if comp_brut is not None and comp_racine is None:
             comp_racine_brut = comp_brut
             comp_racine = _cast_typed(comp_brut, "IComponent2") or comp_brut
+    for etiquette, cible in (("vue sélectionnée", obj_sel), ("vue dynamique", _dynamique(obj_brut))):
+        try:
+            nb_c = cible.GetVisibleComponentCount()
+            diag.append(f"GetVisibleComponentCount via {etiquette} -> {nb_c!r}"[:110])
+            if isinstance(nb_c, int):
+                break
+        except Exception as exc:
+            diag.append(f"GetVisibleComponentCount via {etiquette} -> exception "
+                        f"{type(exc).__name__}: {str(exc)[:80]}")
+    if comp_racine is not None:
+        for cle, typ in _TYPES_VUE:
+            try:
+                nb_e = obj_sel.GetVisibleEntityCount2(comp_racine, typ)
+                diag.append(f"GetVisibleEntityCount2(racine, {cle}={typ}) -> {nb_e!r}"[:110])
+            except Exception as exc:
+                diag.append(f"GetVisibleEntityCount2(racine, {cle}={typ}) -> exception "
+                            f"{type(exc).__name__}: {str(exc)[:80]}")
     comps = []
     for etiquette, cible in (("vue typée", obj_sel), ("vue d'origine", obj),
                              ("vue dynamique", _dynamique(obj_brut))):
@@ -2309,6 +2339,14 @@ def main(argv=None):
         return 1
     vues = vues_ok
 
+    if titre_plan:
+        try:
+            _res_actdoc = _call(_cast_typed(sw, "ISldWorks") or sw, "ActivateDoc3",
+                                titre_plan, False, 0, 0)
+            journal.append(f"[dimxpert maison] activation du plan -> {_decrit(_res_actdoc)}")
+        except Exception as _exc_actdoc:
+            journal.append(f"[dimxpert maison] activation du plan -> exception "
+                           f"{type(_exc_actdoc).__name__}: {str(_exc_actdoc)[:80]}")
     geoms = {}
     for v in vues:
         g = harvest(v, doc_plan)

@@ -6186,3 +6186,31 @@ celle d'origine ; plans de lecture étendus
 dynamique/racinebrute, dynamique/None), legacy en dernier.
 Résultats d'activation/sélection journalisés en valeur brute.
 Suite 4/4 verte.
+
+### §174 — Terrain : sélection OK mais composant racine None — compteurs trancheurs + clear/redraw
+
+Relance après §173 : `ActivateView` passe en dynamique (True),
+`SelectByID2` True, vue relue par `GetSelectedObject6` — mais
+`RootDrawingComponent` rend un composant None sur toutes les
+voies, `GetVisibleComponents` reste None, lectures à 0. Deux
+faits relevés au passage dans le journal : (1) pour la seconde
+vue, l'objet « sélectionné » relu est encore la première vue
+(sélection accumulée, aucun `ClearSelection2` — les exemples
+officiels en font un) ; (2) le diagnostic confondait
+`RootDrawingComponent` None et `.Component` None.
+
+Correctif §174 :
+- `ClearSelection2(True)` avant chaque `SelectByID2` (patron
+  des exemples officiels) — la vue relue sera la bonne.
+- `GraphicsRedraw2()` + 1 s de pause après sélection
+  (laisser le moteur graphique générer la vue).
+- Résolution du composant racine en trois voies (sélectionnée,
+  d'origine, dynamique) avec diagnostic séparé dc/composant.
+- Compteurs officiels en diagnostic : `GetVisibleComponentCount`
+  et `GetVisibleEntityCount2(racine, type)` — ils diront si
+  SolidWorks voit réellement des composants/entités (0 =
+  graphismes non générés malgré l'activation ; >0 = problème
+  de marshaling des tableaux côté pywin32).
+- En amont, `main` active le document plan (`ActivateDoc3`
+  journalisé) avant la récolte.
+Suite 4/4 verte.
