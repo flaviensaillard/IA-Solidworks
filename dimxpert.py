@@ -862,7 +862,7 @@ def faits_arbre(arbre):
                     "designation": des, "nominal_mm": nominal, "pitch_mm": pas,
                     "depth_mm": _nombre(params.get("BlindDepth_mm")),
                     "interne": interne,
-                    "drill_diameter_mm": _nombre((parent or {}).get("params", {}).get("Diameter_mm"))
+                    "drill_diameter_mm": (_nombre((parent or {}).get("params", {}).get("Diameter_mm")) or None)
                     if parent_type == "HoleWzd" else None,
                     "drill_depth_mm": _nombre((parent or {}).get("params", {}).get("HoleDepth_mm"))
                     if parent_type == "HoleWzd" else None,
@@ -881,8 +881,11 @@ def faits_arbre(arbre):
                 txt = nom
             des, nominal, pas = _designation(txt)
             if des:
-                forage = _nombre(params.get("Diameter_mm"))
-                prof_forage = _nombre(params.get("HoleDepth_mm"))
+                # Diameter/HoleDepth HoleWzd rendent 0 quand non
+                # pertinents (terrain §178 : foret lu 0,0, le repli
+                # sketch ne jouait jamais car 0.0 n'est pas None).
+                forage = _nombre(params.get("Diameter_mm")) or None
+                prof_forage = _nombre(params.get("HoleDepth_mm")) or None
                 for sous in rec.get("subfeatures") or []:
                     for d in sous.get("sketch_dimensions") or []:
                         label = str(d.get("name") or "").lower()
@@ -1082,6 +1085,8 @@ def build_schema(data):
             blocs.append((des, specs))
         else:
             cible = _nombre(t.get("drill_diameter_mm"))
+            if cible is not None and cible <= 0:
+                cible = None
             f = cyl_par_dia.get(round(cible, 3)) if cible is not None else None
             if f is None:
                 for cand in cyl_axe:
@@ -1594,7 +1599,10 @@ def harvest(vue, model=None):
         ent = _cast_typed(ent_brute, "IEdge") or ent_brute
         refs.append(ent)
         ent_silh = _cast_typed(ent_brute, "ISilhouetteEdge") or ent_brute
-        rec = ligne_de(ent, True, ent_silh)
+        # L'enregistrement de sélection garde l'objet brut retourné par
+        # GetVisibleEntities2 : le cast IEdge perd Select2/Select4 des
+        # silhouettes à la sélection (terrain §176-§178).
+        rec = ligne_de(ent_brute, True, ent_silh)
         if rec:
             lignes.append(rec)
             continue
@@ -1676,6 +1684,9 @@ def _select_ent(vue, ent, append, model=None):
     if bool(_call(ent, "Select2", bool(append), 0)):
         return True
     if bool(_call(ent, "Select4", bool(append), None)):
+        return True
+    ent_s = _cast_typed(ent, "ISilhouetteEdge")
+    if ent_s is not None and bool(_call(ent_s, "Select2", bool(append), seldata)):
         return True
     # Rejeu en liaison dynamique : les wrappers castés IEdge perdent
     # Select2/Select4 des silhouettes (terrain §176, refus en vue
@@ -2011,11 +2022,20 @@ def _cands_diametre(spec, face, vues, geoms, valeur, mode, diag=None):
         if not g:
             continue
         la = _lignes_axiales(g, axe)
+        vdir = vue.get("dir")
         if diag is not None:
-            ref_t = (1.0, 0.0, 0.0) if abs(axe[0]) < 0.9 else (0.0, 1.0, 0.0)
-            t1 = _unit((axe[1] * ref_t[2] - axe[2] * ref_t[1],
-                        axe[2] * ref_t[0] - axe[0] * ref_t[2],
-                        axe[0] * ref_t[1] - axe[1] * ref_t[0])) or (0.0, 0.0, 0.0)
+            vdir_d = vue.get("dir")
+            if vdir_d is not None:
+                t1 = _unit((axe[1] * vdir_d[2] - axe[2] * vdir_d[1],
+                            axe[2] * vdir_d[0] - axe[0] * vdir_d[2],
+                            axe[0] * vdir_d[1] - axe[1] * vdir_d[0]))
+            else:
+                t1 = None
+            if t1 is None:
+                ref_t = (1.0, 0.0, 0.0) if abs(axe[0]) < 0.9 else (0.0, 1.0, 0.0)
+                t1 = _unit((axe[1] * ref_t[2] - axe[2] * ref_t[1],
+                            axe[2] * ref_t[0] - axe[0] * ref_t[2],
+                            axe[0] * ref_t[1] - axe[1] * ref_t[0])) or (0.0, 0.0, 0.0)
             offsets = sorted(round(_dot(_sub(L["point"],
                                               _foot_on_axis(L["point"], orig, axe)), t1), 2)
                              for L in la)
@@ -2341,8 +2361,9 @@ def pose_spec(model, spec, face, vues, geoms, journal):
         cands = _cands_chanfrein_fallback(spec, face, vues, geoms)
         attendu_defaut = float(spec.get("mouth_diameter_mm") or valeur or 0)
     elif kind == "thread":
-        if spec.get("interne") and isinstance(spec.get("drill_diameter_mm"), (int, float)):
-            valeur = float(spec["drill_diameter_mm"])
+        _drill = spec.get("drill_diameter_mm")
+        if spec.get("interne") and isinstance(_drill, (int, float)) and _drill > 0:
+            valeur = float(_drill)
         elif spec.get("nominal_mm"):
             valeur = float(spec["nominal_mm"])
         cands = _cands_diametre(spec, face, vues, geoms, valeur, "lineaire_radial",

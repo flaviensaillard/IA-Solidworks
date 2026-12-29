@@ -6339,3 +6339,26 @@ Correctif §178 :
   préservés.
 Tests S1-S2, Q5/R4 alignés sur le nouveau diagnostic.
 Suite 4/4 verte.
+
+### §179 — Terrain 12/13 : le M4 cherchait un diamètre 0,0 (foret lu vide)
+
+Journal post-§178 : 12/13 à nouveau, plan enregistré, schéma
+« M4x0.7 » corrigé. Le diagnostic du M4 tranche : `diam=0.0` —
+le `drill_diameter_mm` de la spec valait 0,0, lu depuis
+`Diameter` HoleWzd (rend 0 quand non pertinent) ; ce 0,0
+n'étant pas None, le repli sur les cotes du sketch du trou
+(Ø3,3) ne jouait jamais, ni dans faits_arbre ni au schéma.
+Les offsets de coupe à 0,0 étaient un défaut du diagnostic
+(direction transverse arbitraire hors plan de la vue).
+
+Correctif §179 :
+- `Diameter_mm`/`HoleDepth_mm` à 0,0 traités comme absents
+  (branches HoleWzd et CosmeticThread) : le repli sketch
+  Ø3,3 peut enfin jouer ; garde équivalente au schéma et à
+  la pose (foret <= 0 ignoré, nominal en repli).
+- Diagnostic : offset transverse calculé dans le plan de la
+  vue (axe × direction de vue).
+- Silhouettes : l'enregistrement de sélection conserve
+  l'objet brut de `GetVisibleEntities2` et une voie
+  `Select2` typée ISilhouetteEdge est tentée.
+Tests T1-T3, Q5/R4 alignés. Suite 4/4 verte.

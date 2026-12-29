@@ -1083,8 +1083,8 @@ print("Q4 OK §176 littéral : cible Dimension2 vérifiée et relue")
 _m = FakeModel()
 _vue = _mkvue(_m, "Vue en coupe A-A")
 _geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
-                     "lignes": [_ligne(_e1, (-4.0, 0.0, -7.5), (1.0, 0.0, 0.0), silh=False),
-                                _ligne(_e2, (-4.0, 0.0, 7.5), (1.0, 0.0, 0.0), silh=False)]}}
+                     "lignes": [_ligne(_e1, (-4.0, -7.5, 0.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e2, (-4.0, 7.5, 0.0), (1.0, 0.0, 0.0), silh=False)]}}
 _j = JournalCap()
 _ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
                              "drill_diameter_mm": 3.3, "designation": "M4x0.7",
@@ -1160,8 +1160,8 @@ _m = FakeModel()
 _vue = _mkvue(_m, "Vue en coupe A-A")
 _vue["obj"].SelectEntity = lambda e, a: False
 _geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
-                     "lignes": [_ligne(_e1, (-4.0, 0.0, -1.65), (1.0, 0.0, 0.0), silh=False),
-                                _ligne(_e2, (-4.0, 0.0, 1.65), (1.0, 0.0, 0.0), silh=False)]}}
+                     "lignes": [_ligne(_e1, (-4.0, -1.65, 0.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e2, (-4.0, 1.65, 0.0), (1.0, 0.0, 0.0), silh=False)]}}
 _j = JournalCap()
 _ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
                              "drill_diameter_mm": 3.3, "designation": "M4x0.7",
@@ -1190,5 +1190,47 @@ _vue = _mkvue(_m, "Vue de mise en plan2")
 assert dx._activate_view(_m, "Vue de mise en plan2") is True
 assert _m.current is _vue["obj"]
 print("S2 OK §178 activation de vue multi-enveloppes")
+
+# ---------------------------------------------------------------------------
+# T) §179 Terrain : diam=0.0 — foret HoleWzd lu 0,0 qui bloquait le
+# repli sketch ; offsets de diagnostic hors plan de vue.
+# ---------------------------------------------------------------------------
+_arbre_t = [{"type": "HoleWzd", "name": "TrouM4",
+             "params": {"Diameter_mm": 0.0, "HoleDepth_mm": 0.0,
+                        "ThreadCallout": "M4x0.7"},
+             "subfeatures": [
+                 {"type": "CosmeticThread", "name": "cos", "params": {},
+                  "subfeatures": []},
+                 {"type": "Sketch", "name": "esquisse", "params": {},
+                  "subfeatures": [], "sketch_dimensions": [
+                      {"name": "diam_taraudage", "system_value": 0.0033}]},
+             ]}]
+_faits_t = dx.faits_arbre(_arbre_t)
+assert _faits_t["threads"] and abs(_faits_t["threads"][0]["drill_diameter_mm"] - 3.3) <= 1e-9, _faits_t
+print("T1 OK §179 foret : Diameter 0,0 écarté, Ø3,3 relu dans le sketch")
+
+_m = FakeModel()
+_m.val_m = 0.004
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, -2.0, 0.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e2, (-4.0, 2.0, 0.0), (1.0, 0.0, 0.0), silh=False)]}}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
+                             "drill_diameter_mm": 0.0, "designation": "M4x0.7",
+                             "label": "M4x0.7", "interne": True, "axis": "X",
+                             "entities": ["cyl_0004"]}, _FACE6, [_vue], _geoms, _j)
+assert _ok, _j.lignes
+print("T2 OK §179 pose : foret 0,0 ignoré, nominal utilisé et relu")
+
+_vuet = {"obj": FakeView("VueT"), "nom": "VueT", "dir": (0.0, 0.0, -1.0), "rang": 0}
+_gt = {"cercles": [], "sommets": [],
+       "lignes": [_ligne(object(), (-4.0, -1.65, 0.0), (1.0, 0.0, 0.0), silh=False),
+                  _ligne(object(), (-4.0, 1.65, 0.0), (1.0, 0.0, 0.0), silh=False)]}
+_diag_t = []
+list(dx._cands_diametre({"axis": "X"}, _FACE6, [_vuet], {id(_vuet): _gt}, 3.3,
+                        "lineaire_radial", diag=_diag_t))
+assert any("offsets=[-1.65, 1.65]" in d for d in _diag_t), _diag_t
+print("T3 OK §179 diagnostic : offsets signés dans le plan de la vue")
 
 print("OK dimxpert164")
