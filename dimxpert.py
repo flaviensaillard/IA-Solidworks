@@ -1486,18 +1486,36 @@ def harvest(vue, model=None):
         (_dynamique(obj_brut), None, "dynamique/None"),
     ]
     par_type = {cle: [] for cle, _t in _TYPES_VUE}
+
+    def fusionner(res_lire):
+        for cle in par_type:
+            if res_lire.get(cle) and not par_type[cle]:
+                par_type[cle] = res_lire[cle]
+
     for cible, comp_arg, etiquette in plans:
         if cible is None:
             continue
-        res_lire = lire(cible, comp_arg, "GetVisibleEntities2", etiquette)
-        if any(res_lire.values()):
-            par_type = res_lire
+        fusionner(lire(cible, comp_arg, "GetVisibleEntities2", etiquette))
+        if all(par_type.values()):
             break
-        par_type = res_lire
-    if not any(par_type.values()):
-        alt2 = lire(obj_sel, comp_racine, "GetVisibleEntities", "legacy")
-        if any(alt2.values()):
-            par_type = alt2
+    if not all(par_type.values()):
+        # Terrain §175 : récolte partielle (silhouettes seules) selon
+        # l'état d'activation ; un redraw + une pause débloquent le HLR.
+        if model is not None:
+            try:
+                model.GraphicsRedraw2()
+            except Exception:
+                pass
+        time.sleep(1.0)
+        for cible, comp_arg, etiquette in plans[:3]:
+            if cible is None:
+                continue
+            fusionner(lire(cible, comp_arg, "GetVisibleEntities2",
+                           etiquette + " (2e passe)"))
+            if all(par_type.values()):
+                break
+    if not all(par_type.values()):
+        fusionner(lire(obj_sel, comp_racine, "GetVisibleEntities", "legacy"))
     brut = {cle: len(par_type.get(cle, [])) for cle, _t in _TYPES_VUE}
     cercles, lignes, sommets = [], [], []
     refs = []
@@ -1614,10 +1632,23 @@ def _clear_sel(model):
     _call(model, "ClearSelection2", True)
 
 
-def _select_ent(vue, ent, append):
+def _select_ent(vue, ent, append, model=None):
     if bool(_call(vue["obj"], "SelectEntity", ent, bool(append))):
         return True
-    if bool(_call(ent, "Select2", bool(append), None)):
+    # Patron officiel (exemples « Get Visible Components and Entities ») :
+    # SelectData.View = la vue, puis Select4 — indispensable pour les
+    # silhouettes, refusées par SelectEntity/`Select2(append, 0)` (§175).
+    seldata = _call(_val(model, "SelectionManager"), "CreateSelectData")
+    if seldata is not None:
+        try:
+            seldata.View = vue.get("obj")
+        except Exception:
+            pass
+    if bool(_call(ent, "Select4", bool(append), seldata)):
+        return True
+    if seldata is not None and bool(_call(ent, "Select4", bool(append), None)):
+        return True
+    if bool(_call(ent, "Select2", bool(append), seldata)):
         return True
     if bool(_call(ent, "Select2", bool(append), 0)):
         return True
@@ -1647,16 +1678,38 @@ def _set_dim_text(res, i, txt):
 def _dim_name(res):
     if res is None:
         return None
-    return _texte(_call(res, "GetNameForSelection"))
+    n = _texte(_call(res, "GetNameForSelection"))
+    if n:
+        return n
+    dyn = _dynamique(res)
+    if dyn is not None and dyn is not res:
+        return _texte(_call(dyn, "GetNameForSelection"))
+    return None
+
+
+def _dim_sources(vue):
+    """(noms, total) des cotes de la vue, par enveloppe (dynamique,
+    typée, cast IView). Terrain §175 : l'enveloppe typée rendait un
+    re-scan vide alors que 9 cotes étaient posées dans la vue."""
+    sources = []
+    vus = []
+    for cand in (_dynamique(vue.get("obj")), vue.get("obj"),
+                 _cast_typed(vue.get("obj"), "IView")):
+        if cand is None or any(cand is v for v in vus):
+            continue
+        vus.append(cand)
+        dims = _seq(_call(cand, "GetDisplayDimensions"))
+        noms = [n for n in (_dim_name(d) for d in dims) if n]
+        sources.append((noms, len(dims)))
+    return sources or [([], 0)]
 
 
 def _view_dim_names(vue):
-    noms = []
-    for d in _seq(_call(vue["obj"], "GetDisplayDimensions")):
-        n = _dim_name(d)
-        if n:
-            noms.append(n)
-    return noms
+    best = []
+    for noms, _total in _dim_sources(vue):
+        if len(noms) > len(best):
+            best = noms
+    return best
 
 
 def delete_dim(model, vue, res):
@@ -1673,7 +1726,7 @@ def delete_dim(model, vue, res):
     nom = _dim_name(res)
     ext = _val(model, "Extension")
     sm = _val(model, "SelectionManager")
-    avant = _view_dim_names(vue)
+    avant = _dim_sources(vue)
     _call(model, "ActivateView", vue.get("nom"))
     _clear_sel(model)
     seldata = _call(sm, "CreateSelectData")
@@ -1683,6 +1736,10 @@ def delete_dim(model, vue, res):
         except Exception:
             pass
     ann = _call(res, "GetAnnotation") if res is not None else None
+    if ann is None and res is not None:
+        dyn = _dynamique(res)
+        if dyn is not None and dyn is not res:
+            ann = _call(dyn, "GetAnnotation")
     choisi = False
     if ann is not None:
         r = _call(ann, "Select3", False, seldata)
@@ -1710,13 +1767,16 @@ def delete_dim(model, vue, res):
         r = _call(ext, "DeleteSelection2", 0)
         diag.append(f"DeleteSelection2(0) -> {r!r}")
     _clear_sel(model)
-    apres = _view_dim_names(vue)
+    apres = _dim_sources(vue)
     if nom:
-        ok = nom not in apres
+        ok = (any(nom in a_n and nom not in b_n
+                  for (a_n, _ta), (b_n, _tb) in zip(avant, apres))
+              or (any(nom in a_n for a_n, _ta in avant)
+                  and all(nom not in b_n for b_n, _tb in apres)))
     else:
-        ok = len(apres) < len(avant)
-    diag.append(f"re-scan : {len(avant)} cote(s) avant -> {len(apres)} après ; "
-                f"nom {nom!r} présent={nom in apres if nom else '?'}")
+        ok = any(tb < ta for (_na, ta), (_nb, tb) in zip(avant, apres))
+    diag.append(f"re-scan sources avant={[(len(a), t) for a, t in avant]} "
+                f"après={[(len(b), t) for b, t in apres]} ; nom {nom!r}")
     return (bool(ok), "; ".join(diag))
 
 def _linear_fn(model, vue, reps):
@@ -1733,7 +1793,7 @@ def create_dim(model, vue, ents, reps, mode):
     _call(model, "ActivateView", vue.get("nom"))
     _clear_sel(model)
     for i, ent in enumerate(ents):
-        if not _select_ent(vue, ent, i > 0):
+        if not _select_ent(vue, ent, i > 0, model):
             return (False, "sélection d'entité refusée dans la vue", None, None)
     pt = sheet_point_m(vue, reps[0]) if reps else None
     if pt is None:
@@ -1754,21 +1814,31 @@ def create_dim(model, vue, ents, reps, mode):
 
 
 def set_literal_verified(res, txt):
-    """Texte littéral direct, relu ; retry forcé seulement si muet."""
-    _set_dim_text(res, 0, txt)
-    if _dim_text(res, 0) == txt:
-        return True, "littéral direct vérifié"
+    """Texte littéral direct, relu ; retry forcé seulement si muet.
+    Cibles tentées : la cote elle-même, son Dimension2, l'annotation
+    spécifique — terrain §175 le SetText sur la cote seule restait muet."""
+    cibles = [res]
     dim = _call(res, "GetDimension2", 0)
-    for cible in (dim, res):
-        if cible is None:
-            continue
+    if dim is not None:
+        cibles.append(dim)
+    ann = _call(res, "GetAnnotation")
+    sa = _call(ann, "GetSpecificAnnotation") if ann is not None else None
+    if sa is not None:
+        cibles.append(sa)
+    for cible in cibles:
+        _set_dim_text(cible, 0, txt)
+        if _dim_text(res, 0).strip() == txt:
+            return True, "littéral direct vérifié"
+    for cible in cibles:
         try:
             setattr(cible, "DisplayAsLinear", False)
         except Exception:
             pass
-    _set_dim_text(res, 0, txt)
-    ok = _dim_text(res, 0) == txt
-    return ok, "littéral forcé et relu" if ok else f"littéral NON vérifié ({_dim_text(res, 0)!r})"
+    for cible in cibles:
+        _set_dim_text(cible, 0, txt)
+        if _dim_text(res, 0).strip() == txt:
+            return True, "littéral forcé et relu"
+    return False, f"littéral NON vérifié ({_dim_text(res, 0)!r})"
 
 
 def apply_text(res, spec, cand):
@@ -1870,7 +1940,7 @@ def _lignes_axiales(g, axe):
     return [L for L in g["lignes"] if L.get("dir") is not None and abs(_dot(L["dir"], axe)) > 0.998]
 
 
-def _cands_diametre(spec, face, vues, geoms, valeur, mode):
+def _cands_diametre(spec, face, vues, geoms, valeur, mode, diag=None):
     """Paliers de fiabilité décroissante, toutes vues confondues :
     1. cercle face-on -> vraie cote diamètre (AddDiameterDimension2) ;
     2. paire de génératrices axiales -> cotation linéaire + préfixe Ø
@@ -1890,6 +1960,11 @@ def _cands_diametre(spec, face, vues, geoms, valeur, mode):
         if not g:
             continue
         la = _lignes_axiales(g, axe)
+        if diag is not None:
+            rayons = sorted({round(_dist_pt_axe(L["point"], orig, axe), 2) for L in la})
+            cercles = sorted({round(2.0 * C["rayon"], 2) for C in g["cercles"]})
+            diag.append(f"{vue.get('nom')}: lignes axiales={len(la)} "
+                        f"rayons={rayons} cercles2R={cercles}")
         vdir = vue.get("dir")
         for i in range(len(la)):
             for j in range(i + 1, len(la)):
@@ -2120,6 +2195,8 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                 gen = L
                 break
         if gen is None:
+            journal.append(f"[dimxpert maison] chanfrein natif refusé : "
+                           f"aucune génératrice au demi-angle en « {vue.get('nom')} »")
             continue
         cible_r = rmin if spec.get("interne") else rmax
         lead = None
@@ -2139,8 +2216,10 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             continue
         _call(model, "ActivateView", vue.get("nom"))
         _clear_sel(model)
-        if not (_select_ent(vue, gen["ent"], False) and _select_ent(vue, lead["ent"], True)):
+        if not (_select_ent(vue, gen["ent"], False, model)
+                and _select_ent(vue, lead["ent"], True, model)):
             refus.append(f"{vue.get('nom')}[natif]: sélection génératrice+arête refusée")
+            journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
             continue
         if gen.get("ends"):
             pt_modele = tuple((gen["ends"][0][k] + gen["ends"][1][k]) / 2.0 for k in range(3))
@@ -2152,6 +2231,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         res = _call(model, "AddSpecificDimension", pt[0], pt[1], 0.0, 10, 0)
         if res is None:
             refus.append(f"{vue.get('nom')}[natif]: AddSpecificDimension a rendu None")
+            journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
             continue
         val = _dim_value(res)
         nums = _numbers_in_text(res)
@@ -2165,6 +2245,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         sup, det_sup = delete_dim(model, vue, res)
         refus.append(f"{vue.get('nom')}[natif]: valeur relue {val}, textes {nums} "
                      f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:160]}")
+        journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
         if not sup:
             journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
                            f"NON supprimable — {refus[-1]} — arrêt global.")
@@ -2181,6 +2262,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
     label = _label_of(spec)
     valeur = spec.get("value_mm")
     refus = []
+    _diag_c = []
     if kind == "chamfer":
         try:
             ok_nat, vue_nat, refus_nat = try_native_chamfer(model, spec, face, vues, geoms, journal, label)
@@ -2198,10 +2280,12 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             valeur = float(spec["drill_diameter_mm"])
         elif spec.get("nominal_mm"):
             valeur = float(spec["nominal_mm"])
-        cands = _cands_diametre(spec, face, vues, geoms, valeur, "lineaire_radial")
+        cands = _cands_diametre(spec, face, vues, geoms, valeur, "lineaire_radial",
+                                diag=_diag_c)
         attendu_defaut = float(valeur)
     elif kind == "diameter_profil" or (kind == "overall" and "Ø" in str(spec.get("label") or "")):
-        cands = _cands_diametre(spec, face, vues, geoms, valeur, "diametre")
+        cands = _cands_diametre(spec, face, vues, geoms, valeur, "diametre",
+                                diag=_diag_c)
         attendu_defaut = float(valeur)
     elif kind == "radius":
         cands = _cands_rayon(vues, geoms, valeur, bool(spec.get("interne")))
@@ -2252,6 +2336,9 @@ def pose_spec(model, spec, face, vues, geoms, journal):
         if refus:
             journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:6])})")
         return (True, vue)
+    if essais == 0 and _diag_c:
+        journal.append(f"[dimxpert maison] candidats {label} (aucun retenu) : "
+                       + " ; ".join(_diag_c)[:500])
     journal.append(f"[dimxpert maison] non posée : {label} — "
                    + (f"({'; '.join(refus[:8])})" if refus else "(aucune entité mesurée à la valeur)"))
     return (False, None)

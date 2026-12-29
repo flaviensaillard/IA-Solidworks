@@ -6248,3 +6248,36 @@ forum SOLIDWORKS, exemples publics) :
   `Select2/Select4(Append, SelectData|None)`.
 Tests P1-P5 (paliers, delete multi-voies, PoseAbort, silhouette),
 B/D adaptés en comportement. Suite 4/4 verte.
+
+### §176 — Terrain : 9/13 (tous les Ø en coupe) ; récolte principale partielle, littéral chanfrein et re-scan à corriger
+
+Journal post-§175 : posées en « Vue en coupe A-A » — 20, 5, Ø15,
+5, Ø10, 2, Ø4,4, 8, Ø6 (9/13). Les Ø passent par le palier paire
+de génératrices en linéaire + préfixe Ø relu. Restent : M4
+« aucune entité mesurée » (aucun candidat généré, diagnostic
+rayons ajouté) ; chanfrein natif muet puis repli embouchure dont
+le littéral « 0,8 × 45° » ne se pose pas (`littéral NON vérifié
+('')`) et dont la suppression échoue avec un re-scan à 0 cote —
+l'enveloppe typée de la vue ne rend pas les cotes via
+`GetDisplayDimensions` alors que 9 venaient d'être posées.
+Régression récolte vue principale : plan silhouettes-seules
+accepté comme complet (0 cercle, 6 lignes sur 12 silhouettes) et
+sélection de silhouette refusée dans la vue.
+
+Correctif §176 :
+- Récolte : fusion des résultats par type entre plans (le premier
+  non-vide ne termine plus la lecture) + 2e passe après
+  `GraphicsRedraw2` si un type manque encore.
+- Sélection : `SelectData` avec `View` réglée (patron officiel
+  des exemples « Get Visible Components and Entities ») puis
+  `Select4(append, data)` — voie des silhouettes.
+- Cotes de vue : lecture multi-enveloppes (dynamique, typée,
+  cast IView) pour les noms ET les totaux ; suppression prouvée
+  par nom retiré sur une source ou baisse du compteur total ;
+  annotation aussi relue via l'enveloppe dynamique.
+- Littéral : `SetText` tenté sur la cote, son `Dimension2` et
+  l'annotation spécifique, relecture après chaque cible.
+- Chanfrein natif : chaque refus journalisé au fil de l'eau.
+- Filetage/diamètres : si aucun candidat n'est généré, les rayons
+  axiaux et cercles relevés par vue sont journalisés.
+Tests Q1-Q5. Suite 4/4 verte.

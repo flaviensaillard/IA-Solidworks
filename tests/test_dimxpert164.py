@@ -999,4 +999,100 @@ assert abs(_g_silh["lignes"][0]["point"][0] + 4.0) <= 1e-9, _g_silh["lignes"][0]
 assert _g_silh["_silh_sans"] == 0, _g_silh
 print("P5 OK silhouette : génératrice relue via GetStartPoint/GetEndPoint")
 
+# ---------------------------------------------------------------------------
+# Q) §176 Terrain : Ø en coupe OK (9/13) mais récolte principale
+# partielle, silhouettes non sélectionnables, re-scan vide sur
+# enveloppe typée, littéral chanfrein muet, filetage sans candidat.
+# ---------------------------------------------------------------------------
+
+# Q1) Récolte : fusion par type entre plans (silhouettes du plan
+# comp=None + arêtes du plan composant), plus d'arrêt au 1er non-vide.
+class _VueMerge:
+    def GetName2(self):
+        return "VueMerge"
+
+    def GetVisibleComponents(self):
+        return ["COMP"]
+
+    def GetVisibleEntities2(self, comp, typ):
+        if comp is None and typ == 4:
+            return [_SilhEnt()]
+        if comp is not None and typ == 1:
+            return [_EntRecolte()]
+        return []
+
+    def GetVisibleEntities(self, comp, typ):
+        return []
+
+
+_g_merge = dx.harvest({"obj": _VueMerge(), "nom": "VueMerge"}, _ModeleRecolte())
+assert _g_merge["_brut"]["aretes"] == 1 and _g_merge["_brut"]["silhouettes"] == 1, _g_merge["_brut"]
+print("Q1 OK §176 récolte fusionnée par type entre plans")
+
+# Q2) Sélection silhouette : SelectEntity muet -> Select4 avec SelectData.View.
+_seldata_vu = {}
+
+
+class _EntSilhSel:
+    def Select4(self, append, data):
+        _seldata_vu["data"] = data
+        return data is not None
+
+
+_vue_sel = {"obj": types.SimpleNamespace(SelectEntity=lambda e, a: False)}
+_sm_sel = types.SimpleNamespace(
+    CreateSelectData=lambda: types.SimpleNamespace(View=None))
+_ok_sel = dx._select_ent(_vue_sel, _EntSilhSel(), False,
+                         types.SimpleNamespace(SelectionManager=_sm_sel))
+assert _ok_sel and _seldata_vu["data"].View is _vue_sel["obj"], _seldata_vu
+print("Q2 OK §176 sélection : Select4(append, SelectData.View=vue)")
+
+# Q3) delete_dim sans nom lisible : preuve par baisse du compteur total.
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_dim = FakeDim(0.0044, name="")
+_dim.model = _m
+_vue["obj"].dims.append(_dim)
+_ok_del, _det_del = dx.delete_dim(_m, _vue, _dim)
+assert _ok_del and _vue["obj"].dims == [], (_det_del, _vue["obj"].dims)
+assert "re-scan sources" in _det_del, _det_del
+print("Q3 OK §176 delete_dim : nom illisible -> baisse du compteur revérifiée")
+
+# Q4) Littéral : SetText muet sur la cote, actif sur son Dimension2.
+class _InnerLit:
+    def __init__(self, dim):
+        self.dim = dim
+
+    def SetText(self, i, t):
+        self.dim.textes[i] = t
+
+
+class _DimLit(FakeDim):
+    def SetText(self, i, t):
+        pass
+
+    def GetDimension2(self, i):
+        return _InnerLit(self)
+
+
+_ok_lit, _det_lit = dx.set_literal_verified(_DimLit(0.0044), "0,8 × 45°")
+assert _ok_lit, _det_lit
+print("Q4 OK §176 littéral : cible Dimension2 vérifiée et relue")
+
+# Q5) Filetage sans candidat : rayons axiaux journalisés (diagnostic).
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, 0.0, -7.5), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e2, (-4.0, 0.0, 7.5), (1.0, 0.0, 0.0), silh=False)]}}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
+                             "drill_diameter_mm": 3.3, "designation": "M4x0.7",
+                             "label": "M4x0.7", "interne": True, "axis": "X",
+                             "entities": ["cyl_0004"]}, _FACE6, [_vue], _geoms, _j)
+assert not _ok, _j.lignes
+assert any("candidats M4x0.7 (aucun retenu)" in l and "lignes axiales=2" in l
+           for l in _j.lignes), _j.lignes
+print("Q5 OK §176 diagnostic candidats : rayons axiaux au journal")
+
 print("OK dimxpert164")
