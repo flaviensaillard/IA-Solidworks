@@ -11,16 +11,34 @@ ONEFILE = True  -> dist\Alice.exe (fichier unique ; extraction dans
                     %TEMP%\_MEI a chaque lancement — sensible aux antivirus)
 """
 
-import os
+import os, re, subprocess
 
 ONEFILE = False
 
 SPECDIR = os.path.dirname(os.path.abspath(SPEC))
 
+# §130 : version embarquée dans l'exe, générée au build depuis le HEAD
+# git (« §129 » -> « V129 ») et lue au lancement par
+# cotation_pose._resout_version_alice() — le titre de la fenêtre
+# affiche alors le code RÉEL de l'exe, jamais une constante figée.
+_ALICE_VERSION = "V130"  # repli si git indisponible au build
+try:
+    _sujet = subprocess.run(
+        ["git", "-C", SPECDIR, "log", "-1", "--format=%s"],
+        capture_output=True, text=True, timeout=10).stdout
+    _m = re.search(r"§\s*(\d+)", _sujet or "")
+    if _m:
+        _ALICE_VERSION = f"V{int(_m.group(1))}"
+except Exception:
+    pass
+with open(os.path.join(SPECDIR, "alice_version.txt"), "w", encoding="utf-8") as _f:
+    _f.write(_ALICE_VERSION)
+
 _datas = [
     (os.path.join(SPECDIR, "regles_matiere_traitement.csv"), "."),
     (os.path.join(SPECDIR, "logo_application_round.png"), "."),
     (os.path.join(SPECDIR, "alice.ico"), "."),
+    (os.path.join(SPECDIR, "alice_version.txt"), "."),  # §130 : version du build
 ]
 _binaries = []
 _hidden = [

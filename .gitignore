@@ -6,3 +6,5 @@ plans_png/
 dist/
 build/
 __pycache__/
+# Version générée par alice.spec au build (§130)
+alice_version.txt

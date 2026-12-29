@@ -5203,3 +5203,13 @@ intact.
 **Correctif §129.** Plafonds par vue (`deadline=min(holder, now+8/10 s)`) et refus journalisés par vue + échec final explicite, sur la branche encombrements et la branche tronçons/thread_length (les deux boucles multi-vues restantes sans plafond). §128 (matcher segments feuille + filetage linéaire avant texte/relecture) reste à valider : c'est le test du prochain run.
 
 **Vérification.** Suite complète verte après §129 (aucun test à réaligner : les fakes ne mesurent pas les échéances).
+
+## §130 — Version réelle en titre (« V129 ») au lieu de « pose §122 » figé
+
+**Demande utilisateur.** « au sommet de alice au lieu de laisser 122, tu peux pas me mettre plutot la version ? genre V129 ? comme ça je sais directement si j'utilise bien ta dernière construction avec tout ce qui va avec à l'interieur, la je suis jamais sur de rien ».
+
+**Cause.** Le titre affichait la constante `_ALICE_POSE_VERSION = "§122"` (§119), jamais resynchronisée — alors que le code en était aux §§127-129. C'est ce qui a permis de tester/juger des runs §127 en croyant le §128.
+
+**Correctif.** Version résolue, plus jamais recopiée à la main : (1) exe gelé — `alice.spec` génère `alice_version.txt` depuis le HEAD git du build (« §129 » → « V129 ») et l'embarque en datas ; `cotation_pose._resout_version_alice()` le lit via `_MEIPASS` — c'est le code réel de l'exe, même après un `git pull` ultérieur ; (2) source — sujet du HEAD git du dépôt ; (3) repli « V130 ». Titre : « Alice SolidWorks Assistante — V129 ». La tête du journal de pose affiche la même version résolue (`[version Alice V129]`). `tests/test_version130.py` créé (parsing pur + garde-fous source/spec), `test_pose119` réaligné ; suite 47/47.
+
+**Validation attendue terrain.** Après MAJ/rebuild §130, le titre doit afficher « — V130 ». Si le titre affiche une version inférieure à la tête `git log --oneline -1`, l'exe lancé n'est pas le build du dernier pull.

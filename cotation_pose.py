@@ -30,11 +30,46 @@ import sys
 import time
 from pathlib import Path
 
-# §119 : version de la pose, affichée en titre (Alice) et en tête de
-# chaque journal de pose. Terrain journal-9 : trois runs §§117-118
-# ont en fait tourné l'ancien exe non reconstruit — le journal seul
-# (« [spike autodim] ») trahissait le code réellement exécuté.
-_ALICE_POSE_VERSION = "§122"
+# §119 affichait « pose §122 » en titre, codé en dur : figé dès le
+# §123, l'utilisateur ne savait jamais quelle construction tournait
+# réellement (runs §127 testés en croyant le §128). §130 : la version
+# est RÉSOLUE, jamais recopiée à la main —
+# - exe gelé : « alice_version.txt » embarqué par alice.spec au build
+#   (HEAD git du build, « §129 » -> « V129 ») : c'est le code RÉEL de
+#   l'exe, même si le dépôt a été pull ensuite ;
+# - source : sujet du HEAD git du dépôt ;
+# - repli : constante ci-dessous (à resynchroniser si les deux voies
+#   ci-dessus sont indisponibles).
+def _version_depuis_sujet(sujet):
+    """« §129 : ... » -> « V129 » ; None si aucun numéro de section."""
+    _m = re.search(r"§\s*(\d+)", sujet or "")
+    return f"V{int(_m.group(1))}" if _m else None
+
+
+def _resout_version_alice():
+    _mp = getattr(sys, "_MEIPASS", None)  # exe PyInstaller uniquement
+    if _mp:
+        try:
+            _v = Path(_mp, "alice_version.txt").read_text(encoding="utf-8").strip()
+            if _v:
+                return _v
+        except Exception:
+            pass
+    try:
+        import subprocess
+        _rac = str(Path(__file__).resolve().parent)
+        _r = subprocess.run(
+            ["git", "-C", _rac, "log", "-1", "--format=%s"],
+            capture_output=True, text=True, timeout=5)
+        _v = _version_depuis_sujet(_r.stdout or "")
+        if _v:
+            return _v
+    except Exception:
+        pass
+    return "V130"  # repli (§130)
+
+
+_ALICE_POSE_VERSION = _resout_version_alice()
 
 
 # ----------------------------------------------------------------------
@@ -6233,8 +6268,8 @@ def main(argv=None) -> int:
 
     # §67 : ligne flushée AVANT la connexion COM — si SolidWorks est
     # figé (dialogue resté ouvert), le streamé s'arrête juste après.
-    _print_sur(f"[pose] démarrage (Alice pose {_ALICE_POSE_VERSION}) — connexion à SolidWorks…", flush=True)
-    journal.append(f"[version pose {_ALICE_POSE_VERSION}] si ce journal montre [spike autodim §88], l'exe est ancien : reconstruire Alice.exe (git pull puis PyInstaller) avant de juger le résultat")
+    _print_sur(f"[pose] démarrage (Alice {_ALICE_POSE_VERSION}) — connexion à SolidWorks…", flush=True)
+    journal.append(f"[version Alice {_ALICE_POSE_VERSION}] si ce journal montre [spike autodim §88], l'exe est ancien : reconstruire Alice.exe (git pull puis PyInstaller) avant de juger le résultat")
     sw, err = _connecter()
     if sw is None:
         _print_sur(err, flush=True)
