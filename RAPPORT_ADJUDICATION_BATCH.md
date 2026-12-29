@@ -5594,3 +5594,32 @@ chanfrein retirée (jambe entités seule, prouvée terrain) ; récolte
 anti-collision d'`id` + diag des silhouettes perdues ; picking
 cosmétique multi-essais ; refus journalisés complets (8 au lieu de
 3). Tests C/H mis à jour/ajoutés.
+
+### §151 — Réponse au run « identique » : séquence littéral = copie §138 + méthode journalisée dans les refus
+
+Retour utilisateur après envoi §150 : « ça refait comme tout à
+l'heure… rien ne change ». Aucun journal V150 joint à ce retour —
+impossible de prouver depuis ici que le §150 a tourné (rebuild exe
+non vérifié côté terrain) ni que le radial a été tenté : les refus
+valeur/texte du journal ne loguaient PAS la méthode de création
+(`det` jeté), rendant un V150 réellement lancé indiscernable d'un
+V149 dans le résumé. Deux défauts corrigés §151, sur comparaison
+code-à-code avec la seule séquence filetage validée terrain
+(ancien moteur §§138-144, `_applique_texte_pose141`) :
+
+- **Ordre littéral/force inversé dans le nouveau moteur** : §148
+  forçait `DisplayAsLinear` AVANT `SetText(0)` (hypothèse tirée
+  d'une cote diamètre) ; l'ancien moteur posait le littéral
+  DIRECTEMENT en tête de branche (force seulement en repli
+  préfixe). §151 : littéral direct → vérifié par relecture
+  `GetText(0)` → force+retry seulement si muet. (Vérifié au
+  passage : `_force_lineaire138` ignore son argument `attendu_mm`
+  — la piste « 4,0 au lieu de 3,3 » pour M4 est un faux coupable.)
+- **Méthode de création dans chaque refus** valeur/texte
+  (`[type via AddVerticalDimension2 ; …]`) : un run « qui ne change
+  rien » doit désormais se lire ligne par ligne.
+
+Test C : assertion « littéral direct vérifié ». Suite complète
+verte. Terrain : titre V151 exigé (sinon exe non rebuild = aucun
+changement de code n'a tourné) + journal du run précédent (V150)
+bienvenu pour comparaison.

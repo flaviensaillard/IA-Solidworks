@@ -195,6 +195,7 @@ ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
 assert ok, journal
 assert m.created[0] in ("AddVerticalDimension2", "AddHorizontalDimension2"), m.created  # §150 : linéaire radial d'abord (littéral muet sur diamètre, run V149)
 assert m.dims[-1].textes.get(0) == "M4x0.7", m.dims[-1].textes
+assert any("littéral direct vérifié" in j for j in journal), journal  # §151 : séquence §138 (direct d'abord)
 print("C OK taraudage : foret coté, littéral vérifié : ", journal[-1][:90])
 
 # D) Longueur axiale : paire de stations (centres de cercles de profil).

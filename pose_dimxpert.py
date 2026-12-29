@@ -746,19 +746,33 @@ def _texte_dx(res, spec, type_dim, vue=None, jambe_litterale=False):  # §148 : 
         except Exception:
             return False
 
+    def lit_verifie151(texte, attendu_force):
+        # §151 : l'ancien moteur (validé terrain V138-V144) posait le
+        # littéral DIRECTEMENT (SetText(0) sans force préalable —
+        # _applique_texte_pose141, branche litteral en tête). Le
+        # nouveau moteur forçait DisplayAsLinear AVANT (§148, sur
+        # l'hypothèse « muet sans lui » tirée d'une cote DIAMÈTRE) :
+        # séquence inversée par rapport à la seule preuve terrain.
+        # §151 : direct d'abord (vérifié par relecture Gt(0)), force
+        # + retry seulement si le direct reste muet.
+        _tx151 = str(texte).replace(" ", "")
+        if _set_text_litteral138(res, texte) and _tx151 and _tx151 in gt(0).replace(" ", ""):
+            return (True, "littéral direct vérifié")
+        _force_lineaire138(res, vue, attendu_force)
+        if _set_text_litteral138(res, texte) and _tx151 and _tx151 in gt(0).replace(" ", ""):
+            return (True, "littéral vérifié après DisplayAsLinear")
+        return (False, f"texte littéral NON vérifié ({gt(0)!r})")
+
     kind = str(spec.get("kind") or "")
     if kind == "thread":
         des = str(spec.get("designation") or "").strip()
         if not des:
             return (False, "désignation absente")
-        _force_lineaire138(res, vue, spec.get("value_mm") or spec.get("nominal_mm"))  # §148 : DisplayAsLinear AVANT — sans lui, SetText(0) est muet sur une cote diamètre (run V146 : M6/M4 créés puis rejetés au texte)
-        ok_lit = _set_text_litteral138(res, des)  # appel littéral (hole callout DimXpert) : valeur masquée
+        ok, det_lit151 = lit_verifie151(des, spec.get("value_mm") or spec.get("nominal_mm"))  # §151 : direct d'abord (§138), force en retry
         t1 = gt(1)
         if "Ø" in t1 or "<MOD" in t1:
             st(1, "")
-        t0 = gt(0).replace(" ", "")
-        ok = bool(ok_lit) and des.replace(" ", "") in t0
-        return (ok, "texte littéral vérifié" if ok else f"texte littéral NON vérifié ({gt(0)!r})")
+        return (ok, det_lit151)
     if type_dim == "diametre":
         t1 = gt(1)
         if "Ø" in t1 or "<MOD-DIAM>" in t1:
@@ -778,11 +792,8 @@ def _texte_dx(res, spec, type_dim, vue=None, jambe_litterale=False):  # §148 : 
             # affiché est la jambe × angle du cône (littéral §138
             # éprouvé sur les filetages) — revendiqué seulement relu.
             txt149 = f"{_fmt_fr(jamb)} × {_fmt_fr(ang)}°"
-            _force_lineaire138(res, vue, spec.get("value_mm"))
-            ok_lit = _set_text_litteral138(res, txt149)
-            t0 = gt(0).replace(" ", "")
-            ok = bool(ok_lit) and txt149.replace(" ", "") in t0
-            return (ok, "texte littéral jambe×angle vérifié (cote Ø embouchure masquée)" if ok else f"texte littéral jambe NON vérifié ({gt(0)!r})")
+            ok, det_lit151 = lit_verifie151(txt149, spec.get("value_mm"))  # §151 : direct d'abord, force en retry
+            return (ok, f"texte littéral jambe×angle vérifié (cote Ø embouchure masquée ; {det_lit151})" if ok else f"texte littéral jambe NON vérifié ({gt(0)!r})")
         t1 = gt(1)
         if "Ø" in t1 or "<MOD-DIAM>" in t1:
             st(1, "")  # §149 : plus de Ø parasite sur une jambe
@@ -866,13 +877,13 @@ def _pose_spec_dx(model, spec, face, vues, geoms, journal, bbox_min=None, bbox_m
         if val is None or _attendu149 is None or abs(val - float(_attendu149)) > _TOL_LEC + 1e-9:  # §148 : epsilon flottant (3.35 vs 3.3 refusé à 5e-14 près, V146)
             _supprime_dimension(model, res)
             _clear(model)
-            refus.append(f"{vue.get('nom')}[{_type_c}]: valeur relue {val} != {_attendu149}")
+            refus.append(f"{vue.get('nom')}[{_type_c} via {det}]: valeur relue {val} != {_attendu149}")  # §151 : méthode journalisée (run V150 illisible sinon)
             continue
         ok_t, det_t = _texte_dx(res, spec, type_dim, vue, jambe_litterale=(_type_c == "chanfrein-emb"))  # §149
         if not ok_t:
             _supprime_dimension(model, res)
             _clear(model)
-            refus.append(f"{vue.get('nom')}[{_type_c}]: {det_t}")
+            refus.append(f"{vue.get('nom')}[{_type_c} via {det}]: {det_t}")  # §151
             continue
         vue["_rang_dx"] = int(vue.get("_rang_dx") or 0) + 1
         _clear(model)
