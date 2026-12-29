@@ -5558,3 +5558,39 @@ libellé grâce aux candidats d'embouchure) :
 - tests : E réécrit (jambe par cercles), G ajouté (repli embouchure,
   littéral « 0,8 × 45° » relu), assertions planner 79/81/arbre136/59
   basculées sur jambe×angle. Suite complète verte (58/58).
+
+### §150 — Run V149 : 9/12 posées ; filetages rejetés au texte (création diamètre), orphelin chanfrein natif, silhouette perdue
+
+Run V149 (journal-29, PNG-34) : 20, Ø15 (coupe, paire — Ø15 en coupe
+longitudinale, lisible et relu 15,00), chanfrein **0,8 × 45° en face
+par la jambe-cercles** (native refusée sur les 2 vues), R1, tronçons
+Ø10/Ø15/Ø6, Ø4.4, Ø10 = 9 posées, libellés propres, aucun fantôme
+« 7,2 »/« 8 ». Restants et causes prouvées :
+
+- **M4x0.7** : paires de coupe créées à 3,30 puis rejetées « texte
+  littéral NON vérifié ('') » ×3. Cause : le nouveau moteur créait en
+  `AddDiameterDimension2` (SetText(0) muet dessus — hypothèse §148
+  confirmée) alors que l'ancien moteur (§138, validé terrain) créait
+  les filetages en **linéaire radial** entre génératrices.
+- **M6x1.0** : face = silhouette seule (14,4 relu) + cercles de profil
+  (12,0 relu = 2× la largeur en création diamètre) ; refus de coupe
+  invisibles (journal tronqué à 3 refus). Même cause texte probable.
+- **Chanfrein** : pose face OK, MAIS un second « 0,8 × 45° » (leader,
+  en coupe) visible au PNG-34 alors que le journal n'en pose qu'un :
+  cote native refusée dont la suppression a échoué = orpheline
+  (patron §124). Native retirée du nouveau moteur (§150).
+- **Récolte** : face = 12 silhouettes brutes SW, 11 récoltées.
+  Dédup par `id()` d'enveloppes COM libérables entre types de la
+  boucle (réutilisation d'`id`) suspectée : références gardées en
+  vie + compteur « silhouettes sans courbe ni extrémités » au diag.
+- **Longueur filetage 3** : picking exact EDGE seul — 2e picking
+  refusé en duo@0, mono@0,5 relu 3,3 (mauvais voisin). Picking
+  multi-essais EDGE→VERTEX→décalages ±0,8 mm (§150, famille
+  `_selectionne` §83 éprouvée).
+
+Correctifs §150 : filetages créés en **linéaire radial ⟂ axe
+d'abord** (`_dirs_feuille_dx`), diamètre en repli seulement ; native
+chanfrein retirée (jambe entités seule, prouvée terrain) ; récolte
+anti-collision d'`id` + diag des silhouettes perdues ; picking
+cosmétique multi-essais ; refus journalisés complets (8 au lieu de
+3). Tests C/H mis à jour/ajoutés.

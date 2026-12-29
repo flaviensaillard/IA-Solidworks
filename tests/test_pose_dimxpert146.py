@@ -153,6 +153,13 @@ assert len(g["cercles"]) == 1 and abs(g["cercles"][0]["rayon"] - 3.0) < 0.01, g
 assert abs(g["cercles"][0]["centre"][0] + 8.0) < 0.01, g["cercles"][0]
 print("A OK récolte modèle : ", g["cercles"][0]["centre"], "r=", g["cercles"][0]["rayon"])
 
+# H) §150 : silhouette sans courbe ni extrémités = comptée au diag, jamais perdue en silence (run V149 : 12 brutes, 11 récoltées)
+ent_silh_h = FakeEntDX(None)
+vue_h = _vue_dx(m, "Vue test H", {4: [ent_silh_h]})
+g_h = dx._recolte_vue(m, vue_h)
+assert g_h.get("_silh_sans") == 1 and len(g_h["lignes"]) == 0, g_h
+print("H OK silhouette perdue comptée (§150) : ", g_h["_brut"])
+
 # B) Diamètre en profil : paire de silhouettes sélectionnées par
 #    SelectEntity puis AddDiameterDimension2 (séquence DimXpert).
 m = FakeModelDX()
@@ -186,6 +193,7 @@ face = {"origin_mm": [0.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0], "diameter_mm": 3
 journal = []
 ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
 assert ok, journal
+assert m.created[0] in ("AddVerticalDimension2", "AddHorizontalDimension2"), m.created  # §150 : linéaire radial d'abord (littéral muet sur diamètre, run V149)
 assert m.dims[-1].textes.get(0) == "M4x0.7", m.dims[-1].textes
 print("C OK taraudage : foret coté, littéral vérifié : ", journal[-1][:90])
 
