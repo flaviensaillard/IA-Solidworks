@@ -97,9 +97,20 @@ class _CalloutSensitiveExtension:
         return True
 
 
+class _FakeSelectionManager:
+    def GetSelectedObjectCount2(self, _index: int) -> int:
+        return 1
+
+
 class _FakeModel:
     def __init__(self) -> None:
         self.Extension = _FakeExtension()
+        self.SelectionManager = _FakeSelectionManager()
+        self.activated_sheets: list[str] = []
+
+    def ActivateSheet(self, name: str) -> bool:
+        self.activated_sheets.append(name)
+        return True
 
     def ClearSelection2(self, _all: bool) -> None:
         return None
@@ -157,6 +168,7 @@ class FakeComOrchestrationTests(unittest.TestCase):
         self.assertEqual(len(drawing.calls), 1)
         self.assertEqual(drawing.calls[0], (0, 1, 1, 1, 1))
         self.assertEqual(session.dynamic_calls, [model])
+        self.assertEqual(model.activated_sheets, ["Feuille 1"])
         self.assertEqual(reports[0]["status"], "success")
 
     def test_drawing_selection_retries_none_after_callout_conversion_error(self) -> None:

@@ -33,7 +33,7 @@ from solidworks_probe import (
     extract_probe,
 )
 
-APP_VERSION = "0.1.2"
+APP_VERSION = "0.1.3"
 TARGET_SOLIDWORKS = "2023 SP5.0"
 _MAX_ANNOTATIONS = 10_000
 _MAX_VIEWS = 1_000
@@ -746,9 +746,29 @@ def _drawing_views(session: SolidWorksSession, model: Any) -> list[dict[str, Any
     return views
 
 
+def _selection_count(model: Any) -> int | None:
+    """Return the current selection count when the API exposes it."""
+    manager = _call(model, "SelectionManager")
+    if manager is None:
+        return None
+    count, error = _try_call(manager, "GetSelectedObjectCount2", -1)
+    if error:
+        count, _error = _try_call(manager, "GetSelectedObjectCount")
+    return _integer(count)
+
+
 def _select_drawing_view(session: SolidWorksSession, model: Any, view_info: dict[str, Any]) -> None:
     drawing = session.typed(model, "IDrawingDoc")
     name = view_info["name"]
+    sheet = view_info.get("sheet")
+    activate_sheet = getattr(drawing, "ActivateSheet", None)
+    if callable(activate_sheet) and sheet:
+        sheet_activated, sheet_error = _try_call(drawing, "ActivateSheet", sheet)
+        if sheet_error or not _bool_result(sheet_activated):
+            raise SolidWorksAutoError(
+                f"Impossible d’activer la feuille '{sheet}' pour la vue '{name}' : "
+                f"{sheet_error or 'retour False/None'}."
+            )
     activated, error = _try_call(drawing, "ActivateView", name)
     if error or activated is False or activated is None:
         raise SolidWorksAutoError(f"Impossible d’activer la vue '{name}' : {error or 'retour False/None'}.")
@@ -812,6 +832,7 @@ def _apply_drawing(
         progress(f"Vue {index}/{len(views)} : {name}", 10 + int(65 * index / len(views)))
         try:
             _select_drawing_view(session, model, view_info)
+            selection_count = _selection_count(model)
             autodimension_args = (
                 entities_mode,
                 scheme_value,
@@ -831,9 +852,15 @@ def _apply_drawing(
                 raise SolidWorksAutoError(f"Statut AutoDimension illisible sur '{name}'.")
             if status_code != success:
                 status_label = "option invalide" if status_code == 1 else "statut SolidWorks"
+                selection_detail = (
+                    f" ; feuille={view_info.get('sheet')}"
+                    f" ; nombre d’éléments sélectionnés={selection_count}"
+                    if selection_count is not None
+                    else f" ; feuille={view_info.get('sheet')}"
+                )
                 raise SolidWorksAutoError(
                     f"AutoDimension a retourné le statut {status_code} ({status_label}) sur '{name}' "
-                    f"avec les arguments {autodimension_args} ; "
+                    f"avec les arguments {autodimension_args}{selection_detail} ; "
                     "la copie partielle n’est pas enregistrée."
                 )
             if not _rebuild(model):
