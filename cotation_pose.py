@@ -4659,14 +4659,18 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # §63 : toutes les vues de profil candidates
                 # (terrain test2 : l'encombrement 15 Z échouait en
                 # vue de face alors que la coupe passait).
+                _ok_ov = False
                 for _i_ov, _vue_ov in enumerate(_vues_ov):
                     _vars_ov = variantes if _i_ov == 0 else variantes[:11]
                     _ok_ov, _det_ov = pose(
                         cote, _vue_ov, _vars_ov[0], variantes=_vars_ov,
                         texte_all=cote.get("texte_all"),  # §79 : « Ø15 » tournage
-                        journaliser=(_i_ov == len(_vues_ov) - 1))
+                        journaliser=False,  # §129 : refus par vue journalisés ([essai §126]), échec final ci-dessous
+                        deadline=min(_dl_holder84[0] or float("inf"), time.monotonic() + 10.0))  # §129 : plafond par vue (la coupe ne doit pas hériter d'un budget brûlé en face)
                     if _ok_ov:
                         break
+                if not _ok_ov:
+                    echec(cote, "encombrement refusé dans toutes les vues candidates (§129)")
 
             elif kind in ("diameter", "diameter_profil"):
                 # Ø classique sur cercle (vue de face) ; à défaut, Ø en
@@ -5345,9 +5349,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         vertex_dabord=True,
                         methode_forcee=_methode_depuis_mesure(vue, mdir),
                         texte_prefix=_pre_txt81, texte_suffix=_suf_txt81,
-                        journaliser=(_i_v == len(cands) - 1))
+                        journaliser=False,  # §129 : [essai §126] par vue + échec final ci-dessous
+                        deadline=min(_dl_holder84[0] or float("inf"), time.monotonic() + 8.0))  # §129 : plafond par vue (journal-16 : coupe affamée « budget §85 » après 9,6 s en face)
                     if ok_v:
                         break
+                if not ok_v and kind != "thread_length":
+                    echec(cote, "refusée dans toutes les vues candidates (§129)")
                 if not ok_v and kind == "thread_length":
                     # §112 (terrain test2) : SW refuse la linéaire entre
                     # les deux points d'une même génératrice (toutes

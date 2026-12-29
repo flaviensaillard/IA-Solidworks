@@ -5195,3 +5195,11 @@ intact.
 **Vérification.** 46/46 suites vertes : `test_pose128` nouveau (garde-fous source), `test_pose85` aligné (le matcher segments prend le cas tessellation — même entité, meilleur chemin). Dossier consigné intact.
 
 **Reste assumé** : à valider terrain que (a) les Ø extérieurs se posent enfin en face via les silhouettes, (b) le rendu du texte M6 perd son Ø (relecture journalisée sinon), (c) thread_length lit 3,00. Le doublon 5,00 RD4/RD6 et la chaîne axiale style référence restent des chantiers suivants.
+
+## §129 — Budgets par vue sur encombrements/tronçons (la coupe ne doit pas hériter d'un budget brûlé)
+
+**Contexte (run journal-16 = exe §127, pas §128).** L'utilisateur a testé le §127 : tronçons intérieurs bien retirés (§127 ✓), M4 en un seul Ø ✓, mais les Ø extérieurs échouent toujours en face (« plus proche à 5,0–12,9 mm » — le matcher segments du §128 n'était pas dans cet exe) et la longueur filetée meurt en coupe par « budget §85 » (9,6 s brûlées en face avant elle). Deuxième enseignement : à chaque fois, l'exe testé a un § de retard sur les commits (rebuild pendant que le run précédent tourne) — les correctifs doivent être validés sur l'exe du §129.
+
+**Correctif §129.** Plafonds par vue (`deadline=min(holder, now+8/10 s)`) et refus journalisés par vue + échec final explicite, sur la branche encombrements et la branche tronçons/thread_length (les deux boucles multi-vues restantes sans plafond). §128 (matcher segments feuille + filetage linéaire avant texte/relecture) reste à valider : c'est le test du prochain run.
+
+**Vérification.** Suite complète verte après §129 (aucun test à réaligner : les fakes ne mesurent pas les échéances).
