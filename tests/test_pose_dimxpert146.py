@@ -1,0 +1,209 @@
+# -*- coding: utf-8 -*-
+"""§146 : moteur « façon DimXpert » — séquence COM rejouée sur fakes durs :
+récolte GetVisibleEntities2 (params modèle m->mm), schéma par fonction,
+sélection IView.SelectEntity des entités modèle, création par type
+(AddDiameterDimension2), texte vérifié. Aucun picking par coordonnées
+hors la longueur cosmétique (non testée ici : pas d'équivalent fake
+SelectByID2 fiable)."""
+import sys
+import types
+
+sys.path.insert(0, ".")
+import pose_dimxpert as dx
+
+
+class FakeDimDX:
+    Type2 = 1
+
+    def __init__(self, v_m):
+        self._v = v_m
+        self.textes = {}
+
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=self._v)
+
+    def GetText(self, i):
+        return self.textes.get(i, "")
+
+    def SetText(self, i, t):
+        self.textes[i] = t
+
+
+class FakeVertDX:
+    def __init__(self, pt_m):
+        self._pt = pt_m
+
+    def GetPoint(self):
+        return list(self._pt)
+
+
+class FakeEntDX:
+    def __init__(self, curve=None, ends_m=None):
+        self._curve = curve
+        self._ends = ends_m
+
+    def GetCurve(self):
+        return self._curve
+
+    def GetStartVertex(self):
+        return FakeVertDX(self._ends[0]) if self._ends else None
+
+    def GetEndVertex(self):
+        return FakeVertDX(self._ends[1]) if self._ends else None
+
+
+class _SMDX:
+    def __init__(self, parent):
+        self.parent = parent
+
+    def GetSelectedObjectCount2(self, m=-1):
+        return self.parent.nb
+
+    def CreateSelectData(self):
+        return types.SimpleNamespace(View=None)
+
+
+class FakeViewDX:
+    def __init__(self, nom, par_type):
+        self.nom = nom
+        self.par_type = par_type
+        self.sel = []
+        self.model = None
+
+    def GetName2(self):
+        return self.nom
+
+    def GetVisibleComponents(self):
+        return [object()]
+
+    def GetVisibleEntities2(self, comp, typ):
+        return list(self.par_type.get(typ, []))
+
+    def SelectEntity(self, ent, append):
+        self.sel.append((ent, append))
+        if self.model is not None:
+            self.model.nb += 1
+        return True
+
+
+class FakeModelDX:
+    def __init__(self):
+        self.nb = 0
+        self.created = []
+        self.val_m = 0.0
+        self.dims = []
+        self.SelectionManager = _SMDX(self)
+        self.Extension = types.SimpleNamespace(SelectByID2=lambda *a: False)
+
+    def ClearSelection2(self, a=True):
+        self.nb = 0
+
+    def ActivateView(self, nom):
+        pass
+
+    def _mk(self, nom):
+        self.created.append(nom)
+        d = FakeDimDX(self.val_m)
+        self.dims.append(d)
+        return d
+
+    def AddDiameterDimension2(self, x, y, z):
+        return self._mk("AddDiameterDimension2")
+
+    def AddRadialDimension2(self, x, y, z):
+        return self._mk("AddRadialDimension2")
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return self._mk("AddHorizontalDimension2")
+
+    def AddVerticalDimension2(self, x, y, z):
+        return self._mk("AddVerticalDimension2")
+
+    def AddDimension2(self, x, y, z):
+        return self._mk("AddDimension2")
+
+
+def _vue_dx(model, nom, par_type, dir_modele=(0.0, 1.0, 0.0)):
+    vo = FakeViewDX(nom, par_type)
+    vo.model = model
+    return {"nom": nom, "objet": vo,
+            "mtv": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.1, 0.0, 1.0],
+            "mtv_directe": True, "dir": dir_modele,
+            "outline_mm": (0.0, 0.0, 400.0, 300.0), "pos_mm": (200.0, 150.0),
+            "_rang_dx": 0}
+
+
+def _ligne(point_mm, dir_m, silh=True):
+    ent = FakeEntDX(types.SimpleNamespace(
+        IsLine=True, IsCircle=False,
+        LineParams=[point_mm[0] / 1000.0, point_mm[1] / 1000.0, point_mm[2] / 1000.0,
+                    dir_m[0], dir_m[1], dir_m[2]]))
+    return {"ent": ent, "point": tuple(point_mm), "dir": tuple(dir_m),
+            "ends": None, "silh": silh}
+
+
+# A) Récolte : params de courbe en mètres -> entités modèle en mm.
+m = FakeModelDX()
+ent_cercle = FakeEntDX(types.SimpleNamespace(
+    IsCircle=True, IsLine=False,
+    CircleParams=[-0.008, 0.0, 0.0, -1.0, 0.0, 0.0, 0.003]))
+vue = _vue_dx(m, "Vue de mise en plan2", {1: [ent_cercle], 2: [], 4: []})
+g = dx._recolte_vue(m, vue)
+assert len(g["cercles"]) == 1 and abs(g["cercles"][0]["rayon"] - 3.0) < 0.01, g
+assert abs(g["cercles"][0]["centre"][0] + 8.0) < 0.01, g["cercles"][0]
+print("A OK récolte modèle : ", g["cercles"][0]["centre"], "r=", g["cercles"][0]["rayon"])
+
+# B) Diamètre en profil : paire de silhouettes sélectionnées par
+#    SelectEntity puis AddDiameterDimension2 (séquence DimXpert).
+m = FakeModelDX()
+m.val_m = 0.006
+L1 = _ligne((-4.0, 0.0, -3.0), (1.0, 0.0, 0.0))
+L2 = _ligne((-4.0, 0.0, 3.0), (1.0, 0.0, 0.0))
+vue = _vue_dx(m, "Vue de mise en plan2", {})
+geoms = {id(vue): {"cercles": [], "lignes": [L1, L2], "sommets": []}}
+spec = {"kind": "diameter_profil", "value_mm": 6.0, "axis": "X", "label": "Ø6", "entities": []}
+face = {"origin_mm": [0.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0], "diameter_mm": 6.0}
+journal = []
+ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
+assert ok and vue_ok is vue, journal
+assert m.created == ["AddDiameterDimension2"], m.created
+assert vue["objet"].sel == [(L1["ent"], False), (L2["ent"], True)], vue["objet"].sel
+assert m.dims[-1].textes.get(1) == "Ø", m.dims[-1].textes
+assert any("[posée] Ø6" in j for j in journal), journal
+print("B OK paire silhouettes -> SelectEntity x2 -> AddDiameter : ", journal[-1][:90])
+
+# C) Taraudage interne : cote sur les génératrices du foret (Ø3,3),
+#    texte littéral de la désignation (hole callout DimXpert).
+m = FakeModelDX()
+m.val_m = 0.0033
+L3 = _ligne((-16.0, -1.65, 0.0), (1.0, 0.0, 0.0))
+L4 = _ligne((-16.0, 1.65, 0.0), (1.0, 0.0, 0.0))
+vue = _vue_dx(m, "Vue en coupe A-A", {})
+geoms = {id(vue): {"cercles": [], "lignes": [L3, L4], "sommets": []}}
+spec = {"kind": "thread", "value_mm": 3.3, "nominal_mm": 4.0, "drill_diameter_mm": 3.3,
+        "designation": "M4x0.7", "label": "M4x0.7", "interne": True, "axis": "X", "entities": []}
+face = {"origin_mm": [0.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0], "diameter_mm": 3.3}
+journal = []
+ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
+assert ok, journal
+assert m.dims[-1].textes.get(0) == "M4x0.7", m.dims[-1].textes
+print("C OK taraudage : foret coté, littéral vérifié : ", journal[-1][:90])
+
+# D) Longueur axiale : paire de stations (centres de cercles de profil).
+m = FakeModelDX()
+m.val_m = 0.002
+e1, e2 = FakeEntDX(), FakeEntDX()
+vue = _vue_dx(m, "Vue de mise en plan2", {})
+geoms = {id(vue): {"cercles": [
+    {"ent": e1, "centre": (-8.0, 0.0, 0.0), "axe": (-1.0, 0.0, 0.0), "rayon": 3.0, "silh": False},
+    {"ent": e2, "centre": (-10.0, 0.0, 0.0), "axe": (-1.0, 0.0, 0.0), "rayon": 5.0, "silh": False}],
+    "lignes": [], "sommets": []}}
+spec = {"kind": "turned_segment", "value_mm": 2.0, "axis": "X",
+        "label": "Tronçon Ø6 L2", "entities": []}
+journal = []
+ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
+assert ok, journal
+assert m.created[0] == "AddHorizontalDimension2", m.created
+print("D OK segment axial par stations : ", journal[-1][:90])
+
+print("OK dimxpert146")

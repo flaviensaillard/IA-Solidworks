@@ -25,7 +25,7 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-extract", "--alice-export-png"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-cotation-pose", "--alice-cotation-pose-dx", "--alice-cotation-extract", "--alice-export-png"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
@@ -38,6 +38,10 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-ext
         from cotation_pose import main as _pose_main
 
         raise SystemExit(_pose_main(sys.argv[2:]))
+    if sys.argv[1] == "--alice-cotation-pose-dx":  # §146 : moteur dimxpert maison (Cotation 1)
+        from pose_dimxpert import main as _dx_main
+
+        raise SystemExit(_dx_main(sys.argv[2:]))
     if sys.argv[1] == "--alice-export-png":
         from export_png import main as _png_main
 
@@ -792,11 +796,18 @@ class AliceApp(ctk.CTk):
                     )
                     # Phase 2 : pose des cotes dans SolidWorks + enregistrement copie
                     self._set_status(f"{prefix}Pose des cotes dans SolidWorks : {drawing.name}…")
-                    _pose_cmd = (
-                        [py_exe, "--alice-cotation-pose"]
-                        if getattr(sys, "frozen", False)
-                        else [py_exe, str(APP_DIR / "cotation_pose.py")]
-                    )
+                    if mode_cotation == 1:  # §146 : Cotation 1 = moteur dimxpert maison (reconstruction complète, workflow DimXpert)
+                        _pose_cmd = (
+                            [py_exe, "--alice-cotation-pose-dx"]
+                            if getattr(sys, "frozen", False)
+                            else [py_exe, str(APP_DIR / "pose_dimxpert.py")]
+                        )
+                    else:
+                        _pose_cmd = (
+                            [py_exe, "--alice-cotation-pose"]
+                            if getattr(sys, "frozen", False)
+                            else [py_exe, str(APP_DIR / "cotation_pose.py")]
+                        )
                     # §65 : journal de pose STREAMÉ dans le statut (avant :
                     # capture muette jusqu'à la fin — un dialogue d'appel
                     # de perçage resté ouvert derrière Alice donnait

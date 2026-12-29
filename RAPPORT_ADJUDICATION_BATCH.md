@@ -5441,3 +5441,37 @@ succès).
 Tests L/M/N livrés ; suite 57/57. Run terrain attendu (V145) : ni « 8 » ni
 « 7,2 » ; M6 en face par le moteur entités ; « 3 » en cote réelle relue
 3,00 — le journal tranche.
+
+
+## §146 — Reconstruction complète du moteur de pose sur le workflow DimXpert (ordre utilisateur après V145 non testé : « repartir entièrement de 0, se calquer exactement sur la manière de fonctionner de DimXpert »)
+
+Le run V145 n'a pas été lancé : l'utilisateur a exigé l'arrêt du moteur
+§§127-145 et une reconstruction de zéro copiant DimXpert. Recherche
+(documentation Dassault) : DimXpert dimensionne par FONCTION (schéma de
+DimXpertFeatures), en sélectionnant les entités MODÈLE dans la vue
+(`IView::SelectEntity`, voie documentée pour coter des entités du modèle
+dans une vue), création par type de fonction. Aucun picking par
+coordonnées, aucune cote laissée sans contrôle.
+
+Nouveau module `pose_dimxpert.py` (Cotation 1 uniquement ; Cotations 2/3
+inchangées) : schéma regroupé par fonction depuis le plan ; récolte par
+vue des entités modèle visibles (GetVisibleComponents +
+GetVisibleEntities2 types 1/2/4, params de courbe en mm, journalisée
+`[diag entités dimxpert]`) ; candidats par type (paire de génératrices
+// axe, cercle vrai, silhouette seule, cercle de profil pour les
+diamètres ; stations pour les longueurs axiales ; sommets pour
+l'embouchure de chanfrein) ; sélection SelectEntity puis replis typés
+(ISilhouetteEdge Select2 documenté) journalisés ; création
+AddDiameter/ Radial/H-V/AddDimension2 avec garde angulaire Type2=3,
+relecture ±0,05 et suppression vérifiée (§145) ; texte par parties
+vérifié (littéral taraudage sur le foret = hole callout, Ø, angle,
+R sans Ø). Longueur cosmétique : double picking d'arête aux stations
+exactes du modèle au rayon cosmétique représenté (aucune entité réelle
+à la fin filetée), aucune note de repli. Profondeur interne toujours
+non dimensionnée (ordre §145). Plomberie COM bas niveau importée de
+cotation_pose (connexion, matrices, suppression vérifiée) — pas le moteur.
+
+Tests A-D (récolte m->mm, paire silhouettes -> SelectEntity x2 ->
+AddDiameter, taraudage foret+littéral, segment axial par stations) ;
+suite complète verte. Câblage alice_app (mode Cotation 1 -> pose_dimxpert,
+dev + exe gelé `--alice-cotation-pose-dx`) et alice.spec.

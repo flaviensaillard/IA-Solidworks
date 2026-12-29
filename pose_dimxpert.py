@@ -1,0 +1,1052 @@
+# -*- coding: utf-8 -*-
+"""Moteur de pose « façon DimXpert » (§146 — reconstruction complète du
+moteur de pose, demandée par l'utilisateur (« repartir entièrement de 0,
+se calquer exactement sur la manière de fonctionner de DimXpert ») après
+les échecs répétés des moteurs §§127-145).
+
+Workflow reproduit de DimXpert (documentation Dassault, API swdimxpert
+et aide « DimXpert ») :
+
+1. SCHÉMA PAR FONCTION — les cotes du plan sont regroupées par fonction
+   du modèle (boss fileté, trou taraudé, chanfrein, congé, tronçons
+   tournés), l'équivalent des DimXpertFeatures d'un schéma. On
+   dimensionne une fonction à la fois, complètement.
+2. ENTITÉS MODÈLE DES VUES — pour chaque vue, les arêtes/silhouettes/
+   sommets MODÈLE visibles sont récoltés (IView.GetVisibleComponents +
+   GetVisibleEntities2) et mesurés en espace modèle (params de courbe).
+   Aucun point inventé : les candidats sont ces entités réelles, comme
+   DimXpert qui sélectionne l'entité modèle dans la vue.
+3. SÉLECTION DOCUMENTÉE — IView.SelectEntity(entité modèle, append)
+   (la voie officielle pour dimensionner des entités du modèle dans une
+   vue), création par type de fonction (AddDiameterDimension2 pour un
+   alésage/boss, AddRadialDimension2 pour un congé, linéaire H/V pour
+   les longueurs), texte porté par les parties de la DisplayDimension
+   (appel de trou taraudé = désignation littérale sur les génératrices
+   du foret, comme le hole callout DimXpert).
+
+Écarts assumés, tracés au journal :
+- plomberie COM bas niveau importée de cotation_pose (connexion,
+  matrices de vues, suppression vérifiée §145) — l'infrastructure, pas
+  le moteur ;
+- repli de sélection typé (ISilhouetteEdge.Select2, documenté pour les
+  silhouettes) quand SelectEntity reste muet (constat terrain §143) ;
+- longueur de filetage COSMÉTIQUE : aucune entité réelle à son
+  extrémité — double picking d'arête aux stations exactes du modèle
+  (DimXpert dimensionne la profondeur d'un trou sur l'arête réelle du
+  foret ; ici l'extrémité filetée n'existe qu'en trait dessiné) ;
+- profondeur axiale des taraudages internes NON dimensionnée
+  (demande utilisateur §145 : le « 8 ») ;
+- jamais de cote laissée sans relecture conforme (±0,05 mm) ni texte
+  vérifié : suppression vérifiée par nom (§145), on passe au candidat
+  suivant. Aucune note de repli : cote réelle ou [non posée].
+"""
+import json
+import math
+import re
+import sys
+import time
+from pathlib import Path
+
+from cotation_pose import (
+    _ALICE_POSE_VERSION, _callout_vide, _cast, _clear, _com_get, _connecter,
+    _document_ouvert, _dot, _items, _late, _nb_selectionnes,
+    _notes_objets_vue83, _pause, _print_sur, _supprime_annotation,
+    _supprime_dimension, _unitaire, _valeurs, _vues_plan, vers_feuille,
+)
+
+_TOL = 0.06       # appariement entité <-> valeur du schéma (mm)
+_TOL_LEC = 0.05   # relecture de la cote créée (mm)
+
+
+class _JournalDX(list):
+    """Journal imprimé au fil de l'eau (flush), comme l'ancien moteur."""
+
+    def append(self, item):
+        super().append(item)
+        try:
+            _print_sur([item])
+        except Exception:
+            pass
+        try:
+            sys.stdout.flush()
+        except Exception:
+            pass
+
+
+# --------------------------------------------------------------------------
+# Petites géométries (mm, espace modèle)
+# --------------------------------------------------------------------------
+
+def _sub(a, b):
+    return tuple(a[k] - b[k] for k in range(3))
+
+
+def _add(a, b):
+    return tuple(a[k] + b[k] for k in range(3))
+
+
+def _mul(a, s):
+    return tuple(float(x) * s for x in a)
+
+
+def _mm3(vals):
+    return (float(vals[0]) * 1000.0, float(vals[1]) * 1000.0, float(vals[2]) * 1000.0)
+
+
+def _est_coupe(vue):
+    nom = str((vue or {}).get("nom") or "").lower()
+    return "coupe" in nom or "section" in nom
+
+
+def _active_dx(model, vue):
+    try:
+        _late(model).ActivateView(str((vue or {}).get("nom") or ""))
+    except Exception:
+        pass
+    _pause(0.25)
+
+
+def _sauve(model):
+    try:
+        _late(model).Save()
+    except Exception:
+        pass
+
+
+def _fmt_fr(v):
+    return ("%g" % float(v)).replace(".", ",")
+
+
+# --------------------------------------------------------------------------
+# Récolte des entités modèle d'une vue (étape DimXpert « vues »)
+# --------------------------------------------------------------------------
+
+def _courbe_dx(ent, silh):
+    cr, _ = _com_get(ent, "GetCurve")
+    if cr is None and silh:
+        s = _cast(ent, "ISilhouetteEdge")
+        if s is not None:
+            cr, _ = _com_get(s, "GetCurve")
+    return cr
+
+
+def _ends_dx(ent):
+    """Extrémités modèle (mm) d'une arête réelle via ses sommets, ou None."""
+    pts = []
+    for nom in ("GetStartVertex", "GetEndVertex"):
+        try:
+            v = getattr(ent, nom)()
+            vals = _valeurs(_com_get(v, "GetPoint")[0]) if v is not None else None
+            if vals and len(vals) >= 3:
+                pts.append(_mm3(vals))
+        except Exception:
+            return None
+    return tuple(pts) if len(pts) == 2 else None
+
+
+def _recolte_vue(model, vue):
+    """Entités MODÈLE visibles de la vue : cercles, lignes, sommets,
+    mesurés en espace modèle depuis les params de courbe (m -> mm).
+    Types GetVisibleEntities2 : 1 arêtes, 2 sommets, 4 silhouettes."""
+    obj = vue.get("objet") if isinstance(vue, dict) else None
+    cercles, lignes, sommets = [], [], []
+    if obj is None:
+        return {"cercles": cercles, "lignes": lignes, "sommets": sommets}
+    comps = _items(_com_get(obj, "GetVisibleComponents")[0]) or [None]
+    vus = set()
+    for comp in comps:
+        for typ, cle in ((1, "e"), (2, "v"), (4, "s")):
+            try:
+                ents = list(_items(_late(obj).GetVisibleEntities2(comp, typ)))
+            except Exception:
+                ents = []
+            for ent in ents:
+                if ent is None or id(ent) in vus:
+                    continue
+                vus.add(id(ent))
+                silh = typ == 4
+                if cle == "v":
+                    vals = _valeurs(_com_get(ent, "GetPoint")[0])
+                    if vals and len(vals) >= 3:
+                        sommets.append({"ent": ent, "point": _mm3(vals)})
+                    continue
+                cr = _courbe_dx(ent, silh)
+                if cr is None:
+                    continue
+                try:
+                    if _com_get(cr, "IsCircle")[0]:
+                        par = _valeurs(_com_get(cr, "CircleParams")[0])
+                        if par and len(par) >= 7 and par[6] > 0:
+                            cercles.append({
+                                "ent": ent, "centre": _mm3(par[:3]),
+                                "axe": _unitaire(par[3:6]),
+                                "rayon": float(par[6]) * 1000.0, "silh": silh})
+                    elif _com_get(cr, "IsLine")[0]:
+                        par = _valeurs(_com_get(cr, "LineParams")[0])
+                        if par and len(par) >= 6:
+                            d = _unitaire(par[3:6])
+                            if d is not None:
+                                lignes.append({
+                                    "ent": ent, "point": _mm3(par[:3]), "dir": d,
+                                    "ends": _ends_dx(ent) if not silh else None,
+                                    "silh": silh})
+                except Exception:
+                    continue
+    return {"cercles": cercles, "lignes": lignes, "sommets": sommets}
+
+
+# --------------------------------------------------------------------------
+# Schéma : regroupement des cotes du plan par fonction
+# --------------------------------------------------------------------------
+
+def _faces_extraction(extraction):
+    faces = {}
+
+    def walk(x):
+        if isinstance(x, dict):
+            fid = x.get("face_id")
+            if fid and ("diameter_mm" in x or "radius_mm" in x or "axis" in x):
+                faces[str(fid)] = x
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(extraction)
+    return faces
+
+
+def _bbox_extraction(extraction):
+    trouve = {}
+
+    def walk(x):
+        if isinstance(x, dict):
+            for cle in ("bbox_min_mm", "bbox_max_mm"):
+                if cle in x and cle not in trouve and isinstance(x[cle], (list, tuple)) and len(x[cle]) >= 3:
+                    trouve[cle] = tuple(float(v) for v in x[cle][:3])
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(extraction)
+    return trouve.get("bbox_min_mm"), trouve.get("bbox_max_mm")
+
+
+_RE_DIAM_LABEL = re.compile(r"Ø\s*([0-9]+(?:[.,][0-9]+)?)")
+
+
+def _diam_label(spec):
+    m = _RE_DIAM_LABEL.search(str(spec.get("label") or ""))
+    if m:
+        try:
+            return float(m.group(1).replace(",", "."))
+        except Exception:
+            return None
+    return None
+
+
+def _features_du_plan(plan):
+    """[(cle, [specs])] dans l'ordre du plan : une fonction = un groupe.
+    La longueur de filetage rejoint sa fonction de filetage (nominal)."""
+    groupes = []
+    index = {}
+
+    def groupe(cle):
+        if cle not in index:
+            index[cle] = []
+            groupes.append((cle, index[cle]))
+        return index[cle]
+
+    for i, spec in enumerate(plan.get("dimensions") or []):
+        if not isinstance(spec, dict):
+            continue
+        kind = str(spec.get("kind") or "")
+        val = spec.get("value_mm")
+        axe = str(spec.get("axis") or "")
+        if kind == "thread":
+            cle = ("filetage", str(spec.get("designation") or ""), round(float(spec.get("nominal_mm") or 0), 2))
+        elif kind == "thread_length":
+            cle = ("filetage-longueur", round(float(spec.get("nominal_mm") or 0), 2), axe)
+        elif kind == "turned_segment":
+            cle = ("troncon", axe, _diam_label(spec))
+        elif kind == "diameter_profil" or (kind == "overall" and _diam_label(spec) is not None):
+            cle = ("cylindre", round(float(val or 0), 2))
+        elif kind == "chamfer":
+            cle = ("chanfrein", round(float(val or 0), 2))
+        elif kind == "radius":
+            cle = ("conge", round(float(val or 0), 2))
+        elif kind == "overall":
+            cle = ("encombrement", axe, round(float(val or 0), 2))
+        else:
+            cle = ("divers", i)
+        groupe(cle).append(spec)
+    # Rattachement longueur filetage -> fonction filetage de même nominal
+    fusion = []
+    for cle, specs in groupes:
+        if cle[0] == "filetage-longueur":
+            cible = None
+            for _c2, specs2 in groupes:
+                if _c2[0] == "filetage" and abs(_c2[2] - cle[1]) < 0.01:
+                    cible = specs2
+                    break
+            if cible is not None:
+                cible.extend(specs)
+                continue
+        fusion.append((cle, specs))
+    return fusion
+
+
+def _face_spec(spec, faces, diam_attendu=None):
+    """Face modèle de la fonction (extraction) : celle des entités du
+    plan dont le diamètre correspond le mieux."""
+    cands = []
+    for fid in spec.get("entities") or []:
+        f = faces.get(str(fid))
+        if f is not None:
+            cands.append(f)
+    if not cands:
+        return None
+    cible = diam_attendu
+    if cible is None:
+        cible = spec.get("nominal_mm") or spec.get("value_mm")
+    if cible:
+        return min(cands, key=lambda f: abs(float(f.get("diameter_mm") or 0) - float(cible)))
+    return cands[0]
+
+
+def _axe_spec(spec, face):
+    if face is not None:
+        a = _unitaire(face.get("axis") or [])
+        if a is not None:
+            return a
+    lettre = str(spec.get("axis") or "X").upper()
+    idx = {"X": 0, "Y": 1, "Z": 2}.get(lettre, 0)
+    v = [0.0, 0.0, 0.0]
+    v[idx] = 1.0
+    return tuple(v)
+
+
+def _origine_spec(spec, face):
+    if face is not None and face.get("origin_mm"):
+        return tuple(float(x) for x in face["origin_mm"][:3])
+    pts = spec.get("points_mm") or []
+    if pts and pts[0] is not None:
+        return tuple(float(x) for x in pts[0][:3])
+    return (0.0, 0.0, 0.0)
+
+
+def _ordre_vues(vues, interne):
+    prof = [v for v in vues if _est_coupe(v)]
+    elev = [v for v in vues if not _est_coupe(v)]
+    return (prof + elev) if interne else (elev + prof)
+
+
+# --------------------------------------------------------------------------
+# Candidats (fonction -> entités réelles d'une vue)
+# --------------------------------------------------------------------------
+
+def _foot_sur_axe(point, origine, axe):
+    rel = _sub(point, origine)
+    return _add(origine, _mul(axe, _dot(rel, axe)))
+
+
+def _dist_pt_droite(point, origine, axe):
+    rel = _sub(point, origine)
+    s = _dot(rel, axe)
+    rad = _sub(rel, _mul(axe, s))
+    return math.sqrt(max(0.0, _dot(rad, rad)))
+
+
+def _cands_diametre(spec, face, vues, geoms, valeur):
+    """Candidats diamètre, par vue dans l'ordre DimXpert : paire de
+    génératrices parallèles (profil), cercle vrai (vue d'axe), silhouette
+    seule (profil), cercle de profil. Rend (type, vue, [ents], [reps mm])."""
+    axe = _axe_spec(spec, face)
+    orig = _origine_spec(spec, face)
+    diam = float(valeur)
+    interne = bool(spec.get("interne"))
+    for vue in _ordre_vues(vues, interne):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        vdir = vue.get("dir")
+        lignes_ax = [L for L in g["lignes"]
+                     if L.get("dir") is not None and abs(_dot(L["dir"], axe)) > 0.998]
+        # (1) paire de génératrices parallèles à distance Ø
+        for i in range(len(lignes_ax)):
+            for j in range(i + 1, len(lignes_ax)):
+                L1, L2 = lignes_ax[i], lignes_ax[j]
+                sep = _dist_pt_droite(L2["point"], L1["point"], axe)
+                if abs(sep - diam) <= _TOL:
+                    yield ("paire", vue, [L1["ent"], L2["ent"]],
+                           [_foot_sur_axe(L1["point"], orig, axe),
+                            _foot_sur_axe(L2["point"], orig, axe)])
+        # (2) cercle vrai (plan normal à la direction de vue)
+        if vdir is not None:
+            for C in g["cercles"]:
+                if C.get("axe") is None:
+                    continue
+                if abs(_dot(C["axe"], vdir)) > 0.99 and abs(2.0 * C["rayon"] - diam) <= _TOL:
+                    yield ("cercle", vue, [C["ent"]], [C["centre"]])
+        # (3) silhouette seule à Ø/2 de l'axe du cylindre
+        for L in lignes_ax:
+            if abs(_dist_pt_droite(L["point"], orig, axe) - diam / 2.0) <= _TOL:
+                yield ("silh1", vue, [L["ent"]], [_foot_sur_axe(L["point"], orig, axe)])
+        # (4) cercle de profil (vue de chant)
+        for C in g["cercles"]:
+            if abs(2.0 * C["rayon"] - diam) <= _TOL and (vdir is None or abs(_dot(C["axe"], vdir)) <= 0.99):
+                yield ("profil", vue, [C["ent"]], [C["centre"]])
+
+
+def _cands_rayon(spec, vues, geoms, valeur):
+    interne = bool(spec.get("interne"))
+    for vue in _ordre_vues(vues, interne):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        arcs = [C for C in g["cercles"] if abs(C["rayon"] - float(valeur)) <= _TOL]
+        arcs.sort(key=lambda C: (0 if C.get("silh") else 1))
+        for C in arcs:
+            yield ("rayon", vue, [C["ent"]], [C["centre"]])
+
+
+def _items_station(g, axe):
+    """(coordonnée axiale, entité, point modèle) des repères de station."""
+    items = []
+    for S in g["sommets"]:
+        items.append((_dot(S["point"], axe), S["ent"], S["point"]))
+    for C in g["cercles"]:
+        items.append((_dot(C["centre"], axe), C["ent"], C["centre"]))
+    for L in g["lignes"]:
+        if L.get("ends"):
+            for e in L["ends"]:
+                items.append((_dot(e, axe), L["ent"], e))
+        elif L.get("dir") is not None and abs(_dot(L["dir"], axe)) < 0.3:
+            items.append((_dot(L["point"], axe), L["ent"], L["point"]))
+    return items
+
+
+def _cands_axial(spec, face, vues, geoms, valeur):
+    axe = _axe_spec(spec, face)
+    hint_mid = None
+    pts = spec.get("points_mm") or []
+    if len(pts) >= 2 and pts[0] is not None and pts[1] is not None:
+        mid = tuple((float(pts[0][k]) + float(pts[1][k])) / 2.0 for k in range(3))
+        hint_mid = _dot(mid, axe)
+    interne = bool(spec.get("interne"))
+    for vue in _ordre_vues(vues, interne):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        items = _items_station(g, axe)
+        cands = []
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                if items[i][1] is items[j][1]:
+                    continue
+                if abs(abs(items[j][0] - items[i][0]) - float(valeur)) > _TOL:
+                    continue
+                score = 0.0
+                if hint_mid is not None:
+                    score = abs((items[i][0] + items[j][0]) / 2.0 - hint_mid)
+                cands.append((score, [items[i][1], items[j][1]],
+                              [items[i][2], items[j][2]]))
+        cands.sort(key=lambda c: c[0])
+        for _score, ents, reps in cands[:3]:
+            yield ("axial", vue, ents, reps)
+
+
+def _cands_chanfrein(spec, face, vues, geoms, valeur):
+    """Diamètre d'embouchure : paire de sommets à la même station,
+    symétriques par rapport à l'axe (vue de profil/coupe)."""
+    axe = _axe_spec(spec, face)
+    orig = _origine_spec(spec, face)
+    for vue in _ordre_vues(vues, bool(spec.get("interne"))):
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        pts = [S["point"] for S in g["sommets"]]
+        for i in range(len(pts)):
+            for j in range(i + 1, len(pts)):
+                si, sj = _dot(pts[i], axe), _dot(pts[j], axe)
+                if abs(si - sj) > 0.06:
+                    continue
+                ri = _dist_pt_droite(pts[i], orig, axe)
+                rj = _dist_pt_droite(pts[j], orig, axe)
+                rel = _sub(pts[j], pts[i])
+                if abs(_dot(rel, axe)) <= 0.06 and abs(ri - float(valeur) / 2.0) <= _TOL and abs(rj - float(valeur) / 2.0) <= _TOL:
+                    som_i = next(S for S in g["sommets"] if S["point"] == pts[i])
+                    som_j = next(S for S in g["sommets"] if S["point"] == pts[j])
+                    yield ("chanfrein", vue, [som_i["ent"], som_j["ent"]], [pts[i], pts[j]])
+
+
+# --------------------------------------------------------------------------
+# Sélection + création (voie DimXpert : SelectEntity, puis replis typés)
+# --------------------------------------------------------------------------
+
+def _seldata_dx(model, obj_vue):
+    try:
+        sm, _ = _com_get(_late(model), "SelectionManager")
+        if sm is None:
+            return None
+        sd = _com_get(sm, "CreateSelectData")[0]
+        try:
+            sd.View = obj_vue
+        except Exception:
+            pass
+        return sd
+    except Exception:
+        return None
+
+
+def _essaie_sel(model, appel):
+    avant = _nb_selectionnes(model)
+    try:
+        ret = appel()
+    except Exception:
+        ret = False
+    apres = _nb_selectionnes(model)
+    return bool(ret) or (apres is not None and avant is not None and apres > avant)
+
+
+def _select_ent_dx(model, obj_vue, ent, append, est_silh):
+    """Sélection d'UNE entité modèle dans la vue : IView.SelectEntity
+    (voie DimXpert documentée) puis replis typés journalisés par l'appelant."""
+    if _essaie_sel(model, lambda: obj_vue.SelectEntity(ent, append)):
+        return "SelectEntity"
+    sd = _seldata_dx(model, obj_vue)
+    sil = _cast(ent, "ISilhouetteEdge") if est_silh else None
+    if sil is not None:
+        for nom in ("Select2", "Select"):
+            fn = getattr(sil, nom, None)
+            if callable(fn) and _essaie_sel(model, lambda f=fn: f(append, sd)):
+                return f"Silhouette.{nom}"
+    if sd is not None and _essaie_sel(model, lambda: ent.Select4(append, sd)):
+        return "Select4+View"
+    if _essaie_sel(model, lambda: ent.Select4(append, None)):
+        return "Select4"
+    return None
+
+
+def _pos_texte_dx(vue, pts_f, type_dim, rang):
+    """Position du texte (m, feuille) : milieu des repères écarté vers
+    l'extérieur de la vue, en rangs successifs (empilage façon DimXpert)."""
+    if not pts_f:
+        return (0.0, 0.0)
+    mx = sum(p[0] for p in pts_f) / len(pts_f)
+    my = sum(p[1] for p in pts_f) / len(pts_f)
+    cx = cy = None
+    out = vue.get("outline_mm")
+    if out and len(out) >= 4:
+        cx, cy = (out[0] + out[2]) / 2000.0, (out[1] + out[3]) / 2000.0
+    elif vue.get("pos_mm"):
+        cx, cy = vue["pos_mm"][0] / 1000.0, vue["pos_mm"][1] / 1000.0
+    pas = 0.012 + 0.006 * int(rang or 0)
+    if len(pts_f) == 1 or type_dim in ("rayon",):
+        return (mx + pas, my + pas)
+    dx = pts_f[-1][0] - pts_f[0][0]
+    dy = pts_f[-1][1] - pts_f[0][1]
+    if abs(dx) >= abs(dy):  # cote horizontale : texte au-dessus/dessous
+        side = 1.0 if (cy is None or my >= cy) else -1.0
+        return (mx, my + side * pas)
+    side = 1.0 if (cx is None or mx >= cx) else -1.0
+    return (mx + side * pas, my)
+
+
+def _valeur_dim(res):
+    try:
+        dim = res.GetDimension2(0)
+        val, _ = _com_get(dim, "SystemValue")
+        if isinstance(val, (int, float)):
+            return float(val) * 1000.0
+    except Exception:
+        pass
+    return None
+
+
+def _cree_dx(model, vue, ents, reps_mm, type_dim, est_silh):
+    """Sélectionne les entités dans la vue puis crée la cote par type.
+    Retourne (ok, détail, valeur relue mm, objet créé)."""
+    obj = vue.get("objet")
+    _clear(model)
+    _active_dx(model, vue)
+    voies = []
+    for j, ent in enumerate(ents):
+        voie = _select_ent_dx(model, obj, ent, j > 0, est_silh)
+        if voie is None:
+            return (False, "sélection entité refusée", None, None)
+        voies.append(voie)
+    nb = _nb_selectionnes(model)
+    if nb is not None and nb < len(ents):
+        return (False, f"nb sélection {nb}<{len(ents)}", None, None)
+    pts_f = []
+    for p in reps_mm:
+        pf = vers_feuille(vue, p)
+        if pf is None:
+            return (False, "projection repère refusée", None, None)
+        pts_f.append((float(pf[0]), float(pf[1])))
+    rang = int(vue.get("_rang_dx") or 0)
+    cx, cy = _pos_texte_dx(vue, pts_f, type_dim, rang)
+    if len(pts_f) >= 2:
+        dx = pts_f[-1][0] - pts_f[0][0]
+        dy = pts_f[-1][1] - pts_f[0][1]
+        hv = ["AddHorizontalDimension2", "AddVerticalDimension2"] if abs(dx) >= abs(dy) \
+            else ["AddVerticalDimension2", "AddHorizontalDimension2"]
+    else:
+        hv = ["AddHorizontalDimension2", "AddVerticalDimension2"]
+    if type_dim == "diametre":
+        methodes = ["AddDiameterDimension2"] + hv + ["AddDimension2"]
+    elif type_dim == "rayon":
+        methodes = ["AddRadialDimension2"] + hv + ["AddDimension2"]
+    elif type_dim == "chanfrein":
+        methodes = hv + ["AddDiameterDimension2", "AddDimension2"]
+    else:
+        methodes = hv + ["AddDimension2"]
+    mlate = _late(model)
+    dernier = "création refusée (retour vide)"
+    for nom_m in methodes:
+        fn = getattr(mlate, nom_m, None)
+        if not callable(fn):
+            continue
+        try:
+            res = fn(float(cx), float(cy), 0.0)
+        except Exception:
+            continue
+        if res is None or res is False:
+            continue
+        t2, _ = _com_get(res, "Type2")
+        if t2 == 3:  # angulaire parasite (§87) : supprimée (vérifié), méthode suivante
+            try:
+                _supprime_dimension(model, res)
+            except Exception:
+                pass
+            dernier = f"{nom_m}: angulaire écartée"
+            continue
+        return (True, f"{nom_m} ; {'+'.join(sorted(set(voies)))}", _valeur_dim(res), res)
+    return (False, dernier, None, None)
+
+
+# --------------------------------------------------------------------------
+# Texte des cotes (parties de la DisplayDimension, vérifié par relecture)
+# --------------------------------------------------------------------------
+
+def _texte_dx(res, spec, type_dim):
+    disp = _cast(res, "IDisplayDimension") or _late(res)
+
+    def gt(i):
+        try:
+            return disp.GetText(i) or ""
+        except Exception:
+            return "?"
+
+    def st(i, t):
+        try:
+            disp.SetText(i, t)
+            return True
+        except Exception:
+            return False
+
+    kind = str(spec.get("kind") or "")
+    if kind == "thread":
+        des = str(spec.get("designation") or "").strip()
+        if not des:
+            return (False, "désignation absente")
+        st(0, des)  # appel littéral (hole callout DimXpert) : valeur masquée
+        t1 = gt(1)
+        if "Ø" in t1 or "<MOD" in t1:
+            st(1, "")
+        t0 = gt(0).replace(" ", "")
+        ok = des.replace(" ", "") in t0
+        return (ok, "texte littéral vérifié" if ok else f"texte littéral NON vérifié ({gt(0)!r})")
+    if type_dim == "diametre":
+        t1 = gt(1)
+        if "Ø" in t1 or "<MOD-DIAM>" in t1:
+            return (True, "Ø présent")
+        st(1, "Ø")
+        t1b = gt(1)
+        ok = "Ø" in t1b or "<MOD-DIAM>" in t1b
+        return (ok, "Ø forcé et relu" if ok else "Ø NON obtenu")
+    if type_dim == "chanfrein":
+        t1 = gt(1)
+        if "Ø" not in t1 and "<MOD-DIAM>" not in t1:
+            st(1, "Ø")
+        ang = spec.get("angle_deg")
+        if not isinstance(ang, (int, float)):
+            m = re.search(r"×\s*([0-9]+(?:[.,][0-9]+)?)\s*°", str(spec.get("label") or ""))
+            ang = float(m.group(1).replace(",", ".")) if m else None
+        if isinstance(ang, (int, float)):
+            sfx = f" × {_fmt_fr(ang)}°"
+            t2 = gt(2)
+            if "°" not in t2:
+                st(2, t2 + sfx)
+        ok = "°" in (gt(2) or "") or "×" in (gt(2) or "")
+        return (ok, "angle lu" if ok else "angle NON lu")
+    if type_dim == "rayon":
+        if "Ø" in gt(1):
+            st(1, "R")
+        ok = "Ø" not in gt(1)
+        return (ok, "R sans Ø" if ok else "Ø parasite non retiré")
+    # linéaire : aucun préfixe Ø parasite
+    t1 = gt(1)
+    if "Ø" in t1 or "<MOD-DIAM>" in t1:
+        st(1, "")
+    ok = "Ø" not in gt(1) and "<MOD-DIAM>" not in gt(1)
+    return (ok, "numéro nu" if ok else "Ø parasite non retiré")
+
+
+# --------------------------------------------------------------------------
+# Pose d'une cote du schéma
+# --------------------------------------------------------------------------
+
+def _label_spec(spec):
+    lab = str(spec.get("label") or "").strip()
+    if lab:
+        return lab
+    if spec.get("designation"):
+        return str(spec["designation"])
+    return f"{spec.get('kind')} {spec.get('value_mm')}"
+
+
+def _pose_spec_dx(model, spec, face, vues, geoms, journal):
+    """Retourne (posée, vue_posée). Journalise [posée]/[non posée]."""
+    kind = str(spec.get("kind") or "")
+    valeur = spec.get("value_mm")
+    label = _label_spec(spec)
+    if kind == "thread":
+        if spec.get("interne") and isinstance(spec.get("drill_diameter_mm"), (int, float)) and spec.get("nominal_mm"):
+            valeur = float(spec["drill_diameter_mm"])  # callout DimXpert : cote sur le foret, texte = désignation
+        elif spec.get("nominal_mm"):
+            valeur = float(spec["nominal_mm"])
+        type_dim = "diametre"
+        cands = _cands_diametre(spec, face, vues, geoms, valeur)
+    elif kind == "diameter_profil" or (kind == "overall" and _diam_label(spec) is not None):
+        type_dim = "diametre"
+        cands = _cands_diametre(spec, face, vues, geoms, valeur)
+    elif kind == "radius":
+        type_dim = "rayon"
+        cands = _cands_rayon(spec, vues, geoms, valeur)
+    elif kind == "chamfer":
+        type_dim = "chanfrein"
+        cands = _cands_chanfrein(spec, face, vues, geoms, valeur)
+        if not isinstance(spec.get("angle_deg"), (int, float)):
+            cands = _cands_axial(spec, face, vues, geoms, valeur)
+    elif kind in ("turned_segment", "overall"):
+        type_dim = "lineaire"
+        cands = _cands_axial(spec, face, vues, geoms, valeur)
+    else:
+        journal.append(f"[non posée] {label} : type « {kind} » non géré par le moteur dimxpert")
+        return (False, None)
+    refus = []
+    essais = 0
+    for _type_c, vue, ents, reps in cands:
+        if essais >= 8:
+            break
+        essais += 1
+        est_silh = _type_c in ("paire", "silh1")
+        ok, det, val, res = _cree_dx(model, vue, ents, reps, type_dim, est_silh)
+        if not ok:
+            refus.append(f"{vue.get('nom')}: {det}")
+            continue
+        if val is None or valeur is None or abs(val - float(valeur)) > _TOL_LEC:
+            _supprime_dimension(model, res)
+            _clear(model)
+            refus.append(f"{vue.get('nom')}: valeur relue {val} != {valeur}")
+            continue
+        ok_t, det_t = _texte_dx(res, spec, type_dim)
+        if not ok_t:
+            _supprime_dimension(model, res)
+            _clear(model)
+            refus.append(f"{vue.get('nom')}: {det_t}")
+            continue
+        vue["_rang_dx"] = int(vue.get("_rang_dx") or 0) + 1
+        _clear(model)
+        journal.append(f"[posée] {label} dans « {vue.get('nom')} » "
+                       f"[{det}, {val:.2f} mm relue ; {det_t} ; entités modèle (SelectEntity)]")
+        return (True, vue)
+    journal.append(f"[non posée] {label} : aucun candidat entité modèle conforme "
+                   f"({'; '.join(refus[:3]) if refus else 'aucune entité mesurée à la valeur'})")
+    return (False, None)
+
+
+def _dirs_feuille_dx(vue, axe):
+    mtv = (vue or {}).get("mtv") or []
+    out = []
+    if len(mtv) < 6:
+        return out
+    for row in (mtv[0:3], mtv[3:6]):
+        w = _unitaire([float(x) for x in row])
+        if w is None:
+            continue
+        perp = _sub(w, _mul(axe, _dot(w, axe)))
+        u = _unitaire(perp)
+        if u is not None and all(abs(_dot(u, x)) < 0.999 for x in out):
+            out.append(u)
+    return out
+
+
+def _pose_thread_length_dx(model, spec, face, vues, geoms, bbox_min, bbox_max, journal, vue_pref=None):
+    """Longueur filetée cosmétique : extrémités aux stations du modèle
+    (face libre -> fond fileté) au rayon cosmétique représenté, double
+    picking d'arête (aucune entité réelle à la fin filetée)."""
+    label = _label_spec(spec)
+    depth = spec.get("value_mm")
+    if face is None or not isinstance(depth, (int, float)) or not depth:
+        journal.append(f"[non posée] {label} : face ou profondeur absente")
+        return (False, None)
+    cos = spec.get("cosmetic_diameter_mm")
+    if not (isinstance(cos, (int, float)) and cos > 0):
+        nom = spec.get("nominal_mm")
+        pitch = spec.get("pitch_mm")
+        if isinstance(nom, (int, float)) and isinstance(pitch, (int, float)) and pitch > 0 and nom > pitch:
+            cos = float(nom) - 1.08253 * float(pitch)
+    if not (isinstance(cos, (int, float)) and cos > 0):
+        journal.append(f"[non posée] {label} : rayon cosmétique indéterminé")
+        return (False, None)
+    rayon = float(cos) / 2.0
+    axe = _axe_spec(spec, face)
+    orig = _origine_spec(spec, face)
+    box = face.get("face_box_size_mm") or []
+    iax = max(range(3), key=lambda k: abs(axe[k]))
+    lax = float(box[iax]) if len(box) == 3 and isinstance(box[iax], (int, float)) else 0.0
+    if bbox_min and bbox_max:
+        s_b = [_dot(_sub(bbox_min, orig), axe), _dot(_sub(bbox_max, orig), axe)]
+        lo, hi = min(s_b), max(s_b)
+    else:
+        lo, hi = -lax, lax
+    f_lo, f_hi = max(lo, -lax), min(hi, lax)
+    if f_hi < f_lo:
+        f_lo = f_hi = 0.0
+    entrees = []
+    for sv in (f_lo, f_hi, 0.0):
+        if all(abs(sv - e) > 0.05 for e in entrees):
+            entrees.append(float(sv))
+    entrees.sort(key=lambda sv: min(abs(sv - lo), abs(sv - hi)))  # extrémité libre d'abord
+    vues_ord = []
+    if vue_pref is not None:
+        vues_ord.append(vue_pref)
+    for v in _ordre_vues(vues, False):
+        if v not in vues_ord:
+            vues_ord.append(v)
+    ext = None
+    refus = []
+    for vue in vues_ord:
+        if vue.get("dir") is None or abs(_dot(axe, vue["dir"])) > 0.01:
+            continue  # vue de profil uniquement
+        if ext is None:
+            ext, _ = _com_get(_late(model), "Extension")
+            ext = _late(ext) if ext is not None else None
+        if ext is None:
+            break
+        for u in _dirs_feuille_dx(vue, axe):
+            for sgn in (1.0, -1.0):
+                uu = _mul(u, sgn)
+                for s_m in entrees:
+                    sens = 1.0 if abs(s_m - lo) <= abs(s_m - hi) else -1.0
+                    p1 = _add(_add(orig, _mul(axe, s_m)), _mul(uu, rayon))
+                    p2 = _add(_add(orig, _mul(axe, s_m + sens * float(depth))), _mul(uu, rayon))
+                    f1, f2 = vers_feuille(vue, p1), vers_feuille(vue, p2)
+                    if f1 is None or f2 is None:
+                        continue
+                    _clear(model)
+                    _active_dx(model, vue)
+                    ok1 = ok2 = False
+                    try:
+                        ok1 = bool(ext.SelectByID2("", "EDGE", float(f1[0]), float(f1[1]), 0.0, False, 0, _callout_vide(), 0))
+                    except Exception:
+                        ok1 = False
+                    if ok1:
+                        try:
+                            ok2 = bool(ext.SelectByID2("", "EDGE", float(f2[0]), float(f2[1]), 0.0, True, 0, _callout_vide(), 0))
+                        except Exception:
+                            ok2 = False
+                    if not (ok1 and ok2):
+                        refus.append(f"{vue.get('nom')}: picking cosmétique refusé")
+                        continue
+                    rang = int(vue.get("_rang_dx") or 0)
+                    cx, cy = _pos_texte_dx(vue, [(float(f1[0]), float(f1[1])), (float(f2[0]), float(f2[1]))], "lineaire", rang)
+                    dx, dy = float(f2[0]) - float(f1[0]), float(f2[1]) - float(f1[1])
+                    methodes = ["AddVerticalDimension2", "AddHorizontalDimension2", "AddDimension2"] if abs(dy) >= abs(dx) \
+                        else ["AddHorizontalDimension2", "AddVerticalDimension2", "AddDimension2"]
+                    res = None
+                    for nom_m in methodes:
+                        fn = getattr(_late(model), nom_m, None)
+                        if not callable(fn):
+                            continue
+                        try:
+                            r = fn(float(cx), float(cy), 0.0)
+                        except Exception:
+                            r = None
+                        if r is None or r is False:
+                            continue
+                        if _com_get(r, "Type2")[0] == 3:
+                            _supprime_dimension(model, r)
+                            continue
+                        res = r
+                        break
+                    if res is None:
+                        refus.append(f"{vue.get('nom')}: création refusée")
+                        continue
+                    val = _valeur_dim(res)
+                    if val is None or abs(val - float(depth)) > _TOL_LEC:
+                        _supprime_dimension(model, res)
+                        _clear(model)
+                        refus.append(f"{vue.get('nom')}: valeur relue {val} != {depth}")
+                        continue
+                    ok_t, _det_t = _texte_dx(res, spec, "lineaire")
+                    if not ok_t:
+                        _supprime_dimension(model, res)
+                        _clear(model)
+                        refus.append(f"{vue.get('nom')}: Ø parasite non retiré")
+                        continue
+                    vue["_rang_dx"] = rang + 1
+                    _clear(model)
+                    journal.append(f"[posée] {label} dans « {vue.get('nom')} » "
+                                   f"[picking d'arête aux stations du modèle, rayon cosmétique {rayon:.3f} mm, {val:.2f} mm relue]")
+                    return (True, vue)
+    journal.append(f"[non posée] {label} : extrémités cosmétiques non sélectionnables "
+                   f"aux stations du modèle ({'; '.join(refus[:3]) if refus else 'aucune vue de profil'})")
+    return (False, None)
+
+
+# --------------------------------------------------------------------------
+# Repartir propre (suppression vérifiée §145)
+# --------------------------------------------------------------------------
+
+def _repartir_propre_dx(model, vues, journal):
+    nd = nn = ne = 0
+    for vue in vues:
+        if not isinstance(vue, dict) or vue.get("objet") is None:
+            continue
+        _active_dx(model, vue)
+        nd_v = nn_v = 0
+        try:
+            dims = list(_items(_com_get(vue["objet"], "GetDisplayDimensions")[0])) or []
+        except Exception:
+            dims = []
+        for dd in dims:
+            disp = _cast(dd, "IDisplayDimension") or dd
+            if _supprime_dimension(model, disp):
+                nd_v += 1
+            else:
+                ne += 1
+        try:
+            notes = list(_notes_objets_vue83(vue["objet"])) or []
+        except Exception:
+            notes = []
+        for an in notes:
+            if _supprime_annotation(model, an):
+                nn_v += 1
+            else:
+                ne += 1
+        nd += nd_v
+        nn += nn_v
+        if nd_v or nn_v:
+            journal.append(f"[repartir propre] « {vue.get('nom')} » : {nd_v} cote(s) + {nn_v} note(s) supprimée(s)")
+    journal.append(f"[repartir propre] feuille vierge : {nd} cote(s) et {nn} note(s) supprimée(s)"
+                   + (f" ; {ne} échec(s) À RETIRER À LA MAIN" if ne else ""))
+
+
+# --------------------------------------------------------------------------
+# Main
+# --------------------------------------------------------------------------
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    _mode_propre = "--repartir-propre" in argv
+    argv = [a for a in argv if a not in ("--repartir-propre", "--planner-seul", "--natif-seul")]
+    if "--llm-libre" in argv:
+        _print_sur("[pose dimxpert] Cotation 3 (IA libre) : utiliser l'ancien moteur (cotation_pose.py).", flush=True)
+        return 3
+    if len(argv) < 3:
+        _print_sur("Usage : pose_dimxpert.py <extraction.json> <plan_cotation.json> <plan.sldrw> [--repartir-propre]", flush=True)
+        return 2
+    try:
+        extraction = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
+        plan = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        chemin_plan = Path(argv[2])
+    except Exception as exc:
+        _print_sur(f"Entrées illisibles : {exc}", flush=True)
+        return 1
+
+    journal = _JournalDX()
+    _print_sur(f"[pose dimxpert §146] démarrage (Alice {_ALICE_POSE_VERSION}) — connexion à SolidWorks…", flush=True)
+    journal.append(f"[version Alice {_ALICE_POSE_VERSION}] moteur dimxpert maison §146 "
+                   f"(schéma par fonction, entités modèle des vues, SelectEntity) — "
+                   f"si ce journal ne montre pas [dimxpert], l'exe est ancien")
+
+    sw, err = _connecter()
+    if sw is None:
+        _print_sur(err, flush=True)
+        return 1
+    doc = _document_ouvert(sw, chemin_plan)
+    if doc is None:
+        journal.append(f"[erreur] plan illisible ou absent : {chemin_plan}")
+        return 1
+    model = _late(doc)
+    try:
+        model.ForceRebuild3(False)
+    except Exception:
+        pass
+
+    vues, erreurs_vues = _vues_plan(doc)
+    for e in erreurs_vues:
+        journal.append(f"[diag vues] {e}")
+    if not vues:
+        journal.append("[erreur] aucune vue sur le plan")
+        return 1
+    journal.append(f"[dimxpert] {len(vues)} vue(s) : " + ", ".join(str(v.get("nom")) for v in vues))
+    journal.append("[dimxpert] profondeurs axiales des taraudages internes non dimensionnées "
+                   "(demande utilisateur §145 — désignation nue seule)")
+
+    if _mode_propre:
+        _repartir_propre_dx(model, vues, journal)
+        _sauve(model)
+
+    faces = _faces_extraction(extraction)
+    bbox_min, bbox_max = _bbox_extraction(extraction)
+    geoms = {}
+    for vue in vues:
+        g = _recolte_vue(model, vue)
+        geoms[id(vue)] = g
+        vue["_rang_dx"] = 0
+        journal.append(f"[diag entités dimxpert] « {vue.get('nom')} » : "
+                       f"{len(g['cercles'])} cercles, {len(g['lignes'])} lignes "
+                       f"({sum(1 for L in g['lignes'] if L.get('silh'))} silhouettes), "
+                       f"{len(g['sommets'])} sommets")
+
+    _dernier_save = time.monotonic()
+    features = _features_du_plan(plan)
+    journal.append(f"[dimxpert] schéma : {len(features)} fonction(s), "
+                   f"{sum(len(s) for _c, s in features)} cote(s)")
+    for cle, specs in features:
+        vue_fonction = None
+        for spec in specs:
+            kind = str(spec.get("kind") or "")
+            face = _face_spec(spec, faces)
+            if kind == "thread_length":
+                ok, vue_ok = _pose_thread_length_dx(
+                    model, spec, face, vues, geoms, bbox_min, bbox_max, journal, vue_pref=vue_fonction)
+            else:
+                ok, vue_ok = _pose_spec_dx(model, spec, face, vues, geoms, journal)
+            if ok and vue_ok is not None:
+                if kind == "thread":
+                    vue_fonction = vue_ok
+                if time.monotonic() - _dernier_save >= 6.0:  # §139 : sauvegarde régulière (perte disque)
+                    _sauve(model)
+                    _dernier_save = time.monotonic()
+    journal.append("[dimxpert] pose terminée")
+    _sauve(model)
+    try:
+        titre = model.GetTitle()
+        _late(sw).CloseDoc(titre)
+        journal.append("[fermé par Alice] plan fermé après enregistrement.")
+    except Exception:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
