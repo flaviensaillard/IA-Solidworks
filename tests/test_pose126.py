@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _rac = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _src = open(os.path.join(_rac, "cotation_pose.py"), encoding="utf-8").read()
 
-assert "filetage en linéaire forcé (pas de Ø parasite)" in _src
+assert "filetage en linéaire forcé (DisplayAsLinear relu)" in _src  # §131 : claim vérifié en relecture (journal-17 : l'ancien claim était faux)
 assert "[appel filetage §126]" in _src
 assert "time.monotonic() + 6.0" in _src
 assert "[essai §126]" in _src

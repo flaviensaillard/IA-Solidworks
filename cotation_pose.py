@@ -1101,6 +1101,43 @@ def _decompose_texte83(tout, attendu_mm):
     return _pf83, _sf83
 
 
+def _force_lineaire131(cree):
+    """§131 : IDisplayDimension.DisplayAsLinear (doc Dassault : « Gets
+    or sets whether this diameter dimension is displayed as a linear
+    dimension ») posé PUIS relu. Journal-17 (§130) : « M Ø6x1.0 prof. 3 »
+    au PNG alors que le journal §128 affirmait « filetage en linéaire
+    forcé (pas de Ø parasite) » sans aucun contrôle — la propriété
+    était posée sur le mauvais objet et l'échec avalé. Chaîne essayée :
+    cast IDisplayDimension, GetFirst3(), annotation. Le détail
+    retourné n'est revendiqué que si la relecture confirme True."""
+    _cands131 = []
+    try:
+        _c131 = _cast(cree, "IDisplayDimension")
+        if _c131 is not None:
+            _cands131.append(_c131)
+    except Exception:
+        pass
+    for _nom131 in ("GetFirst3", "GetDisplayDimension"):
+        try:
+            _src131 = cree if _nom131 == "GetFirst3" else _com_get(cree, "GetAnnotation")[0]
+            _o131 = _com_get(_src131, _nom131)[0] if _src131 is not None else None
+            if _o131 is not None:
+                _cands131.append(_o131)
+        except Exception:
+            pass
+    _cands131.append(_late(cree))
+    for _disp131 in _cands131:
+        if _disp131 is None:
+            continue
+        try:
+            _disp131.DisplayAsLinear = True
+            if bool(_disp131.DisplayAsLinear):
+                return " ; filetage en linéaire forcé (DisplayAsLinear relu)"
+        except Exception:
+            continue
+    return " ; Ø parasite NON retiré (DisplayAsLinear illisible)"
+
+
 def _texte_cote(cree, prefixe=None, suffixe=None, tout=None,
                 attendu_mm=None) -> bool:
     """Ecrit prefixe/suffixe sur une cote fraichement creee (callout).
@@ -2143,22 +2180,18 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
         texte_all = _texte_all_nettoye(texte_all, attendu_mm)  # §79 anti « ØØ »
         if texte_all or texte_prefix or texte_suffix:
             if str(kind or "") == "thread":  # §128 : linéaire AVANT le texte (journal-15 : « M Ø6x1.0 prof. 3 » malgré le forçage après coup — le rendu Ø de la valeur se décide à la création/au texte)
-                try:
-                    _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
-                    _disp_t128.DisplayAsLinear = True
-                except Exception:
-                    pass
+                _force_lineaire131(cree)  # §131 : posé ici, vérifié en relecture après le texte (journal-17 : le Ø survivait malgré le journal)
             if _texte_cote(cree, texte_prefix, texte_suffix, tout=texte_all,
                            attendu_mm=attendu_mm):
                 detail_crea += " ; texte de cote posé"
-            if str(kind or "") == "thread":  # §128 : relecture du préfixe — un Ø résiduel y est retiré une fois, la relecture est journalisée
+            if str(kind or "") == "thread":  # §128 : relecture du préfixe — un Ø résiduel y est retiré une fois, la relecture est journalisée ; §131 : linéaire relu, revendiqué seulement si vérifié
+                detail_crea += _force_lineaire131(cree)
                 try:
                     _disp_t128 = _cast(cree, "IDisplayDimension") or _late(cree)
                     _pf128 = _disp_t128.GetText(1) or ""
                     if "Ø" in _pf128:
                         _disp_t128.SetText(1, _pf128.replace("Ø", ""))
                         detail_crea += f" ; Ø retiré du préfixe relu « {_pf128} »"
-                    detail_crea += " ; filetage en linéaire forcé (pas de Ø parasite)"
                 except Exception:
                     pass
             if _veut_diam81:
@@ -2890,6 +2923,64 @@ def _entites_vue85(model, vue):
     return cache
 
 
+def _courbe_entite85(ent, cache):
+    """Courbe COM d'une entité de vue (§131). Les silhouettes des vues
+    de dessin implémentent ISilhouetteEdge : sans cast typé,
+    GetCurve est muet en liaison tardive (constat du probe, §482) —
+    params/tess vides, _match_lignes85 et _match_segments_feuille85
+    aveugles en face (journal-17 §130 : refus inchangés « plus proche
+    à 12,5 mm », le matcher segments §128 ne recevait rien)."""
+    _cle85 = ("curve", id(ent))
+    if _cle85 in cache:
+        return cache[_cle85]
+    _cr85 = _com_get(ent, "GetCurve")[0]
+    if _cr85 is None:
+        try:
+            _sil85 = _cast(ent, "ISilhouetteEdge")
+            if _sil85 is not None:
+                _cr85 = _com_get(_sil85, "GetCurve")[0]
+        except Exception:
+            _cr85 = None
+    cache[_cle85] = _cr85
+    return _cr85
+
+
+def _point_xyz85(obj):
+    """XYZ (m) d'un point COM : tableau de nombres, ArrayData ou X/Y/Z."""
+    _vals = _valeurs(obj)
+    if _vals and len(_vals) >= 3:
+        return tuple(_vals[:3])
+    try:
+        _x = _com_get(obj, "X")[0]
+        _y = _com_get(obj, "Y")[0]
+        _z = _com_get(obj, "Z")[0]
+        if _x is not None and _y is not None and _z is not None:
+            return (float(_x), float(_y), float(_z))
+    except Exception:
+        pass
+    return None
+
+
+def _extremites_silh85(ent, cache):
+    """(début, fin) modèle en m d'une silhouette ISilhouetteEdge
+    (§131) : GetStartPoint/GetEndPoint, voie éprouvée par le probe
+    (échantillonnage de courbe §901+). None sinon."""
+    _cle85 = ("ends", id(ent))
+    if _cle85 in cache:
+        return cache[_cle85]
+    _res85 = None
+    try:
+        _sil85 = _cast(ent, "ISilhouetteEdge")
+        _p85 = _point_xyz85(_com_get(_sil85, "GetStartPoint")[0]) if _sil85 is not None else None
+        _q85 = _point_xyz85(_com_get(_sil85, "GetEndPoint")[0]) if _sil85 is not None else None
+        if _p85 is not None and _q85 is not None:
+            _res85 = (_p85, _q85)
+    except Exception:
+        _res85 = None
+    cache[_cle85] = _res85
+    return _res85
+
+
 def _params_courbe85(ent, cache):
     """('circle'|'line', params modèle en m) de la courbe d'une arête de
     vue, cachés par id(entité). CircleParams = [centre, axe, rayon] ;
@@ -2899,7 +2990,7 @@ def _params_courbe85(ent, cache):
         return cache["params"][_cle85]
     _res85 = (None, None)
     try:
-        _cr85 = _com_get(ent, "GetCurve")[0]
+        _cr85 = _courbe_entite85(ent, cache)  # §131 : cast ISilhouetteEdge si besoin
         if _cr85 is not None:
             if _com_get(_cr85, "IsCircle")[0]:
                 _res85 = ("circle", _valeurs(_com_get(_cr85, "CircleParams")[0]))
@@ -2907,6 +2998,13 @@ def _params_courbe85(ent, cache):
                 _res85 = ("line", _valeurs(_com_get(_cr85, "LineParams")[0]))
     except Exception:
         _res85 = (None, None)
+    if _res85[0] is None:  # §131 : silhouette sans courbe -> droite synthétique entre ses extrémités (mi-ligne appariée par _match_lignes85)
+        _ends85 = _extremites_silh85(ent, cache)
+        if _ends85 and math.dist(_ends85[0], _ends85[1]) > 1e-9:
+            _res85 = ("line", [_ends85[0][0], _ends85[0][1], _ends85[0][2],
+                               _ends85[1][0] - _ends85[0][0],
+                               _ends85[1][1] - _ends85[0][1],
+                               _ends85[1][2] - _ends85[0][2]])
     cache["params"][_cle85] = _res85
     return _res85
 
@@ -2952,7 +3050,7 @@ def _tess_feuille85(vue, ent, cache):
         return cache["tess"][_cle85]
     _pts85 = []
     try:
-        _cr85 = _com_get(ent, "GetCurve")[0]
+        _cr85 = _courbe_entite85(ent, cache)  # §131 : cast ISilhouetteEdge si besoin
         _brut85 = None
         for _src85 in (_cr85, ent):
             if _src85 is None or _brut85 is not None:
@@ -2972,6 +3070,18 @@ def _tess_feuille85(vue, ent, cache):
                                           _vals85[_i85 + 2] * 1000.0))
                 if _s85 is not None:
                     _pts85.append(_s85)
+        if len(_pts85) < 2:  # §131 : extrémités de la silhouette (segment exact pour une droite — le matcher segments §128 a enfin de quoi mordre)
+            _ends85 = _extremites_silh85(ent, cache)
+            if _ends85:
+                for _pe85 in _ends85:
+                    _se85 = vers_feuille(vue, (_pe85[0] * 1000.0,
+                                               _pe85[1] * 1000.0,
+                                               _pe85[2] * 1000.0))
+                    if _se85 is not None:
+                        _pts85.append(_se85)
+                if len(_pts85) == 2 and math.hypot((_pts85[1][0] - _pts85[0][0]) * 1000.0,
+                                                   (_pts85[1][1] - _pts85[0][1]) * 1000.0) < 0.5:
+                    _pts85 = []  # cercle fermé : extrémités confondues, pas un segment
         if len(_pts85) < 2:
             # §87 terrain : GetTessPts muet sur certaines vues (matcher
             # tesselle toujours vide -> « aucun candidat » malgré un
@@ -3020,6 +3130,12 @@ def _select_entite_objet85(model, obj_vue, ent, append):
     if not _ok85:
         try:
             _ok85 = bool(_late(ent).Select4(bool(append), None))
+        except Exception:
+            _ok85 = False
+    if not _ok85:  # §131 : une silhouette se sélectionne via ISilhouetteEdge
+        try:
+            _sil85 = _cast(ent, "ISilhouetteEdge")
+            _ok85 = bool(_late(_sil85).Select4(bool(append), None))
         except Exception:
             _ok85 = False
     if not _ok85 and _avant85 is not None:
@@ -5370,6 +5486,17 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                         vue, _o3_v, _a_v,
                                         float(_face_v["diameter_mm"]) / 2.0,
                                         min(_stats_v), max(_stats_v)) + variantes
+                                    # §131 (journal-17 : thread_length a brûlé ses budgets des 2 vues sur les paires « inset » à portée fausse — créées, relues, rejetées) : ne garder que les paires dont la portée axiale EST la valeur attendue ; repli liste complète si le filtre vide tout.
+                                    _L131 = cote.get("value_mm")
+                                    if isinstance(_L131, (int, float)) and float(_L131) > 0:
+                                        _fil131 = []
+                                        for _var131 in _var_vue:
+                                            if len(_var131) >= 2:
+                                                _s131 = [sum((float(_p131[k]) - _o3_v[k]) * _a_v[k] for k in range(3)) for _p131 in _var131[:2]]
+                                                if abs(abs(_s131[1] - _s131[0]) - float(_L131)) <= 0.06:
+                                                    _fil131.append(_var131)
+                                        if _fil131:
+                                            _var_vue = _fil131
                     # §81 terrain test3 : le chanfrein plat était posé
                     # en linéaire nu (« 10 » sans angle ni C) — notation
                     # fabricant « C10 × 45° » sur la cote.
