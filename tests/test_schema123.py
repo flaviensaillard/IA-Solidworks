@@ -77,3 +77,23 @@ _seg = _src[_i:_i + 2200]
 assert _seg.find("_ins57") < _seg.find("_pt_ax57(_s0, _r, _u)"), "rentré doit précéder le coin"
 print("ordre variantes §123 OK")
 print("OK")
+
+# ---------- §124 : couverture filetage (pas de Ø synthétisé en double) ----------
+_SEG_M6 = dict(_SEG_B, label="Tronçon Ø6 L2", value_mm=2.0, entities=["cyl_boss"],
+               points_mm=[[5.0, 3.0, 0.0], [7.0, 3.0, 0.0]],
+               points_variantes_mm=[[[5.0, 3.0, 0.0], [7.0, 3.0, 0.0]],
+                                    [[5.0, -3.0, 0.0], [7.0, -3.0, 0.0]]])
+_TH_M6 = {"kind": "thread", "value_mm": 6.0, "label": "M6x1.0 (prof. 3)",
+          "designation": "M6x1.0", "nominal_mm": 6.0, "entities": ["cyl_boss"]}
+_SEG_D33 = dict(_SEG_A, label="Tronçon intérieur Ø3.3 L5", entities=["cyl_drill"],
+                section_only=True,
+                points_mm=[[0.0, 1.65, 0.0], [5.0, 1.65, 0.0]],
+                points_variantes_mm=[[[0.0, 1.65, 0.0], [5.0, 1.65, 0.0]],
+                                     [[0.0, -1.65, 0.0], [5.0, -1.65, 0.0]]])
+_TH_M4 = {"kind": "thread", "value_mm": 4.0, "label": "M4x0.7 prof. 8",
+          "designation": "M4x0.7", "nominal_mm": 4.0, "entities": ["cyl_drill"]}
+_res124 = sd.reconcilie([dict(_SEG_M6), dict(_TH_M6), dict(_SEG_D33), dict(_TH_M4)],
+                       {"cyl_boss": {"diameter_mm": 6.0}, "cyl_drill": {"diameter_mm": 3.3}})
+assert not [d for d in _res124["dimensions"] if d["kind"] == "diameter_profil"], _res124["dimensions"]
+assert not _res124["rapport"]["cotes_ajoutees"], _res124["rapport"]
+print("couverture filetage §124 OK")

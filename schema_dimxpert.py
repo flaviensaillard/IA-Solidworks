@@ -21,6 +21,7 @@ cotes non redondant :
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 _TOL_VAL = 0.06
@@ -163,6 +164,36 @@ def reconcilie(dimensions: list[dict], cylindres_par_id: dict | None = None) -> 
                 return d
         return None
 
+    def _couvert_filetage(feat):
+        # §124 (terrain journal-13 : Ø6 synthétisé sur le M6 déjà coté —
+        # même références RD2/RD11 — et Ø3.3 synthétisé alors que
+        # l'appel M4 le couvre, doctrine §111) : un tronçon dont le Ø
+        # est déjà défini par une cote de filetage n'exige pas de Ø
+        # séparé. Extérieur : Ø ≈ nominal. Intérieur : Ø (perçage)
+        # <= nominal (avant taraudage couvert par l'appel, §57/§111).
+        if feat["rayon"] is None:
+            return False
+        diametre = 2.0 * feat["rayon"]
+        for d in dims:
+            if d.get("kind") != "thread":
+                continue
+            nom = d.get("nominal_mm")
+            if not isinstance(nom, (int, float)):
+                des = str(d.get("designation") or d.get("label") or "")
+                m123 = re.search(r"[Mm]\s*(\d+(?:[.,]\d+)?)", des)
+                nom = float(m123.group(1).replace(",", ".")) if m123 else None
+            if nom is None:
+                continue
+            ents_d = set(d.get("entities") or [])
+            if ents_d and feat["entities"] and not (ents_d & feat["entities"]):
+                continue
+            if feat["interieur"]:
+                if diametre <= float(nom) + _TOL_VAL:
+                    return True
+            elif abs(diametre - float(nom)) <= _TOL_VAL:
+                return True
+        return False
+
     def _couvert_par_overall(feat):
         # §64/§123 : un tronçon extérieur dont le Ø égale l'encombrement
         # radial (overall perpendiculaire à l'axe) est DÉJÀ défini par
@@ -181,8 +212,8 @@ def reconcilie(dimensions: list[dict], cylindres_par_id: dict | None = None) -> 
         return False
 
     for feat in features:
-        if _couvert_par_overall(feat):
-            continue  # couvert par l'encombrement radial : rien à ajouter (ni à signaler)
+        if _couvert_par_overall(feat) or _couvert_filetage(feat):
+            continue  # couvert par l'encombrement radial ou l'appel de filetage (§64/§124) : rien à ajouter (ni à signaler)
         if feat["rayon"] is None:
             rapport["features_sans_geometrie"].append(
                 f"tronçon {feat['cote'].get('label')} : rayon inconnu (face absente de l'évidence)")

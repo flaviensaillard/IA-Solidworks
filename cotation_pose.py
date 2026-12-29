@@ -1774,6 +1774,13 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=Non
                     _clear(model)
                     _pause(0.25)
                     _suppr_ok79 = bool(_supprime_dimension(model, _dd79))
+                    if not _suppr_ok79:  # §124 (terrain journal-13 : fantôme 2356,19 recréé — la suppression par la DisplayDimension échoue sur AddSpecificDimension) : tentative par l'annotation (SelectByID2 nom flagué, §121)
+                        try:
+                            _an79 = _late(_dd79).GetAnnotation()
+                        except Exception:
+                            _an79 = None
+                        if _an79 is not None:
+                            _suppr_ok79 = bool(_supprime_annotation(model, _an79, vue.get("nom")))
                     if _suppr_ok79:
                         break
                 _clear(model)
@@ -4333,9 +4340,38 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         if _norm122 and _norm122 in _notes_posees122:
             journal.append(f"[note déjà présente §122] « {texte_} » (texte identique déjà posé dans cette session — doublon évité)")
             return True
+        # §124 (terrain journal-13 : notes « non ajoutées » présentes DEUX fois en bas de feuille — _note_texte échoue sa suppression d'orpheline et le registre §122 ne mémorisait que les succès) :
+        # pré-scan des notes réelles des vues ; en cas d'échec, nettoyage des orphelines puis mémorisation de la tentative (une seule tentative par texte et par session, quoi qu'il arrive).
+        def _present124():
+            try:
+                for _v124 in vues or []:
+                    _obj124 = _v124.get("objet") if isinstance(_v124, dict) else None
+                    if _obj124 is None:
+                        continue
+                    for _an124 in _notes_objets_vue83(_obj124):
+                        if _texte_annotation83(_an124) == _norm122:
+                            return True
+            except Exception:
+                pass
+            return False
+        if _norm122 and _present124():
+            _notes_posees122.add(_norm122)
+            journal.append(f"[note déjà présente §124] « {texte_} » (texte déjà sur le plan, relevé par énumération — doublon évité)")
+            return True
         _ok122 = _note_texte(model_, vue_, pt_, texte_, centre_vue=centre_vue)
         if _ok122 and _norm122:
             _notes_posees122.add(_norm122)
+            return _ok122
+        if _norm122:
+            _notes_posees122.add(_norm122)  # §124 : tentative mémorisée même en échec (la note a pu fuiter malgré le refus)
+            if _present124():  # orpheline créée puis refusée : nettoyage des hors-contour (§83)
+                try:
+                    _nettoie_notes_doublons(model_, texte_, journal)
+                except Exception:
+                    pass
+                _ok122 = _present124()  # une occurrence gardée dans un contour = note effectivement présente
+                if _ok122:
+                    journal.append(f"[note récupérée §124] « {texte_} » (occurrence en contour conservée après nettoyage §83)")
         return _ok122
 
     _last_save72 = [time.monotonic()]  # §72/§84 : throttle des sauvegardes (15 s)
