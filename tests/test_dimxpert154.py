@@ -162,6 +162,7 @@ for _mort in ("Cotation 1", "Cotation 2", "Cotation 3", "PNG des plans",
               "cotation_pose", "cotation_plan", "pose_zero152", "amont_zero153",
               "pose_dimxpert", "cotation_extraction", "export_png"):
     assert _mort not in _gui, f"reste de l'ancien monde dans l'UI : {_mort}"
+assert "import time\n" in _gui, "worker DimXpert : time.time() sans import (crash terrain §154)"
 for _vivant in ("Cotation DimXpert", "--alice-dimxpert", "Mettre à jour Alice",
                 "Modèle IA (Ollama local)", "def _run_pipeline", "Vérification MAJ"):
     assert _vivant in _gui, f"élément conservé manquant dans l'UI : {_vivant}"

@@ -5768,3 +5768,12 @@ hidden import cotation : dimxpert). Tests restants : 4 fichiers verts
 backend Analyser conservé). Non validé terrain : le journal dira le
 nombre de fonctions DimXpert reconnues, la voie d'import confirmée
 par l'API sur cette version, et le gain par vue.
+
+### §155 — Crash terrain V154 « name 'time' is not defined » : import manquant du worker
+
+Premier run terrain du bouton « Cotation DimXpert » : l'UI plante dès
+le démarrage du worker (`time.time()` pour le délai de streaming, sans
+`import time` en tête d'`alice_app.py` — l'ancien worker importait
+`time` localement, le nouveau non). Le sous-processus DimXpert avait
+été lancé mais son journal n'a pas été remonté. Correctif : import
+global + garde dans le test UI (F). Suite conservée verte (4/4).
