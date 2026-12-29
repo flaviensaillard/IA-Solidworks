@@ -213,5 +213,6 @@ print("H OK OpenDoc6 byref + échec détaillé au journal")
 assert "from win32com.client import VARIANT" in _src, "byref : patron win32com.client.VARIANT requis (§157 terrain CArgObject)"
 assert "_app_typee" in _src and "ISldWorks" in _src and "EnsureModule" in _src, "ouverture : enveloppe typée ISldWorks requise (§158 terrain V157)"
 assert _src.index("def _app_typee") < _src.index("def _vues_du_plan"), "ordre des voies d'ouverture"
+assert "_ouvrir_doc(sw, chemin_plan, 3" in _src, "plan ouvert en swDocDRAWING=3, jamais en 2 (§159 terrain V158)"
 
 print("OK dimxpert154")

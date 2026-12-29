@@ -5812,3 +5812,14 @@ difficulté via l'enveloppe typée makepy `ISldWorks` (entiers simples,
 signature connue). `_ouvrir_doc` essaie donc désormais : (1) typé
 ISldWorks, (2) tardif byref client.VARIANT, (3) tardif simple — retours
 bruts journalisés en cas d'échec. Suite 4/4 verte.
+
+### §159 — Terrain V158 : le plan était ouvert en type « assemblage » (2 au lieu de 3)
+
+L'enveloppe typée répond enfin précisément : `(None, 2097152, 0)` —
+2097152 = swFileRequiresRepairError, code générique de refus de
+chargement. Cause racine dans mon appel : `_ouvrir_doc(..., 2)` pour
+le plan, alors que swDocumentTypes_e donne 2 = assemblage et **3 =
+dessin** (constante `_DOC_DRAWING = 3` du backend Analyser). Le
+.SLDDRW était demandé comme assemblage à SolidWorks. Correctif :
+type 3, décodage des codes d'erreur d'ouverture au journal (réparation
+requise, introuvable, occupée…), garde test. Suite 4/4 verte.

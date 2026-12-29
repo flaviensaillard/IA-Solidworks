@@ -240,7 +240,11 @@ def _ouvrir_doc(sw, chemin, type_doc, journal=None):
             doc = res[0] if isinstance(res, (tuple, list)) else res
             if doc is not None:
                 return doc
-            tentatives.append(f"typé : retour {str(res)[:120]}")
+            _errs = res[1] if isinstance(res, (tuple, list)) and len(res) > 1 else None
+            _decode = {2097152: "réparation requise (propriétés non critiques)",
+                       2: "fichier introuvable", 4194304: "données critiques corrompues",
+                       8388608: "application occupée", 1048576: "ouverture interrompue"}
+            tentatives.append(f"typé : erreurs={_errs} ({_decode.get(_errs, '?')}) retour {str(res)[:120]}")
         except Exception as exc:
             tentatives.append(f"typé : {type(exc).__name__} : {exc}")
     # 2) Liaison tardive, byref VARIANT client.
@@ -447,7 +451,7 @@ def main(argv=None):
     ouvert_plan = False
     if doc_plan is None:
         journal.append(f"[dimxpert officiel] plan pas ouvert : ouverture ({chemin_plan.name})...")
-        doc_plan = _ouvrir_doc(sw, chemin_plan, 2, journal)
+        doc_plan = _ouvrir_doc(sw, chemin_plan, 3, journal)  # swDocDRAWING=3 (2=assemblage !)
         if doc_plan is None:
             journal.append("[dimxpert officiel] ouverture du plan impossible.")
             return 1
