@@ -3,7 +3,7 @@
 par entité de vue (handles), repli coordonnées conservé.
 
 Simulé : InsertModelAnnotations3 factice (args vérifiés : source 0,
-types 753664 = marquées|non marquées|HW loc|HW profils, toutes vues,
+types §122 = marquées pour le plan|HW loc|HW profils (non marquées exclues), toutes vues,
 doublons éliminés), GetDisplayDimensions factice pour la dédup contre
 l'existant ; GetVisibleEntities2/SelectEntity factices pour les
 matchers cercle/tessellation/sommet ; _pose_dimension avec entité OK
@@ -87,7 +87,7 @@ try:
     _pool85 = cp._importe_model_items85(_m85, [_vue85], _j85)
 finally:
     cp._supprime_annotation = _orig_suppr85
-assert _m85.appel == (0, 753664, True, True, False, False), _m85.appel
+assert _m85.appel == (0, 32768 | 131072 | 65536, True, True, False, False), _m85.appel  # §122
 assert len(_suppr85) == 1, _suppr85
 assert sorted((c, v) for c, v, _n in _pool85) == [("lin", 50.0), ("radius", 3.0)], _pool85
 assert any("2 cote(s) importée(s)" in j for j in _j85), _j85

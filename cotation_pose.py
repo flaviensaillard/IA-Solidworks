@@ -34,7 +34,7 @@ from pathlib import Path
 # chaque journal de pose. Terrain journal-9 : trois runs §§117-118
 # ont en fait tourné l'ancien exe non reconstruit — le journal seul
 # (« [spike autodim] ») trahissait le code réellement exécuté.
-_ALICE_POSE_VERSION = "§121"
+_ALICE_POSE_VERSION = "§122"
 
 
 # ----------------------------------------------------------------------
@@ -1732,6 +1732,14 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=Non
                 continue
             if _dd79 is None:
                 continue
+            if deadline is not None and time.monotonic() > deadline:  # §122 : jamais laisser une cote créée non vérifiée sur le plan (terrain journal-12 : RD3 fantôme 2356,19 = angle 135° d'un essai natif mort par budget, suppression d'échec silencieuse)
+                try:
+                    _active_vue(model, vue.get("nom"), force=True)
+                except Exception:
+                    pass
+                _supprime_dimension(model, _dd79)
+                _clear(model)
+                return False, ""
             _val79 = None
             try:
                 _val79 = float(_late(_dd79).GetDimension2(0).SystemValue) * 1000.0
@@ -1757,11 +1765,17 @@ def _pose_chamfer_natif(model, vue, face, cote, bbox_min, bbox_max, deadline=Non
                     abs(_jambe79 - _jb79) <= 0.06
                     for _jb79 in (_boxax, abs(_r_autre79 - float(_r_ref))))
             if not _ok79:
-                try:
-                    _active_vue(model, vue.get("nom"), force=True)
-                except Exception:
-                    pass
-                _supprime_dimension(model, _dd79)
+                _suppr_ok79 = False
+                for _tent79 in (1, 2):  # §122 : une suppression d'échec silencieuse laissait la cote fausse sur le plan (phantom)
+                    try:
+                        _active_vue(model, vue.get("nom"), force=True)
+                    except Exception:
+                        pass
+                    _clear(model)
+                    _pause(0.25)
+                    _suppr_ok79 = bool(_supprime_dimension(model, _dd79))
+                    if _suppr_ok79:
+                        break
                 _clear(model)
                 _pause(0.25)
                 continue
@@ -2731,7 +2745,11 @@ def _classe_cote85(cote):
 def _importe_model_items85(model, vues, journal):
     """§85 C : import natif des cotes du modèle (Model Items), toutes vues,
     doublons éliminés par SW. Types (swInsertAnnotation_e, aide 2024) :
-    marquées pour le plan (32768) + non marquées (524288) + localisations
+    marquées pour le plan (32768) SEULEMENT (§122, doc officielle
+    InsertModelAnnotations3 : swInsertDimensionsMarkedForDrawing —
+    inclure les non marquées (524288) inondait le plan de cotes
+    d'esquisse jamais destinées au plan : Ø3,3, Ø4 nominal, angles
+    45°/118°, profondeurs §85/§120) + localisations
     HoleWizard (131072) + profils HoleWizard (65536). Les appels HoleWizard
     (1048576) sont EXCLUS en v1 : le planner les pose (dialogue §61) —
     les importer en plus créerait des doublons de texte.
@@ -2746,7 +2764,7 @@ def _importe_model_items85(model, vues, journal):
     try:
         drawing = _cast(model, "IDrawingDoc") or _late(model)
         _flag_members(_late(drawing), "InsertModelAnnotations3")
-        _types85 = 32768 | 524288 | 131072 | 65536
+        _types85 = 32768 | 131072 | 65536  # §122 : marquées pour le plan + HoleWizard (loc + profils) uniquement
         _res85 = _late(drawing).InsertModelAnnotations3(
             0, _types85, True, True, False, False)
     except Exception as exc:
@@ -4310,6 +4328,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     def echec(cote, raison):
         journal.append(f"[non posée] {cote.get('label')} ({cote.get('kind')}) : {raison}")
 
+    def _note_txt122(model_, vue_, pt_, texte_, centre_vue=False):  # §122 : un même texte de note ne se pose qu'une fois par session (notes filetage dupliquées face+coupe, journal-12)
+        _norm122 = " ".join(str(texte_ or "").split()).casefold()
+        if _norm122 and _norm122 in _notes_posees122:
+            journal.append(f"[note déjà présente §122] « {texte_} » (texte identique déjà posé dans cette session — doublon évité)")
+            return True
+        _ok122 = _note_texte(model_, vue_, pt_, texte_, centre_vue=centre_vue)
+        if _ok122 and _norm122:
+            _notes_posees122.add(_norm122)
+        return _ok122
+
     _last_save72 = [time.monotonic()]  # §72/§84 : throttle des sauvegardes (15 s)
     _dl_holder84 = [None]  # §84 : échéance budget de la cote en cours (remise à chaque cote)
     _REBUILD85[0] = False  # §85 : ForceRebuild3 unique par plan (premier cache d'entités)
@@ -4321,6 +4349,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
     # importées ensuite ne sont pas dans ce registre (dédup §85 les
     # écarte si elles doublent celles-ci) -> ensembles disjoints.
     _pool_existant89 = _dims_existantes85(vues)
+    _registre_pose122 = set()  # §122 : (vue, kind, valeur, extrémités feuille arrondies) déjà posées dans cette session — RD5/RD7 doublons à empreintes identiques (journal-12) : même valeur + mêmes extrémités projetées dans la même vue = même cote, jamais reposée
+    _notes_posees122 = set()  # §122 : textes de notes déjà posés (normalisés) — notes filetage/longueur dupliquées entre vues (journal-12)
     _noms_coupe89 = {str(_v89.get("nom") or "") for _v89 in (vues or [])
                      if isinstance(_v89, dict)
                      and ("coupe" in str(_v89.get("nom") or "").lower()
@@ -4358,6 +4388,25 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         rang = rang_suivant(vue["nom"], cote["kind"])
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
+        # §122 (recherche DimXpert/AutoDimension borné : un même
+        # couple valeur+entités ne se dimensionne qu'une fois) :
+        # extrémités projetées dans CETTE vue, arrondies au 0,1 mm.
+        _cle122 = None
+        try:
+            _proj122 = []
+            for _p122 in (points or []):
+                _f122 = vers_feuille(vue, _p122)
+                _proj122.append(tuple(round(float(_f122[k]), 4) for k in range(2))
+                                if _f122 is not None else
+                                tuple(round(float(_p122[k]), 1) for k in range(3)))
+            _cle122 = (vue.get("nom"), str(cote.get("kind") or ""),
+                       round(float(attendu), 2) if isinstance(attendu, (int, float)) else None,
+                       tuple(sorted(_proj122)))
+        except Exception:
+            _cle122 = None
+        if _cle122 is not None and _cle122 in _registre_pose122:
+            journal.append(f"[déjà présente §122] {cote.get('label')} dans « {vue['nom']} » (même valeur, mêmes extrémités — doublon RD5/RD7 évité)")
+            return True, "déjà présente §122"
         _t0_69 = time.monotonic()
         statut, pts, nb, detail = _pose_dimension(
             model, vue, points, rang, kind=str(cote.get("kind") or ""),
@@ -4373,6 +4422,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 extra += f" [{detail}]"
             extra += f" ({time.monotonic() - _t0_69:.1f} s)"
             journal.append(f"[posée] {cote.get('label')} dans « {vue['nom']} »{extra}")
+            if _cle122 is not None:  # §122 : mémorisée pour la garde ci-dessus
+                _registre_pose122.add(_cle122)
             # §121 (terrain journal-11 : Ø4,4 de gorge RD9 reposé sur
             # les MÊMES génératrices que le repli chanfrein RD3 —
             # empreintes identiques extraction-19) : les Ø de profil
@@ -4781,7 +4832,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         _suppr112 = _dim112 is None or "relue" not in (det_pose or "") \
                             or _supprime_dimension(model, _dim112)  # §113 : rien à supprimer si le Ø n'a jamais été créé
                         if _suppr112 and _vf112 is not None and _pt112 is not None \
-                                and _note_texte(model, _vf112, _pt112, _appel112, centre_vue=True):  # §114 : centre_vue sans déplacement (visible au centre de la coupe)
+                                and _note_txt122(model, _vf112, _pt112, _appel112, centre_vue=True):  # §114 : centre_vue sans déplacement (visible au centre de la coupe)
                             det_pose = (det_pose or "") + " ; texte de cote posé (note §112)"  # pas de double note au repli generique
                             journal.append(
                                 f"[note filetage §112] « {_appel112} » dans « {_vf112.get('nom')} » "
@@ -4802,7 +4853,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     # Repli §112 : l'appel complet en NOTE (arête visible
                     # avec la désignation = jamais le Ø de perçage nu).
                     texte_note = desig + suffixe.replace(" prof.", ", prof.")
-                    if not _note_texte(model, vue, pt, texte_note, centre_vue=True):  # §114 : idem (visible dans sa vue)
+                    if not _note_txt122(model, vue, pt, texte_note, centre_vue=True):  # §114 : idem (visible dans sa vue)
                         journal.append(f"  (note filetage « {texte_note} » non ajoutée : à écrire à la main)")
 
             elif kind == "chamfer":
@@ -5196,7 +5247,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     for _vue_n112 in cands:
                         _pt_n112 = (_var_vue[0][0] if _var_vue and _var_vue[0] else None)
                         if _pt_n112 is not None and _note112 \
-                                and _note_texte(model, _vue_n112, _pt_n112, _note112, centre_vue=True):  # §114 : centre_vue sans déplacement
+                                and _note_txt122(model, _vue_n112, _pt_n112, _note112, centre_vue=True):  # §114 : centre_vue sans déplacement
                             journal.append(f"[note longueur filetage §112] « {_note112} » dans « {_vue_n112.get('nom')} » (cote linéaire refusée par SolidWorks)")
                             _fait112 = True
                             break
@@ -5260,7 +5311,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     for _pt72 in _cands75:
                         if not _point_ok75(_vue72, _pt72):
                             continue
-                        if _note_texte(model, _vue72, _pt72, _des72):
+                        if _note_txt122(model, _vue72, _pt72, _des72):
                             journal.append(
                                 f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
                             _fait72 = True
@@ -5270,7 +5321,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if not _fait72:
                     for _pt72 in (tuple(bbox_max), tuple(centre_bbox)):
                         for _vue72 in vues:
-                            if _note_texte(model, _vue72, _pt72, _des72):
+                            if _note_txt122(model, _vue72, _pt72, _des72):
                                 journal.append(
                                     f"[posée] Bulle profilé « {_des72} » dans « {_vue72['nom']} » (note Description)")
                                 _fait72 = True
@@ -5290,7 +5341,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             _a87 = abs(float(_o87[2]) - float(_o87[0])) * abs(float(_o87[3]) - float(_o87[1]))
                             if _a87 > _aire87:
                                 _aire87, _vue87 = _a87, _v87
-                    if _vue87 is not None and _note_texte(
+                    if _vue87 is not None and _note_txt122(
                             model, _vue87, tuple(centre_bbox), _des72,
                             centre_vue=True):
                         journal.append(
@@ -5313,7 +5364,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
 
                 _vue79 = max(vues, key=_aire79) if vues else None
                 _nettoie_notes_doublons(model, _des79, journal)  # §81
-                if (_des79 and _vue79 is not None and _note_texte(
+                if (_des79 and _vue79 is not None and _note_txt122(
                         model, _vue79, tuple(centre_bbox), _des79,
                         centre_vue=True)):  # §87 : §79 assumé (avant : strict, échec test5)
                     journal.append(
