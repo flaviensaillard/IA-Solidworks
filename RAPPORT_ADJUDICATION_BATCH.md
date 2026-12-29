@@ -6362,3 +6362,26 @@ Correctif §179 :
   l'objet brut de `GetVisibleEntities2` et une voie
   `Select2` typée ISilhouetteEdge est tentée.
 Tests T1-T3, Q5/R4 alignés. Suite 4/4 verte.
+
+### §180 — Terrain 12/13 : Ø en vue principale OK ; foret relu sur la face du trou, chanfrein natif via Extension
+
+Journal post-§179 : 12/13, plan enregistré. Les Ø passent
+désormais en vue principale (sélection des silhouettes
+réparée par l'entité brute + activation). Le M4 cherche
+encore diam=4,0 : le repli sketch du foret n'a pas joué
+(noms de cotes d'esquisse inconnus), mais les offsets de
+coupe sont nets [-1,65, +1,65] et un cercle Ø3,3 existe en
+coupe. Chanfrein natif : sélection réussie en vue principale
+mais `AddSpecificDimension` rend None — la méthode appartient
+à `IModelDocExtension`, pas au document ; en coupe, la
+génératrice diagonale était écartée car son rayon lu au
+point LineParams vaut 0,0 (origine à l'apex du cône).
+
+Correctif §180 :
+- Foret : si `drill_diameter_mm` est absent, le diamètre de
+  la face cylindrique du trou (la surface du foret elle-même)
+  fait foi, au schéma comme à la pose.
+- Chanfrein natif : `AddSpecificDimension` appelé sur
+  l'Extension d'abord ; rayons des génératrices/adjacentes
+  lus au milieu du segment réel (ends) quand disponible.
+Test U1 (pose M4 complète via face foret Ø3,3). Suite 4/4 verte.

@@ -1096,6 +1096,12 @@ def build_schema(data):
             if f is None:
                 notes.append(f"taraudage interne {des} sans cylindre de foret : non émis")
                 continue
+            if cible is None:
+                # La surface du trou EST le foret : son diamètre lu sur
+                # la face remplace la propriété HoleWzd illisible (§180).
+                dia_f = _nombre(f.get("diameter_mm"))
+                if dia_f is not None and dia_f > 0:
+                    cible = dia_f
             specs = [{
                 "kind": "thread", "value_mm": round(float(t.get("nominal_mm") or cible or 0), 6),
                 "nominal_mm": _nombre(t.get("nominal_mm")), "pitch_mm": t.get("pitch_mm"),
@@ -2259,6 +2265,14 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
     _call(model, "Save3", 1, _byref_int(), _byref_int())
     journal.append(f"[dimxpert maison] chanfrein {label} : sauvegarde du plan avant essai natif")
     cos_h = math.cos(math.radians(float(ang))) if isinstance(ang, (int, float)) else None
+
+    def _radio(L):
+        # Le point LineParams d'une arête de section peut être son
+        # origine infinie (apex du cône, rayon 0 terrain §179) :
+        # le rayon juste est celui du milieu du segment réel.
+        if L.get("ends"):
+            return sum(_dist_pt_axe(e, orig, axe) for e in L["ends"]) / len(L["ends"])
+        return _dist_pt_axe(L["point"], orig, axe)
     s0c, s1c = _intervalle_axial(face, axe)
     for vue in _view_order(vues, bool(spec.get("interne")), axe):
         g = geoms.get(id(vue))
@@ -2270,12 +2284,12 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                 continue
             if abs(abs(_dot(L["dir"], axe)) - cos_h) > 0.08:
                 continue
-            r = _dist_pt_axe(L["point"], orig, axe)
+            r = _radio(L)
             if rmin - 0.12 <= r <= rmax + 0.12:
                 gen = L
                 break
         if gen is None:
-            diag45 = [round(_dist_pt_axe(L["point"], orig, axe), 2)
+            diag45 = [round(_radio(L), 2)
                       for L in g["lignes"] if L.get("dir") is not None
                       and abs(abs(_dot(L["dir"], axe)) - cos_h) <= 0.08]
             journal.append(f"[dimxpert maison] chanfrein natif refusé : "
@@ -2286,7 +2300,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         cible_r = rmin if spec.get("interne") else rmax
         lead = None
         for L in _lignes_axiales(g, axe):
-            r = _dist_pt_axe(L["point"], orig, axe)
+            r = _radio(L)
             if abs(r - cible_r) > 0.06:
                 continue
             if L.get("ends"):
@@ -2313,7 +2327,12 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         pt = sheet_point_m(vue, pt_modele)
         if pt is None:
             continue
-        res = _call(model, "AddSpecificDimension", pt[0], pt[1], 0.0, 10, 0)
+        # AddSpecificDimension appartient à IModelDocExtension (aide
+        # officielle), pas à IModelDoc2 : Extension d'abord.
+        res = _call(_val(model, "Extension"), "AddSpecificDimension",
+                    pt[0], pt[1], 0.0, 10, 0)
+        if res is None:
+            res = _call(model, "AddSpecificDimension", pt[0], pt[1], 0.0, 10, 0)
         if res is None:
             refus.append(f"{vue.get('nom')}[natif]: AddSpecificDimension a rendu None")
             journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
@@ -2362,8 +2381,11 @@ def pose_spec(model, spec, face, vues, geoms, journal):
         attendu_defaut = float(spec.get("mouth_diameter_mm") or valeur or 0)
     elif kind == "thread":
         _drill = spec.get("drill_diameter_mm")
+        _dia_face = _nombre((face or {}).get("diameter_mm")) if face else None
         if spec.get("interne") and isinstance(_drill, (int, float)) and _drill > 0:
             valeur = float(_drill)
+        elif spec.get("interne") and _dia_face is not None and _dia_face > 0:
+            valeur = float(_dia_face)
         elif spec.get("nominal_mm"):
             valeur = float(spec["nominal_mm"])
         cands = _cands_diametre(spec, face, vues, geoms, valeur, "lineaire_radial",

@@ -217,6 +217,7 @@ class FakeExt:
 
     def AddSpecificDimension(self, x, y, typ, err):
         self.specific_calls.append((x, y, typ))
+        self.model.specific_calls.append((x, y, typ))
         d = self.model.specific_dim
         if d is not None and self.model.current is not None:
             self.model.current.dims.append(d)
@@ -1219,7 +1220,8 @@ _j = JournalCap()
 _ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
                              "drill_diameter_mm": 0.0, "designation": "M4x0.7",
                              "label": "M4x0.7", "interne": True, "axis": "X",
-                             "entities": ["cyl_0004"]}, _FACE6, [_vue], _geoms, _j)
+                             "entities": ["cyl_0004"]},
+                        dict(_FACE6, diameter_mm=4.0), [_vue], _geoms, _j)
 assert _ok, _j.lignes
 print("T2 OK §179 pose : foret 0,0 ignoré, nominal utilisé et relu")
 
@@ -1232,5 +1234,27 @@ list(dx._cands_diametre({"axis": "X"}, _FACE6, [_vuet], {id(_vuet): _gt}, 3.3,
                         "lineaire_radial", diag=_diag_t))
 assert any("offsets=[-1.65, 1.65]" in d for d in _diag_t), _diag_t
 print("T3 OK §179 diagnostic : offsets signés dans le plan de la vue")
+
+# ---------------------------------------------------------------------------
+# U) §180 Terrain : foret toujours absent après §179 (diam=4,0 nominal
+# cherché) ; AddSpecificDimension rend None (méthode Extension) ;
+# rayon de génératrice de section lu à l'apex (0,0).
+# ---------------------------------------------------------------------------
+_m = FakeModel()
+_m.val_m = 0.0033
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, -1.65, 0.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e2, (-4.0, 1.65, 0.0), (1.0, 0.0, 0.0), silh=False)]}}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
+                             "drill_diameter_mm": None, "designation": "M4x0.7",
+                             "label": "M4x0.7", "interne": True, "axis": "X",
+                             "entities": ["cyl_drill"]},
+                        dict(_FACE6, diameter_mm=3.3, face_id="cyl_drill"),
+                        [_vue], _geoms, _j)
+assert _ok, _j.lignes
+assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
+print("U1 OK §180 filetage : foret relu sur la face cylindrique du trou")
 
 print("OK dimxpert164")
