@@ -196,10 +196,7 @@ _MODULE_SW = None
 _MODULE_SW_TENTE = False
 
 
-def _app_typee(sw):
-    """Enveloppe typée ISldWorks (makepy) — patron du backend Analyser :
-    signature connue du wrapper, OpenDoc6 accepte les entiers simples
-    là où la liaison tardive rend None ou DISP_E_TYPEMISMATCH (§158)."""
+def _module_sw():
     global _MODULE_SW, _MODULE_SW_TENTE
     if not _MODULE_SW_TENTE:
         _MODULE_SW_TENTE = True
@@ -209,25 +206,59 @@ def _app_typee(sw):
             _MODULE_SW = gencache.EnsureModule(*_TLB_SW)
         except Exception:
             _MODULE_SW = None
-    if _MODULE_SW is None or sw is None:
+    return _MODULE_SW
+
+
+def _dispatch_propre(obj):
+    ole = getattr(obj, "_oleobj_", obj)
+    if hasattr(ole, "InvokeTypes"):
+        return ole
+    qi = getattr(ole, "QueryInterface", None)
+    if callable(qi):
+        try:
+            import pythoncom
+
+            return qi(pythoncom.IID_IDispatch)
+        except Exception:
+            pass
+    return ole
+
+
+def _cast_typed(obj, interface):
+    """Cast typé makepy vers une interface (None si indisponible).
+
+    Indispensable : un document rendu en IModelDoc2 typé n'expose pas
+    les méthodes IDrawingDoc (GetFirstView…) — terrain V159 : 0 vue.
+    """
+    module = _module_sw()
+    if module is None or obj is None:
         return None
-    cls = getattr(_MODULE_SW, "ISldWorks", None)
+    cls = getattr(module, interface, None)
     if cls is None:
         return None
-    ole = getattr(sw, "_oleobj_", sw)
-    if not hasattr(ole, "InvokeTypes"):
-        qi = getattr(ole, "QueryInterface", None)
-        if callable(qi):
-            try:
-                import pythoncom
-
-                ole = qi(pythoncom.IID_IDispatch)
-            except Exception:
-                pass
     try:
-        return cls(ole)
+        return cls(_dispatch_propre(obj))
     except Exception:
         return None
+
+
+def _dynamique(obj):
+    """Enveloppe liaison tardive sur le même objet COM (repli cast)."""
+    if obj is None:
+        return None
+    try:
+        import win32com.client
+
+        return win32com.client.dynamic.Dispatch(_dispatch_propre(obj))
+    except Exception:
+        return obj
+
+
+def _app_typee(sw):
+    """Enveloppe typée ISldWorks (makepy) — patron du backend Analyser :
+    signature connue du wrapper, OpenDoc6 accepte les entiers simples
+    là où la liaison tardive rend None ou DISP_E_TYPEMISMATCH (§158)."""
+    return _cast_typed(sw, "ISldWorks")
 
 
 def _ouvrir_doc(sw, chemin, type_doc, journal=None):
@@ -270,10 +301,19 @@ def _ouvrir_doc(sw, chemin, type_doc, journal=None):
     return None
 
 
+def _doc_dessin(doc_plan):
+    """Le plan sous interface IDrawingDoc (cast typé, sinon dynamique)."""
+    cast = _cast_typed(doc_plan, "IDrawingDoc")
+    return cast if cast is not None else _dynamique(doc_plan)
+
+
 def _vues_du_plan(doc_plan):
     """Vues modèle du plan (la première vue retournée est la feuille)."""
+    dessin = _doc_dessin(doc_plan)
     vues = []
-    vue = _call(doc_plan, "GetFirstView")
+    vue = _call(dessin, "GetFirstView")
+    if vue is None:
+        vue = _call(doc_plan, "GetFirstView")
     garde = 0
     while vue is not None and garde < 200:
         garde += 1
@@ -488,7 +528,7 @@ def main(argv=None):
     if not ok:
         return 1
 
-    gain = importer_annotations_dimxpert(doc_plan, vues, journal)
+    gain = importer_annotations_dimxpert(_doc_dessin(doc_plan), vues, journal)
     if gain <= 0:
         journal.append("[dimxpert officiel] import sans gain mesuré dans les vues : "
                        "le schéma DimXpert existe dans le modèle ; vérifie sur cette version les cases "

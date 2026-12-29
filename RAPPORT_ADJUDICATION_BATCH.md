@@ -5823,3 +5823,15 @@ dessin** (constante `_DOC_DRAWING = 3` du backend Analyser). Le
 .SLDDRW était demandé comme assemblage à SolidWorks. Correctif :
 type 3, décodage des codes d'erreur d'ouverture au journal (réparation
 requise, introuvable, occupée…), garde test. Suite 4/4 verte.
+
+### §160 — Terrain V159 : 0 vue lue — cast IDrawingDoc manquant
+
+L'ouverture passe (type 3), mais `_vues_du_plan` rend 0 vue : le
+document rendu en enveloppe typée `IModelDoc2` n'expose pas
+`GetFirstView` (méthode `IDrawingDoc`), l'appel échoue en silence et
+la chaîne est vide. Correctif : `_doc_dessin()` caste le plan en
+`IDrawingDoc` typé (repli liaison tardive dynamique) pour la
+traversée des vues et pour l'import des annotations (InsertModel-
+Annotations est aussi une méthode de dessin) ; l'enregistrement
+reste sur le document d'origine. Test I (feuille écartée, vues
+modèle traversées). Suite 4/4 verte.

@@ -215,4 +215,35 @@ assert "_app_typee" in _src and "ISldWorks" in _src and "EnsureModule" in _src, 
 assert _src.index("def _app_typee") < _src.index("def _vues_du_plan"), "ordre des voies d'ouverture"
 assert "_ouvrir_doc(sw, chemin_plan, 3" in _src, "plan ouvert en swDocDRAWING=3, jamais en 2 (§159 terrain V158)"
 
+# I) §160 : traversée des vues — feuille écartée, vues modèle gardées.
+class _VueFake:
+    def __init__(self, nom, ref):
+        self._nom, self.ReferencedDocument = nom, ref
+        self._next = None
+
+    def GetName2(self):
+        return self._nom
+
+    def GetNextView(self):
+        return self._next
+
+
+class _PlanFake:
+    def __init__(self, premiere):
+        self._premiere = premiere
+
+    def GetFirstView(self):
+        return self._premiere
+
+
+_ref_modele = object()
+_v_feuille = _VueFake("Feuille1", None)
+_v1 = _VueFake("Vue de mise en plan2", _ref_modele)
+_v2 = _VueFake("Vue en coupe A-A", _ref_modele)
+_v_feuille._next, _v1._next = _v1, _v2
+_vues = dx._vues_du_plan(_PlanFake(_v_feuille))
+assert [v["nom"] for v in _vues] == ["Vue de mise en plan2", "Vue en coupe A-A"], _vues
+assert "_cast_typed" in _src and "IDrawingDoc" in _src, "cast IDrawingDoc requis (§160 terrain V159 : 0 vue)"
+print("I OK vues : feuille écartée, 2 vues modèle traversées via IDrawingDoc")
+
 print("OK dimxpert154")
