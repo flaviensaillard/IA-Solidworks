@@ -33,7 +33,7 @@ from solidworks_probe import (
     extract_probe,
 )
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 TARGET_SOLIDWORKS = "2023 SP5.0"
 _MAX_ANNOTATIONS = 10_000
 _MAX_VIEWS = 1_000
