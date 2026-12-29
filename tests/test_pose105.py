@@ -105,8 +105,9 @@ try:
     _n105 = cp._natif_seul99(object(), [], _PLAN105c, _j105, faces={}, bbox_min=[0, 0, 0],
                              bbox_max=[1, 1, 1], sauvegarde=lambda: True)
     assert _n105 == 3 and _j105 == ["spike", "suppr",
-                                    "[rainure §105] remplacement des rayons de bout de rainure par la largeur du planner (et sa longueur entre centres)"], _j105
-    assert len(_posecall105) == 1
+                                    "[rainure §105] remplacement des rayons de bout de rainure par la largeur du planner (et sa longueur entre centres)",
+                                    "[encombrements §113] dimensions maximales extérieures non cotées ajoutées entre parenthèses (référence)"], _j105  # §113 : + parenthèses (vues fictives vides -> rien n'est coté)
+    assert len(_posecall105) == 2  # §113 : rainure puis encombrements parenthèses
     _a105, _k105 = _posecall105[0]
     assert _k105.get("spike_autodim") is False and _k105.get("importer_model_items") is False  # §106
     assert _k105.get("centres_init") == {}  # §107 : faces vides au test wrapper -> seed vide

@@ -2175,6 +2175,14 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
         if norme > 1e-9:
             nx = float(f[0]) + dx / norme * 0.015
             ny = float(f[1]) + dy / norme * 0.015
+    if outline and len(outline) >= 4 and float(outline[2]) > float(outline[0]) \
+            and float(outline[3]) > float(outline[1]):
+        # §113 (terrain test2 : note « Longueur filetage » tombée sous
+        # le cadre de la feuille) : cible bornée DANS le contour de la
+        # vue hôte, marge 10 mm — une note ne part jamais hors feuille.
+        _mx113, _my113 = 0.010, 0.010
+        nx = min(max(nx, float(outline[0]) / 1000.0 + _mx113), float(outline[2]) / 1000.0 - _mx113)
+        ny = min(max(ny, float(outline[1]) / 1000.0 + _my113), float(outline[3]) / 1000.0 - _my113)
     # §77/§79 : activer la vue CIBLE avant InsertNote (une note créée
     # dans la mauvaise vue hôte peut rester invisible sur la feuille).
     _nom_vue77 = vue.get("nom") if isinstance(vue, dict) else None
@@ -3201,7 +3209,7 @@ def _pas_filet111(cote):
     return None
 
 
-def _cibles_suppression92(plan, existantes, natif_seul=False):
+def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, hors_coupe=False):
     """Indices (dans `existantes`) des cotes linéaires redondantes —
     règles §92, toutes vues confondues. `existantes` =
     [[classe, valeur, vue, axe_local|None], ...] (axe §104, None =
@@ -3352,6 +3360,29 @@ def _cibles_suppression92(plan, existantes, natif_seul=False):
                  if str(_c112.get("kind") or "") == "chamfer"
                  and isinstance(_c112.get("value_mm"), (int, float))]
     _nb_chamf112 = len(_chamf112)
+    # §113 (demande utilisateur) : doctrine coupe/extérieur en
+    # natif-seul — une cote EXTÉRIEURE native située dans une vue en
+    # coupe (alors qu'une vue non coupée existe) est supprimée si le
+    # planner la couvre (elle sera reposée hors coupe par le
+    # mini-plan extérieurs) ; une valeur aussi portée par l'intérieur
+    # (tronçon intérieur de même longueur) est gardée — pas de
+    # sous-cotation. L'intérieur reste en coupe, jamais touché ici.
+    _ext_diam113 = [round(float(_c113["value_mm"]), 3) for _c113 in _dims109
+                    if str(_c113.get("kind") or "") in ("diameter", "diameter_profil")
+                    and not _c113.get("section_only")
+                    and isinstance(_c113.get("value_mm"), (int, float))]
+    _ext_r113 = [round(float(_c113["value_mm"]), 3) for _c113 in _dims109
+                 if str(_c113.get("kind") or "") == "radius"
+                 and isinstance(_c113.get("value_mm"), (int, float))]
+    _ext_lin113 = [(round(float(_c113["value_mm"]), 3), str(_c113.get("axis") or ""))
+                   for _c113 in _dims109
+                   if str(_c113.get("kind") or "") in ("overall", "turned_segment", "position", "shoulder_pos")
+                   and not _c113.get("section_only")
+                   and isinstance(_c113.get("value_mm"), (int, float))]
+    _int_lin113 = [round(float(_c113["value_mm"]), 3) for _c113 in _dims109
+                   if str(_c113.get("kind") or "") == "turned_segment"
+                   and _c113.get("section_only")
+                   and isinstance(_c113.get("value_mm"), (int, float))]
     # §109 : cotes radiales LINÉAIRES en tournage — l'AutoDimension de
     # coupe les crée en positions depuis la silhouette (14, 12.5, 9.7…)
     # alors que la pièce tournée se cote en Ø. Valeurs suspectes :
@@ -3395,6 +3426,18 @@ def _cibles_suppression92(plan, existantes, natif_seul=False):
     _sizes_rad109 = [float(_v109) for _k109, _v109 in
                      ((((plan or {}).get("frame") or {}).get("sizes_local_mm") or {}).items())
                      if _k109 != _axial109 and isinstance(_v109, (int, float))]
+    def _ext_lin_couverte113(_v113, _ax113):
+        # §113 : couverte = valeur d'encombrement/tronçon extérieur du
+        # planner OU station axiale dérivée de ses tronçons (§110) —
+        # jamais une valeur aussi portée par un tronçon intérieur.
+        if _valeur_dans(_v113, _int_lin113):
+            return False
+        if _stations109 and _valeur_dans(_v113, _stations109):
+            return True
+        if _axial_garde109 and _valeur_dans(_v113, _axial_garde109):
+            return True  # §113 : locateur axial dérivé des tronçons (7, 15 terrain) — les tronçons reposés hors coupe le couvrent
+        return any(abs(_ve113 - _v113) <= _tol_seg and (not _axe113 or _ax113 is None or _axe113 == _ax113)
+                   for _ve113, _axe113 in _ext_lin113)
     _cibles = []
     for _j, _e in enumerate(existantes):
         if _j in _pris or not _e:
@@ -3405,6 +3448,9 @@ def _cibles_suppression92(plan, existantes, natif_seul=False):
                     or _valeur_dans(_v, _profil100.get("slot_radii") or [])) \
                     and not _valeur_dans(_v, _rayons100):
                 _cibles.append(_j)
+            elif natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) \
+                    and _valeur_dans(_v, _ext_r113):
+                _cibles.append(_j)  # §113 : rayon extérieur en coupe -> reposé hors coupe
             continue
         if _e[0] == "diam":  # §109 : doublon de Ø entre vues
             _v = float(_e[1])
@@ -3421,6 +3467,10 @@ def _cibles_suppression92(plan, existantes, natif_seul=False):
             if natif_seul and _valeur_dans(_v, _chamf112):  # §112 borné natif-seul : en Cotation 2 le planner repose la gorge, la passe « après pose » ne doit pas la re-supprimer
                 _cibles.append(_j)  # §112 : Ø entre chanfreins d'entrée, défini par le chanfrein (inutile)
                 continue
+            if natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) \
+                    and _valeur_dans(_v, _ext_diam113):
+                _cibles.append(_j)  # §113 : Ø extérieur en coupe -> reposé hors coupe
+                continue
             if _tourn109 and _rayons100 \
                     and not _valeur_dans(_v, list(_nb_diam109)) \
                     and any(abs(_v - (_O110 - 2.0 * _r110)) <= _tol_seg
@@ -3435,6 +3485,9 @@ def _cibles_suppression92(plan, existantes, natif_seul=False):
             if _j in _copies109[_aut109:]:
                 _cibles.append(_j)
             continue
+        if _e[0] == "chamfer" and natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) and _chamf112:
+            _cibles.append(_j)  # §113 : chanfrein extérieur en coupe -> reposé hors coupe
+            continue
         if _e[0] == "chamfer":  # §112 : doublon de chanfrein (même dépouille des 2 côtés en coupe)
             _v = float(_e[1])
             _copies112 = [_j2 for _j2, _e2 in enumerate(existantes)
@@ -3448,6 +3501,10 @@ def _cibles_suppression92(plan, existantes, natif_seul=False):
             continue
         _v = float(_e[1])
         _ax_c = _axe_de(_e)
+        if natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) \
+                and _ext_lin_couverte113(_v, _ax_c):
+            _cibles.append(_j)  # §113 : longueur/position extérieure en coupe -> reposée hors coupe
+            continue
         if _protegee(_v):
             continue
         _porteur = _overall_porteur(_v, _ax_c)
@@ -3733,7 +3790,14 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
                         journal.append(f"[rayon §112] préfixe « {_pfx112.strip()} » retiré en tournage (même rayon de profil) : R{_o112[1]:g} dans « {_o112[2]} »")
                     else:
                         journal.append(f"[rayon §112 impossible] préfixe « {_pfx112.strip()} » non retiré d'un R{_o112[1]:g} dans « {_o112[2]} » (à corriger à la main)")
-        _cib112 = _cibles_suppression92(plan, _plaines, natif_seul=(phase == "natif seul"))
+        _noms_coupe113 = {str(_v113.get("nom") or "") for _v113 in (vues or [])
+                          if isinstance(_v113, dict)
+                          and ("coupe" in str(_v113.get("nom") or "").lower()
+                               or "section" in str(_v113.get("nom") or "").lower())}
+        _hors113 = any(isinstance(_v113, dict) and str(_v113.get("nom") or "") not in _noms_coupe113
+                       for _v113 in (vues or []))
+        _cib112 = _cibles_suppression92(plan, _plaines, natif_seul=(phase == "natif seul"),
+                                        coupe_noms=_noms_coupe113, hors_coupe=_hors113)  # §113 : doctrine coupe/extérieur
         for _j in _cib112:
             _o = _objs[_j]
             _clear(model)
@@ -3854,6 +3918,20 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             return []
         return [v for v in vues
                 if v.get("dir") is not None and abs(_dot(u, v["dir"])) >= 0.99]
+
+    def _doctrine_vues(cands, interne):
+        """§113 (demande utilisateur) : quand une vue en coupe existe,
+        l'INTÉRIEUR (taraudage, alésage, tronçon intérieur) se cote en
+        coupe uniquement ; l'EXTÉRIEUR se cote sur une vue non coupée
+        d'abord (la coupe ne reste qu'en dernier recours, mieux vaut
+        la cote que rien). Si la coupe est la seule vue, tout y va."""
+        if not cands:
+            return cands
+        _cps113 = [v for v in cands if _est_coupe(v)]
+        _hps113 = [v for v in cands if not _est_coupe(v)]
+        if interne:
+            return _cps113 if _cps113 else list(cands)
+        return _hps113 + _cps113
 
     def _methode_depuis_mesure(vue, dir_modele):
         # Direction feuille de la mesure (lignes 1/2 de R) -> méthode
@@ -4019,7 +4097,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         try:
             if kind == "overall":
                 idx = int(axes_modele.get(cote["axis"], 0))
-                _vues_ov = _vues_contenant(unite_modele(cote["axis"]))
+                _vues_ov = _doctrine_vues(_vues_contenant(unite_modele(cote["axis"])), False)  # §113 : encombrement extérieur hors coupe d'abord
                 if not _vues_ov:
                     echec(cote, "aucune vue de profil pour cet axe")
                     continue
@@ -4100,7 +4178,16 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                       if abs(_dot(_up57, v["dir"])) <= 0.01]
                 if cote.get("section_only"):
                     _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
+                # §113 : alésage/perçage intérieur -> coupe uniquement ;
+                # Ø extérieur (bosses, gorge) -> hors coupe d'abord.
+                _interne_d113 = bool(cote.get("section_only")) or bool(re.search(
+                    r"hole|cut|perçage|perfor|taraud|alésage",
+                    f"{face.get('source_feature_type') or ''} {face.get('source_feature_name') or ''}",
+                    re.IGNORECASE))
+                _vues_prof = _doctrine_vues(_vues_prof, _interne_d113)
                 vue = choisit_vue(vues, face.get("axis"), "face")
+                if _interne_d113 and any(_est_coupe(_v) for _v in _vues_prof):
+                    vue = None  # §113 : pas de tentative en face pour un alésage intérieur
                 _pose_ok = False
                 pts_cercle = []
                 if vue is not None:
@@ -4131,7 +4218,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         _a_profil = True
                         _vues_prof = sorted(
                             _vues_prof,
-                            key=lambda _v81: 0 if _est_coupe(_v81) else 1)
+                            key=lambda _v81: (0 if _est_coupe(_v81) else 1) if _interne_d113
+                            else (1 if _est_coupe(_v81) else 0))  # §113 : doctrine aussi en synthèse §81
                 if not _pose_ok and _a_profil and _vues_prof:
                     # D'abord le Ø en un point sur l'arête circulaire
                     # (§62 : la paire sur le même cercle d'épaulement
@@ -4215,15 +4303,24 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                       if abs(_dot(_up57, v["dir"])) <= 0.01]
                 if cote.get("section_only"):
                     _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
+                _vues_prof = _doctrine_vues(_vues_prof, bool(cote.get("interne")))  # §113 : M4 en coupe, M6 hors coupe
                 _court_p = desig
                 for _pref61 in ("Trou taraudé ", "Filetage ", "Taraudage "):
                     if _court_p.startswith(_pref61):
                         _court_p = _court_p[len(_pref61):].strip()
                         break
+                # §113 (terrain test2 post-§112 : Ø3,3 reposé car sa
+                # suppression échouait, sélection déjà vidée) : le texte
+                # de l'appel interne (« M4x0.7 » autour du foret Ø3,3) ne
+                # se décompose jamais (§83) — on ne crée pas le Ø nu du
+                # tout, l'appel complet part directement en note.
+                _DERNIERE_DIM_CREE[0] = None
+                _pf113, _sf113 = _decompose_texte83(_court_p or appel_hw or "", rayon * 2.0)
+                _appel_sans_texte113 = bool(cote.get("interne")) and bool(_court_p or appel_hw) and _pf113 is None
                 vue = choisit_vue(vues, face.get("axis"), "face")
                 ok_pose, det_pose = False, ""
                 pt = None
-                if vue is not None:
+                if vue is not None and not _appel_sans_texte113:  # §113 : pas de Ø de perçage nu en face non plus
                     pts_cercle = _points_sur_cercle(face, rayon)
                     if pts_cercle:
                         pt = pts_cercle[0]
@@ -4238,6 +4335,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             journaliser=not _a_profil or not _vues_prof)
                 if not ok_pose and _a_profil and _vues_prof:
                     for _i_v, _vue_p in enumerate(_vues_prof):
+                        if cote.get("interne") and _appel_sans_texte113:
+                            # §113 : aucun Ø créé — ok_pose factice, la
+                            # note d'appel complet est posée ci-dessous.
+                            ok_pose, det_pose = True, "appel en note §113 (Ø de perçage nu évité)"
+                            break
                         if cote.get("interne"):
                             # Coupe (§61, demande utilisateur) : Ø du
                             # perçage portant la désignation + cote de
@@ -4293,8 +4395,10 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         except Exception:
                             _pt112 = None
                         _dim112 = _DERNIERE_DIM_CREE[0]
-                        if _dim112 is not None and _supprime_dimension(model, _dim112) and _vf112 is not None and _pt112 is not None \
-                                and _note_texte(model, _vf112, _pt112, _appel112, centre_vue=True):
+                        _suppr112 = _dim112 is None or "relue" not in (det_pose or "") \
+                            or _supprime_dimension(model, _dim112)  # §113 : rien à supprimer si le Ø n'a jamais été créé
+                        if _suppr112 and _vf112 is not None and _pt112 is not None \
+                                and _note_texte(model, _vf112, _pt112, _appel112):  # §113 : mode strict borné dans la vue (plus de centre_vue)
                             det_pose = (det_pose or "") + " ; texte de cote posé (note §112)"  # pas de double note au repli generique
                             journal.append(
                                 f"[note filetage §112] « {_appel112} » dans « {_vf112.get('nom')} » "
@@ -4324,15 +4428,26 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     echec(cote, "face modèle introuvable")
                     continue
                 vue = choisit_vue(vues, face.get("axis"), "profil")
-                if vue is None:
+                # §113 : chanfrein extérieur — vue non coupée d'abord
+                # (doctrine), coupe seulement si le natif y refuse partout.
+                _vues_ch113 = _doctrine_vues(_vues_contenant(face.get("axis")), False)
+                if not _vues_ch113 and vue is not None:
+                    _vues_ch113 = [vue]
+                if not _vues_ch113:
                     echec(cote, "aucune vue de profil pour cet axe")
                     continue
+                vue = _vues_ch113[0]
                 # §79 : d'abord la vraie cote de chanfrein native
                 # (demande utilisateur, tous les chanfreins) ; repli
                 # historique Ø d'embouchure × angle si elle refuse.
-                _ok_nat79, _det_nat79 = _pose_chamfer_natif(
-                    model, vue, face, cote, bbox_min, bbox_max,
-                    deadline=_dl_holder84[0])
+                _ok_nat79, _det_nat79 = False, ""
+                for _vue_ch113 in _vues_ch113:
+                    _ok_nat79, _det_nat79 = _pose_chamfer_natif(
+                        model, _vue_ch113, face, cote, bbox_min, bbox_max,
+                        deadline=_dl_holder84[0])
+                    if _ok_nat79:
+                        vue = _vue_ch113
+                        break
                 if _ok_nat79:
                     journal.append(
                         f"[posée] {cote.get('label')} dans « {vue['nom']} » [{_det_nat79}]")
@@ -4445,7 +4560,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         if sum((_ctr_r[k] - float(_o_r[k])) * _a_r[k] for k in range(3)) < 0:
                             _sens_r = tuple(-x for x in _a_r)
                         _vues_r = _vues_contenant(face.get("axis"))
-                        _vues_r.sort(key=lambda v: (0 if _est_coupe(v) else 1))
+                        _vues_r.sort(key=lambda v: (1 if _est_coupe(v) else 0))  # §113 : congé extérieur hors coupe d'abord (inverse §63), coupe en repli
                         if not _vues_r and vue is not None:
                             _vues_r = [vue]
                         for _i_rv, _vue_rv in enumerate(_vues_r):
@@ -4638,6 +4753,9 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             cands.append(v)
                 else:  # shoulder_pos : marches extérieures, vues de profil
                     cands = _vues_contenant(mdir)
+                _int_t113 = bool(cote.get("section_only")) or \
+                    (kind == "thread_length" and bool(cote.get("interne")))
+                cands = _doctrine_vues(cands, _int_t113)  # §113 : intérieur en coupe, extérieur hors coupe
                 if not cands:
                     echec(cote, "aucune vue adaptée avec lignes visibles")
                     continue
@@ -4692,7 +4810,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     for _vue_n112 in cands:
                         _pt_n112 = (_var_vue[0][0] if _var_vue and _var_vue[0] else None)
                         if _pt_n112 is not None and _note112 \
-                                and _note_texte(model, _vue_n112, _pt_n112, _note112, centre_vue=True):
+                                and _note_texte(model, _vue_n112, _pt_n112, _note112):  # §113 : strict borné dans la vue
                             journal.append(f"[note longueur filetage §112] « {_note112} » dans « {_vue_n112.get('nom')} » (cote linéaire refusée par SolidWorks)")
                             _fait112 = True
                             break
@@ -5099,6 +5217,7 @@ def _plan_filetages111(plan, faces, bbox_min, bbox_max):
             continue
         _sel111.append({
             "kind": "thread_length", "axis": str(_c111.get("axis") or "X"),
+            "interne": bool(_c111.get("interne")),  # §113 : doctrine de vue (intérieur -> coupe)
             "value_mm": round(float(_prof111), 4),
             "label": f"Longueur filetage {_c111.get('designation') or ''} {_fmt_val(_prof111)}",
             "entities": [_fid111], "points_mm": _vars111[0],
@@ -5148,6 +5267,62 @@ def _plan_gorges112(plan, faces):
             "dimensions": _sel112}
 
 
+def _plan_exterieurs113(plan):
+    """§113 : mini-plan EXTÉRIEURS du planner pour le natif-seul —
+    les cotes extérieures (Ø, tronçons extérieurs, rayon, chanfrein)
+    dont le pendant natif a été supprimé en coupe (doctrine) ou qui
+    manquent, reposées par `poser_cotes` sur les vues NON coupées
+    d'abord. Les encombrements (`overall`) sont exclus : ils sont
+    l'affaire des parenthèses §113, pas d'une repose normale."""
+    _dims113 = [c for c in (plan or {}).get("dimensions") or [] if isinstance(c, dict)]
+    _sel113 = []
+    for _c113 in _dims113:
+        _k113 = str(_c113.get("kind") or "")
+        if _k113 in ("diameter", "diameter_profil", "radius", "chamfer"):
+            if not _c113.get("section_only"):
+                _sel113.append(dict(_c113))
+        elif _k113 == "turned_segment" and not _c113.get("section_only"):
+            _sel113.append(dict(_c113))
+    if not _sel113:
+        return None
+    return {"type_piece": (plan or {}).get("type_piece"),
+            "frame": (plan or {}).get("frame") or {},
+            "dimensions": _sel113}
+
+
+def _plan_overalls113(plan, vues):
+    """§113 (demande utilisateur) : dimensions maximales extérieures
+    (encombrements du planner) qui ne sont cotées NULLE PART sur le
+    plan après les passes précédentes -> ajoutées ENTRE PARENTHESES
+    (référence, jamais pilotantes) : « (20) », « (Ø15) ». Le texte
+    reste décomposé autour de la valeur dynamique (§83)."""
+    _dims113 = [c for c in (plan or {}).get("dimensions") or [] if isinstance(c, dict)]
+    _ovs113 = [c for c in _dims113 if str(c.get("kind") or "") == "overall"
+               and isinstance(c.get("value_mm"), (int, float))]
+    if not _ovs113:
+        return None
+    try:
+        _exist113 = _dims_existantes85(vues)
+    except Exception:
+        _exist113 = []
+    _sel113 = []
+    for _c113 in _ovs113:
+        _v113 = float(_c113["value_mm"])
+        _rad113 = "Ø" in str(_c113.get("texte_all") or "")
+        _cls113 = "diam" if _rad113 else "lin"
+        if any(_e113[0] == _cls113 and isinstance(_e113[1], (int, float))
+               and abs(float(_e113[1]) - _v113) <= 0.05 for _e113 in _exist113):
+            continue  # déjà coté quelque part : pas de parenthèse
+        _cop113 = dict(_c113)
+        _cop113["texte_all"] = f"(Ø{_fmt_val(_v113)})" if _rad113 else f"({_fmt_val(_v113)})"
+        _sel113.append(_cop113)
+    if not _sel113:
+        return None
+    return {"type_piece": (plan or {}).get("type_piece"),
+            "frame": (plan or {}).get("frame") or {},
+            "dimensions": _sel113}
+
+
 def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
                   bbox_max=None, sauvegarde=None) -> int:
     """§99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
@@ -5171,6 +5346,12 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
     d'entrée (valeur = Ø d'embouchure du planner, inutile) est
     supprimé et la gorge de même valeur, si le planner la porte sur
     un cylindre réel, est reposée (mini-plan gorge).
+    §113 (demande utilisateur) : doctrine coupe/extérieur — les
+    cotes extérieures natives situées en coupe sont supprimées
+    (couvertes par le planner) et reposées hors coupe via le
+    mini-plan extérieurs ; les encombrements maximaux toujours non
+    cotés sont ajoutés entre parenthèses. L'intérieur ne se cote
+    qu'en coupe (le M4 en note de coupe, §113).
     """
     _spike_autodim88(model, vues, journal)
     _n = _supprime_redondantes92(model, vues, plan, journal, "natif seul")
@@ -5192,6 +5373,18 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
     if _gorge112:
         journal.append("[gorge §112] Ø de gorge reposé (le Ø natif de même valeur était sur le cercle de chanfrein d'entrée, défini par le chanfrein lui-même)")
         poser_cotes(model, vues, _gorge112, faces, bbox_min, bbox_max, journal,
+                    sauvegarde=sauvegarde, spike_autodim=False,
+                    importer_model_items=False)  # §106 : aucun import en natif-seul
+    _mini_ext113 = _plan_exterieurs113(plan)
+    if _mini_ext113 and faces is not None and bbox_min is not None and bbox_max is not None:
+        journal.append("[extérieurs §113] cotes extérieures du planner reposées hors coupe (doctrine : intérieur en coupe, extérieur hors coupe quand une vue non coupée existe)")
+        poser_cotes(model, vues, _mini_ext113, faces, bbox_min, bbox_max, journal,
+                    sauvegarde=sauvegarde, spike_autodim=False,
+                    importer_model_items=False)  # §106 : aucun import en natif-seul
+    _mini_ov113 = _plan_overalls113(plan, vues)
+    if _mini_ov113 and faces is not None and bbox_min is not None and bbox_max is not None:
+        journal.append("[encombrements §113] dimensions maximales extérieures non cotées ajoutées entre parenthèses (référence)")
+        poser_cotes(model, vues, _mini_ov113, faces, bbox_min, bbox_max, journal,
                     sauvegarde=sauvegarde, spike_autodim=False,
                     importer_model_items=False)  # §106 : aucun import en natif-seul
     return _n

@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN) + 2, (len(a), len(GEN), nonposees)  # §112 : -1 thread_length M4 (note), +3 artefacts Ø10
+assert len(a) == len(GEN) + 1, (len(a), len(GEN), nonposees)  # §112 : -1 thread_length M4 (note) ; §113 : -1 Ø de perçage M4 non créé ; +3 artefacts Ø10
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
@@ -142,7 +142,11 @@ for d, aa in zip(GEN_AFF, a):
 # anti-redondance même diamètre) ; il finit posé en coupe.
 assert par['Ø15'] and any(v == "Vue en coupe A-A" for (_mt, v) in par['Ø15']), par['Ø15']
 assert par['M6x1.0 (prof. 3)'][0][1] == "Vue de mise en plan2", par  # §72 : format 3 déc. tronquées
-assert par['M4x0.7 prof. 8'][0][1] == "Vue en coupe A-A", par
+# §113 : aucun Ø de perçage créé pour le M4 interne — le comptage ci-dessus
+# le prouve (-1) ; le label M4 du zip absorbe l'artefact chanfrein
+# (créé puis supprimé, comme les Ø10). Preuve directe : l'appel complet
+# part en note (le fake n'a pas InsertNote -> repli journalisé).
+assert any('M4x0.7, prof. 8' in _l for _l in journal), journal
 # §112 : pas de 2e création M4 — longueur §61 remplacée par l'appel en note quand le texte Ø est impossible.
 assert par['Ø4.4 × 45°'][0][1] == "Vue de mise en plan2", par  # §81 : Ø embouchure externe corrigé
 assert par['R1'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)

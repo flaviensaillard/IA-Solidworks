@@ -4638,3 +4638,69 @@ la linéaire est encore refusée), « R1 » sans multiplicateur. Hors
 scope inchangé : trait d'axe de révolution, alerte hors-tout 20 en
 directe (somme 5+15). Dossier « code piece test 1 » intact (diff
 depuis `259841f` vide).
+
+---
+
+## §113 — Doctrine coupe/extérieur, M4 en note sans Ø créé, encombrements parenthésés
+
+Retour terrain test2 post-§112 (journal-5 / extraction-13 / capture) :
+« c'est mieux, mais toujours pas de M4 avec sa profondeur, et toujours
+pas de longueur de filetage ». Diagnostic : le Ø3,3 reposé (§112) n'a
+pas pu être supprimé après création — `_pose_dimension` vide la
+sélection après création, la suppression directe échoue — et la note
+de longueur M6 (mode centre_vue) est partie sous le cadre de la
+feuille. Demandes générales jointes : quand une vue en coupe existe,
+l'intérieur seul s'y cote (M4 + profondeur) et l'extérieur se cote
+hors coupe (coupe seule vue = tout en coupe) ; les dimensions
+maximales extérieures non cotées s'ajoutent entre parenthèses.
+
+Corrections (`cotation_pose.py`, `tests/test_pose113.py`,
+`test_pose59/105/111.py` alignés, suites 33/33) :
+
+1. **M4 sans Ø créé** : pré-vérification `_decompose_texte83` avant
+   toute pose du taraudage interne — si le texte ne se décompose pas
+   autour du foret, aucun Ø n'est créé (ni en face ni en coupe) et
+   l'appel complet part directement en note de coupe (« M4x0,7,
+   prof. 8 »). Le repli suppression §112 ne s'applique que si une
+   cote a réellement été créée (« relue » dans le détail).
+2. **Notes filetage en mode strict borné** : les notes d'appel et de
+   longueur utilisent le mode strict (relecture dans le contour) au
+   lieu de centre_vue, et `_note_texte` borne désormais sa cible
+   dans le contour de la vue hôte (marge 10 mm) — plus de note hors
+   feuille.
+3. **Doctrine `_doctrine_vues`** dans `poser_cotes` : candidats de
+   profil triés par nature de cote — intérieur (thread interne,
+   alésage, tronçon `section_only`, longueur de taraudage interne)
+   -> coupes uniquement si elles existent ; extérieur -> vues non
+   coupées d'abord, coupe en dernier recours. Appliquée aux
+   branches thread, diamètre (détection d'alésage par la face,
+   synthèse §81 triée selon la nature), encombrement, rayon tore
+   (hors coupe d'abord, inverse §63), chanfrein (natif essayé hors
+   coupe d'abord) et tronçons. Coupe seule vue : comportement
+   inchangé.
+4. **Suppression natif-seul des extérieurs en coupe** : Ø, rayon,
+   chanfrein et longueurs extérieures natives situés dans une vue
+   en coupe (une vue non coupée existant) sont supprimés s'ils sont
+   couverts par le planner (valeurs extérieures, stations §110,
+   garde axiale) — jamais une valeur aussi portée par l'intérieur
+   (les deux lin 5 de test2 restent : tronçons extérieurs ET
+   intérieurs à même longueur, anti-sous-cotation). Le mini-plan
+   extérieurs §113 repose les cotes extérieures du planner
+   (Ø, tronçons extérieurs, rayon, chanfrein) hors coupe.
+5. **Encombrements entre parenthèses** : les `overall` du planner
+   non cotés nulle part après les passes (relu
+   `_dims_existantes85`) sont ajoutés en référence — `(20)`,
+   `(Ø15)` — texte décomposé autour de la valeur dynamique (§83).
+   En Cotation 2 les encombrements restent pilotants (pose
+   planner inchangée).
+
+Simulation sur l'extraction post-§112 (11 cotes) : cibles RD13
+lin 7, RD16 lin 15, RD17 R1, RD20 chanfrein, RD3 nominal M6, RD4
+foret, RD5 Ø4,4 — tout l'extérieur de coupe ; gardés : Ø10/Ø15 en
+face et les deux lin 5 ambigus. Attendu terrain : coupe avec
+l'intérieur seul (note M4 + profondeur, tronçons intérieurs,
+alésage Ø4,4 intérieur éventuel), extérieur sur la vue de mise en
+plan (M6, Ø4,4 de gorge, R1, chanfrein, tronçons, 5/7/15), note de
+longueur M6 visible dans sa vue, `(20)` si l'encombrement axial
+reste non coté. Dossier « code piece test 1 » intact (diff depuis
+`259841f` vide).

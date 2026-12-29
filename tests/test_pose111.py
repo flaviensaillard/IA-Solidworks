@@ -95,7 +95,9 @@ try:
                              sauvegarde=lambda: True)
     assert _n111 == 2 and _j111[0] == "spike" and _j111[1] == "suppr", _j111
     assert any(l.startswith("[filetages §111]") for l in _j111), _j111
-    assert len(_appels111) == 1
+    assert any(l.startswith("[extérieurs §113]") for l in _j111), _j111  # §113 : repose extérieurs
+    assert any(l.startswith("[encombrements §113]") for l in _j111), _j111  # §113 : (20)/(Ø15) fictifs non cotés
+    assert len(_appels111) == 3  # §111 filetages, §113 extérieurs, §113 parenthèses
     _a111, _k111 = _appels111[0]
     assert _k111.get("spike_autodim") is False and _k111.get("importer_model_items") is False
     assert [d["kind"] for d in _a111[2]["dimensions"]] == ["thread", "thread", "thread_length"]
