@@ -6035,3 +6035,30 @@ chaque valeur brute et l'exception `GetOutline` éventuelle — le
 prochain journal sera conclusif quoi qu'il arrive. Test N
 étendu : contour absent + Position présente + transform brut
 casté → vérifiée par centre. Suite 4/4 verte.
+
+### §169 — Terrain : écart centre ~300-445 mm — layout ArrayData corrigé (aide officielle)
+
+Relance après §168 : transform et Position se lisent, mais
+l'écart au centre de la meilleure variante est énorme (294,9 mm
+et 444,8 mm) — aucune variante ne colle, rejet propre. Cause :
+mon interprétation du tableau de transformation était fausse
+(lue en pas de 4 façon matrice 4x4, translation aux index
+3/7). Page officielle consultée le 2026-12-21 — `IMathTransform.
+ArrayData` (aide SOLIDWORKS 2024), Remarks : « The first 9
+elements define the 3x3 rotation matrix. The next 3 elements
+define the translation component. The next element defines the
+scaling component. The last 3 elements are unused. » Donc
+rotation = index 0-8, translation = 9-11, échelle = 12.
+
+De plus, `IView.ModelToViewTransform` mène du modèle à
+l'**espace de la vue** (pas la feuille) ; la même aide référence
+`IView.GetXform` comme transform de vue complet. Correctif :
+deux sources candidates vérifiées contre contour (si lisible)
+ou centre `Position` — `GetXform` en priorité (translation
+feuille directe), repli `ModelToViewTransform` + décalage
+`Position` ; rotation lue en 0-8 (R lignes / Rt colonnes
+départagées par la vérification), translation 9-11, échelle 12.
+La variante gagnante est journalisée (source/étiquette/écart) —
+un rejet futur nommera la meilleure candidate au lieu d'un
+écart muet. Tests : fakes alignés sur le layout documenté
+(échelle en 12), cas source GetXform ajouté. Suite 4/4 verte.

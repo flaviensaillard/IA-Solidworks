@@ -1213,32 +1213,39 @@ def build_projection(vue, bbox_min, bbox_max):
     mt = _cast_typed(mt_brut, "IMathTransform") or mt_brut
     arr_brut = _val(mt, "ArrayData") if mt is not None else None
     arr = _floats(arr_brut, 16)
-    pos = _floats(_call(obj, "GetXform"), 3)
+    xf_brut = _call(obj, "GetXform")
+    xf = _floats(xf_brut, 16)
     pos_brute = _val(obj, "Position")
     viewpos = _floats(pos_brute, 2)
-    if arr is None and outline is not None:
+    # Sources de transform (aide officielle 2024, IMathTransform.ArrayData :
+    # rotation 3x3 = éléments 0-8, translation 9-11, échelle 12) :
+    # GetXform (vue->feuille) en priorité ; ModelToViewTransform
+    # (modèle->espace vue) + décalage Position en repli.
+    sources = []
+    if xf is not None:
+        sources.append(("GetXform", xf, (0.0, 0.0)))
+    if arr is not None:
+        decal = (viewpos[0], viewpos[1]) if viewpos is not None else (0.0, 0.0)
+        sources.append(("ModelToView+Position", arr, decal))
+    if not sources and outline is not None:
         return False, ("projection non vérifiable : transform illisible "
-                       f"(ModelToViewTransform -> {_decrit(mt_brut)}, ArrayData -> {_decrit(arr_brut)})")
-    if outline is None and (arr is None or viewpos is None):
+                       f"(ModelToViewTransform -> {_decrit(mt_brut)}, ArrayData -> {_decrit(arr_brut)} ; "
+                       f"GetXform -> {_decrit(xf_brut)})")
+    if outline is None and (not sources or viewpos is None):
         morceaux = [f"GetOutline -> {_decrit(outline_brut)}"]
         if outline_exc:
             morceaux.append(f"exception {outline_exc}")
-        if arr is None:
-            morceaux.append(f"transform illisible (ArrayData -> {_decrit(arr_brut)})")
+        if not sources:
+            morceaux.append(f"transform illisible (ArrayData -> {_decrit(arr_brut)} ; GetXform -> {_decrit(xf_brut)})")
         if viewpos is None:
             morceaux.append(f"position illisible (Position -> {_decrit(pos_brute)})")
         return False, "projection non vérifiable : contour illisible (" + " ; ".join(morceaux) + ")"
     o_min = (outline[0] * 1000.0, outline[1] * 1000.0) if outline is not None else None
     o_max = (outline[2] * 1000.0, outline[3] * 1000.0) if outline is not None else None
-    R = [[arr[0], arr[1], arr[2]], [arr[4], arr[5], arr[6]], [arr[8], arr[9], arr[10]]]
-    Rt = [[R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]], [R[0][2], R[1][2], R[2][2]]]
-    t_arr = (arr[3], arr[7])
-    t_pos = (pos[0], pos[1]) if pos else (0.0, 0.0)
-    scl = arr[12] if arr[12] else 1.0
     coins = [(x, y, z) for x in (bbox_min[0], bbox_max[0])
              for y in (bbox_min[1], bbox_max[1]) for z in (bbox_min[2], bbox_max[2])]
 
-    def fabrique(mat, t, swap):
+    def fabrique(mat, t, scl, swap):
         def proj(p_mm):
             m = (p_mm[0] / 1000.0, p_mm[1] / 1000.0, p_mm[2] / 1000.0)
             sx = scl * _dot(mat[0], m) + t[0]
@@ -1246,31 +1253,47 @@ def build_projection(vue, bbox_min, bbox_max):
             return (sy, sx) if swap else (sx, sy)
         return proj
 
+    def variantes(a, decal):
+        # Aide officielle : rotation 3x3 = éléments 0-8, translation
+        # 9-11, échelle 12. R (lignes) et Rt (colonnes) départagées
+        # par la vérification contour/centre.
+        mat_r = [[a[0], a[1], a[2]], [a[3], a[4], a[5]], [a[6], a[7], a[8]]]
+        mat_rt = [[mat_r[0][0], mat_r[1][0], mat_r[2][0]],
+                  [mat_r[0][1], mat_r[1][1], mat_r[2][1]],
+                  [mat_r[0][2], mat_r[1][2], mat_r[2][2]]]
+        t = (a[9] + decal[0], a[10] + decal[1])
+        scl = a[12] if a[12] else 1.0
+        return ((mat_r, t, scl, "R"), (mat_rt, t, scl, "Rt"))
+
     meilleure = None
-    for mat, t in ((R, t_arr), (Rt, t_arr), (R, t_pos), (Rt, t_pos)):
-        for swap in (False, True):
-            proj = fabrique(mat, t, swap)
-            pts = [proj(c) for c in coins]
-            xs = [p[0] * 1000.0 for p in pts]
-            ys = [p[1] * 1000.0 for p in pts]
-            if outline is not None:
-                err = (abs(min(xs) - o_min[0]) + abs(max(xs) - o_max[0])
-                       + abs(min(ys) - o_min[1]) + abs(max(ys) - o_max[1]))
-            else:
-                err = (abs((min(xs) + max(xs)) / 2.0 - viewpos[0] * 1000.0)
-                       + abs((min(ys) + max(ys)) / 2.0 - viewpos[1] * 1000.0))
-            if meilleure is None or err < meilleure[0]:
-                meilleure = (err, proj, mat)
-    err, proj, mat = meilleure
+    for nom_source, a_src, decal_src in sources:
+        for mat, t, scl, etiquette in variantes(a_src, decal_src):
+            for swap in (False, True):
+                proj = fabrique(mat, t, scl, swap)
+                pts = [proj(c) for c in coins]
+                xs = [p[0] * 1000.0 for p in pts]
+                ys = [p[1] * 1000.0 for p in pts]
+                if outline is not None:
+                    err = (abs(min(xs) - o_min[0]) + abs(max(xs) - o_max[0])
+                           + abs(min(ys) - o_min[1]) + abs(max(ys) - o_max[1]))
+                else:
+                    err = (abs((min(xs) + max(xs)) / 2.0 - viewpos[0] * 1000.0)
+                           + abs((min(ys) + max(ys)) / 2.0 - viewpos[1] * 1000.0))
+                if meilleure is None or err < meilleure[0]:
+                    meilleure = (err, proj, mat,
+                                 f"{nom_source}/{etiquette}" + ("/swap" if swap else ""))
+    err, proj, mat, source_ok = meilleure
     if outline is not None:
         if err > 40.0:  # somme des 4 écarts de bornes : ~10 mm par borne
-            return False, f"projection non vérifiable : écart contour {err:.1f} mm > seuil"
-        detail_ok = f"projection vérifiée, écart contour {err:.2f} mm (somme bornes)"
+            return False, (f"projection non vérifiable : écart contour {err:.1f} mm > seuil "
+                           f"(meilleure source {source_ok})")
+        detail_ok = f"projection vérifiée, écart contour {err:.2f} mm (somme bornes, source {source_ok})"
     else:
         if err > 10.0:
             return False, (f"projection non vérifiable : écart centre {err:.1f} mm > seuil "
-                           "(contour illisible, repli Position)")
-        detail_ok = f"projection vérifiée par centre (contour illisible), écart centre {err:.2f} mm"
+                           f"(contour illisible ; meilleure source {source_ok})")
+        detail_ok = (f"projection vérifiée par centre (contour illisible), "
+                     f"écart centre {err:.2f} mm (source {source_ok})")
     vue["proj"] = proj
     vue["mat"] = mat
     vdir = _unit(tuple(mat[2]))

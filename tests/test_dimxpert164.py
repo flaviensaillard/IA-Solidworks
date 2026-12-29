@@ -223,7 +223,7 @@ class FakeView:
     @property
     def ModelToViewTransform(self):
         return types.SimpleNamespace(
-            ArrayData=[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0])
+            ArrayData=[1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])
 
     def GetVisibleEntities2(self, comp, typ):
         return []
@@ -760,10 +760,11 @@ class _InnerMT:
 
 
 class _ViewMT:
-    def __init__(self, mt, outline=(-0.02, -0.0075, 0.0, 0.0075), position=(-0.01, 0.0)):
+    def __init__(self, mt, outline=(-0.02, -0.0075, 0.0, 0.0075), position=(-0.01, 0.0), xform=None):
         self._mt = mt
         self._outline = outline
         self._position = position
+        self._xform = xform
 
     def GetOutline(self):
         return list(self._outline) if self._outline is not None else None
@@ -780,10 +781,10 @@ class _ViewMT:
         return list(self._position) if self._position is not None else None
 
     def GetXform(self):
-        return [0.0, 0.0, 1.0]
+        return list(self._xform) if self._xform is not None else [0.0, 0.0, 1.0]
 
 
-_ARR_MT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0]
+_ARR_MT = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0, 0, 1, 0, 0, 0]
 _vue_mt = {"obj": _ViewMT(_RawCom(_InnerMT(_ARR_MT))), "nom": "VueX", "rang": 0}
 _sauve2 = (dx._MODULE_SW, dx._MODULE_SW_TENTE)
 dx._MODULE_SW = None
@@ -802,6 +803,12 @@ _ok_p, _det_p = dx.build_projection(
     (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
 assert _ok_p and "centre" in _det_p, _det_p
 dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve2
+_ARR_XF = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+_ok_x, _det_x = dx.build_projection(
+    {"obj": _ViewMT(_RawCom(_InnerMT(_ARR_XF)), outline=None, xform=_ARR_XF),
+     "nom": "VueX", "rang": 0},
+    (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5))
+assert _ok_x and "GetXform" in _det_x and "centre" in _det_x, _det_x
 print("N OK §167 transform brut : diagnostic séparé, cast IMathTransform vérifié")
 
 print("OK dimxpert164")
