@@ -214,6 +214,119 @@ def _valeurs_section102(planes, cylindres, local_of_model, min_mm, max_mm,
     return out
 
 
+def _chamfer_interne137(cone, cylindres_coax, Ro, bornes, axe57, A57, smin, smax) -> bool:
+    """§137 Phase C : chanfrein INTERNE si le cylindre coaxial adjacent
+    au PETIT rayon du cône (span axial touchant le cône) a un rayon
+    sous l'enveloppe extérieure Ro à cette station — bouche d'alésage
+    (test2 : Ø4,4 sous le boss Ø6). Un chanfrein externe a son petit
+    rayon sur le cylindre extérieur lui-même (rayon == Ro) ou sur un
+    plan (aucun cylindre adjacent) -> False. (Les stations §57 des
+    runs intérieurs sont assignées par optimisation : inutilisables
+    pour un test de recouvrement, d'où ce critère géométrique direct
+    sur les spans de faces.)"""
+    try:
+        _half = cone.get("half_angle_rad")
+        _rref = cone.get("reference_radius_mm")
+        _box = cone.get("face_box_size_mm") or []
+        if not isinstance(_half, (int, float)) or not isinstance(_rref, (int, float)):
+            return False
+        _axl = float(_box[A57]) if len(_box) == 3 and isinstance(_box[A57], (int, float)) else 0.0
+        _trans = [float(_box[k]) for k in range(3) if k != A57] if len(_box) == 3 else []
+        _rmax = (max(_trans) / 2.0) if _trans and max(_trans) > 0.05 \
+            else float(_rref) + _axl * math.tan(float(_half))
+        _rmin = max(0.0, _rmax - _axl * math.tan(float(_half)))
+        _org = _vec3(cone.get("origin_mm")) or (0.0, 0.0, 0.0)
+        _scone = _dot([float(x) for x in _org], axe57)
+        _smid = _scone + _axl / 2.0 if _scone + _axl <= smax + 0.1 else _scone - _axl / 2.0
+        _Ro_mid = None
+        for _i in range(len(bornes) - 1):
+            if bornes[_i] - 0.01 <= _smid <= bornes[_i + 1] + 0.01 and _i < len(Ro or []):
+                _Ro_mid = Ro[_i]
+                break
+        for _f in cylindres_coax or []:
+            _rf = _f.get("radius_mm")
+            if not isinstance(_rf, (int, float)):
+                _rf = float(_f["diameter_mm"]) / 2.0 if isinstance(_f.get("diameter_mm"), (int, float)) else None
+            if _rf is None or abs(float(_rf) - _rmin) > 0.06:
+                continue
+            if _Ro_mid is not None and float(_rf) >= float(_Ro_mid) - 0.01:
+                continue  # le cylindre adjacent EST l'enveloppe extérieure
+            _of = _vec3(_f.get("origin_mm")) or (0.0, 0.0, 0.0)
+            _so = _dot([float(x) for x in _of], axe57)
+            _boxf = _f.get("face_box_size_mm") or []
+            _laxf = float(_boxf[A57]) if len(_boxf) == 3 and isinstance(_boxf[A57], (int, float)) else 0.0
+            for (_sa, _sb) in ((_so, _so + _laxf), (_so - _laxf, _so)):
+                _lo, _hi = min(_sa, _sb), max(_sa, _sb)
+                if _lo < smin - 0.1 or _hi > smax + 0.1:
+                    continue  # span hors boîte modèle = mauvaise direction
+                if not (_hi < _scone - _axl - 0.1 or _lo > _scone + _axl + 0.1):
+                    return True  # adjacent au cône, sous l'enveloppe
+    except Exception:
+        return False
+    return False
+
+
+def _cloture_chaines137(dimensions, sizes_local, axe_diam_local=None, sans_overall=False):
+    """§137 Phase C (étapes 6-7 du workflow arbre) : fermeture des
+    chaînes APRÈS le schéma §123 — (7) encombrement d'axe absent du
+    plan -> ajouté entre parenthèses (cote de référence, jamais
+    pilotante) ; (6) audits de couverture journalisés dans les notes
+    du plan (Ø de tronçon tourné sans cote couvrante, longueur de
+    filetage extérieur borgne absente) — AUCUNE valeur inventée :
+    ce qui n'est pas synthétisable est signalé, pas fabriqué.
+    Retourne (dimensions, notes)."""
+    out = list(dimensions)
+    notes: list[str] = []
+    # Pièce profilée (§100) : les encombrements de section sont
+    # retirés à dessein (bulle profil) — ne pas les ré-ajouter.
+    _vals_overall = {round(float(d["value_mm"]), 3) for d in out
+                     if d.get("kind") == "overall" and isinstance(d.get("value_mm"), (int, float))}
+    for _axe in (() if sans_overall else "XYZ"):
+        _val = sizes_local.get(_axe) if isinstance(sizes_local, dict) else None
+        if not isinstance(_val, (int, float)) or float(_val) <= 0:
+            continue
+        if any(d.get("kind") == "overall" and d.get("axis") == _axe for d in out):
+            continue
+        if round(float(_val), 3) in _vals_overall:
+            continue  # même valeur déjà en overall (ex. pièce ronde Y=Z) : pas de doublon parenthésé
+        _base = f"Ø{_fmt_cote(float(_val))}" if _axe == axe_diam_local else _fmt_cote(float(_val))
+        out.append({
+            "kind": "overall", "axis": _axe,
+            "value_mm": round(float(_val), 4), "view": None, "entities": [],
+            "label": f"({_base})", "texte_all": f"({_base})",
+            "parentheses": True,  # §137 étape 7 : référence, la pose l'écrit « (val) »
+        })
+        notes.append(f"Encombrement {_axe} absent du plan : ajouté entre parenthèses "
+                     f"({_base}) — cote de référence (§137 étape 7).")
+    _couverts: set = set()
+    for _d in out:
+        if _d.get("kind") in ("diameter", "diameter_profil", "overall") \
+                and isinstance(_d.get("value_mm"), (int, float)):
+            _couverts.add(round(float(_d["value_mm"]), 3))
+        if _d.get("kind") == "thread" and isinstance(_d.get("nominal_mm"), (int, float)):
+            _couverts.add(round(float(_d["nominal_mm"]), 3))
+    for _d in out:
+        if _d.get("kind") != "turned_segment":
+            continue
+        _m = re.search(r"Ø\s*(\d+(?:[.,]\d+)?)", str(_d.get("label") or ""))
+        if _m and round(float(_m.group(1).replace(",", ".")), 3) not in _couverts:
+            notes.append(f"Chaîne tournée : le Ø{_m.group(1)} du tronçon « {_d.get('label')} » "
+                         "n'a pas de cote de diamètre/filetage couvrante dans le plan "
+                         "(audit §137 étape 6) — non synthétisée sans points radiaux (§57).")
+    _longueurs = [str(_d.get("label") or "") for _d in out if _d.get("kind") == "thread_length"]
+    for _d in out:
+        if _d.get("kind") != "thread" or _d.get("interne") or _d.get("traversant"):
+            continue
+        _prof = _d.get("depth_mm")
+        _des = _d.get("designation") or ""
+        if isinstance(_prof, (int, float)) and _prof > 0 and _des \
+                and not any(_des in _lab for _lab in _longueurs):
+            notes.append(f"Longueur du filetage extérieur {_des} (profondeur "
+                         f"{_fmt_cote(float(_prof))}) absente du plan — audit §137 "
+                         "étape 6 (§57 ne l'a pas émise : tronçon coaxial manquant).")
+    return out, notes
+
+
 def build_cotation_plan(data: dict) -> dict:
     mg = data.get("model_geometry_evidence") or {}
     bbox = mg.get("bounding_box") or {}
@@ -744,6 +857,11 @@ def build_cotation_plan(data: dict) -> dict:
                 _dim_ch136["intention_distance_mm"] = _ch_best136.get("distance_mm")
                 _dim_ch136["intention_angle_deg"] = _ch_best136.get("angle_deg")
                 _dim_ch136["source_arbre"] = _ch_best136.get("feature_name") or "feature_tree"
+                if isinstance(_ch_best136.get("distance_mm"), (int, float)) \
+                        and isinstance(_ch_best136.get("angle_deg"), (int, float)):
+                    _dim_ch136["designation_intention"] = (  # §137 : forme d'intention de l'arbre
+                        f"{_fmt_cote(float(_ch_best136['distance_mm']))} × "
+                        f"{_fmt_cote(float(_ch_best136['angle_deg']))}°")
             dimensions.append(_dim_ch136)
         else:
             notes.append(
@@ -1263,6 +1381,17 @@ def build_cotation_plan(data: dict) -> dict:
 
         _runs_out57 = _runs57(_Rout57)
         _runs_in57 = _runs57(_Rin57)
+
+        # §137 Phase C : drapeau interne des chanfreins (coupe d'abord
+        # à la pose si bouche d'alésage — cf. _chamfer_interne137).
+        for _dch137 in dimensions:
+            if _dch137.get("kind") != "chamfer":
+                continue
+            for _c137 in coniques:
+                if _c137.get("face_id") in (_dch137.get("entities") or []):
+                    _dch137["interne"] = bool(_chamfer_interne137(
+                        _c137, _cyls_coax57, _Rout57, _B57, _axe57, _A57, _smin57, _smax57))
+                    break
 
         def _R_out_en57(s):
             for (_s0, _s1, _r, _i0, _j0) in _runs_out57:
@@ -2199,6 +2328,27 @@ def build_cotation_plan(data: dict) -> dict:
         notes.extend(_rec123["notes"])
     except Exception as _e123:  # jamais bloquer le plan pour le schéma
         notes.append(f"Schéma §123 non appliqué ({_e123}) : plan conservé tel quel.")
+
+    # §137 Phase C : clôture des chaînes + encombrements parenthésés
+    # (étapes 6-7), après le schéma §123. Jamais bloquant.
+    try:
+        _axe_diam137 = None
+        for _d137 in dimensions:
+            if _d137.get("kind") == "overall" and str(_d137.get("texte_all") or "").startswith("Ø"):
+                _axe_diam137 = _d137.get("axis")
+                break
+        if _axe_diam137 is None and _tourne57 and _A57 is not None:
+            _axloc137 = local_of_model.get(_A57)
+            for _a137 in "XYZ":
+                if _a137 != _axloc137:
+                    _axe_diam137 = _a137
+                    break
+        dimensions, _notes137 = _cloture_chaines137(
+            dimensions, sizes_local, _axe_diam137,
+            sans_overall=bool(_profils79 or _profile_section_dims100))  # §137 : profilé §100
+        notes.extend(_notes137)
+    except Exception as _e137:
+        notes.append(f"Clôture de chaînes §137 non appliquée ({_e137}) : plan conservé tel quel.")
 
     notes.append("Vue de pose de chaque cote : à déterminer en session "
                  "SolidWorks (matrices modèle→vue absentes des JSON d'extraction).")

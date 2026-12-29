@@ -2836,7 +2836,7 @@ def _classe_cote85(cote):
         return "diam"
     if kind == "radius":
         return "radius"
-    if kind == "overall" and str(cote.get("texte_all") or "").lstrip().startswith("Ø"):
+    if kind == "overall" and str(cote.get("texte_all") or "").lstrip().lstrip("(").startswith("Ø"):  # §137 : « (Ø15) » parenthésé = diam classe
         return "diam"
     if kind in ("overall", "position", "spacing", "slot_width", "pocket_size",
                 "pocket_gap", "pocket_depth", "shoulder_pos", "turned_segment"):
@@ -5156,8 +5156,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 vue = choisit_vue(vues, face.get("axis"), "profil")
                 # §113 : chanfrein extérieur — vue non coupée d'abord
                 # (doctrine), coupe seulement si le natif y refuse partout.
-                _vues_ch113 = _doctrine_vues(_vues_contenant(face.get("axis")), False,
-                                             coupe_defaut=False)  # §125 : §113 strict — idem Ø
+                _vues_ch113 = _doctrine_vues(_vues_contenant(face.get("axis")), bool(cote.get("interne")),
+                                             coupe_defaut=False)  # §125 : §113 strict — idem Ø ; §137 : chanfrein interne (planner) -> coupe d'abord
                 if not _vues_ch113 and vue is not None:
                     _vues_ch113 = [vue]
                 if not _vues_ch113:
@@ -5218,35 +5218,49 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if not isinstance(_ang_c, (int, float)) and isinstance(_half_c, (int, float)):
                     _ang_c = math.degrees(float(_half_c))
                 _sfx_c = (f" × {_ang_c:g}°" if isinstance(_ang_c, (int, float)) else None)
+                # §137 Phase C : repli Ø d'embouchure essayé PAR VUE
+                # dans l'ordre doctrine (avant : vue[0] seule — la
+                # coupe n'était jamais tentée quand la face refusait,
+                # journal-20 test2 : chanfrein interne jamais coté).
                 # D'abord le diamètre en un point sur l'arête
                 # circulaire d'embouchure (§62 : la paire sur le même
                 # cercle est refusée par SW, terrain test2 chanfrein).
-                _points_rim_c = []
-                # §63 : directions feuille d'abord (haut/bas du cercle
-                # projeté = sur l'arête dans CETTE vue ; terrain
-                # test2 : le point méridien lisait Ø8,80).
-                _dirs_rim_c = []
-                for _w in (_dirs_feuille(vue) + _dirs_c):
-                    _wu_c = _unitaire(_w)
-                    if _wu_c is not None and _wu_c not in _dirs_rim_c:
-                        _dirs_rim_c.append(_wu_c)
-                for _w in _dirs_rim_c:
-                    for _sgn_c in (1.0, -1.0):
-                        _points_rim_c.append(tuple(
-                            _station_c[k] + _sgn_c * _r_grand * _w[k] for k in range(3)))
-                _ok_c, _det_c = pose(
-                    cote, vue, [_points_rim_c[0]],
-                    variantes=[[p] for p in _points_rim_c],
-                    attendu=2.0 * _r_grand,
-                    methode_forcee="AddDiameterDimension2",
-                    texte_prefix="Ø", texte_suffix=_sfx_c,
-                    deadline=time.monotonic() + 8.0,  # §133 : budget FRAIS pour le repli (journal-18 : l'essai natif avait mangé les 20 s de la cote, repli tué à 0,0 s)
-                    note_extra="diamètre d'embouchure × angle")
-                if not _ok_c:
-                    pose(cote, vue, _variantes_c[0], variantes=_variantes_c,
-                         texte_prefix="Ø", texte_suffix=_sfx_c,
-                         deadline=time.monotonic() + 8.0,  # §133 : idem
-                         note_extra="diamètre d'embouchure × angle")
+                _fb_ok137 = False
+                for _vue_fb137 in _vues_ch113:
+                    _points_rim_c = []
+                    # §63 : directions feuille d'abord (haut/bas du cercle
+                    # projeté = sur l'arête dans CETTE vue ; terrain
+                    # test2 : le point méridien lisait Ø8,80).
+                    _dirs_rim_c = []
+                    for _w in (_dirs_feuille(_vue_fb137) + _dirs_c):
+                        _wu_c = _unitaire(_w)
+                        if _wu_c is not None and _wu_c not in _dirs_rim_c:
+                            _dirs_rim_c.append(_wu_c)
+                    for _w in _dirs_rim_c:
+                        for _sgn_c in (1.0, -1.0):
+                            _points_rim_c.append(tuple(
+                                _station_c[k] + _sgn_c * _r_grand * _w[k] for k in range(3)))
+                    if not _points_rim_c:
+                        continue
+                    _ok_c, _det_c = pose(
+                        cote, _vue_fb137, [_points_rim_c[0]],
+                        variantes=[[p] for p in _points_rim_c],
+                        attendu=2.0 * _r_grand,
+                        methode_forcee="AddDiameterDimension2",
+                        texte_prefix="Ø", texte_suffix=_sfx_c,
+                        deadline=time.monotonic() + 8.0,  # §133 : budget FRAIS pour le repli (journal-18 : l'essai natif avait mangé les 20 s de la cote, repli tué à 0,0 s)
+                        note_extra="diamètre d'embouchure × angle")
+                    if not _ok_c:
+                        _ok_c, _det_c = pose(
+                            cote, _vue_fb137, _variantes_c[0], variantes=_variantes_c,
+                            texte_prefix="Ø", texte_suffix=_sfx_c,
+                            deadline=time.monotonic() + 8.0,  # §133 : idem
+                            note_extra="diamètre d'embouchure × angle")
+                    if _ok_c:
+                        _fb_ok137 = True
+                        break
+                if not _fb_ok137:
+                    journal.append(f"[non posée] {cote.get('label')} (chamfer) : natif refusé + repli Ø refusé sur {len(_vues_ch113)} vue(s) (§137)")
 
             elif kind == "radius":
                 face = face_de(cote)
