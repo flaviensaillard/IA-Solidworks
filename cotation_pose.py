@@ -3181,6 +3181,23 @@ def _chaines_plan92(plan):
 
 
 
+def _pas_filet111(cote):
+    """§111 : pas d'un filetage métrique du planner — `pitch_mm` si
+    fourni, sinon le pas lu dans la désignation (« M4x0.7 » -> 0,7).
+    None si illisible (filetages G/B : règle foret non appliquée)."""
+    _p = (cote or {}).get("pitch_mm")
+    if isinstance(_p, (int, float)) and float(_p) > 0:
+        return float(_p)
+    _m = re.match(r"\s*[A-Za-z]+\d+(?:[.,]\d+)?\s*[x\u00d7]\s*(\d+(?:[.,]\d+)?)",
+                  str((cote or {}).get("designation") or ""))
+    if _m:
+        try:
+            return float(_m.group(1).replace(",", "."))
+        except Exception:
+            return None
+    return None
+
+
 def _cibles_suppression92(plan, existantes):
     """Indices (dans `existantes`) des cotes linéaires redondantes —
     règles §92, toutes vues confondues. `existantes` =
@@ -3304,6 +3321,26 @@ def _cibles_suppression92(plan, existantes):
         if _k109 in ("diameter", "diameter_profil") or \
                 (_k109 == "overall" and _classe_cote85(_c109) == "diam"):
             _nb_diam109[round(float(_v109), 3)] = _nb_diam109.get(round(float(_v109), 3), 0) + 1
+    # §111 : foret de taraudage et nominal de filetage extérieur.
+    # Le diamètre de perçage avant taraudage ne se cote JAMAIS (il est
+    # défini par la désignation du filetage, terrain test2 : Ø3,3 du
+    # M4x0,7) ; le nominal extérieur (Ø6 du M6) est remplacé par
+    # l'appel de filetage posé par l'exception §111 (ou la pipeline
+    # complète) — jamais deux cotes du même cylindre.
+    _forets111 = []
+    _nom_ext111 = []
+    for _c111 in _dims109:
+        if str(_c111.get("kind") or "") != "thread":
+            continue
+        _nom111 = _c111.get("nominal_mm")
+        if not isinstance(_nom111, (int, float)):
+            continue
+        if _c111.get("interne"):
+            _pas111 = _pas_filet111(_c111)
+            if _pas111:
+                _forets111.append(round(float(_nom111) - _pas111, 3))
+        elif _c111.get("interne") is False:
+            _nom_ext111.append(round(float(_nom111), 3))
     # §109 : cotes radiales LINÉAIRES en tournage — l'AutoDimension de
     # coupe les crée en positions depuis la silhouette (14, 12.5, 9.7…)
     # alors que la pièce tournée se cote en Ø. Valeurs suspectes :
@@ -3364,6 +3401,12 @@ def _cibles_suppression92(plan, existantes):
             # congé (terrain test2 : Ø13 = Ø15 - 2xR1, défini par le
             # Ø15 et le R1 déjà sur le plan) -> inutile. Un vrai
             # cylindre Ø13 serait dans les Ø attendus du planner.
+            if _valeur_dans(_v, _forets111) and not _valeur_dans(_v, list(_nb_diam109)):
+                _cibles.append(_j)  # §111 : foret avant taraudage, jamais coté
+                continue
+            if _valeur_dans(_v, _nom_ext111) and not _valeur_dans(_v, list(_nb_diam109)):
+                _cibles.append(_j)  # §111 : nominal extérieur remplacé par l'appel M6
+                continue
             if _tourn109 and _rayons100 \
                     and not _valeur_dans(_v, list(_nb_diam109)) \
                     and any(abs(_v - (_O110 - 2.0 * _r110)) <= _tol_seg
@@ -4900,6 +4943,83 @@ def _centres_rainure99(plan, faces):
     return _seed
 
 
+def _plan_filetages111(plan, faces, bbox_min, bbox_max):
+    """§111 : mini-plan filetages borné pour le natif-seul — les cotes
+    `thread` du planner (appel M4/M6, branche existante de
+    `poser_cotes` : face puis coupe + longueur taraudée) et, pour un
+    filetage extérieur non traversant, une `thread_length` RECALÉE
+    depuis la face d'entrée réelle du cylindre fileté (bbox + origine
+    de face) : les `points_mm` du planner §57 tombent sur le tronçon
+    intérieur homonyme (terrain test2 : [-15..-12] au lieu de
+    [0..-3] sur le Ø6 extérieur). None si aucun filetage au plan."""
+    _dims111 = [c for c in (plan or {}).get("dimensions") or [] if isinstance(c, dict)]
+    _threads111 = [c for c in _dims111 if str(c.get("kind") or "") == "thread"]
+    if not _threads111:
+        return None
+    _sel111 = [dict(c) for c in _threads111]
+    _frame111 = (plan or {}).get("frame") or {}
+    _axes111 = _frame111.get("model_axes_for_local") or {"X": 0, "Y": 1, "Z": 2}
+    for _c111 in _threads111:
+        if _c111.get("interne") or _c111.get("traversant"):
+            continue  # interne : la branche thread pose sa longueur ; traversant : rien
+        _nom111, _prof111 = _c111.get("nominal_mm"), _c111.get("depth_mm")
+        if not isinstance(_nom111, (int, float)) or not isinstance(_prof111, (int, float)) \
+                or float(_prof111) <= 0.05:
+            continue
+        _face111 = None
+        _cands111 = [(fid111, (faces or {}).get(fid111))
+                     for fid111 in (_c111.get("entities") or [])]
+        _cands111 += [(fid111, _f111) for fid111, _f111 in (faces or {}).items()
+                      if all(fid111 != _e111 for _e111 in (_c111.get("entities") or []))]
+        for _fid111, _f111 in _cands111:
+            if _f111 is not None and isinstance(_f111.get("diameter_mm"), (int, float)) \
+                    and abs(float(_f111["diameter_mm"]) - float(_nom111)) <= 0.05:
+                _face111 = (_fid111, _f111)
+                break
+        if _face111 is None:
+            continue
+        _fid111, _f111 = _face111
+        _idx111 = _axes111.get(str(_c111.get("axis") or "X"))
+        _org111, _ax111 = _f111.get("origin_mm"), _unitaire(_f111.get("axis"))
+        if not isinstance(_idx111, int) or not _org111 or _ax111 is None \
+                or bbox_min is None or bbox_max is None:
+            continue
+        _bmin111, _bmax111 = float(bbox_min[_idx111]), float(bbox_max[_idx111])
+        _entree111 = _bmax111 if abs(float(_org111[_idx111]) - _bmax111) <= abs(float(_org111[_idx111]) - _bmin111) else _bmin111
+        _sens111 = -1.0 if _entree111 >= _bmax111 else 1.0
+        _centre111 = [float(x) for x in _org111]
+        _centre111[_idx111] = _entree111
+        _r111 = float(_nom111) / 2.0
+        _vars111 = []
+        for _k111 in range(3):
+            if _k111 == _idx111:
+                continue
+            for _sg111 in (1.0, -1.0):
+                _p111 = list(_centre111)
+                _p111[_k111] += _sg111 * _r111
+                _q111 = list(_p111)
+                _q111[_idx111] += _sens111 * float(_prof111)
+                _vars111.append([_p111, _q111])
+                if float(_prof111) > 0.35:
+                    _p111h = list(_p111)
+                    _q111h = list(_q111)
+                    _p111h[_idx111] += _sens111 * 0.15
+                    _q111h[_idx111] -= _sens111 * 0.15
+                    _vars111.append([_p111h, _q111h])
+        if not _vars111:
+            continue
+        _sel111.append({
+            "kind": "thread_length", "axis": str(_c111.get("axis") or "X"),
+            "value_mm": round(float(_prof111), 4),
+            "label": f"Longueur filetage {_c111.get('designation') or ''} {_fmt_val(_prof111)}",
+            "entities": [_fid111], "points_mm": _vars111[0],
+            "points_variantes_mm": _vars111, "measure_dir_mm": list(_ax111)})
+    if not _sel111:
+        return None
+    return {"type_piece": (plan or {}).get("type_piece"), "frame": _frame111,
+            "dimensions": _sel111}
+
+
 def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
                   bbox_max=None, sauvegarde=None) -> int:
     """§99 EXPÉRIMENTAL (bouton Cotation 1, décision utilisateur) :
@@ -4914,6 +5034,11 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
     supprimés par la règle slot §105 sont REMPLACÉS par la cote de
     largeur du planner (8) et sa longueur entre centres via le
     mini-plan rainure (pose §81, valeur relue ou cote retirée).
+    §111 (demande utilisateur explicite, terrain test2) : exception
+    filetages bornée — le foret avant taraudage (Ø3,3 du M4) et le
+    nominal extérieur (Ø6 du M6) natifs sont supprimés (§92 étendu)
+    et REMPLACÉS par les appels du planner (M4x0,7 + profondeur,
+    M6x1) via le mini-plan filetages, sans import Model Items.
     """
     _spike_autodim88(model, vues, journal)
     _n = _supprime_redondantes92(model, vues, plan, journal, "natif seul")
@@ -4924,6 +5049,13 @@ def _natif_seul99(model, vues, plan, journal, faces=None, bbox_min=None,
                     sauvegarde=sauvegarde, spike_autodim=False,
                     importer_model_items=False,  # §106 : AUCUN import Model Items en natif-seul
                     centres_init=_centres_rainure99(plan, faces))  # §107 : spacing depuis le centre d'origine
+    _mini111 = _plan_filetages111(plan, faces, bbox_min, bbox_max) \
+        if faces is not None and bbox_min is not None and bbox_max is not None else None
+    if _mini111:
+        journal.append("[filetages §111] remplacement du foret/nominal natifs par les appels de filetage du planner (M4/M6, profondeurs)")
+        poser_cotes(model, vues, _mini111, faces, bbox_min, bbox_max, journal,
+                    sauvegarde=sauvegarde, spike_autodim=False,
+                    importer_model_items=False)  # §106 : aucun import en natif-seul
     return _n
 
 

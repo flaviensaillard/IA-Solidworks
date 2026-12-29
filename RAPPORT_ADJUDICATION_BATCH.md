@@ -4539,3 +4539,44 @@ Tests : `test_pose109` mis à jour (doctrine axe illisible),
 Reste connu (inchangé) : alerte « hors-tout 20 absent, somme
 5+15 » (l'AutoDimension ne crée pas le 20 ; natif-seul ne pose
 rien), longueur M6 / profondeur M4 / trait d'axe manquants.
+
+---
+
+## §111 — Cotation 1 test2 : le foret du M4 ne se cote pas, les filetages M4/M6 se posent (exception bornée)
+
+Run post-§110 : plan propre (14 suppressions exactement
+celles simulées), mais l'utilisateur relève trois défauts de
+fabrication : le Ø3,3 coté est le **foret avant taraudage**
+du M4x0,7 — un diamètre de perçage avant taraudage ne se cote
+jamais, il est défini par la désignation ; le Ø6 est coté
+sans désignation (le filetage M6 n'est pas coté : ni appel ni
+longueur) ; la profondeur du taraudage M4 manque.
+
+**Correctifs §111** (exception filetages bornée dans le
+natif-seul, sur le modèle rainure §105 ; dossier « code piece
+test 1 » toujours intact) :
+
+- **Suppression** (`_cibles_suppression92`, branche diam) :
+  diamètre = nominal − pas d'un taraudage interne du planner
+  (Ø3,3 = 4 − 0,7) -> supprimé, sauf s'il est attendu comme
+  `diameter_profil` ; diamètre = nominal d'un filetage
+  extérieur (Ø6 du M6) -> supprimé, remplacé par l'appel.
+- **Mini-plan filetages** (`_plan_filetages111`, posé après la
+  suppression, sans import Model Items) : les cotes `thread`
+  du planner passent par la branche existante de `poser_cotes`
+  (appel HoleWizard en face, sinon Ø en coupe portant la
+  désignation + cote de longueur à la profondeur filetée pour
+  le M4) ; la `thread_length` extérieure est **recalée** depuis
+  la face d'entrée réelle du cylindre fileté (bbox + origine),
+  les points planner §57 tombant sur l'alésage intérieur
+  homonyme (test2 : x −15..−12 au lieu de 0..−3).
+
+Vérifié hors COM : suppression [Ø6, Ø3,3] sur le jeu post-§110,
+mini-plan [thread, thread, thread_length] avec longueur M6
+de x=0 à x=−3 sur la génératrice Ø6, branchement natif-seul
+avec `importer_model_items=False`. Suites **31/31 vertes**.
+
+Attendu test2 : plus de Ø3,3 ; appel « M4x0,7 » avec sa
+profondeur (cote de longueur 8 en coupe ou appel HoleWizard
+↧8) ; « M6x1 » désigné avec sa longueur 3. Reste connu :
+alerte hors-tout 20 (somme 5+15) et trait d'axe absent.
