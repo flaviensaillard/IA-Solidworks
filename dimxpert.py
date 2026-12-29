@@ -191,21 +191,76 @@ def _trouver_doc(sw, chemin):
     return _call(sw, "GetOpenDocumentByName", str(chemin))
 
 
+_TLB_SW = ("{83A33D31-27C5-11CE-BFD4-00400513BB57}", 0, 31, 0)
+_MODULE_SW = None
+_MODULE_SW_TENTE = False
+
+
+def _app_typee(sw):
+    """Enveloppe typée ISldWorks (makepy) — patron du backend Analyser :
+    signature connue du wrapper, OpenDoc6 accepte les entiers simples
+    là où la liaison tardive rend None ou DISP_E_TYPEMISMATCH (§158)."""
+    global _MODULE_SW, _MODULE_SW_TENTE
+    if not _MODULE_SW_TENTE:
+        _MODULE_SW_TENTE = True
+        try:
+            from win32com.client import gencache
+
+            _MODULE_SW = gencache.EnsureModule(*_TLB_SW)
+        except Exception:
+            _MODULE_SW = None
+    if _MODULE_SW is None or sw is None:
+        return None
+    cls = getattr(_MODULE_SW, "ISldWorks", None)
+    if cls is None:
+        return None
+    ole = getattr(sw, "_oleobj_", sw)
+    if not hasattr(ole, "InvokeTypes"):
+        qi = getattr(ole, "QueryInterface", None)
+        if callable(qi):
+            try:
+                import pythoncom
+
+                ole = qi(pythoncom.IID_IDispatch)
+            except Exception:
+                pass
+    try:
+        return cls(ole)
+    except Exception:
+        return None
+
+
 def _ouvrir_doc(sw, chemin, type_doc, journal=None):
     tentatives = []
-    for forme in ("byref", "simple"):
+    # 1) Enveloppe typée d'abord (éprouvée terrain par l'analyseur).
+    app = _app_typee(sw)
+    if app is not None:
         try:
-            if forme == "byref":
-                res = sw.OpenDoc6(str(chemin), type_doc, 1, "", _byref_int(), _byref_int())
-            else:
-                res = sw.OpenDoc6(str(chemin), type_doc, 1, "", 0, 0)
+            res = app.OpenDoc6(str(chemin), type_doc, 1, "", 0, 0)
+            doc = res[0] if isinstance(res, (tuple, list)) else res
+            if doc is not None:
+                return doc
+            tentatives.append(f"typé : retour {str(res)[:120]}")
         except Exception as exc:
-            tentatives.append(f"{forme} : {type(exc).__name__} : {exc}")
-            continue
+            tentatives.append(f"typé : {type(exc).__name__} : {exc}")
+    # 2) Liaison tardive, byref VARIANT client.
+    try:
+        res = sw.OpenDoc6(str(chemin), type_doc, 1, "", _byref_int(), _byref_int())
         doc = res[0] if isinstance(res, (tuple, list)) else res
         if doc is not None:
             return doc
-        tentatives.append(f"{forme} : retour None")
+        tentatives.append(f"byref : retour {str(res)[:120]}")
+    except Exception as exc:
+        tentatives.append(f"byref : {type(exc).__name__} : {exc}")
+    # 3) Liaison tardive, entiers simples (repli).
+    try:
+        res = sw.OpenDoc6(str(chemin), type_doc, 1, "", 0, 0)
+        doc = res[0] if isinstance(res, (tuple, list)) else res
+        if doc is not None:
+            return doc
+        tentatives.append(f"simple : retour {str(res)[:120]}")
+    except Exception as exc:
+        tentatives.append(f"simple : {type(exc).__name__} : {exc}")
     if journal is not None:
         journal.append("[dimxpert officiel] OpenDoc6 refusé (" + " ; ".join(tentatives) + ")")
     return None

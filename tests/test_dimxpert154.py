@@ -211,5 +211,7 @@ assert dx._ouvrir_doc(_SWOpen(False), "C:\\plans\\x.SLDDRW", 2, _j) is None
 assert any("OpenDoc6 refusé" in l and "refus simulé" in l for l in _j.lignes), _j.lignes
 print("H OK OpenDoc6 byref + échec détaillé au journal")
 assert "from win32com.client import VARIANT" in _src, "byref : patron win32com.client.VARIANT requis (§157 terrain CArgObject)"
+assert "_app_typee" in _src and "ISldWorks" in _src and "EnsureModule" in _src, "ouverture : enveloppe typée ISldWorks requise (§158 terrain V157)"
+assert _src.index("def _app_typee") < _src.index("def _vues_du_plan"), "ordre des voies d'ouverture"
 
 print("OK dimxpert154")

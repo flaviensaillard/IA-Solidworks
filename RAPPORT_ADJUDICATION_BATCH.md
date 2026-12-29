@@ -5801,3 +5801,14 @@ liaison tardive (backend d'extraction éprouvé au terrain) est
 dans `_byref_int`, plus diagnostic ajouté : si le plan n'est pas
 retrouvé parmi les documents ouverts, le journal liste ce que
 SolidWorks a d'ouvert. Garde test sur la classe de VARIANT. Suite 4/4.
+
+### §158 — Terrain V157 : OpenDoc6 tardif rend None — enveloppe typée ISldWorks
+
+SolidWorks démarre sans document (« documents ouverts : aucun ») :
+tout repose sur OpenDoc6. En liaison tardive, la forme byref rend
+None en silence (codes d'erreur non relus) et la forme simple garde
+DISP_E_TYPEMISMATCH. Le backend Analyser ouvre ses plans sans
+difficulté via l'enveloppe typée makepy `ISldWorks` (entiers simples,
+signature connue). `_ouvrir_doc` essaie donc désormais : (1) typé
+ISldWorks, (2) tardif byref client.VARIANT, (3) tardif simple — retours
+bruts journalisés en cas d'échec. Suite 4/4 verte.
