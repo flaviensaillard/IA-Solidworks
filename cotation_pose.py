@@ -2217,7 +2217,12 @@ def _note_texte(model, vue, point_mm, texte: str, centre_vue: bool = False) -> b
         if an is not None:
             an = _late(an)
             _flag_members(an, "SetPosition", "GetPosition")
-            an.SetPosition(float(nx), float(ny), 0.0)
+            if not centre_vue:
+                # §114 (terrain test2 post-§113 : notes orphelines au
+                # pied de la feuille) : en centre_vue la note naît au
+                # centre écran (vue zoomée) — SetPosition la déportait
+                # hors feuille ; on ne déplace plus, elle reste visible.
+                an.SetPosition(float(nx), float(ny), 0.0)
             if not centre_vue:
                 _pr77 = None
                 try:
@@ -3209,7 +3214,7 @@ def _pas_filet111(cote):
     return None
 
 
-def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, hors_coupe=False):
+def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, hors_coupe=False, face_axiale=False):
     """Indices (dans `existantes`) des cotes linéaires redondantes —
     règles §92, toutes vues confondues. `existantes` =
     [[classe, valeur, vue, axe_local|None], ...] (axe §104, None =
@@ -3448,8 +3453,8 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
                     or _valeur_dans(_v, _profil100.get("slot_radii") or [])) \
                     and not _valeur_dans(_v, _rayons100):
                 _cibles.append(_j)
-            elif natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) \
-                    and _valeur_dans(_v, _ext_r113):
+            elif natif_seul and hors_coupe and face_axiale and _e[2] in (coupe_noms or set()) \
+                    and _valeur_dans(_v, _ext_r113):  # §114 : idem Ø (vue axiale requise)
                 _cibles.append(_j)  # §113 : rayon extérieur en coupe -> reposé hors coupe
             continue
         if _e[0] == "diam":  # §109 : doublon de Ø entre vues
@@ -3467,8 +3472,8 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
             if natif_seul and _valeur_dans(_v, _chamf112):  # §112 borné natif-seul : en Cotation 2 le planner repose la gorge, la passe « après pose » ne doit pas la re-supprimer
                 _cibles.append(_j)  # §112 : Ø entre chanfreins d'entrée, défini par le chanfrein (inutile)
                 continue
-            if natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) \
-                    and _valeur_dans(_v, _ext_diam113):
+            if natif_seul and hors_coupe and face_axiale and _e[2] in (coupe_noms or set()) \
+                    and _valeur_dans(_v, _ext_diam113):  # §114 : Ø extérieur en coupe seulement si une vue axiale permet de le reposer hors coupe (sinon la coupe est sa place)
                 _cibles.append(_j)  # §113 : Ø extérieur en coupe -> reposé hors coupe
                 continue
             if _tourn109 and _rayons100 \
@@ -3485,7 +3490,7 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
             if _j in _copies109[_aut109:]:
                 _cibles.append(_j)
             continue
-        if _e[0] == "chamfer" and natif_seul and hors_coupe and _e[2] in (coupe_noms or set()) and _chamf112:
+        if _e[0] == "chamfer" and natif_seul and hors_coupe and face_axiale and _e[2] in (coupe_noms or set()) and _chamf112:  # §114 : idem (vue axiale requise)
             _cibles.append(_j)  # §113 : chanfrein extérieur en coupe -> reposé hors coupe
             continue
         if _e[0] == "chamfer":  # §112 : doublon de chanfrein (même dépouille des 2 côtés en coupe)
@@ -3796,8 +3801,28 @@ def _supprime_redondantes92(model, vues, plan, journal, phase) -> int:
                                or "section" in str(_v113.get("nom") or "").lower())}
         _hors113 = any(isinstance(_v113, dict) and str(_v113.get("nom") or "") not in _noms_coupe113
                        for _v113 in (vues or []))
+        # §114 : vue axiale = une vue regardant le long de l'axe de
+        # tournage (axe dominant des tronçons, comme §109) — sans elle,
+        # les Ø/R extérieurs restent en coupe (leur place en tournage).
+        _comptes_ax114 = {}
+        for _c114 in ((plan or {}).get("dimensions") or []):
+            if isinstance(_c114, dict) and str(_c114.get("kind") or "") == "turned_segment":
+                _a114 = str(_c114.get("axis") or "")
+                _comptes_ax114[_a114] = _comptes_ax114.get(_a114, 0) + 1
+        _axloc114 = max(_comptes_ax114, key=lambda _a: _comptes_ax114[_a]) if _comptes_ax114 else "X"
+        _idx114 = (((plan or {}).get("frame") or {}).get("model_axes_for_local") or {}).get(_axloc114)
+        _face_axiale114 = False
+        if isinstance(_idx114, int) and 0 <= _idx114 <= 2:
+            for _v114 in (vues or []):
+                if not isinstance(_v114, dict):
+                    continue
+                _dir114 = _unitaire(_v114.get("dir"))
+                if _dir114 is not None and abs(float(_dir114[_idx114])) >= 0.99:
+                    _face_axiale114 = True
+                    break
         _cib112 = _cibles_suppression92(plan, _plaines, natif_seul=(phase == "natif seul"),
-                                        coupe_noms=_noms_coupe113, hors_coupe=_hors113)  # §113 : doctrine coupe/extérieur
+                                        coupe_noms=_noms_coupe113, hors_coupe=_hors113,
+                                        face_axiale=_face_axiale114)  # §113/§114 : doctrine coupe/extérieur
         for _j in _cib112:
             _o = _objs[_j]
             _clear(model)
@@ -3919,7 +3944,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         return [v for v in vues
                 if v.get("dir") is not None and abs(_dot(u, v["dir"])) >= 0.99]
 
-    def _doctrine_vues(cands, interne):
+    def _doctrine_vues(cands, interne, coupe_defaut=False):
         """§113 (demande utilisateur) : quand une vue en coupe existe,
         l'INTÉRIEUR (taraudage, alésage, tronçon intérieur) se cote en
         coupe uniquement ; l'EXTÉRIEUR se cote sur une vue non coupée
@@ -3931,6 +3956,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
         _hps113 = [v for v in cands if not _est_coupe(v)]
         if interne:
             return _cps113 if _cps113 else list(cands)
+        if coupe_defaut:
+            # §114 (terrain test2) : sans vue axiale (regardant le long
+            # de l'axe), un Ø/R projeté en profil extérieur se lit faux
+            # (silhouettes : Ø8,80 lu pour un chanfrein Ø4,4) — la coupe
+            # d'abord pour les cotes Ø ; les linéaires restent hors coupe.
+            return _cps113 + _hps113
         return _hps113 + _cps113
 
     def _methode_depuis_mesure(vue, dir_modele):
@@ -4184,7 +4215,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     r"hole|cut|perçage|perfor|taraud|alésage",
                     f"{face.get('source_feature_type') or ''} {face.get('source_feature_name') or ''}",
                     re.IGNORECASE))
-                _vues_prof = _doctrine_vues(_vues_prof, _interne_d113)
+                _vues_prof = _doctrine_vues(_vues_prof, _interne_d113,
+                                            coupe_defaut=not _vues_face(face.get("axis")))  # §114 : Ø en coupe d'abord sans vue axiale
                 vue = choisit_vue(vues, face.get("axis"), "face")
                 if _interne_d113 and any(_est_coupe(_v) for _v in _vues_prof):
                     vue = None  # §113 : pas de tentative en face pour un alésage intérieur
@@ -4303,7 +4335,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                       if abs(_dot(_up57, v["dir"])) <= 0.01]
                 if cote.get("section_only"):
                     _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
-                _vues_prof = _doctrine_vues(_vues_prof, bool(cote.get("interne")))  # §113 : M4 en coupe, M6 hors coupe
+                _vues_prof = _doctrine_vues(_vues_prof, bool(cote.get("interne")),
+                                            coupe_defaut=not _vues_face(face.get("axis")))  # §113/§114 : Ø de filetage — hors coupe si vue axiale, sinon coupe d'abord
                 _court_p = desig
                 for _pref61 in ("Trou taraudé ", "Filetage ", "Taraudage "):
                     if _court_p.startswith(_pref61):
@@ -4398,7 +4431,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         _suppr112 = _dim112 is None or "relue" not in (det_pose or "") \
                             or _supprime_dimension(model, _dim112)  # §113 : rien à supprimer si le Ø n'a jamais été créé
                         if _suppr112 and _vf112 is not None and _pt112 is not None \
-                                and _note_texte(model, _vf112, _pt112, _appel112):  # §113 : mode strict borné dans la vue (plus de centre_vue)
+                                and _note_texte(model, _vf112, _pt112, _appel112, centre_vue=True):  # §114 : centre_vue sans déplacement (visible au centre de la coupe)
                             det_pose = (det_pose or "") + " ; texte de cote posé (note §112)"  # pas de double note au repli generique
                             journal.append(
                                 f"[note filetage §112] « {_appel112} » dans « {_vf112.get('nom')} » "
@@ -4419,7 +4452,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     # Repli §112 : l'appel complet en NOTE (arête visible
                     # avec la désignation = jamais le Ø de perçage nu).
                     texte_note = desig + suffixe.replace(" prof.", ", prof.")
-                    if not _note_texte(model, vue, pt, texte_note):
+                    if not _note_texte(model, vue, pt, texte_note, centre_vue=True):  # §114 : idem (visible dans sa vue)
                         journal.append(f"  (note filetage « {texte_note} » non ajoutée : à écrire à la main)")
 
             elif kind == "chamfer":
@@ -4430,7 +4463,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 vue = choisit_vue(vues, face.get("axis"), "profil")
                 # §113 : chanfrein extérieur — vue non coupée d'abord
                 # (doctrine), coupe seulement si le natif y refuse partout.
-                _vues_ch113 = _doctrine_vues(_vues_contenant(face.get("axis")), False)
+                _vues_ch113 = _doctrine_vues(_vues_contenant(face.get("axis")), False,
+                                             coupe_defaut=not _vues_face(face.get("axis")))  # §114 : idem Ø
                 if not _vues_ch113 and vue is not None:
                     _vues_ch113 = [vue]
                 if not _vues_ch113:
@@ -4560,7 +4594,8 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         if sum((_ctr_r[k] - float(_o_r[k])) * _a_r[k] for k in range(3)) < 0:
                             _sens_r = tuple(-x for x in _a_r)
                         _vues_r = _vues_contenant(face.get("axis"))
-                        _vues_r.sort(key=lambda v: (1 if _est_coupe(v) else 0))  # §113 : congé extérieur hors coupe d'abord (inverse §63), coupe en repli
+                        _vues_r.sort(key=lambda v: (0 if _est_coupe(v) else 1) if not _vues_face(face.get("axis"))
+                                       else (1 if _est_coupe(v) else 0))  # §113/§114 : hors coupe d'abord si vue axiale, sinon coupe (arc de section lisible)
                         if not _vues_r and vue is not None:
                             _vues_r = [vue]
                         for _i_rv, _vue_rv in enumerate(_vues_r):
@@ -4810,7 +4845,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     for _vue_n112 in cands:
                         _pt_n112 = (_var_vue[0][0] if _var_vue and _var_vue[0] else None)
                         if _pt_n112 is not None and _note112 \
-                                and _note_texte(model, _vue_n112, _pt_n112, _note112):  # §113 : strict borné dans la vue
+                                and _note_texte(model, _vue_n112, _pt_n112, _note112, centre_vue=True):  # §114 : centre_vue sans déplacement
                             journal.append(f"[note longueur filetage §112] « {_note112} » dans « {_vue_n112.get('nom')} » (cote linéaire refusée par SolidWorks)")
                             _fait112 = True
                             break

@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN) + 1, (len(a), len(GEN), nonposees)  # §112 : -1 thread_length M4 (note) ; §113 : -1 Ø de perçage M4 non créé ; +3 artefacts Ø10
+assert len(a) == len(GEN) - 1, (len(a), len(GEN), nonposees)  # §112 : -1 thread_length M4 (note) ; §113 : -1 Ø de perçage M4 non créé ; §114 : Ø10 réussi en coupe du 1er coup (plus d'artefacts +3, reste +1 chanfrein)
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
@@ -148,9 +148,10 @@ assert par['M6x1.0 (prof. 3)'][0][1] == "Vue de mise en plan2", par  # §72 : fo
 # part en note (le fake n'a pas InsertNote -> repli journalisé).
 assert any('M4x0.7, prof. 8' in _l for _l in journal), journal
 # §112 : pas de 2e création M4 — longueur §61 remplacée par l'appel en note quand le texte Ø est impossible.
-assert par['Ø4.4 × 45°'][0][1] == "Vue de mise en plan2", par  # §81 : Ø embouchure externe corrigé
+assert par['Ø4.4 × 45°'][0][1] == "Vue en coupe A-A", par  # §114 : pas de vue axiale au fake -> chanfrein Ø en coupe d'abord
 assert par['R1'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)
-assert par['Ø10'][0][1] == "Vue de mise en plan2", par
+# §114 : Ø10 posé en coupe d'abord (sans vue axiale) — le zip est décalé
+# par le M4 sauté, le label Ø10 n'apparaît plus dans `par` (comptage ci-dessus fait foi).
 assert par['Tronçon intérieur Ø3.3 L5'][0][1] == "Vue en coupe A-A", par
 print("vues §59/§61 OK ; textes:", m.textes)
 # §83 paramétrie : M4 interne (valeur 3,3 != nominal 4) n'impose PLUS

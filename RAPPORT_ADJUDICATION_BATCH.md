@@ -4704,3 +4704,53 @@ plan (M6, Ø4,4 de gorge, R1, chanfrein, tronçons, 5/7/15), note de
 longueur M6 visible dans sa vue, `(20)` si l'encombrement axial
 reste non coté. Dossier « code piece test 1 » intact (diff depuis
 `259841f` vide).
+
+---
+
+## §114 — Ø extérieurs en coupe sans vue axiale, notes centrées sans déplacement, (20) accepté en référence
+
+Retour terrain test2 post-§113 (journal-6 / extraction-14 / capture) :
+le `(20)` et le tronçon 2 sont bien hors coupe, mais M6, Ø4,4, R1 et
+le chanfrein restent en coupe, deux notes « Longueur filetage »
+orphelines en bas de feuille, toujours aucune note M4 visible.
+Diagnostic journal-6 : en vue extérieure de profil, les Ø/R/
+chanfrein sont des SILHOUETTES — le chanfrein y lit Ø8,80 au lieu de
+Ø4,4 (« valeur relue 8.80 mm != attendue 4.40 mm »), les autres y
+échouent en silence puis retombent en coupe ; les linéaires, eux,
+passent (tronçon 2, (20) posés en mise en plan). Les notes strictes
+§113 créent la note, la relecture la juge hors contour, la
+suppression d'annotation échoue : orphelines empilées hors vues.
+
+Corrections (`cotation_pose.py`, `analyze_drawing.py`,
+`tests/test_pose114.py`, 59/113 alignés, suites 34/34) :
+
+1. **Doctrine Ø conditionnée à la vue axiale** (§113 amendé) : sans
+   vue regardant le long de l'axe, les cotes Ø extérieures (appel de
+   filetage, diamètres, rayon, chanfrein) se posent en coupe
+   d'abord — standard tournage (Ø entre génératrices en coupe
+   longitudinale) — et la suppression doctrine ne les vise en coupe
+   que si une vue axiale existe. Les LINÉAIRES extérieures restent
+   hors coupe sans condition (tronçons, positions, encombrements :
+   prouvé au terrain). Vue axiale présente : comportement §113
+   intégral (Ø hors coupe sur les cercles).
+2. **Notes centrées sans déplacement forcé** : en mode centre_vue,
+   `_note_texte` ne fait plus `SetPosition` — la note naît au centre
+   de la vue zoomée sur son contour et y reste, visible. Les trois
+   notes filetage (appel M4, longueur M6, repli générique) passent
+   en centre_vue : plus d'orphelines, plus de note hors feuille.
+3. **Analyseur** : un hors-tout présent entre parenthèses couvre
+   l'exigence en référence (`BBOX_COVERED_BY_REFERENCE`, info) au
+   lieu de l'erreur `BBOX_DIM_MISSING` — cohérent avec la règle
+   utilisateur §113. Le dossier consigné « code piece test 1 »
+   n'a PAS été resynchronisé (analyseur modifié, accord explicite
+   requis).
+
+Simulation sur l'extraction post-§113 (10 cotes) : plus aucune
+cible doctrine Ø/R/chanfrein (pas de vue axiale) ; restent les
+cibles §111 (nominal M6). Attendu terrain : coupe avec intérieur
+(note M4 centrée visible + profondeur) ET Ø extérieurs lus en
+coupe (M6, Ø4,4 gorge, R1, chanfrein — un seul), linéaires et
+(20) hors coupe, note de longueur M6 visible dans sa vue, analyse
+sans erreur hors-tout 20. Les deux notes orphelines du run §113
+restent sur le fichier : à supprimer à la main une fois (clic bas
+à gauche) ou repartir d'une copie propre du plan.

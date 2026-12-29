@@ -2132,6 +2132,31 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 continue
             if _prof_ax108 is not None and _ax is not None and _ax != _prof_ax108:
                 continue  # §108 : encombrement de section couvert par la désignation (§72)
+            # §114 (demande utilisateur §113) : un hors-tout présent
+            # entre parenthèses couvre l'exigence en référence — il a
+            # été ajouté faute de cote directe, la chaîne des tronçons
+            # le définit. Info, pas erreur.
+            _ref114 = False
+            for _dd114 in dims:
+                _pf114 = str((_dd114.get("display_text_parts") or {}).get("prefix") or "").strip()
+                _sf114 = str((_dd114.get("display_text_parts") or {}).get("suffix") or "").strip()
+                _paren114 = (_pf114.startswith("(") and _sf114.endswith(")")) \
+                    or _dd114.get("show_parenthesis") or _dd114.get("parenthesized") \
+                    or _dd114.get("is_parenthesized")
+                _vv114 = _dim_value_mm(_dd114)
+                if _paren114 and _vv114 is not None and abs(float(_vv114) - sz_f) <= 0.05:
+                    _ref114 = True
+                    break
+            if _ref114:
+                report["findings"].append({
+                    "severity": "info",
+                    "rule": "BBOX_COVERED_BY_REFERENCE",
+                    "message": (
+                        f"Cote hors-tout {sz_f:.2f} mm couverte en référence entre parenthèses "
+                        "(ajoutée faute de cote directe ; définie par la chaîne des tronçons)."
+                    ),
+                })
+                continue
             # §83 (ref test1 : 65 = 30 + 35) : une cote Ø ne peut pas
             # chaîner un encombrement linéaire — candidats limités aux
             # cotes linéaires non diamétrales de cet axe.

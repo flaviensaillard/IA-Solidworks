@@ -65,7 +65,10 @@ _ex113 = [
 # ---------- a) doctrine en suppression (natif-seul seulement) ----------
 _cib113 = cp._cibles_suppression92(_PLAN113, _ex113, natif_seul=True,
                                  coupe_noms=_COUPE113, hors_coupe=True)
-assert _cib113 == [1, 2, 4, 5, 8], _cib113
+assert _cib113 == [1, 5, 8], _cib113  # §114 : sans vue axiale, R/chanfrein en coupe gardés (doublon Ø §109 + lin doctrine + nominal §111)
+_cib113f = cp._cibles_suppression92(_PLAN113, _ex113, natif_seul=True,
+                                   coupe_noms=_COUPE113, hors_coupe=True, face_axiale=True)
+assert _cib113f == [1, 2, 4, 5, 8], _cib113f  # §114 : vue axiale -> doctrine Ø complète
 _cib113b = cp._cibles_suppression92(_PLAN113, _ex113)  # défaut : rien de la doctrine
 # (1 doublon Ø10 §109 et 8 nominal M6 §111 sont déjà ciblés par défaut.)
 assert 2 not in _cib113b and 4 not in _cib113b, _cib113b  # doctrine rayon/chanfrein : natif-seul seulement
