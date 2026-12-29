@@ -97,3 +97,14 @@ _res124 = sd.reconcilie([dict(_SEG_M6), dict(_TH_M6), dict(_SEG_D33), dict(_TH_M
 assert not [d for d in _res124["dimensions"] if d["kind"] == "diameter_profil"], _res124["dimensions"]
 assert not _res124["rapport"]["cotes_ajoutees"], _res124["rapport"]
 print("couverture filetage §124 OK")
+
+# ---------- §127 : tronçon intérieur couvert par le taraudage ----------
+_res127 = sd.reconcilie([dict(_SEG_D33), dict(_TH_M4)],
+                        {"cyl_drill": {"diameter_mm": 3.3}})
+assert not [d for d in _res127["dimensions"] if d["kind"] == "turned_segment"], _res127["dimensions"]
+assert any("couverte par l'appel de taraudage" in x for x in _res127["rapport"]["doublons_retires"]), _res127["rapport"]
+# Sans recoupement d'entités, le tronçon intérieur est conservé.
+_res127b = sd.reconcilie([dict(_SEG_D33), dict(_TH_M4, entities=["autre_face"])],
+                         {"cyl_drill": {"diameter_mm": 3.3}})
+assert [d["kind"] for d in _res127b["dimensions"]].count("turned_segment") == 1, _res127b["dimensions"]
+print("tronçon intérieur couvert §127 OK")

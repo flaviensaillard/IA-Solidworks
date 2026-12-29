@@ -1356,10 +1356,10 @@ def build_cotation_plan(data: dict) -> dict:
                         and float(_blind57) <= _boxl57 + 0.05):
                     continue
                 _val57 = float(_blind57)
-                _sa57 = _B57[_i57]
+                _sa57 = _B57[_j57] - _val57  # §127 (plan de référence test2 : le « 3 » part du haut du boss) : entrée = extrémité extérieure du tronçon, pas son début
             else:
                 _val57 = _boxl57
-                _sa57 = _B57[_i57] + (_runl57 - _boxl57) / 2.0
+                _sa57 = _B57[_j57] - _val57  # §127 : idem (boîte axiale ancrée à l'entrée)
             if any(abs(float(d.get("value_mm") or -1.0) - _val57) <= 0.05 for d in dimensions):
                 continue
             _r57 = float(_fc57["diameter_mm"]) / 2.0

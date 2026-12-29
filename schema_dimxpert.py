@@ -148,6 +148,29 @@ def reconcilie(dimensions: list[dict], cylindres_par_id: dict | None = None) -> 
         gardees.append(d)
     dims = gardees
 
+    # --- 2bis) Tronçons intérieurs couverts par un taraudage (§127,
+    # plan de référence test2 : en coupe, seul l'appel M4 + la
+    # profondeur 8 définissent le trou — Ø3,3/Ø6/Ø4,4 intérieurs n'ont
+    # pas de cote de longueur propre). On retire la cote de longueur
+    # du tronçon intérieur dont les faces appartiennent au filetage
+    # (l'appel + la profondeur portent l'information).
+    _threads127 = [d for d in dims if d.get("kind") == "thread"]
+    if _threads127:
+        _gardees127 = []
+        for d in dims:
+            if d.get("kind") == "turned_segment" and d.get("section_only"):
+                _ents127 = set(d.get("entities") or [])
+                _cov127 = any(_ents127 & set(t.get("entities") or []) for t in _threads127)
+                if _cov127 and _ents127:
+                    rapport["doublons_retires"].append(
+                        f"{d.get('label')} (longueur couverte par l'appel de taraudage + profondeur, schéma §127)")
+                    continue
+            _gardees127.append(d)
+        dims = _gardees127
+        features = [f for f in features
+                    if not (f["interieur"] and f["entities"]
+                            and any(f["entities"] & set(t.get("entities") or []) for t in _threads127))]
+
     # --- 3) Manques : un Ø par tronçon ----------------------------------
     def _a_diametre(feat):
         if feat["rayon"] is None:

@@ -5164,3 +5164,20 @@ intact.
 **Correctif §125** : `coupe_defaut=False` aux trois sites §114 (Ø de profil, Ø de filetage, chanfrein) + tri du repli rayon (congé extérieur) — la doctrine `_doctrine_vues` s'applique partout dans sa forme §113 d'origine : intérieur → coupe uniquement ; extérieur → vue non coupée d'abord, coupe **en dernier recours** (si la vue extérieure refuse la pose, la coupe est tentée ensuite — la règle est un ordre de préférence, pas une interdiction ; si la coupe est la seule vue, tout y va). Le paramétrage `coupe_defaut` subsiste dans la fonction mais n'est plus activé.
 
 **Vérification.** 44/44 suites vertes : `test_pose59` aligné au journal réel §125 (M6 et chanfrein Ø4,4×45° et R1 en vue de face ; tronçon intérieur Ø3,3 en coupe uniquement ; comptage GEN complet — le Ø4,4 de profil est consommé en face par le repli chanfrein du registre §89 vu « Vue de mise en plan2 »). Dossier consigné intact.
+
+## §127 — Alignement sur le plan de référence test2 (`Pièces-ref/`)
+
+**Source** : `Pièces-ref/pièce test 2 ref.PNG` (plan attendu par l'utilisateur) + `avis_alice_pièce test ref.txt` (l'erreur trait d'axe de l'analyseur y est un **faux positif** : trait caché par la ligne de coupe — confirmé par l'utilisateur ; test1/test4/test5 des refs confirment aussi que l'analyseur doit rester prudent, mais ce n'est pas le chantier du moment).
+
+**Lecture du plan de référence.**
+- Vue de face : TOUT l'extérieur — M6x1.0 (linéaire entre génératrices, sans Ø ni « prof. »), 0,8×45°, Ø6, Ø4,4 (gorge), Ø10, Ø15, R1, chaîne axiale 20 / 10 / 5 / 2 + **3 = longueur filetée M6 en cote axiale séparée**.
+- Coupe A-A : UNIQUEMENT l'intérieur fileté — « M4x0.7 » (linéaire entre génératrices du perçage) + **8 = profondeur** en cote axiale. Aucune longueur de tronçon intérieur (Ø3,3/Ø6/Ø4,4), aucun Ø d'alésage coté à part.
+- Chaîne axiale de référence : encombrement 20 conservé + 10 / 5 / 2 (le boss et la base sont déduits, pas cotés segment par segment) — schéma plus sparse que notre chaîne complète de tronçons (§57 retire même l'encombrement quand la chaîne couvre). Information équivalente, style différent : alignement de style reporté à un §128 si l'utilisateur le demande.
+
+**Correctifs §127.**
+1. **Longueur filetée M6 ancrée à l'entrée** : le planner générait les points depuis le début du tronçon du boss (station arbitraire → relecture 7,20 = pleine génératrice). Désormais la portée part de l'extrémité extérieure du tronçon (`_B57[_j] − val`) comme le « 3 » de référence (depuis le haut du boss, profondeur du modèle).
+2. **Tronçons intérieurs couverts par un taraudage** : le schéma retire la cote de longueur d'un tronçon intérieur dont les faces appartiennent à un filetage (appel + profondeur portent l'information, comme la référence). Rapporté dans `doublons_retires` avec mention explicite.
+
+**Vérification.** 45/45 suites vertes : `test_schema123` étendu (tronçon intérieur couvert retiré / conservé sans recoupement), `test_pose59` aligné (plus de pose du tronçon intérieur Ø3,3 — couvert par l'appel M4 §126). Dossier consigné intact.
+
+**Reste (après le run §126 en cours)** : la pose des Ø extérieurs en vue de face (échecs de sélection de silhouettes) — le journal `[essai §126]` du run en cours dira si refus de sélection ou de création ; §127 traitera la sélection de silhouettes par entité si confirmé. La chaîne axiale style référence (§128 optionnel).

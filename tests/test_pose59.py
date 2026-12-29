@@ -155,7 +155,7 @@ assert any('M4x0.7, prof. 8' in _l for _l in journal), journal
 # §112 : pas de 2e création M4 — longueur §61 remplacée par l'appel en note quand le texte Ø est impossible.
 assert _posée_dans125("Ø4.4 × 45°", "Vue de mise en plan2"), journal  # §125 : chanfrein extérieur hors coupe d'abord (§113 strict)
 assert _posée_dans125("R1", "Vue de mise en plan2"), journal  # §125 : congé extérieur hors coupe d'abord (§113 strict)
-assert _posée_dans125("Tronçon intérieur Ø3.3 L5", "Vue en coupe A-A"), journal  # §113 : intérieur en coupe uniquement
+assert not any("Tronçon intérieur Ø3.3 L5" in _l and "[posée]" in _l for _l in journal), journal  # §127 : tronçon intérieur couvert par l'appel M4 + profondeur (plan de référence test2) — pas de cote de longueur propre
 print("vues §59/§61 OK ; textes:", m.textes)
 # §83 paramétrie : M4 interne (valeur 3,3 != nominal 4) n'impose PLUS
 # de texte littéral « M4x0.7 » par SetText(0) — la valeur <DIM> reste
