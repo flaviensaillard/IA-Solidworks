@@ -296,7 +296,58 @@ st, pts, nb, det = cp._pose_dimension(
 assert st == "ok" and m.created == ["AddDiameterDimension2"], (st, det, m.created)
 print("K OK cercle unique -> diamètre forcé : ", det)
 
+# L) §145 cascade len==1 : AddDiameter... -> None (cercle de profil, V144 M6
+#    face) puis AddHorizontal... réussit (largeur projetée de l'arête).
+class FakeModelRetVide145(FakeModel141):
+    def AddDiameterDimension2(self, x, y, z):
+        self.created.append("AddDiameterDimension2")
+        return None
+
+
+m = FakeModelRetVide145()
+m.val_m = 0.006
+_okl, _detl, _vall, _creel = cp._cree_dimension(
+    m, "thread", [(0.0, 0.0)], 0.02, 0.02, methode_forcee=None)
+assert _okl and abs(_vall - 6.0) < 0.01, (_okl, _detl, _vall)
+assert m.created == ["AddDiameterDimension2", "AddHorizontalDimension2"], m.created
+print("L OK cascade cercle de profil vers H : ", _detl)
+
+# M) §145 ancres thread_length : face boss M6 (origine 0, axe -X, boîte 7,2) —
+#    la 1re paire part de la face libre x=0 vers x=-3 au rayon cosmétique
+#    (avant §145 : entrée fantôme -8,45, sens inversé -> -11, hors pièce).
+_faceM = {"axis": [-1.0, 0.0, 0.0], "origin_mm": [0.0, 0.0, 0.0],
+          "face_box_size_mm": [7.2, 6.0, 6.0], "diameter_mm": 6.0}
+_pairesM = cp._points_longueur_thread139(
+    _faceM, [[(-10.55, 3.0, 0.0), (-8.45, 3.0, 0.0)]], 3.0,
+    (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5), None,
+    {"pitch_mm": 1.0, "nominal_mm": 6.0, "cosmetic_diameter_mm": None}, 3.0)
+assert _pairesM, "aucune paire générée"
+_p1M, _p2M = _pairesM[0]
+_r_cosM = (6.0 - 1.08253 * 1.0) / 2.0
+assert abs(_p1M[0] - 0.0) < 0.01 and abs(_p2M[0] + 3.0) < 0.01, (_p1M, _p2M)
+assert abs(abs(_p1M[1]) - _r_cosM) < 0.01 and abs(_p1M[2]) < 0.01, _p1M
+print("M OK thread_length ancrée face libre : ", _p1M, "->", _p2M)
+
+# N) §145 suppression vérifiée : présence par nom de sélection.
+class _ExtN145:
+    def __init__(self, present):
+        self.present = present
+        self.calls = 0
+
+    def SelectByID2(self, *a):
+        self.calls += 1
+        return self.present
+
+
+_mN145 = FakeModel141()
+assert cp._dim_presente145(_mN145, _ExtN145(True), "D1") is True
+assert cp._dim_presente145(_mN145, _ExtN145(False), "D1") is False
+_eN145 = _ExtN145(True)
+assert cp._dim_presente145(_mN145, _eN145, None) is False and _eN145.calls == 0
+print("N OK présence vérifiée par nom")
+
 print("OK §141")
+
 
 
 

@@ -5404,3 +5404,40 @@ c'est-à-dire les **profondeurs**, l'extraction écrivant `Diameter_mm` =
 Tests I/J/K livrés (garde, cascade, diamètre forcé). Run terrain attendu :
 M6 posé **en face** par le moteur entités ; « 3 » en cote linéaire réelle
 relue 3,00 ; Ø15 coupé ancré au droit de la pièce.
+
+
+## §145 — « 8 » supprimé (demande utilisateur), fantôme 7,2 (suppression vérifiée), M6 face (cascade H/V), ancres « 3 » corrigées (run V144 analysé)
+
+Run V144 (journal-26, PNG-31) : verdict utilisateur — « la cote de 8 on s'en
+fout et elle ne sert à rien, idem pour la cote de 7.2 ; sinon c'est toujours
+nul et inexploitable ». Faits du journal : M6 en face toujours refusé
+(`AddDimension2: retour vide` ×3 après diamètre forcé §144 ; le repli
+historique en face échoue en sélection « 0 entité sur 2, points hors
+contour »), « 3 » toujours en note (paires essayées ancrées −8,45 → −10,55,
+le budget face mourait dessus), « 8 » M4 posé. Le « 7,2 » du PNG-31 n'est ni
+au plan ni aux `[posée]` du run : les anciens journaux montrent des
+thread_length rejetées « valeur relue 7.20 != 3.00 — cote supprimée » — la
+suppression annoncée n'avait pas lieu (DeleteSelection2 rapportant un faux
+succès).
+
+- **Profondeur interne** : plus aucune cote axiale de profondeur pour un
+  taraudage interne (les deux blocs de pose gardés par `interne`) — le
+  « 8 » mesurait un écart sommet/chanfrein, l'extrémité cosmétique n'étant
+  pas une face réelle. Désignation nue seule (test_pose59 mis à jour).
+- **Suppression vérifiée** : `_dim_presente145` (présence par nom de
+  sélection) contrôle les 3 voies de `_supprime_dimension` ; un succès non
+  vérifié retente la voie suivante. Le balayage « Repartir propre » devient
+  donc effectif — le fantôme 7,2 doit disparaître au prochain run coché.
+- **M6 en face** : le forcage diamètre §144 est retiré ; la cascade par kind
+  d'une sélection unique essaie diamètre/rayon **puis H/V** (largeur
+  projetée de l'arête de profil, rejetée en diamètre).
+- **« 3 »** : `_points_longueur_thread` — la règle de sens inversait la
+  direction quand l'axe de la face est négatif (boss : axe −X, origine en
+  x=0) et l'entrée libre (s=0) n'était pas candidate ; entrées élargies
+  (origine, extrêmes de bbox), triées stations-de-face puis extrémité
+  libre, sens unifié vers l'intérieur. Première paire générée : (0, r_cos)
+  → (−3, r_cos), le segment cosmétique dessiné (test M).
+
+Tests L/M/N livrés ; suite 57/57. Run terrain attendu (V145) : ni « 8 » ni
+« 7,2 » ; M6 en face par le moteur entités ; « 3 » en cote réelle relue
+3,00 — le journal tranche.

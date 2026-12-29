@@ -979,10 +979,10 @@ def _cree_dimension(model, kind, pts, cx, cy, methode_forcee=None):
         else:
             methodes = [methode_forcee, "AddDimension2"]
     elif len(pts) == 1:
-        if kind in ("diameter", "thread"):
-            methodes = ["AddDiameterDimension2", "AddDimension2"]
+        if kind in ("diameter", "thread", "diameter_profil"):  # §145 : diamètre sur cercle de profil (vue de face) = retour vide terrain V144 (M6) — H/V dimensionnent alors la largeur projetée de l'arête sélectionnée
+            methodes = ["AddDiameterDimension2", "AddHorizontalDimension2", "AddVerticalDimension2", "AddDimension2"]
         elif kind == "radius":
-            methodes = ["AddRadialDimension2", "AddDimension2"]
+            methodes = ["AddRadialDimension2", "AddHorizontalDimension2", "AddVerticalDimension2", "AddDimension2"]  # §145 : idem après le radial
         else:
             methodes = ["AddDimension2"]
     else:
@@ -1300,6 +1300,25 @@ def _texte_cote(cree, prefixe=None, suffixe=None, tout=None,
     return ok
 
 
+def _dim_presente145(model, ext, sel_name) -> bool:
+    """§145 : True si une cote répond encore au nom de sélection. Le terrain
+    V144 a laissé un « 7,2 » sur le plan alors que le journal annonçait la
+    cote rejetée « supprimée » : DeleteSelection2 peut rapporter un succès
+    sans rien supprimer. Toute suppression se vérifie désormais."""
+    if not sel_name:
+        return False
+    try:
+        _clear(model)
+        _flag_members(ext, "SelectByID2")
+        _present = bool(ext.SelectByID2(str(sel_name), "DIMENSION", 0.0, 0.0, 0.0,
+                                         False, 0, _callout_vide(), 0))
+        _clear(model)
+        _pause(0.25)
+        return _present
+    except Exception:
+        return False
+
+
 def _supprime_dimension(model, display) -> bool:
     """Supprime une cote creee mais fausse : chaine d'essais (§47).
 
@@ -1321,12 +1340,25 @@ def _supprime_dimension(model, display) -> bool:
         return False
     ext = _late(ext)
     _flag_members(ext, "DeleteSelection2")
+    _nom145 = None  # §145 : nom de sélection capturé AVANT suppression (vérification ensuite)
+    try:
+        _nom145 = display.GetNameForSelection()
+    except Exception:
+        _nom145 = None
+    if not _nom145:
+        try:
+            _an145 = display.GetAnnotation()
+            _sp145 = _an145.GetSpecificAnnotation() if _an145 is not None else None
+            _nom145 = _sp145.GetNameForSelection() if _sp145 is not None else None
+        except Exception:
+            _nom145 = None
     # 1) directe : la cote creee est encore selectionnee
     try:
         if (_nb_selectionnes(model) or 0) == 1 and bool(ext.DeleteSelection2(0)):
             _clear(model)
             _pause(0.25)
-            return True
+            if not _nom145 or not _dim_presente145(model, ext, _nom145):  # §145 : succès vérifié (sinon on continue les voies)
+                return True
     except Exception:
         pass
     # 2) Select2 sur l'annotation de la cote
@@ -1340,7 +1372,8 @@ def _supprime_dimension(model, display) -> bool:
                 if bool(ext.DeleteSelection2(0)):
                     _clear(model)
                     _pause(0.25)
-                    return True
+                    if not _nom145 or not _dim_presente145(model, ext, _nom145):  # §145 : vérifié
+                        return True
     except Exception:
         pass
     # 3) nom de selection (pattern pitfall #30)
@@ -1370,7 +1403,7 @@ def _supprime_dimension(model, display) -> bool:
             ok = bool(ext.DeleteSelection2(0))
             _clear(model)
             _pause(0.25)
-            if ok:
+            if ok and not _dim_presente145(model, ext, sel_name):  # §145 : succès vérifié sur le nom de sélection
                 return True
         except Exception:
             pass
@@ -1582,9 +1615,13 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max,
     _smin_b = sum((float(bbox_min[k]) - o[k]) * a[k] for k in range(3))
     _smax_b = sum((float(bbox_max[k]) - o[k]) * a[k] for k in range(3))
     _s_entree = min(_stats, key=lambda sv: min(abs(sv - _smin_b), abs(sv - _smax_b)))
-    _sens_in = 1.0 if abs(_s_entree - _smin_b) <= abs(_s_entree - _smax_b) else -1.0
-    if max(_stats) - min(_stats) > 0.01:
-        _sens_in = 1.0 if abs(_s_entree - min(_stats)) < 1e-9 else -1.0
+    _lo145, _hi145 = min(_smin_b, _smax_b), max(_smin_b, _smax_b)  # §145 : _smin_b/_smax_b s'inversent quand l'axe de la face est négatif (boss M6 : axe -X) — l'ancienne règle partait alors HORS pièce (-8 -> -11)
+
+    def _sens145(sv):
+        """§145 : sens (+1/-1 le long de l'axe) de l'entrée vers l'intérieur de la pièce."""
+        return 1.0 if abs(sv - _lo145) <= abs(sv - _hi145) else -1.0
+
+    _sens_in = _sens145(_s_entree)
     # §140 : entrées candidates = station §57 + extrémités RÉELLES de
     # la face (origine ± boîte axiale, dans la bbox) — les stations
     # assignées par optimisation peuvent flotter hors de la face
@@ -1592,16 +1629,24 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max,
     _box140 = face.get("face_box_size_mm") or []
     _ax140 = max(range(3), key=lambda kk: abs(a[kk]))
     _lax140 = float(_box140[_ax140]) if len(_box140) == 3 and isinstance(_box140[_ax140], (int, float)) else 0.0
-    _entrees140 = [_s_entree]
-    for _s140 in (_lax140, -_lax140):
-        if _lax140 > 0.05 and _smin_b - 0.1 <= _s140 <= _smax_b + 0.1 \
-                and all(abs(_s140 - _e140) > 0.01 for _e140 in _entrees140):
-            _entrees140.append(_s140)
+    _entrees140 = []
+    for _s140 in (_s_entree, 0.0, _smax_b, _smin_b, _lax140, -_lax140):  # §145 : station d'origine (0) et extrêmes de bbox inclus — l'entrée RÉELLE du filetage extérieur est la face libre (boss : s=0), absente des candidats avant §145
+        if _lo145 - 0.1 <= _s140 <= _hi145 + 0.1 \
+                and all(abs(_s140 - _e140) > 0.05 for _e140 in _entrees140):
+            _entrees140.append(float(_s140))
+    _f_lo145, _f_hi145 = max(_lo145, -_lax140), min(_hi145, _lax140)  # §145 : intervalle axial de la face (origine ± boîte)
+    if _f_hi145 < _f_lo145:
+        _f_lo145 = _f_hi145 = 0.0
+
+    def _cle_entree145(sv):  # §145 : stations de la face d'abord, extrémité libre (bbox) en départage — le budget par cote ne doit plus mourir sur les stations fantômes des points du plan
+        _d_face = 0.0 if _f_lo145 <= sv <= _f_hi145 else min(abs(sv - _f_lo145), abs(sv - _f_hi145))
+        return (_d_face, min(abs(sv - _lo145), abs(sv - _hi145)))
+
+    _entrees140.sort(key=_cle_entree145)
     _pairs = []
     _vus = set()
     for _s_e140 in _entrees140:
-        _sens140 = _sens_in if abs(_s_e140 - _s_entree) < 1e-9 else (
-            1.0 if abs(_s_e140 - _smin_b) <= abs(_s_e140 - _smax_b) else -1.0)
+        _sens140 = _sens145(_s_e140)  # §145 : sens unifié vers l'intérieur (avant : inversé sur axe négatif)
         for _var in pts_profil:
             if not _var:
                 continue
@@ -1621,9 +1666,10 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max,
     # génératrices du plan projetaient sur l'axe de la coupe).
     if vue is not None and _pairs:
         _r_l = float(rayon_cible) if rayon_cible else math.sqrt(sum(x * x for x in _rad_rel(pts_profil[0][0])))
-        _s_fin = _s_entree + _sens_in * float(profondeur_mm)
+        _s0_145 = _entrees140[0] if _entrees140 else _s_entree  # §145 : ancrage feuille sur l'entrée libre prioritaire (boss : s=0 -> fin s=3, le segment cosmétique dessiné)
+        _s_fin = _s0_145 + _sens145(_s0_145) * float(profondeur_mm)
         _pv = _paires_vue(vue, o, a, _r_l,
-                          min(_s_entree, _s_fin), max(_s_entree, _s_fin))
+                          min(_s0_145, _s_fin), max(_s0_145, _s_fin))
         if _pv:
             _pairs = _pv + _pairs
     return _pairs
@@ -2484,8 +2530,8 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
             continue
         _cx141, _cy141 = _place_texte(vue, _pts_f141, rang)
         _mf141 = methode_forcee
-        if len(_ents141) == 1:  # §144 : entité unique = cercle -> diamètre/rayon, pas le H/V forcé du plan (angulaire sur cercle de profil, V143 M6 face)
-            _mf141 = "AddRadialDimension2" if kind == "radius" else "AddDiameterDimension2"
+        if len(_ents141) == 1:  # §145 : aucun forcage — §144 imposait le diamètre (retour vide sur cercle de profil, V144 M6 face) ; la cascade par kind de _cree_dimension essaie diamètre/rayon puis H/V, l'angulaire éventuelle étant écartée (§87)
+            _mf141 = None
         _okc, _detc, _val, _cree = _cree_dimension(
             model, kind, _pts_f141, _cx141, _cy141, methode_forcee=_mf141)
         if not _okc:
@@ -5668,7 +5714,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 methode_forcee=_methode_depuis_mesure(
                                     _vue_p, cote.get("measure_dir_mm")),
                                 journaliser=(_i_v == len(_vues_prof) - 1))
-                            if ok_pose and cote.get("depth_mm") and "texte de cote posé" in (det_pose or ""):  # §112 : sans texte, l'appel en note (§112 ci-dessous) porte la profondeur — pas de thread_length vouée à l'échec
+                            if ok_pose and cote.get("depth_mm") and "texte de cote posé" in (det_pose or "") and not cote.get("interne"):  # §145 (demande utilisateur, run V144) : profondeur de taraudage interne non dimensionnée en cote axiale séparée — le « 8 » posé mesurait un écart sommet/chanfrein alors que l'extrémité filetée cosmétique n'est pas une face réelle ; désignation nue seule  # §112 : sans texte, l'appel en note (§112 ci-dessous) porte la profondeur — pas de thread_length vouée à l'échec
                                 _pts_long = _points_longueur_thread139(
                                     face, _pts_profil, float(cote["depth_mm"]),
                                     bbox_min, bbox_max, _vue_p, cote, rayon)  # §139 : rayons foret/face/nominal
@@ -5713,7 +5759,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                 and _note_txt122(model, _vf132, _pt132, _court_p, centre_vue=True):  # §114 : centre_vue sans déplacement (visible au centre de la coupe)
                             journal.append(f"[note taraudage §132] « {_court_p} » dans « {_vf132.get('nom')} » (cote au nominal refusée partout — inscription de référence en note)")
                             _fait132 = True
-                        if cote.get("depth_mm") and _vf132 is not None:
+                        if cote.get("depth_mm") and _vf132 is not None and not cote.get("interne"):  # §145 : idem (repli note §132) — pas de cote axiale de profondeur interne
                             _pts_long132 = _points_longueur_thread139(
                                 face, _pts_profil, float(cote["depth_mm"]),
                                 bbox_min, bbox_max, _vf132, cote, rayon)  # §139

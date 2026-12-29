@@ -148,10 +148,13 @@ def _posée_dans125(libelle, vue_nom):
     return any(_l.startswith(f"[posée] {libelle} dans « {vue_nom} »") for _l in journal)
 assert _posée_dans125("M6x1.0", "Vue de mise en plan2"), journal  # §132 : inscription nue (référence) ; §125 extérieur hors coupe
 # §132 : M4 interne coté au NOMINAL en coupe (« M4x0.7 » nu, 4,00 relue)
-# + profondeur axiale 8,00 posée — plus de Ø du foret créé-puis-supprimé
-# (§112) ni de repli préfixe (§126). Preuve : les deux [posée] M4 ci-dessus.
+# — plus de Ø du foret créé-puis-supprimé (§112) ni de repli préfixe (§126).
+# §145 (demande utilisateur, run V144) : la profondeur axiale interne
+# (« M4x0.7 prof. 8 ») n'est PLUS posée — cote jugée inutile (elle mesurait
+# un écart sommet/chanfrein, l'extrémité filetée cosmétique n'étant pas une
+# face réelle) ; désignation nue seule, comme la référence.
 assert _posée_dans125("M4x0.7", "Vue en coupe A-A"), journal
-assert _posée_dans125("M4x0.7 prof. 8", "Vue en coupe A-A"), journal
+assert not _posée_dans125("M4x0.7 prof. 8", "Vue en coupe A-A"), journal
 assert _posée_dans125("Ø4.4 × 45°", "Vue en coupe A-A"), journal  # §137 : chanfrein de bouche d'alésage = INTERNE (adjacent Ø4,4 sous enveloppe) -> coupe d'abord (§113), repli Ø par vue
 assert _posée_dans125("R1", "Vue de mise en plan2"), journal  # §125 : congé extérieur hors coupe d'abord (§113 strict)
 assert not any("Tronçon intérieur Ø3.3 L5" in _l and "[posée]" in _l for _l in journal), journal  # §127 : tronçon intérieur couvert par l'appel M4 + profondeur (plan de référence test2) — pas de cote de longueur propre
