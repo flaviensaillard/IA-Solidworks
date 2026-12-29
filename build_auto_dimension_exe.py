@@ -1,4 +1,8 @@
-"""Build the Windows one-file executable on a SolidWorks 2023 workstation.
+"""Build the Windows one-file executable for automatic part dimensioning.
+
+The executable is intentionally limited to the Tkinter part workflow.  Drawing
+previews use the Python scripts `guided_dimension_cli.py` and
+`guided_dimension.py`; they are not hidden behind an automatic-save executable.
 
 Run this script with the 64-bit Python used for development on that PC:
     python -m pip install pywin32 pyinstaller

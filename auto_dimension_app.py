@@ -1,4 +1,8 @@
-"""Small Tkinter desktop front-end for the SolidWorks 2023 automatic engine."""
+"""Tkinter front-end for SolidWorks parts; drawings use the guided CLI.
+
+The drawing path is deliberately redirected to ``guided_dimension_cli.py``:
+this window must not expose the rejected whole-view automatic mode.
+"""
 
 from __future__ import annotations
 
@@ -23,7 +27,7 @@ class AutoDimensionApp:
         if tk is None:
             raise RuntimeError("tkinter est requis pour lancer l’interface graphique.")
         self.root = root or tk.Tk()
-        self.root.title("Cotation automatique SolidWorks 2023")
+        self.root.title("Cotation SolidWorks 2023 — pièces et guidage des plans")
         self.root.geometry("760x560")
         self.root.minsize(680, 500)
         self.running = False
@@ -40,12 +44,12 @@ class AutoDimensionApp:
 
         ttk.Label(
             container,
-            text="Cotation automatique — SolidWorks 2023 SP5.0",
+            text="Cotation DimXpert des pièces — SolidWorks 2023 SP5.0",
             font=("Segoe UI", 15, "bold"),
         ).pack(anchor="w")
         ttk.Label(
             container,
-            text="Plans .SLDDRW et pièces .SLDPRT — copie par défaut, mode direct pour test jetable",
+            text="Pièces .SLDPRT ici — plans .SLDDRW : scripts guidés, aperçu sans sauvegarde",
         ).pack(anchor="w", pady=(4, 14))
 
         source_frame = ttk.Frame(container)
@@ -72,7 +76,7 @@ class AutoDimensionApp:
 
         options = ttk.Frame(container)
         options.pack(fill="x", pady=(4, 10))
-        ttk.Label(options, text="Schéma du plan").grid(row=0, column=0, sticky="w")
+        ttk.Label(options, text="Schéma DimXpert de la pièce").grid(row=0, column=0, sticky="w")
         ttk.Combobox(
             options,
             textvariable=self.scheme_var,
@@ -92,11 +96,13 @@ class AutoDimensionApp:
             command=self._update_mode,
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
-        self.start_button = ttk.Button(container, text="Lancer la cotation automatique", command=self._start)
+        self.start_button = ttk.Button(container, text="Lancer la cotation de la pièce", command=self._start)
         self.start_button.pack(fill="x", pady=(4, 10))
         self.progress = ttk.Progressbar(container, mode="determinate", maximum=100)
         self.progress.pack(fill="x")
-        self.status_var = tk.StringVar(value="Sélectionnez un document .SLDDRW ou .SLDPRT.")
+        self.status_var = tk.StringVar(
+            value="Sélectionnez une pièce .SLDPRT. Pour un plan, utilisez guided_dimension_cli.py."
+        )
         ttk.Label(container, textvariable=self.status_var, wraplength=700).pack(anchor="w", pady=(6, 8))
 
         self.log = tk.Text(container, height=13, wrap="word", state="disabled")
@@ -130,10 +136,19 @@ class AutoDimensionApp:
         )
         if path:
             self.source_var.set(path)
-            if not self.output_var.get() and not self.in_place_var.get():
+            if (
+                Path(path).suffix.lower() != ".slddrw"
+                and not self.output_var.get()
+                and not self.in_place_var.get()
+            ):
                 source = Path(path)
                 self.output_var.set(str(source.with_name(f"{source.stem}_cote_auto{source.suffix}")))
-            self.status_var.set("Document sélectionné. Fermez-le dans SolidWorks avant de lancer.")
+            if Path(path).suffix.lower() == ".slddrw":
+                self.status_var.set(
+                    "Le mode All=1 est désactivé. Utilisez guided_dimension_cli.py inspect/run."
+                )
+            else:
+                self.status_var.set("Pièce sélectionnée. Fermez-la dans SolidWorks avant de lancer.")
 
     def _pick_output(self) -> None:
         source = self.source_var.get()
@@ -164,6 +179,15 @@ class AutoDimensionApp:
             return
         if not Path(source).is_file():
             messagebox.showerror("Fichier introuvable", source)
+            return
+        if Path(source).suffix.lower() == ".slddrw":
+            messagebox.showinfo(
+                "Cotation guidée des plans",
+                "Le mode automatique All=1 est désactivé car il peut surcoter le plan. "
+                "Ouvrez une copie dans SolidWorks, sélectionnez la vue, les entités et les datums, "
+                "puis utilisez guided_dimension_cli.py inspect et guided_dimension_cli.py run. "
+                "Le mode guidé ne sauvegarde jamais automatiquement.",
+            )
             return
         if self.running:
             return

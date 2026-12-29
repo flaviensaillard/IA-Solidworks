@@ -312,180 +312,9 @@ class FakeComOrchestrationTests(unittest.TestCase):
                 with self.assertRaises(SolidWorksAutoError):
                     session._validate_revision()
 
-    def test_drawing_calls_five_argument_autodimension(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
-        model = _FakeModel()
-        # The fake model is also the drawing for this small orchestration test.
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        session = _FakeSession()
-        reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
-        self.assertEqual(len(drawing.calls), 1)
-        self.assertEqual(drawing.calls[0], (1, 1, 1, 1, 1))
-        self.assertEqual(session.dynamic_calls, [model])
-        self.assertEqual(model.activated_sheets, ["Feuille 1"])
-        self.assertEqual(reports[0]["status"], "success")
-
-    def test_drawing_baseline_count_is_taken_after_view_activation(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
-        view = drawing.views[0]
-        view.dimension_count = 2
-        active = {"value": False}
-
-        def count_after_activation() -> int:
-            return view.dimension_count if active["value"] else 0
-
-        def activate_view(_name: str) -> bool:
-            active["value"] = True
-            return True
-
-        view.GetDisplayDimensionCount = count_after_activation
-        model = _FakeModel()
-        model.GetViews = drawing.GetViews
-        model.ActivateView = activate_view
-        model.AutoDimension = drawing.AutoDimension
-        reports = _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(reports[0]["dimensions_before"], 2)
-        self.assertEqual(reports[0]["dimensions_after"], 3)
-        self.assertEqual(reports[0]["dimensions_added"], 1)
-
-    def test_drawing_rejects_wrong_active_view_before_autodimension(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")])
-        model = _FakeModel()
-        model.ActiveDrawingView = _FakeView("Autre vue")
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        with self.assertRaisesRegex(SolidWorksAutoError, "au lieu de 'Vue 1'"):
-            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(drawing.calls, [])
-
-    def test_drawing_rejects_wrong_selected_object(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")])
-        model = _FakeModel()
-        model.SelectionManager = SimpleNamespace(
-            GetSelectedObjectsDrawingView2=lambda _index, _mark: _FakeView("Autre vue")
-        )
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        with self.assertRaisesRegex(SolidWorksAutoError, "objet sélectionné"):
-            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(drawing.calls, [])
-
-    def test_drawing_selection_uses_none_for_early_bound_callout(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
-        model = _FakeModel()
-        extension = _CalloutSensitiveExtension()
-        model.Extension = extension
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        session = _FakeSession()
-        session.no_callout = object()
-        reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
-        self.assertEqual(len(extension.calls), 1)
-        self.assertIsNone(extension.calls[0][7])
-        self.assertEqual(reports[0]["status"], "success")
-
-    def test_drawing_selection_retries_typed_null_after_none_marshalling_error(self) -> None:
-        class LateBoundCalloutExtension(_CalloutSensitiveExtension):
-            def SelectByID2(self, *args: object) -> bool:
-                self.calls.append(args)
-                if args[7] is None:
-                    raise TypeError("Type mismatch")
-                return True
-
-        drawing = _FakeDrawing([_FakeView("Vue 1")], added_dimensions=1)
-        model = _FakeModel()
-        extension = LateBoundCalloutExtension()
-        model.Extension = extension
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        session = _FakeSession()
-        session.no_callout = object()
-        reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
-        self.assertEqual(len(extension.calls), 2)
-        self.assertIsNone(extension.calls[0][7])
-        self.assertIs(extension.calls[1][7], session.no_callout)
-        self.assertEqual(reports[0]["status"], "success")
-
-    def test_drawing_error_status_is_not_accepted(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")], status=1)
-        model = _FakeModel()
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        with self.assertRaises(SolidWorksAutoError) as raised:
-            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertIn("option invalide", str(raised.exception))
-        self.assertIn("(1, 1, 1, 1, 1)", str(raised.exception))
-        self.assertIn("cotes avant/après=0/0", str(raised.exception))
-        self.assertEqual(len(drawing.calls), 1)
-
-    def test_drawing_status_one_with_added_dimensions_is_accepted_with_warning(self) -> None:
-        drawing = _FakeDrawing(
-            [_FakeView("Vue 1")], status=1, added_dimensions=2
-        )
-        model = _FakeModel()
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        reports = _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(reports[0]["status"], "success_with_warning")
-        self.assertEqual(reports[0]["dimensions_added"], 2)
-        self.assertEqual(reports[0]["status_code"], 1)
-        self.assertIn("statut 1", reports[0]["warning"])
-        self.assertEqual(len(drawing.calls), 1)
-
-    def test_drawing_other_error_status_is_blocking_even_with_added_dimensions(self) -> None:
-        drawing = _FakeDrawing(
-            [_FakeView("Vue 1")], status=9, added_dimensions=2
-        )
-        model = _FakeModel()
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        with self.assertRaises(SolidWorksAutoError):
-            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(len(drawing.calls), 1)
-
-    def test_drawing_status_zero_without_initial_or_new_dimensions_blocks(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")], status=0)
-        model = _FakeModel()
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        with self.assertRaisesRegex(SolidWorksAutoError, "sans créer de cote"):
-            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(len(drawing.calls), 1)
-
-    def test_drawing_status_zero_on_existing_dimensions_is_a_warning(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1", dimension_count=2)], status=0)
-        model = _FakeModel()
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        reports = _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(reports[0]["status"], "success_with_warning")
-        self.assertEqual(reports[0]["dimensions_added"], 0)
-        self.assertIn("déjà cotée", reports[0]["warning"])
-
-    def test_drawing_does_not_retry_when_dimension_count_is_unknown(self) -> None:
-        class NoCountView(_FakeView):
-            def GetDisplayDimensionCount(self) -> int:
-                raise RuntimeError("count unavailable")
-
-        drawing = _FakeDrawing([NoCountView("Vue 1")], status=1)
-        model = _FakeModel()
-        model.GetViews = drawing.GetViews
-        model.ActivateView = drawing.ActivateView
-        model.AutoDimension = drawing.AutoDimension
-        with self.assertRaises(SolidWorksAutoError):
-            _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
-        self.assertEqual(len(drawing.calls), 1)
+    def test_automatic_drawing_mode_is_disabled(self) -> None:
+        with self.assertRaisesRegex(SolidWorksAutoError, "All=1"):
+            _apply_drawing(_FakeSession(), _FakeModel(), "baseline", lambda _m, _p: None)
 
     def test_part_uses_documented_all_feature_filter(self) -> None:
         options = SimpleNamespace(ScopeAllFeature=False, FeatureFilters=0)
@@ -615,10 +444,10 @@ class FullRunWithFakeSessionTests(unittest.TestCase):
         self.assertTrue(Path(report["report"]).exists())
         self.assertEqual(source.read_bytes(), b"source")
 
-    def _run_direct(self, dimensions: list[dict], *, apply_error: bool = False):
+    def _run_direct_part(self, dimensions: list[dict], *, apply_error: bool = False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        source = Path(temporary.name) / "pièce test 3.SLDDRW"
+        source = Path(temporary.name) / "pièce test 3.SLDPRT"
         source.write_bytes(b"original-source")
         session = _FakeRunSession()
         snapshots = [
@@ -627,10 +456,10 @@ class FullRunWithFakeSessionTests(unittest.TestCase):
         ]
         save_calls: list[bool] = []
 
-        def apply_drawing(*_args, **_kwargs):
+        def apply_part(*_args, **_kwargs):
             if apply_error:
                 raise SolidWorksAutoError("erreur simulée")
-            return []
+            return [], {"ScopeAllFeature": True}
 
         def save_document(_model):
             save_calls.append(True)
@@ -640,7 +469,7 @@ class FullRunWithFakeSessionTests(unittest.TestCase):
         with (
             patch.object(auto, "SolidWorksSession", return_value=session),
             patch.object(auto, "_snapshot", side_effect=snapshots),
-            patch.object(auto, "_apply_drawing", side_effect=apply_drawing),
+            patch.object(auto, "_apply_part", side_effect=apply_part),
             patch.object(auto, "_save_document", side_effect=save_document),
             patch.object(Path, "unlink", side_effect=AssertionError("Le mode direct ne doit jamais supprimer un fichier")),
         ):
@@ -656,8 +485,8 @@ class FullRunWithFakeSessionTests(unittest.TestCase):
                     raise
         return source, report, save_calls
 
-    def test_in_place_success_keeps_source_and_marks_it_modified(self) -> None:
-        source, report, save_calls = self._run_direct([_run_dim("A")])
+    def test_in_place_part_success_keeps_source_and_marks_it_modified(self) -> None:
+        source, report, save_calls = self._run_direct_part([_run_dim("A")])
         self.assertEqual(report["status"], "document_modifie_a_verifier")
         self.assertEqual(report["mode"], "in_place")
         self.assertEqual(report["output"], str(source))
@@ -666,26 +495,38 @@ class FullRunWithFakeSessionTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), b"saved-source")
         self.assertFalse(report["source_unchanged"])
         self.assertTrue(Path(report["report"]).is_file())
-        self.assertFalse(list(source.parent.glob("*_cote_auto.SLDDRW")))
+        self.assertFalse(list(source.parent.glob("*_cote_auto.SLDPRT")))
 
-    def test_in_place_duplicate_never_unlinks_or_saves_source(self) -> None:
-        source, report, save_calls = self._run_direct([_run_dim("A"), _run_dim("B")])
+    def test_in_place_part_duplicate_never_unlinks_or_saves_source(self) -> None:
+        source, report, save_calls = self._run_direct_part([_run_dim("A"), _run_dim("B")])
         self.assertEqual(report["status"], "bloque_doublons")
         self.assertIsNone(report["output"])
         self.assertEqual(save_calls, [])
-        self.assertTrue(source.is_file(), "Le source ne doit jamais être supprimé en mode direct")
+        self.assertTrue(source.is_file())
         self.assertEqual(source.read_bytes(), b"original-source")
         self.assertTrue(report["source_unchanged"])
         self.assertTrue(Path(report["report"]).is_file())
 
-    def test_in_place_api_error_never_unlinks_source(self) -> None:
-        source, report, save_calls = self._run_direct([], apply_error=True)
+    def test_in_place_part_api_error_never_unlinks_source(self) -> None:
+        source, report, save_calls = self._run_direct_part([], apply_error=True)
         self.assertEqual(report["status"], "erreur")
         self.assertEqual(save_calls, [])
-        self.assertTrue(source.is_file(), "Une erreur API ne doit pas supprimer le source")
+        self.assertTrue(source.is_file())
         self.assertEqual(source.read_bytes(), b"original-source")
         self.assertIsNone(report["output"])
         self.assertTrue(Path(report["report"]).is_file())
+
+    def test_in_place_drawing_is_rejected_without_touching_source(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "pièce test 3.SLDDRW"
+            source.write_bytes(b"original-source")
+            destination = Path(directory) / "sortie.SLDDRW"
+            with patch.object(auto, "SolidWorksSession") as session_type:
+                with self.assertRaisesRegex(SolidWorksAutoError, "All=1"):
+                    run_automatic_dimensioning(source, destination, in_place=True)
+                session_type.assert_not_called()
+            self.assertEqual(source.read_bytes(), b"original-source")
+            self.assertFalse(destination.exists())
 
     def test_in_place_rejects_a_separate_output_before_connecting(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -708,9 +549,15 @@ class CommandLineTests(unittest.TestCase):
                     ) as run,
                     patch("sys.stdout", new=io.StringIO()),
                 ):
-                    result = auto_dimension_cli.main(["pièce test 3.SLDDRW", *flag])
+                    result = auto_dimension_cli.main(["pièce test 3.SLDPRT", *flag])
                 self.assertEqual(result, 0)
                 self.assertIs(run.call_args.kwargs["in_place"], expected)
+
+    def test_drawing_cli_redirects_to_guided_mode(self) -> None:
+        with patch("sys.stderr", new=io.StringIO()) as stderr:
+            result = auto_dimension_cli.main(["plan.SLDDRW"])
+        self.assertEqual(result, 2)
+        self.assertIn("guided_dimension_cli.py", stderr.getvalue())
 
 
 if __name__ == "__main__":

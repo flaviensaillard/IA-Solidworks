@@ -1,154 +1,144 @@
-# Cotation automatique SolidWorks 2023 — prototype
+# Cotation SolidWorks 2023 — guidage des plans et DimXpert des pièces
 
-Ce prototype cible **Windows 64 bits + SolidWorks 2023 SP5.0 + pywin32**. Il accepte les documents **`.SLDDRW`** et **`.SLDPRT`**, pas les assemblages `.SLDASM`.
+Prototype cible **Windows 64 bits + SolidWorks 2023 SP5.0 + pywin32**.
 
-> **Important :** ce n’est pas encore un livrable certifié « cotation complète sans sous-cotation ni sur-cotation ». L’API automatique ne connaît pas l’intention de fabrication et peut avoir besoin de datums ou d’options spécifiques. Par défaut, le programme crée une copie et fournit un rapport de contrôle ; le mode direct est uniquement un choix explicite pour un test jetable. **L’inspection dans SolidWorks reste obligatoire**. Aucun `.exe` n’a été compilé ou testé dans le conteneur Linux.
->
-> **Version 0.1.6 — build de diagnostic non validé :** les versions v4 et v5 ont échoué sur le PC Windows avec `AutoDimension` statut `1`; la v6 a ensuite échoué pendant l’activation avec `PyIUnknown` sans `ActivateDoc2`. La v7 est arrivée à `AutoDimension`, mais le source n’a pas été enregistré. Ce build conserve `All=1`, essaie d’abord le `Callout=None` des wrappers early-bound puis le `VARIANT(VT_DISPATCH, None)` late-bound, mesure les cotes après activation de la vue et conserve les diagnostics de sélection. Le statut `1` n’est pas ignoré : il n’est accepté que si une augmentation positive des cotes est mesurée sur la vue cible après reconstruction ; sinon l’enregistrement reste bloqué. Les 44 tests Python et la compilation ne valent pas validation COM. Il faut refaire un essai sur SolidWorks 2023 SP5.0 avant de considérer le prototype comme fonctionnel.
+> **Statut : non validé sur SolidWorks.** Les tests Python vérifient la logique et les gardes-fous, pas les appels COM réels. La sortie v8 (`pièce test 3_v8-20261229_141842.SLDDRW`) a été rejetée pour surcotation : **ne l'envoyez pas en fabrication et ne reprenez pas son mode automatique**. Le mode de plan `All=1` est désactivé. Le mode guidé ci-dessous produit seulement un **aperçu en mémoire**, sans enregistrement automatique et sans certification de l'intention de fabrication.
+
+## Principes de sécurité des plans
+
+- Le plan `.SLDDRW` doit être **déjà ouvert** dans SolidWorks 2023 SP5.0. Le guidage ne démarre pas une nouvelle instance SolidWorks et ne choisit pas un document à votre place.
+- La sélection doit contenir **exactement une vue de mise en plan**, les entités à coter et les datums. Tous les autres éléments sélectionnés doivent recevoir un rôle explicite ; une sélection étrangère ou illisible bloque l'opération.
+- Les entités et les datums sont choisis par l'utilisateur. Leur rôle fonctionnel n'est **pas deviné** à partir de leur nom, de leur type ou de la géométrie.
+- Il faut fournir un datum horizontal et un datum vertical, **ou** un datum origine. Les datums par défaut de SolidWorks ne sont pas utilisés implicitement par ce prototype.
+- `swAutodimEntitiesSelected` est le seul mode d'entités utilisé pour le plan. `All=1` et `BasedOnPreselect` ne sont jamais des replis, notamment lorsque aucune entité n'est marquée.
+- Les marques sont attribuées avec `SetSelectedObjectMark`, relues avec `GetSelectedObjectMark`, puis vérifiées avec les comptes par marque, les associations de vue et l'identité des objets (`IsSame` ou `IsSamePersistentID`). La vue elle-même reste sans marque.
+- Avant chaque attribution de marque et juste avant `AutoDimension`, le chemin du document actif est comparé à celui du plan ouvert au début. Un changement de document bloque l'opération.
+- `AutoDimension` est appelé une seule fois, après confirmation. Après cette confirmation, le rapport signale que le document peut être modifié en mémoire, même si une attribution de marque échoue ensuite. Le document n'est jamais enregistré ni fermé par le mode guidé. Un rapport JSON est écrit à côté du plan, mais ce n'est pas une sauvegarde du `.SLDDRW`.
+- **Validation manuelle obligatoire** : examiner les cotes, les datums, leur placement et les avertissements dans SolidWorks. Enregistrer manuellement seulement après cette inspection, idéalement dans une nouvelle copie. Un statut de contrôle à zéro alerte ne prouve pas l'absence de surcotation.
 
 ## Fichiers
 
-- `auto_dimension_app.py` : petite interface Tkinter, sans CustomTkinter ni Ollama.
-- `auto_dimension_cli.py` : entrée en ligne de commande pour les tests Windows.
-- `solidworks_auto.py` : connexion COM, copie par défaut ou mode direct explicite, appel des API 2023, sauvegarde et rapport.
-- `dimension_quality.py` : contrôles déterministes indépendants des codes de succès SolidWorks.
-- `solidworks_probe.py` : extracteur natif existant, réutilisé pour les plans.
-- `build_auto_dimension_exe.py` : construction PyInstaller sous Windows.
-- `test_dimension_quality.py`, `test_solidworks_auto.py` : tests unitaires hors SolidWorks.
+- `guided_dimension.py` : lecture de la sélection, validation des rôles, marques COM, vérifications et aperçu guidé sans sauvegarde.
+- `guided_dimension_cli.py` : interface console `inspect` et `run` pour les plans.
+- `solidworks_auto.py` : session COM et cotation DimXpert des **pièces** ; refuse les plans dans l'ancien moteur automatique.
+- `auto_dimension_cli.py` : ancien moteur réservé aux pièces `.SLDPRT` ; une entrée `.SLDDRW` est refusée avec une redirection vers le guidage.
+- `auto_dimension_app.py` : interface Tkinter des pièces ; elle redirige les plans vers les scripts guidés.
+- `dimension_quality.py` : contrôles indépendants et avertissements, jamais une certification.
+- `test_guided_dimension.py` : faux COM et tests de sécurité du guidage.
+- `test_solidworks_auto.py`, `test_dimension_quality.py` : tests des pièces, des chemins et des contrôles qualité.
 
-## Utilisation sans build
+## Prérequis
 
 Sur le PC SolidWorks, avec Python 64 bits :
 
 ```bat
 python -m pip install pywin32
+```
+
+Vérifiez que SolidWorks indique la révision API **31.5.0** (2023 SP5.0). Le programme refuse une autre révision avant de modifier un document. Les scripts doivent être lancés depuis le dossier qui contient les fichiers Python.
+
+## Workflow guidé pour un plan
+
+### 1. Préparer une copie jetable
+
+Faites une copie du plan dans Windows Explorer et ouvrez cette copie dans SolidWorks. Ne travaillez pas directement sur le plan de fabrication. La copie v8 déjà produite reste un fichier rejeté, pas une base à enregistrer comme validée.
+
+Dans la vue de mise en plan choisie, sélectionnez :
+
+1. la vue elle-même ;
+2. uniquement les entités que vous voulez coter ;
+3. un datum horizontal et un datum vertical, ou un sommet/point d'esquisse pour le datum origine.
+
+Les entités et datums doivent appartenir à la même vue. Ne laissez pas d'autre objet sélectionné sans rôle. Le type et l'orientation exacts des datums sont validés par SolidWorks ; le prototype ne les devine pas.
+
+### 2. Lire la sélection sans la modifier
+
+```bat
+python guided_dimension_cli.py inspect
+```
+
+La commande affiche les indices commençant à 1, le type, la marque actuelle, la vue associée et les informations lisibles de l'objet. Elle ne change ni les marques ni les cotes. Notez les indices pour l'étape suivante.
+
+### 3. Lancer l'aperçu
+
+Mode interactif recommandé : la commande relit la sélection et demande les rôles après l'avoir affichée.
+
+```bat
+python guided_dimension_cli.py run --scheme baseline
+```
+
+Exemple non interactif, **en remplaçant les indices par ceux de votre sélection** :
+
+```bat
+python guided_dimension_cli.py run --scheme baseline --entities 2,3 --horizontal-datum 4 --vertical-datum 5 --yes
+```
+
+Pour un datum origine, utilisez par exemple :
+
+```bat
+python guided_dimension_cli.py run --scheme baseline --entities 2,3 --origin-datum 5 --yes
+```
+
+Les options `--horizontal-datum` et `--vertical-datum` sont alors omises. `--yes` est une confirmation explicite ; sans `--yes`, une confirmation interactive est exigée avant toute marque ou cote. La sélection relue au moment de `run` est toujours affichée. Si elle a changé depuis `inspect`, arrêtez, refaites `inspect` et mettez à jour les indices.
+
+Le schéma `baseline`, `ordinate` ou `chain` est appliqué aux schémas horizontal et vertical ; le placement horizontal est au-dessus et le vertical à droite. Ces choix restent à relire dans l'aperçu.
+
+### 4. Vérifier les marques et l'aperçu
+
+Avant l'appel, le programme vérifie la vue, les associations, les identités, les marques et les nombres d'éléments marqués. Les cinq arguments transmis à `IDrawingDoc.AutoDimension` sont dans l'ordre officiel :
+
+```text
+entities, schéma horizontal, placement horizontal, schéma vertical, placement vertical
+```
+
+Le premier argument est `swAutodimEntitiesSelected`. Aucun appel de repli `All=1` ou `BasedOnPreselect` n'est effectué.
+
+À la fin, le rapport JSON indique notamment le statut, les arguments, les marques, les compteurs de cotes, les avertissements et l'empreinte du fichier source. Le champ `save_performed` reste `false` et `output` reste vide. Le plan reste ouvert en mémoire pour inspection.
+
+**Ne considèrez pas le rapport comme une validation fabrication.** Contrôlez visuellement chaque cote et chaque datum. Si une erreur survient après l'appel à `AutoDimension`, le document peut avoir été modifié en mémoire : ne l'enregistrez pas et ne l'utilisez pas pour la fabrication sans inspection. Le mode guidé ne tente aucune sauvegarde de secours et ne ferme pas le document.
+
+Codes de sortie de `guided_dimension_cli.py run` :
+
+- `0` : aperçu produit sans candidat de doublon bloquant, inspection toujours obligatoire ;
+- `2` : aperçu avec candidats de surcotation/doublons, ne pas utiliser pour la fabrication ;
+- `1` : erreur, annulation ou résultat non vérifiable.
+
+## Pièces `.SLDPRT`
+
+Le workflow DimXpert existant des pièces est conservé séparément :
+
+```bat
 python auto_dimension_app.py
-```
-
-Ou en console :
-
-```bat
 python auto_dimension_cli.py "C:\chemin\piece.SLDPRT"
-python auto_dimension_cli.py "C:\chemin\plan.SLDDRW" --scheme baseline
 ```
 
-### Commande PowerShell 5.1 pour le fichier de test
+Par défaut, le moteur crée une copie. Les options `--in-place` / `--direct` sont réservées à un test jetable explicite sur une **pièce**, jamais sur un plan. Elles ne créent pas de sauvegarde de secours. Les contrôles DimXpert et les rapports restent des aides, pas une certification de l'intention de fabrication.
 
-Ouvrir **PowerShell 5.1** et coller le bloc complet ci-dessous. Il télécharge le ZIP v8 et son fichier SHA-256 depuis la branche, vérifie l’archive, l’extrait dans `C:\Users\flavien.saillard\Documents\IA-Solidworks-v8`, puis exécute le script avec le Python 64 bits déjà installé sur le PC SolidWorks :
-
-```powershell
-$ErrorActionPreference = "Stop"
-$branch = "arena/92502746-ia-solidworks"
-$baseUrl = "https://raw.githubusercontent.com/flaviensaillard/IA-Solidworks/$branch"
-$zipName = "CotationAutoSolidWorks2023_v8.zip"
-$zipPath = Join-Path $env:TEMP $zipName
-$shaPath = Join-Path $env:TEMP "$zipName.sha256"
-$extractPath = "C:\Users\flavien.saillard\Documents\IA-Solidworks-v8"
-
-Invoke-WebRequest -Uri "$baseUrl/$zipName" -OutFile $zipPath
-Invoke-WebRequest -Uri "$baseUrl/$zipName.sha256" -OutFile $shaPath
-$expectedHash = (Get-Content -Raw $shaPath).Trim().Split()[0]
-$actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
-if ($actualHash -ne $expectedHash) {
-    throw "SHA-256 inattendu : $actualHash (attendu : $expectedHash). Extraction annulée."
-}
-
-if (Test-Path $extractPath) { Remove-Item -Recurse -Force $extractPath }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extractPath)
-
-$script = Join-Path $extractPath "auto_dimension_cli.py"
-$source = "C:\Users\flavien.saillard\Desktop\Entrainement IA 2\pièce test 3.SLDDRW"
-& py -3-64 $script $source --in-place --scheme baseline
-exit $LASTEXITCODE
-```
-
-Le fichier `.zip.sha256` est un fichier texte séparé, non inclus dans le ZIP, pour éviter une empreinte auto-référencée. Si le lanceur `py` n’est pas dans le `PATH`, remplacer `py -3-64` par le chemin complet du `python.exe` **64 bits**. Le fichier doit être fermé dans SolidWorks avant cet essai. Le mode direct modifie `pièce test 3.SLDDRW` lui-même : **aucune copie et aucune sauvegarde de secours ne sont créées**. Ne pas utiliser cette option sur un document important. L’option `--direct` est un alias de `--in-place`.
-
-Fermez le document source dans SolidWorks avant de lancer le programme. Le moteur refuse de réutiliser un document déjà ouvert afin de ne pas mélanger ses sélections ou modifications avec le traitement. Il exige aussi la révision API `31.5.0`, correspondant à SolidWorks 2023 SP5.0 selon `ISldWorks.RevisionNumber` ; une autre version ou un autre service pack est refusé avant toute copie.
-
-Par défaut, la sortie est une nouvelle copie nommée `nom_cote_auto.SLDPRT` ou `nom_cote_auto.SLDDRW`. Un nom de sortie existant n’est jamais écrasé. En mode copie, le fichier source n’est pas ouvert pour édition et son empreinte SHA-256 est comparée avant/après. En mode direct, `--output` est refusé ; le rapport indique `mode = in_place` et, après un enregistrement réussi, `source_unchanged = false` est attendu.
-
-## Construction du petit `.exe`
-
-À faire **sur le PC Windows cible**, avec le Python 64 bits de développement :
-
-```bat
-python -m pip install pywin32 pyinstaller
-python build_auto_dimension_exe.py
-```
-
-Le résultat est `dist\CotationAutoSolidWorks2023.exe`. PyInstaller est exécuté en mode one-file/windowed et inclut pywin32. Le build et un test avec un vrai document SolidWorks 2023 SP5.0 restent à effectuer sur ce PC.
-
-Avant de construire l’`.exe`, il faut faire un essai de bout en bout sur Windows avec au moins un `.SLDPRT` et un `.SLDDRW` représentatifs, puis ouvrir la copie dans SolidWorks et contrôler visuellement les cotes, les datums et le rapport JSON. Les tests Python ne prouvent pas ce comportement COM réel.
-
-## Comportement des deux types de documents
-
-### Plans `.SLDDRW`
-
-- Énumération des vues modèles via `IDrawingDoc.GetViews`.
-- Ouverture de la copie (ou du source en mode direct) avec `OpenDoc6`, puis activation avec `ActivateDoc3` et vérification de `ActiveDoc`. Le wrapper `ISldWorks` ou un `IDispatch` valide est utilisé ; le `PyIUnknown` brut n’est jamais appelé.
-- Activation de la feuille et de chaque vue avec `ActivateSheet`/`ActivateView`, puis sélection avec `SelectByID2(..., "DRAWINGVIEW", ...)`. Le `Callout` est d’abord passé à `None` pour les wrappers early-bound ; si cette forme est refusée, un second et dernier essai utilise `VARIANT(VT_DISPATCH, None)` pour le late-bound. Les deux essais sont bornés et ne rejouent jamais `AutoDimension`.
-- Lecture de `ActiveDrawingView` et, lorsqu’elle est disponible, de `GetSelectedObjectsDrawingView2` ou `GetSelectedObject6` pour détecter une mauvaise vue avant l’appel de cotation. Les lectures late-bound et les erreurs de marshaller sont conservées dans les diagnostics.
-- Appel à `IDrawingDoc.AutoDimension` avec `swAutodimEntitiesAll` (`All=1`) et les constantes lues dans la bibliothèque `swconst` 2023. Une seule tentative est faite par vue pour éviter les doubles cotations.
-- Schéma au choix : `baseline`, `ordinate` ou `chain` ; placement horizontal au-dessus et vertical à droite.
-- Nombre de cotes affiché mesuré **après** activation/sélection de la vue, puis reconstruction et nouvelle lecture du handle actif correspondant. Cela évite de prendre une référence `0` pendant que la feuille, et non la vue modèle, est active.
-- Tout statut `AutoDimension` différent de `swAutodimStatusSuccess` (`0`) bloque l’enregistrement, sauf le cas précis du statut `1` (`BadOptionValue`) accompagné d’un gain positif mesuré sur la vue cible après reconstruction. Ce cas est marqué `success_with_warning`, le statut `1` reste dans le rapport et le contrôle manuel est obligatoire. Un statut `1` sans gain vérifié, tout autre statut non nul, ou un statut `0` avec une vue initialement sans cote qui reste à `0/0` bloque également. Les autres cas d’absence de gain ou de compteurs indisponibles sont signalés comme avertissements à contrôler manuellement.
-- Sans datum sélectionné, SolidWorks utilise ses datums par défaut (entités les plus à gauche et en bas). Les noms de vues dupliqués sont refusés car la sélection serait ambiguë.
-
-### Pièces `.SLDPRT`
-
-- Obtention du schéma de configuration active avec `DimXpertManager` puis `IDimXpertPart`.
-- `GetAutoDimSchemeOption`, `ScopeAllFeature = True` et `FeatureFilters = 8191` (toutes les features, valeur documentée dans l’API 2023).
-- Appel à `AutoDimensionScheme`, puis activation de `ShowToleranceStatus`.
-- Les autres options DimXpert (type de pièce, type de tolérance, motifs) restent celles du document ; elles ne sont pas devinées.
-- Les pièces nécessitant des datums ou des références fonctionnelles particuliers peuvent refuser le schéma. Le prototype ne choisit pas arbitrairement trois faces : il abandonne la copie plutôt que de créer une cotation potentiellement incorrecte.
-
-## Contrôles et limites
-
-Le rapport JSON contient les cotes lues avant/après, les features DimXpert, les options utilisées, les avertissements et les empreintes des fichiers. Pour chaque vue, le rapport contient aussi le mode `All=1`, les cinq arguments, le statut, le nombre d’éléments sélectionnés et les identités de vue active/sélectionnée lorsqu’elles sont lisibles. Les contrôles indépendants signalent notamment :
-
-- candidats de doublons dans la même vue ;
-- répétitions entre vues, classées comme avertissements ;
-- chaînes dont la somme des valeurs coïncide avec une autre cote, à vérifier manuellement ;
-- features DimXpert non supprimées mais sans annotation appliquée ;
-- cotes dont l’identité des entités attachées est indisponible.
-
-Un doublon possible dans la même vue bloque l’enregistrement par défaut. En mode direct, le programme demande la fermeture sans enregistrement, vérifie l’empreinte du source et ne le supprime jamais ; le rapport indique alors `bloque_doublons`. Les autres alertes ne sont pas des preuves de non-conformité. Même sans alerte, le statut de sortie est `copie_creee_a_verifier` en mode copie, ou `document_modifie_a_verifier` en mode direct, pas une certification.
-
-En cas d’erreur en mode direct avant enregistrement, le programme demande la fermeture sans enregistrement, vérifie l’empreinte et laisse le source présent. Si une erreur survient après un enregistrement, le rapport conserve le chemin du source modifié et signale l’absence de copie de secours ; il ne tente jamais de supprimer le source.
-
-Les contrôles ne peuvent pas garantir exhaustivement l’absence de sous-cotation ou de sur-cotation pour tout modèle. Un test sur des plans et pièces représentatifs, avec les datums fonctionnels validés, est indispensable avant usage de production.
+L'`exe` construit par `build_auto_dimension_exe.py` couvre cette interface de pièces. Les aperçus guidés des plans s'exécutent avec les scripts Python ci-dessus ; aucun `.exe` n'a été construit dans le conteneur Linux.
 
 ## Tests hors SolidWorks
 
 ```bat
-python -m unittest -v test_dimension_quality.py test_solidworks_auto.py
+python -m unittest -v test_dimension_quality.py test_solidworks_auto.py test_guided_dimension.py
+python -m py_compile guided_dimension.py guided_dimension_cli.py solidworks_auto.py auto_dimension_cli.py auto_dimension_app.py
 ```
 
-Ces tests ne remplacent pas le test COM/SolidWorks. Dans le conteneur Linux de développement, ils vérifient la logique déterministe et la protection des chemins, sans ouvrir SolidWorks.
+Les faux COM vérifient notamment l’absence de sauvegarde/fermeture, le refus des rôles ambigus, la détection d’un changement d’identité ou de vue, et l’absence de statut `1` toléré. Ils ne remplacent pas un essai réel sur SolidWorks 2023 SP5.0.
 
 ## Protocole de validation sur le PC Windows
 
-1. Extraire le ZIP dans un dossier de test et fermer le document source dans SolidWorks.
-2. Avec Python 64 bits et `pywin32`, lancer par exemple en mode copie :
-
-   ```bat
-   python auto_dimension_cli.py "C:\chemin\piece test.SLDDRW" --scheme baseline
-   ```
-
-   Pour le fichier de test choisi, utiliser la commande PowerShell 5.1 avec `--in-place` décrite plus haut. Ce mode ne crée aucune copie de secours.
-
-3. Noter le code de sortie, le message et le chemin du rapport JSON. En cas d’erreur, conserver le rapport : il contient les arguments, les comptes de cotes et les diagnostics de sélection.
-4. Fermer puis rouvrir le document traité dans SolidWorks 2023 SP5.0. Contrôler visuellement toutes les vues, les datums et l’absence de doublons. En mode copie, vérifier aussi que le SHA-256 du source est inchangé dans le rapport ; en mode direct, contrôler le source modifié et le rapport.
-5. Ne pas utiliser le document pour la fabrication tant que cette inspection n’a pas été faite. Ce build ne doit pas être appelé « validé » avant le résultat de cet essai réel.
+1. Travailler sur une copie jetable et conserver le plan original intact.
+2. Faire `inspect`, vérifier visuellement la sélection, puis faire `run` avec des rôles explicites.
+3. Contrôler dans SolidWorks les entités marquées, les datums, les cotes créées et leur placement. Relire le JSON et ses avertissements.
+4. Vérifier que le `.SLDDRW` n'a pas été enregistré automatiquement et que son empreinte reste celle de la copie avant l'aperçu, sauf modification manuelle volontaire.
+5. Tester au moins un cas avec datums horizontal/vertical et un cas avec datum origine sur des plans représentatifs. Ne pas déclarer le prototype « validé pour fabrication » avant ces essais et une revue humaine complète.
 
 ## Références API 2023
 
 - `IDrawingDoc.AutoDimension` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~Solidworks.Interop.sldworks.IDrawingDoc~AutoDimension.html
-- `ISldWorks.ActivateDoc3` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISldWorks~ActivateDoc3.html
-- `IDrawingDoc.ActiveDrawingView` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.IDrawingDoc~ActiveDrawingView.html
+- `ISelectionMgr.GetSelectedObjectCount2` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISelectionMgr~GetSelectedObjectCount2.html
+- `ISelectionMgr.GetSelectedObjectMark` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISelectionMgr~GetSelectedObjectMark.html
+- `ISelectionMgr.SetSelectedObjectMark` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISelectionMgr~SetSelectedObjectMark.html
 - `ISelectionMgr.GetSelectedObjectsDrawingView2` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISelectionMgr~GetSelectedObjectsDrawingView2.html
-- Exemple de sélection d’une vue : https://help.solidworks.com/2023/english/api/sldworksapi/Autodimension_Selected_Drawing_View_Example_VB.htm
-- `IDimXpertPart.AutoDimensionScheme` : https://help.solidworks.com/2023/english/api/swdimxpertapi/SOLIDWORKS.Interop.swdimxpert~SolidWorks.Interop.swdimxpert.IDimXpertPart~AutoDimensionScheme.html
-- Options DimXpert et filtre `8191` : https://help.solidworks.com/2023/english/api/swdimxpertapi/SOLIDWORKS.Interop.swdimxpert~SolidWorks.Interop.swdimxpert.IDimXpertAutoDimSchemeOption~FeatureFilters.html
+- `ISldWorks.IsSame` : https://help.solidworks.com/2023/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SolidWorks.Interop.sldworks.ISldWorks~IsSame.html
+- Exemple officiel de cotation sur sélection : https://help.solidworks.com/2024/English/api/sldworksapi/Autodimension_Selected_Drawing_View_Example_VB.htm

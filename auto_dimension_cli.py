@@ -12,9 +12,12 @@ from solidworks_auto import SolidWorksAutoError, run_automatic_dimensioning
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Cotation automatique SolidWorks 2023 SP5 sur une copie ou directement sur un document de test"
+        description=(
+            "Cotation DimXpert automatique d’une pièce SolidWorks 2023 SP5. "
+            "Pour un plan, utilisez guided_dimension_cli.py (aperçu guidé sans sauvegarde)."
+        )
     )
-    parser.add_argument("input", type=Path, help="Document source .SLDDRW ou .SLDPRT")
+    parser.add_argument("input", type=Path, help="Pièce source .SLDPRT (.SLDDRW est refusé)")
     parser.add_argument("--output", type=Path, help="Copie de sortie (nom automatique si omis)")
     parser.add_argument(
         "--in-place",
@@ -26,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
         "--scheme",
         choices=("baseline", "ordinate", "chain"),
         default="baseline",
-        help="Schéma utilisé pour les vues d’un plan (par défaut: baseline)",
+        help="Option conservée pour compatibilité ; les plans utilisent guided_dimension_cli.py",
     )
     parser.add_argument(
         "--allow-duplicates",
@@ -34,6 +37,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Ne pas bloquer l’enregistrement sur un candidat de doublon (inspection reste obligatoire)",
     )
     args = parser.parse_args(argv)
+    if args.input.suffix.lower() == ".slddrw":
+        print(
+            "Erreur : le mode automatique All=1 des plans est désactivé. "
+            "Utilisez guided_dimension_cli.py inspect puis guided_dimension_cli.py run.",
+            file=sys.stderr,
+        )
+        return 2
 
     def progress(message: str, percent: int) -> None:
         print(f"[{percent:3d}%] {message}", file=sys.stderr)
