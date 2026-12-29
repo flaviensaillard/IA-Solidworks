@@ -247,6 +247,7 @@ def calibre_vues(vues, bbox_min, bbox_max):
         cx_o, cy_o = (x1 + x2) / 2.0, (y1 + y2) / 2.0
         w_o, h_o = x2 - x1, y2 - y1
         meilleur = None
+        _actuel142 = None  # §142 : score du mode documenté (GetViewXform directe)
         for mode in _MODES_PROJECTION69:
             pts = [_projette_mode(vue, c, mode) for c in coins]
             if any(pt is None for pt in pts):
@@ -260,8 +261,13 @@ def calibre_vues(vues, bbox_min, bbox_max):
             score = ecart_c + 0.5 * ecart_t
             if meilleur is None or score < meilleur[0]:
                 meilleur = (score, mode, ecart_c)
+            if mode == "actuel":
+                _actuel142 = (score, ecart_c)
         if meilleur is None:
             continue
+        if (_actuel142 is not None and meilleur[1] != "actuel"
+                and _actuel142[1] <= meilleur[2] + 0.5):  # §142 : à centre égal (pièce symétrique, terrain V141 : 0,0 des deux modes), le mode documenté prime sur le transpose gagnant au seul critère de taille d'une boîte vide
+            meilleur = (_actuel142[0], "actuel", _actuel142[1])
         vue["mode_projection"] = meilleur[1]
         vue["calib_ecart_mm"] = round(meilleur[2], 1)
         if "transpose" in meilleur[1]:
@@ -1477,7 +1483,7 @@ def _place_texte(vue, pts, rang):
                     if t >= 0 and (t_sortie is None or t < t_sortie):
                         t_sortie = t
             if t_sortie is not None:
-                dist_mm = t_sortie + 8.0 + 4.0 * rang
+                dist_mm = t_sortie + 6.0 + 4.0 * min(rang, 5)  # §142 : rang global par vue, niveaux bornés 6..26 mm
                 return mx + px * dist_mm / 1000.0, my + py * dist_mm / 1000.0
     if len(pts) >= 2:
         dx, dy = pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]
@@ -2268,7 +2274,7 @@ def _geom_entites141(model, vue):
     return cache141
 
 
-def _candidats_entites141(geom, points_mm, attendu_mm, kind):
+def _candidats_entites141(geom, points_mm, attendu_mm, kind, plafond=10.0):
     """Candidats §141 (score, [entités], [points]) triés par score croissant.
 
     Appariement par la VALEUR mesurée SUR les entités réelles de la vue
@@ -2310,7 +2316,7 @@ def _candidats_entites141(geom, points_mm, attendu_mm, kind):
 
     def _ajoute(score, ents, pts_m):
         cle = tuple(id(e) for e in ents)
-        if cle not in _vus and score <= 10.0:
+        if cle not in _vus and score <= plafond and len(set(cle)) == len(cle):  # §142 : plafond (tier 30 mm) ; jamais la même entité deux fois (bascule §87)
             _vus.add(cle)
             cand.append((float(score), list(ents), [tuple(p) for p in pts_m]))
 
@@ -2350,6 +2356,12 @@ def _candidats_entites141(geom, points_mm, attendu_mm, kind):
                     _items.append((_dot(_L["point"], _axe), _L["ent"]))
             for _S in geom["sommets"]:
                 _items.append((_dot(_S["point"], _axe), _S["ent"]))
+            for _C in geom["cercles"]:  # §142 : cercle vu de chant = repère de station (encombrements x=0/-20, filetage x=0/-3...)
+                _items.append((_dot(_C["centre"], _axe), _C["ent"]))
+            for _L in _lignes:  # §142 : extrémités de génératrices = stations réelles (la relecture garde la valeur)
+                if _L.get("ends"):
+                    for _e142 in _L["ends"]:
+                        _items.append((_dot(_e142, _axe), _L["ent"]))
             _a0, _a1 = _dot(_P0, _axe), _dot(_P1, _axe)
             _amid = (_a0 + _a1) / 2.0
             for _i in range(len(_items)):
@@ -2388,12 +2400,32 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
         _print_sur(f"[diag entités §141] « {vue.get('nom')} » : cercles Ø{_diams141[:14]} ; "
                    f"{len(geom['lignes'])} lignes ; {len(geom['sommets'])} sommets")
     cand = _candidats_entites141(geom, points_mm, attendu_mm, kind)
+    if not cand:  # §142 tier 2 : les points-indices du planner peuvent être faux (thread_length test2 : [-10,55;-8,45] vs stations réelles) — valeur mesurée + relecture gardent la justesse
+        cand = _candidats_entites141(geom, points_mm, attendu_mm, kind, plafond=30.0)
+        if cand:
+            _print_sur(f"[entités §142] {kind} valeur {float(attendu_mm):.2f} dans "
+                       f"« {vue.get('nom')} » : candidat(s) au plafond relâché 30 mm (indices du plan éloignés)")
     if not cand:
-        _print_sur(f"[entités §141] {kind} valeur {float(attendu_mm):.2f} dans "
-                   f"« {vue.get('nom')} » : aucun candidat entité à ±0,06 mm "
-                   f"(cercles Ø{_diams141[:10]}) — repli moteur historique")
+        try:
+            _diag142 = (f"[entités §142 diag] {kind} valeur {float(attendu_mm):.2f} dans « {vue.get('nom')} » : aucun candidat ±0,06 mm ; "
+                        f"points={[[round(float(x), 2) for x in p] for p in (points_mm or [])]} "
+                        f"cercles={[( [round(c, 1) for c in _C141['centre']], round(2 * _C141['rayon'], 2)) for _C141 in geom['cercles'][:12]]} "
+                        f"lignes={[( [round(c, 1) for c in _L141['point']], [round(c, 2) for c in _L141['dir']] if _L141.get('dir') else None) for _L141 in geom['lignes'][:24]]} "
+                        f"sommets={len(geom['sommets'])} — repli moteur historique")
+        except Exception:
+            _diag142 = f"[entités §142 diag] {kind} valeur {attendu_mm} : aucun candidat (diag illisible)"
+        _print_sur(_diag142)
         return None
     obj = vue.get("objet")
+    _rep141 = {}  # §142 : point représentatif de chaque entité (placement de la cote ancré sur l'entité, pas sur le point-indice)
+    for _C141 in geom["cercles"]:
+        _rep141[id(_C141["ent"])] = _C141["centre"]
+    for _L141 in geom["lignes"]:
+        _rep141[id(_L141["ent"])] = (tuple((_L141["ends"][0][k] + _L141["ends"][1][k]) / 2.0
+                                          for k in range(3)) if _L141.get("ends") else _L141["point"])
+    for _S141 in geom["sommets"]:
+        _rep141[id(_S141["ent"])] = _S141["point"]
+    _refus141 = []
     for _score141, _ents141, _pts141 in cand:
         if deadline is not None and time.monotonic() > deadline:
             return ("budget", [], None,
@@ -2408,24 +2440,30 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
                 _ok141 = False
                 break
         if not _ok141:
+            _refus141.append("sélection objet refusée")
             continue
         _nb141 = _nb_selectionnes(model)
         if _nb141 is not None and _nb141 < len(_ents141):
+            _refus141.append(f"nb sélection {_nb141}<{len(_ents141)}")
             continue
+        _pts_src141 = [_rep141.get(id(_e141)) or (_pts141[_j141] if _j141 < len(_pts141) else _pts141[0])
+                       for _j141, _e141 in enumerate(_ents141)]  # §142 : ancrage entité
         _pts_f141 = []
         _proj141 = True
-        for _p141 in _pts141:
+        for _p141 in _pts_src141:
             _f141 = vers_feuille(vue, _p141)
             if _f141 is None:
                 _proj141 = False
                 break
             _pts_f141.append(_f141)
         if not _proj141:
+            _refus141.append("projection repère refusée")
             continue
         _cx141, _cy141 = _place_texte(vue, _pts_f141, rang)
         _okc, _detc, _val, _cree = _cree_dimension(
             model, kind, _pts_f141, _cx141, _cy141, methode_forcee=methode_forcee)
         if not _okc:
+            _refus141.append(f"création refusée ({_detc})")
             continue
         if _val is not None and abs(_val - float(attendu_mm)) > 0.05:
             _sup141 = _supprime_dimension(model, _cree)
@@ -2436,6 +2474,7 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
                     pass
             _clear(model)
             _pause(0.25)
+            _refus141.append(f"valeur relue {_val:.2f} != {float(attendu_mm):.2f}")
             continue
         _clear(model)
         _pause(0.25)
@@ -2446,8 +2485,8 @@ def _essai_entites141(model, vue, points_mm, rang, kind, attendu_mm,
         _DERNIERE_DIM_CREE[0] = _cree
         return ("ok", _pts_f141, _nb141, _det141)
     _print_sur(f"[entités §141] {kind} valeur {float(attendu_mm):.2f} dans "
-               f"« {vue.get('nom')} » : candidats sélectionnés/créés refusés "
-               f"— repli moteur historique")
+               f"« {vue.get('nom')} » : candidats refusés {_refus141[:3]} "
+               f"— repli moteur historique")  # §142 : motifs journalisés (Ø10 face V141 : refus muet)
     return None
 
 
@@ -5149,7 +5188,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
              texte_prefix=None, texte_suffix=None, texte_all=None,
              vertex_dabord=False, methode_forcee=None, journaliser=True,
              appel_percage=False, deadline=None, litteral=False):  # §138
-        rang = rang_suivant(vue["nom"], cote["kind"])
+        rang = rang_suivant(vue["nom"], "_g")  # §142 : rang global par vue (textes espacés entre cotes, pas seulement par type)
         if attendu is None and isinstance(cote.get("value_mm"), (int, float)):
             attendu = float(cote["value_mm"])
         # §122 (recherche DimXpert/AutoDimension borné : un même

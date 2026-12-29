@@ -180,4 +180,35 @@ res = cp._essai_entites141(m, vue, [(0.0, 0.0, 5.0)], 0, "diameter_profil", 7.77
 assert res is None, res
 print("D OK aucun candidat -> repli moteur historique")
 
+# E) §142 longueur de filetage « 3 » : cercles vus de chant aux stations
+#    x=0 et x=-3 (fin de filetage cosmétique), indices du plan volontairement
+#    faux ([-10,55;-8,45] façon terrain) -> tier 2 (plafond 30 mm) pose.
+m = FakeModel141()
+m.val_m = 0.003
+c0, c3 = FakeEnt141(m), FakeEnt141(m)
+params = {id(c0): ("circle", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.003]),
+          id(c3): ("circle", [-0.003, 0.0, 0.0, 1.0, 0.0, 0.0, 0.003])}
+vue = vue141([c0, c3], [], [], params)
+st, pts, nb, det = cp._pose_dimension(
+    m, vue, [(-10.55, 3.0, 0.0), (-8.45, 3.0, 0.0)], 0, kind="thread_length",
+    attendu_mm=3.0, methode_forcee="AddVerticalDimension2", deadline=_dl())
+assert st == "ok" and "moteur entités §141" in det, (st, det)
+assert c0.sel4 and c3.sel4, (c0.sel4, c3.sel4)
+print("E OK §142 thread_length 3 par cercles-stations (tier 2) : ", det)
+
+# F) §142 encombrement 20 : cercles Ø15@x=-20 et Ø6@x=0 vus de chant.
+m = FakeModel141()
+m.val_m = 0.020
+cb, ct = FakeEnt141(m), FakeEnt141(m)
+params = {id(cb): ("circle", [-0.020, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0075]),
+          id(ct): ("circle", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.003])}
+vue = vue141([cb, ct], [], [], params)
+st, pts, nb, det = cp._pose_dimension(
+    m, vue, [(-20.0, 7.5, 0.0), (0.0, 7.5, 0.0)], 0, kind="overall",
+    attendu_mm=20.0, methode_forcee="AddVerticalDimension2", deadline=_dl())
+assert st == "ok" and "moteur entités §141" in det, (st, det)
+assert cb.sel4 and ct.sel4, (cb.sel4, ct.sel4)
+print("F OK §142 overall 20 par cercles-stations : ", det)
+
 print("OK §141")
+
