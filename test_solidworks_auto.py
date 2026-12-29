@@ -115,13 +115,19 @@ class _FakeSession:
             swAutodimSchemeOrdinate=2,
             swAutodimSchemeChain=3,
             swAutodimEntitiesAll=1,
+            swAutodimEntitiesBasedOnPreselect=0,
             swAutodimHorizontalPlacementAbove=1,
             swAutodimVerticalPlacementRight=1,
             swAutodimStatusSuccess=0,
         )
         self.no_callout = None
+        self.dynamic_calls: list[object] = []
 
     def typed(self, obj: object, _interface: str) -> object:
+        return obj
+
+    def dynamic_dispatch(self, obj: object) -> object:
+        self.dynamic_calls.append(obj)
         return obj
 
 
@@ -149,7 +155,8 @@ class FakeComOrchestrationTests(unittest.TestCase):
         session = _FakeSession()
         reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
         self.assertEqual(len(drawing.calls), 1)
-        self.assertEqual(drawing.calls[0], (1, 1, 1, 1, 1))
+        self.assertEqual(drawing.calls[0], (0, 1, 1, 1, 1))
+        self.assertEqual(session.dynamic_calls, [model])
         self.assertEqual(reports[0]["status"], "success")
 
     def test_drawing_selection_retries_none_after_callout_conversion_error(self) -> None:
@@ -169,13 +176,15 @@ class FakeComOrchestrationTests(unittest.TestCase):
         self.assertEqual(reports[0]["status"], "success")
 
     def test_drawing_error_status_is_not_accepted(self) -> None:
-        drawing = _FakeDrawing([_FakeView("Vue 1")], status=7)
+        drawing = _FakeDrawing([_FakeView("Vue 1")], status=1)
         model = _FakeModel()
         model.GetViews = drawing.GetViews
         model.ActivateView = drawing.ActivateView
         model.AutoDimension = drawing.AutoDimension
-        with self.assertRaises(SolidWorksAutoError):
+        with self.assertRaises(SolidWorksAutoError) as raised:
             _apply_drawing(_FakeSession(), model, "baseline", lambda _m, _p: None)
+        self.assertIn("option invalide", str(raised.exception))
+        self.assertIn("(0, 1, 1, 1, 1)", str(raised.exception))
 
     def test_part_uses_documented_all_feature_filter(self) -> None:
         options = SimpleNamespace(ScopeAllFeature=False, FeatureFilters=0)

@@ -33,7 +33,7 @@ from solidworks_probe import (
     extract_probe,
 )
 
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.1.2"
 TARGET_SOLIDWORKS = "2023 SP5.0"
 _MAX_ANNOTATIONS = 10_000
 _MAX_VIEWS = 1_000
@@ -362,6 +362,12 @@ class SolidWorksSession:
             variant_type = getattr(self.pythoncom, "VT_DISPATCH", 9)
             self._no_callout = VARIANT(variant_type, None)
         return self._no_callout
+
+    def dynamic_dispatch(self, obj: Any) -> Any:
+        """Force late binding for COM methods with version-sensitive signatures."""
+        from win32com.client import dynamic
+
+        return dynamic.Dispatch(obj)
 
     def ensure_not_open(self, path: Path) -> None:
         existing, error = _try_call(self.api, "GetOpenDocumentByName", str(path))
@@ -787,25 +793,36 @@ def _apply_drawing(
 ) -> list[dict[str, Any]]:
     views = _drawing_views(session, model)
     drawing = session.typed(model, "IDrawingDoc")
+    # Match the official drawing example. BasedOnPreselect dimensions all
+    # entities when no entities have been explicitly marked for selection.
     scheme_value = _constant(session, _SCHEME_CONSTANTS[scheme])
-    entities_all = _constant(session, "swAutodimEntitiesAll")
+    entities_mode = _constant(session, "swAutodimEntitiesBasedOnPreselect")
     horizontal_above = _constant(session, "swAutodimHorizontalPlacementAbove")
     vertical_right = _constant(session, "swAutodimVerticalPlacementRight")
     success = _constant(session, "swAutodimStatusSuccess")
+    autodimension_target = session.dynamic_dispatch(drawing)
+    try:
+        # SolidWorks exposes some methods as properties through IDispatch.
+        autodimension_target._FlagAsMethod("AutoDimension")
+    except Exception:
+        pass
     reports: list[dict[str, Any]] = []
     for index, view_info in enumerate(views, start=1):
         name = view_info["name"]
         progress(f"Vue {index}/{len(views)} : {name}", 10 + int(65 * index / len(views)))
         try:
             _select_drawing_view(session, model, view_info)
-            status, error = _try_call(
-                drawing,
-                "AutoDimension",
-                entities_all,
+            autodimension_args = (
+                entities_mode,
                 scheme_value,
                 horizontal_above,
                 scheme_value,
                 vertical_right,
+            )
+            status, error = _try_call(
+                autodimension_target,
+                "AutoDimension",
+                *autodimension_args,
             )
             if error:
                 raise SolidWorksAutoError(f"AutoDimension a échoué sur '{name}' : {error}")
@@ -813,8 +830,10 @@ def _apply_drawing(
             if status_code is None:
                 raise SolidWorksAutoError(f"Statut AutoDimension illisible sur '{name}'.")
             if status_code != success:
+                status_label = "option invalide" if status_code == 1 else "statut SolidWorks"
                 raise SolidWorksAutoError(
-                    f"AutoDimension a retourné le statut {status_code} sur '{name}' ; "
+                    f"AutoDimension a retourné le statut {status_code} ({status_label}) sur '{name}' "
+                    f"avec les arguments {autodimension_args} ; "
                     "la copie partielle n’est pas enregistrée."
                 )
             if not _rebuild(model):
