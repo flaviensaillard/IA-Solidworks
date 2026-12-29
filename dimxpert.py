@@ -532,9 +532,15 @@ def read_faces(part_doc):
         v = _val(surf, nom)
         return bool(v) if v is not None else False
 
+    nb_faces_brutes = 0
     for corps_i, corps_obj in enumerate(corps):
-        for face_raw in _seq(_call(corps_obj, "GetFaces")):
-            surf = _cast_typed(_call(face_raw, "GetSurface"), "ISurface") or _call(face_raw, "GetSurface")
+        corps_obj = _cast_typed(corps_obj, "IBody2") or corps_obj
+        faces_corps = _seq(_call(corps_obj, "GetFaces"))
+        nb_faces_brutes += len(faces_corps)
+        for face_raw in faces_corps:
+            face_raw = _cast_typed(face_raw, "IFace2") or face_raw
+            surf_brute = _call(face_raw, "GetSurface")
+            surf = _cast_typed(surf_brute, "ISurface") or surf_brute
             if surf is None:
                 continue
             boite = _boite_face(face_raw)
@@ -599,6 +605,10 @@ def read_faces(part_doc):
                 faces["toroidal_faces"].append(rec)
             else:
                 avert.append(f"face de type non lu (corps {corps_i})")
+    if sum(compteurs.values()) == 0 and corps:
+        avert.append(
+            f"diagnostic : {nb_faces_brutes} face(s) brute(s) sur {len(corps)} corps, "
+            "aucune surface classée (cast IBody2/IFace2/ISurface à vérifier)")
     if gmin[0] == math.inf:
         return faces, None, None, avert
     return faces, [round(x, 6) for x in gmin], [round(x, 6) for x in gmax], avert
@@ -706,11 +716,11 @@ def _enreg_feature(feat, profondeur=0):
         garde = 0
         while sous is not None and garde < 40:
             garde += 1
-            rec_s = _enreg_feature(sous, profondeur + 1)
+            rec_s = _enreg_feature(_cast_typed(sous, "IFeature") or sous, profondeur + 1)
             if rec_s:
                 rec["subfeatures"].append(rec_s)
             suiv = _call(feat, "GetNextSubFeature", sous)
-            if suiv is sous:
+            if suiv is None or _dispatch_propre(suiv) is _dispatch_propre(sous):
                 break
             sous = suiv
     return rec
@@ -721,6 +731,7 @@ def read_feature_tree(doc):
     feat = _val(doc, "FirstFeature")
     if feat is None:
         feat = _call(doc, "GetFirstFeature")
+    feat = _cast_typed(feat, "IFeature") or feat
     garde = 0
     while feat is not None and garde < 500:
         garde += 1
@@ -728,9 +739,9 @@ def read_feature_tree(doc):
         if rec:
             arbre.append(rec)
         suiv = _call(feat, "GetNextFeature")
-        if suiv is feat:
+        if suiv is None or _dispatch_propre(suiv) is _dispatch_propre(feat):
             break
-        feat = suiv
+        feat = _cast_typed(suiv, "IFeature") or suiv
     return arbre
 
 
@@ -738,6 +749,8 @@ def read_model(doc_modele):
     part = _cast_typed(doc_modele, "IPartDoc") or doc_modele
     faces, bbox_min, bbox_max, avert = read_faces(part)
     arbre = read_feature_tree(doc_modele)
+    if len(arbre) <= 1:
+        avert.append(f"arbre de création tronqué ({len(arbre)} feature) — cast IFeature/GetNextFeature à vérifier")
     return {
         "cylindrical_faces": faces["cylindrical_faces"],
         "planar_faces": faces["planar_faces"],

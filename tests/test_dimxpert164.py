@@ -637,4 +637,111 @@ assert _faits["threads"][0]["designation"] == "M6x1.0" and _faits["threads"][0][
 assert _faits["chamfers"][0]["distance_mm"] == 0.8, _faits
 print("L OK arbre : parasites écartés, faits M6x1.0 + chanfrein 0,8 lus")
 
+
+# ---------------------------------------------------------------------------
+# M) §165 Enfants COM bruts (dispatch sans attributs métier) : sans cast
+# IBody2/IFace2/IFeature, GetFaces/GetSurface/GetNextFeature sont
+# illisibles (terrain V164 : 0 face, arbre tronqué à 1) ; avec le
+# module makepy factice, les casts délégués rendent la lecture.
+# ---------------------------------------------------------------------------
+
+class _Deleg:
+    """Wrapper factice d'interface makepy : délègue à l'objet COM interne."""
+    def __init__(self, ole):
+        self._oleobj_ = ole
+
+    def __getattr__(self, nom):
+        return getattr(self._oleobj_, nom)
+
+
+class _RawCom:
+    """Objet dispatch brut : aucun attribut métier, seul _oleobj_ parle."""
+    def __init__(self, interne):
+        self._oleobj_ = interne
+
+
+class _InnerBody:
+    def __init__(self, faces):
+        self._faces = faces
+
+    def GetFaces(self):
+        return list(self._faces)
+
+
+class _InnerFace:
+    def __init__(self, surf, box_m, nom, typ):
+        self._surf = surf
+        self._box = box_m
+        self._feat = types.SimpleNamespace(Name=nom, GetTypeName2=lambda: typ)
+
+    def GetSurface(self):
+        return self._surf
+
+    def GetBox(self):
+        return list(self._box)
+
+    def GetArea(self):
+        return 0.0001
+
+    def GetFeature(self):
+        return self._feat
+
+
+class _InnerPart:
+    def __init__(self, corps):
+        self._corps = corps
+
+    def GetBodies2(self, a, b):
+        return list(self._corps)
+
+
+class _InnerFeat:
+    def __init__(self, nom, typ, suiv=None):
+        self.Name = nom
+        self._type = typ
+        self._suiv = suiv
+
+    def GetTypeName2(self):
+        return self._type
+
+    def GetDefinition(self):
+        return None
+
+    def GetSpecificFeature2(self):
+        return None
+
+    def GetFirstSubFeature(self):
+        return None
+
+    def GetFirstDisplayDimension(self):
+        return None
+
+    def GetNextFeature(self):
+        return self._suiv
+
+
+_face_brute = _RawCom(_InnerFace(_SurfCyl(), (-0.002, -0.003, -0.003, -0.0008, 0.003, 0.003),
+                                 "Révolution1", "Revolution"))
+_corps_brut = _RawCom(_InnerBody([_face_brute]))
+_part_brute = _RawCom(_InnerPart([_corps_brut]))
+_f2 = _InnerFeat("Chanfrein1", "Chamfer")
+_f1 = _InnerFeat("Révolution1", "Revolution", suiv=_RawCom(_f2))
+_doc_brut = types.SimpleNamespace(FirstFeature=_RawCom(_f1))
+
+_sauve_module = (dx._MODULE_SW, dx._MODULE_SW_TENTE)
+dx._MODULE_SW = None
+dx._MODULE_SW_TENTE = True
+_faces0, _b0min, _b0max, _av0 = dx.read_faces(_part_brute)
+assert _faces0["cylindrical_faces"] == [] and _b0min is None, _faces0
+assert len(dx.read_feature_tree(_doc_brut)) == 1
+dx._MODULE_SW = types.SimpleNamespace(
+    IPartDoc=_Deleg, IBody2=_Deleg, IFace2=_Deleg, ISurface=_Deleg, IFeature=_Deleg)
+_faces1, _b1min, _b1max, _av1 = dx.read_faces(_part_brute)
+assert _faces1["cylindrical_faces"][0]["diameter_mm"] == 6.0, _faces1
+assert _b1min == [-2.0, -3.0, -3.0], (_b1min, _av1)
+_arbre1 = dx.read_feature_tree(_doc_brut)
+assert [f["name"] for f in _arbre1] == ["Révolution1", "Chanfrein1"], _arbre1
+dx._MODULE_SW, dx._MODULE_SW_TENTE = _sauve_module
+print("M OK §165 enfants dispatch bruts : illisibles sans cast, lus avec (IBody2/IFace2/IFeature)")
+
 print("OK dimxpert164")

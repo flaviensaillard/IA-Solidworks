@@ -5910,3 +5910,34 @@ radial + littéral direct relu, valeur fausse supprimée revérifiée,
 chanfrein natif sur entités ; gardes coque : ouverture typée,
 doc retrouvé par titre, vues GetViews, lecture faces/arbre
 factices). Suite 4/4 verte.
+
+### §165 — Terrain V164 : modèle lu à 0 face — enfants COM bruts non castés
+
+Journal V164 : plan ouvert, 2 vues, modèle référencé OK, puis
+« modèle lu : 0 cylindrique(s), 0 conique(s), 0 torique(s),
+0 planaire(s), 1 feature(s) » et arrêt (boîte illisible, aucune
+pose aveugle). Aucun avertissement « lecture : » : GetBodies2
+avait bien rendu des corps (le cast IPartDoc du document passe),
+mais chaque face était illisible et l'arbre s'arrêtait à la
+première feature (GetNextFeature muet).
+
+Cause : les objets enfants rendus par les appels typés
+(éléments du tableau GetBodies2, faces de GetFaces, features de
+FirstFeature/GetNextFeature) arrivent en dispatch brut, sans
+attributs métier — seuls les wrappers d'interface makepy
+(IBody2, IFace2, IFeature) exposent les méthodes. Le code §164
+ne castait que le document (IPartDoc) et la surface (ISurface).
+L'ancien lecteur validé terrain (solidworks_model_geometry,
+§§134-145) castait chaque enfant ; la réécriture §164 avait
+omis corps/faces/features.
+
+Correctif §165 : cast systématique des enfants — corps→IBody2,
+faces→IFace2 (surface→ISurface déjà en place), features
+→IFeature dans read_feature_tree et la boucle des
+sous-features (garde d'identité comparée sur le dispatch
+sous-jacent). Diagnostics ajoutés : avertissement comptant
+faces brutes/corps si rien n'est classé, et note si l'arbre est
+tronqué à ≤1 feature — le prochain journal confirmera les
+comptages au lieu de les deviner. Test M : enfants dispatch
+bruts factices, illisibles sans module makepy, lus avec
+(cylindre Ø6 + arbre de 2 features). Suite 4/4 verte.
