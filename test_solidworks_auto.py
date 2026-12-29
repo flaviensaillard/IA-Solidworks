@@ -86,6 +86,17 @@ class _FakeExtension:
         return True
 
 
+class _CalloutSensitiveExtension:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def SelectByID2(self, *args: object) -> bool:
+        self.calls.append(args)
+        if args[7] is not None:
+            raise TypeError("The Python instance can not be converted to a COM object")
+        return True
+
+
 class _FakeModel:
     def __init__(self) -> None:
         self.Extension = _FakeExtension()
@@ -139,6 +150,22 @@ class FakeComOrchestrationTests(unittest.TestCase):
         reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
         self.assertEqual(len(drawing.calls), 1)
         self.assertEqual(drawing.calls[0], (1, 1, 1, 1, 1))
+        self.assertEqual(reports[0]["status"], "success")
+
+    def test_drawing_selection_retries_none_after_callout_conversion_error(self) -> None:
+        drawing = _FakeDrawing([_FakeView("Vue 1")])
+        model = _FakeModel()
+        extension = _CalloutSensitiveExtension()
+        model.Extension = extension
+        model.GetViews = drawing.GetViews
+        model.ActivateView = drawing.ActivateView
+        model.AutoDimension = drawing.AutoDimension
+        session = _FakeSession()
+        session.no_callout = object()
+        reports = _apply_drawing(session, model, "baseline", lambda _m, _p: None)
+        self.assertEqual(len(extension.calls), 2)
+        self.assertIs(extension.calls[0][7], session.no_callout)
+        self.assertIsNone(extension.calls[1][7])
         self.assertEqual(reports[0]["status"], "success")
 
     def test_drawing_error_status_is_not_accepted(self) -> None:

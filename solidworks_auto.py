@@ -748,9 +748,11 @@ def _select_drawing_view(session: SolidWorksSession, model: Any, view_info: dict
         raise SolidWorksAutoError(f"Impossible d’activer la vue '{name}' : {error or 'retour False/None'}.")
     _call(model, "ClearSelection2", True)
     extension = _call(model, "Extension")
-    selected, error = _try_call(
-        extension,
-        "SelectByID2",
+    # Late-bound pywin32 commonly needs VARIANT(VT_DISPATCH, None) for
+    # Callout. Early-bound makepy wrappers instead reject that VARIANT and
+    # accept None for the interface pointer. Retry only for that specific
+    # marshalling error; a real selection failure is not hidden by a retry.
+    args = (
         name,
         "DRAWINGVIEW",
         0,
@@ -761,6 +763,10 @@ def _select_drawing_view(session: SolidWorksSession, model: Any, view_info: dict
         session.no_callout,
         0,
     )
+    selected, error = _try_call(extension, "SelectByID2", *args)
+    if error and "converted to a COM" in error:
+        args = args[:-2] + (None, 0)
+        selected, error = _try_call(extension, "SelectByID2", *args)
     if error or _bool_result(selected) is not True:
         raise SolidWorksAutoError(f"Impossible de sélectionner la vue '{name}' : {error or 'sélection refusée'}.")
 
