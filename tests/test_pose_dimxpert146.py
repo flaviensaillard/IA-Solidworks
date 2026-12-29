@@ -206,4 +206,50 @@ assert ok, journal
 assert m.created[0] == "AddHorizontalDimension2", m.created
 print("D OK segment axial par stations : ", journal[-1][:90])
 
+# E) §148 chanfrein : diamètre d'embouchure par les extrémités des
+#    génératrices du cône (pas des sommets modèle).
+m = FakeModelDX()
+m.val_m = 0.0044
+ent_ca, ent_cb = FakeEntDX(), FakeEntDX()
+LCA = {"ent": ent_ca, "point": (-20.0, 2.2, 0.0), "dir": (0.77, -0.64, 0.0),
+       "ends": ((-20.0, 2.2, 0.0), (-19.2, 1.65, 0.0)), "silh": False}
+LCB = {"ent": ent_cb, "point": (-20.0, -2.2, 0.0), "dir": (0.77, 0.64, 0.0),
+       "ends": ((-20.0, -2.2, 0.0), (-19.2, -1.65, 0.0)), "silh": False}
+vue = _vue_dx(m, "Vue en coupe A-A", {})
+geoms = {id(vue): {"cercles": [], "aternelles": [], "lignes": [LCA, LCB], "sommets": []}}
+spec = {"kind": "chamfer", "value_mm": 4.4, "angle_deg": 45.0,
+        "label": "Ø4.4 × 45°", "axis": "X", "entities": []}
+face = {"origin_mm": [0.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0], "diameter_mm": 4.4}
+journal = []
+ok, vue_ok = dx._pose_spec_dx(m, spec, face, [vue], geoms, journal)
+assert ok, journal
+assert m.created[0] in ("AddHorizontalDimension2", "AddVerticalDimension2"), m.created  # E : delta sheet selon le mtv du fake
+assert "45°" in m.dims[-1].textes.get(2, ""), m.dims[-1].textes
+print("E OK chanfrein embouchure par extrémités : ", journal[-1][:90])
+
+# F) §148 longueur filetée cosmétique : picking d'arête échantillonné
+#    le long du trait (face libre -> fond), création + relecture.
+class FakeModelCosmDX(FakeModelDX):
+    def __init__(self):
+        super().__init__()
+        self.Extension = types.SimpleNamespace(SelectByID2=lambda *a: True)
+
+
+m = FakeModelCosmDX()
+m.val_m = 0.003
+vue = _vue_dx(m, "Vue de mise en plan2", {})
+geoms = {id(vue): {"cercles": [], "lignes": [], "sommets": []}}
+spec = {"kind": "thread_length", "value_mm": 3.0, "nominal_mm": 6.0, "pitch_mm": 1.0,
+        "cosmetic_diameter_mm": None, "label": "Longueur filetage M6x1.0 3",
+        "axis": "X", "entities": []}
+face = {"origin_mm": [0.0, 0.0, 0.0], "axis": [-1.0, 0.0, 0.0],
+        "diameter_mm": 6.0, "face_box_size_mm": [7.2, 6.0, 6.0]}
+journal = []
+ok, vue_ok = dx._pose_thread_length_dx(
+    m, spec, face, [vue], geoms, (-20.0, -7.5, -7.5), (0.0, 7.5, 7.5), journal)
+assert ok, journal
+assert "arête cosmétique" in journal[-1], journal
+print("F OK thread_length cosmétique : ", journal[-1][:110])
+
 print("OK dimxpert146")
+

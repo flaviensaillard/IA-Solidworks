@@ -5491,3 +5491,35 @@ vues à matrice exploitable, `_faces_par_id`/`_bbox` éprouvés,
 `calibre_vues` (§69 — sans quoi `vers_feuille` part hors feuille),
 ForceRebuild3 avant récolte, fermeture seulement si Alice a ouvert.
 Bug cosmétique associé corrigé : le journal s'imprimait en repr de liste.
+
+
+### §148 — Run V146 n°2 : 8/12 posées, motifs de refus des 4 restantes
+
+Premier run complet du moteur dimxpert (journal-28, PNG-33) : 20, Ø15,
+R1, tronçons Ø10/Ø15/Ø6, Ø4.4, Ø10 posées — dont Ø15/Ø10 en vraies
+`AddDiameterDimension2` sur paires de silhouettes (SelectEntity /
+Silhouette.Select2), textes propres, aucun fantôme. Restants, motifs
+journalisés :
+
+- **M6x1.0** : candidats face = silhouette seule (14,4 relu) et cercles
+  de profil (12,0 relu) — whatevers SW mesure sur sélection unique ;
+  la paire de silhouettes du boss est absente de la récolte (11 lignes
+  face, la +Z manque comme aux runs précédents). En coupe, la paire
+  existe mais le texte littéral échouait (« NON vérifié »).
+- **M4x0.7** : créé à 3,30 au 2e candidat, rejeté au texte littéral
+  (GetText(0) vide : SetText(0) muet sans DisplayAsLinear préalable
+  sur une cote diamètre). 1er candidat relu 3,35 (paire voisine).
+- **Ø4.4 × 45°** : aucun candidat — les points d'embouchure en coupe
+  ne sont pas des sommets modèle.
+- **Longueur filetage 3** : picking d'arête refusé aux extrémités
+  exactes échantillonnées une seule fois.
+
+Correctifs §148 : silhouettes sans courbe synthétisées par extrémités
+(GetStartPoint/GetEndPoint §131) + compteurs bruts/transmis au journal ;
+texte taraudage = `_force_lineaire138` (DisplayAsLinear vérifié) puis
+`_set_text_litteral138`, séquence éprouvée recopiée ; chanfrein par
+extrémités bornées des génératrices du cône (+ sommets), repli axial
+chaîné ; picking cosmétique échantillonné le long du trait
+(duo extrémités, mono segment, duo 0,5->0,97, mono 0,25) ; tolérance de
+relecture + epsilon flottant ; tous les essais refusés journalisés
+même quand un candidat pose ensuite. Tests E/F ; suite verte.
