@@ -2113,6 +2113,28 @@ def _cands_diametre(spec, face, vues, geoms, valeur, mode, diag=None):
         vdir = vue.get("dir")
         for i in range(len(la)):
             for j in range(i + 1, len(la)):
+                # §184 Terrain : la distance entre les deux lignes ne
+                # suffit pas. En coupe, la paroi haute du Ø10 (r=5) et
+                # celle du foret M4 (r=1,65) sont distantes de 3,35 :
+                # à 0,05 près du Ø3,3 visé, cette fausse paire a créé
+                # la cote M4 entre les deux cylindres (mesurée 3,35).
+                # Une paire diamétrale : chaque génératrice à Ø/2 de
+                # l'axe, côtés opposés, et recouvrement axial quand
+                # les deux segments sont bornés (même tronçon, pas
+                # deux faces de même Ø en stations disjointes).
+                if abs(_dist_pt_axe(la[i]["point"], orig, axe) - diam / 2.0) > TOL_ENT:
+                    continue
+                if abs(_dist_pt_axe(la[j]["point"], orig, axe) - diam / 2.0) > TOL_ENT:
+                    continue
+                oi = _sub(la[i]["point"], _foot_on_axis(la[i]["point"], orig, axe))
+                oj = _sub(la[j]["point"], _foot_on_axis(la[j]["point"], orig, axe))
+                if _dot(oi, oj) >= 0:
+                    continue
+                if la[i].get("ends") and la[j].get("ends"):
+                    si = [_station(e, axe) for e in la[i]["ends"]]
+                    sj = [_station(e, axe) for e in la[j]["ends"]]
+                    if min(max(si), max(sj)) - max(min(si), min(sj)) < -TOL_ENT:
+                        continue
                 if abs(_dist_pt_axe(la[j]["point"], la[i]["point"], axe) - diam) <= TOL_ENT:
                     tiers["paire"].append({"tag": "paire", "vue": vue,
                                            "ents": [la[i]["ent"], la[j]["ent"]],

@@ -6457,3 +6457,29 @@ Correctif §183 :
   Diameter) — le M6 externe, toujours absent des faits,
   sera prouvé ou réfuté au prochain run.
 Tests E aligné, X1. Suite 4/4 verte.
+
+### §184 — Terrain : Ø12 volontaire (test de suivi) ; M4 mal placée à Ø10 : fausse paire (Ø10−Ø3,3)/2 = 3,35
+
+Retour utilisateur : le Ø12 lu au run post-§182 est une
+modification volontaire du modèle pour vérifier que les cotes
+suivent la 3D — le schéma est bien piloté par les faces lues.
+En revanche, avec le Ø10 d'origine, la cote M4 se plaçait en
+coupe entre la paroi du pré-perçage (Ø3,3) et celle du Ø10,
+et mesurait **3,35** : or (10 − 3,3)/2 = 3,35 exactement.
+Cause : le palier « paire » de `_cands_diametre` ne vérifiait
+que la distance entre les deux génératrices axiales. Entre
+la paroi haute du foret (+1,65) et la paroi haute du Ø10
+(+5), cette distance vaut 3,35 — à 0,05 près du Ø3,3 visé,
+donc candidate, puis cote acceptée par la relecture (3,35
+relue au §182, tolérance ±0,05). Avec Ø12, la fausse distance
+vaut 4,35 : hors candidates, la vraie paire du foret a pu
+passer — le test Ø12 masquait le bug.
+
+Correctif §184 : une paire diamétrale exige désormais, pour
+CHAQUE génératrice, sa distance à l'axe = Ø/2 (±0,06), les
+deux offsets de part et d'autre de l'axe (produit scalaire
+< 0), et — quand les deux segments sont bornés — un
+recouvrement axial (même tronçon, pas deux faces de même Ø
+en stations disjointes). C'est la même garde par rayon que
+celle éprouvée pour l'embouchure de chanfrein (§177).
+Tests Y1-Y3. Suite 4/4 verte.

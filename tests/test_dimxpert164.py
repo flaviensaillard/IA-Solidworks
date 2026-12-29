@@ -1367,4 +1367,58 @@ _diag_x = dx._diag_threads(_arbre_x)
 assert len(_diag_x) == 1 and "cosM6" in _diag_x[0] and "M6x1.0" in _diag_x[0], _diag_x
 print("X1 OK §183 diagnostic arbre : filetages cosmétiques listés au journal")
 
+# ---------------------------------------------------------------------------
+# Y) §184 Terrain : M4 posée ENTRE le foret Ø3,3 et le Ø10 en coupe,
+# mesurée 3,35 = (Ø10-Ø3,3)/2 à 0,05 près du Ø3,3 visé. La paire
+# diamétrale exige chaque génératrice à Ø/2 de l'axe, côtés opposés,
+# en recouvrement axial (même tronçon).
+# ---------------------------------------------------------------------------
+_e_out_h, _e_drill_h, _e_drill_b, _e_out_b = object(), object(), object(), object()
+_vuey = {"obj": FakeView("VueY"), "nom": "VueY", "dir": (0.0, 0.0, -1.0), "rang": 0}
+_gy = {"cercles": [], "sommets": [],
+       "lignes": [_ligne(_e_out_h, (-4.0, 5.0, 0.0), (1.0, 0.0, 0.0), silh=False),
+                  _ligne(_e_drill_h, (-4.0, 1.65, 0.0), (1.0, 0.0, 0.0), silh=False),
+                  _ligne(_e_drill_b, (-4.0, -1.65, 0.0), (1.0, 0.0, 0.0), silh=False),
+                  _ligne(_e_out_b, (-4.0, -5.0, 0.0), (1.0, 0.0, 0.0), silh=False)]}
+_paires_y = [c for c in dx._cands_diametre({"axis": "X"}, _FACE6, [_vuey],
+                                           {id(_vuey): _gy}, 3.3, "lineaire_radial")
+             if c["tag"] == "paire"]
+assert len(_paires_y) == 1 and _paires_y[0]["ents"] == [_e_drill_h, _e_drill_b], _paires_y
+print("Y1 OK §184 paire diamétrale : (Ø10-Ø3,3)/2=3,35 rejetée, paire du foret seule retenue")
+
+_m = FakeModel()
+_m.val_m = 0.0033
+_vue = _mkvue(_m, "Vue en coupe A-A")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e_out_h, (-4.0, 5.0, 0.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e_drill_h, (-4.0, 1.65, 0.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e_drill_b, (-4.0, -1.65, 0.0), (1.0, 0.0, 0.0), silh=False),
+                                _ligne(_e_out_b, (-4.0, -5.0, 0.0), (1.0, 0.0, 0.0), silh=False)]}}
+_j = JournalCap()
+_ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.0,
+                             "drill_diameter_mm": 3.3, "designation": "M4x0.7",
+                             "label": "M4x0.7", "interne": True, "axis": "X",
+                             "entities": ["cyl_drill"]},
+                        dict(_FACE6, diameter_mm=3.3, face_id="cyl_drill"),
+                        [_vue], _geoms, _j)
+assert _ok, _j.lignes
+assert _vue["obj"].sel == [(_e_drill_h, False), (_e_drill_b, True)], _vue["obj"].sel
+assert _vue["obj"].dims[-1].textes.get(1) == "M4x0.7" or \
+    _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
+print("Y2 OK §184 pose M4 : sélection des deux parois du foret, littéral posé")
+
+_ea, _eb, _ec = object(), object(), object()
+_gy3 = {"cercles": [], "sommets": [],
+        "lignes": [_ligne(_ea, (-5.0, 3.0, 0.0), (1.0, 0.0, 0.0),
+                          ends=((-8.0, 3.0, 0.0), (-2.0, 3.0, 0.0)), silh=False),
+                   _ligne(_eb, (-17.0, -3.0, 0.0), (1.0, 0.0, 0.0),
+                          ends=((-20.0, -3.0, 0.0), (-14.0, -3.0, 0.0)), silh=False),
+                   _ligne(_ec, (-5.0, -3.0, 0.0), (1.0, 0.0, 0.0),
+                          ends=((-8.0, -3.0, 0.0), (-2.0, -3.0, 0.0)), silh=False)]}
+_paires_y3 = [c for c in dx._cands_diametre({"axis": "X"}, _FACE6, [_vuey],
+                                            {id(_vuey): _gy3}, 6.0, "diametre")
+               if c["tag"] == "paire"]
+assert [c["ents"] for c in _paires_y3] == [[_ea, _ec]], _paires_y3
+print("Y3 OK §184 paire diamétrale : stations disjointes rejetées, même tronçon retenu")
+
 print("OK dimxpert164")
