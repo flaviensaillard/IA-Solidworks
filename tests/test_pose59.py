@@ -133,7 +133,7 @@ print("non posées:", nonposees)
 # restants = artefact du fake : Ø10 en 1pt, valeur lue sur les
 # premiers points méridiens ≠ 10 -> créées puis supprimées, 3e OK
 # (en réel SW lit le Ø de l'arête circulaire).
-assert len(a) == len(GEN) - 2, (len(a), len(GEN), nonposees)  # §112/§113 : -1 Ø M4 non créé ; §121 : -1 Ø4.4 de profil consommé par le repli chanfrein déjà posé (registre de session) ; §123/§124 : le schéma nettoie le plan EN AMONT (doublon retiré, Ø couverts par filetage non synthétisés — GEN rétrécit, plus d'écart à compenser ici)
+assert len(a) == len(GEN), (len(a), len(GEN), nonposees)  # §125 : doctrine §113 stricte restaurée — le Ø4.4 de profil se pose en vue de face (plus consommé par le repli chanfrein de coupe, §121) ; Ø M4 nu : plus créé (§112/§113, pré-vérifié) ; §123/§124 : schéma nettoie le plan en amont
 par = {}
 for d, aa in zip(GEN_AFF, a):
     par.setdefault(d['label'], []).append(aa)
@@ -141,18 +141,21 @@ for d, aa in zip(GEN_AFF, a):
 # §79/§81 : UN seul overall radial Ø15 en tournage (le Z retiré §81,
 # anti-redondance même diamètre) ; il finit posé en coupe.
 assert par['Ø15'] and any(v == "Vue en coupe A-A" for (_mt, v) in par['Ø15']), par['Ø15']
-assert par['M6x1.0 (prof. 3)'][0][1] == "Vue de mise en plan2", par  # §72 : format 3 déc. tronquées
+# §125 : vues vérifiées au JOURNAL (le zip par est décalé par le M4
+# sauté — §114 le reconnaissait déjà) : extérieur hors coupe d'abord
+# (§113 strict restauré), intérieur en coupe.
+def _posée_dans125(libelle, vue_nom):
+    return any(_l.startswith(f"[posée] {libelle} dans « {vue_nom} »") for _l in journal)
+assert _posée_dans125("M6x1.0 (prof. 3)", "Vue de mise en plan2"), journal  # §72 : format 3 déc. tronquées ; §125 extérieur hors coupe
 # §113 : aucun Ø de perçage créé pour le M4 interne — le comptage ci-dessus
 # le prouve (-1) ; le label M4 du zip absorbe l'artefact chanfrein
 # (créé puis supprimé, comme les Ø10). Preuve directe : l'appel complet
 # part en note (le fake n'a pas InsertNote -> repli journalisé).
 assert any('M4x0.7, prof. 8' in _l for _l in journal), journal
 # §112 : pas de 2e création M4 — longueur §61 remplacée par l'appel en note quand le texte Ø est impossible.
-assert par['Ø4.4 × 45°'][0][1] == "Vue en coupe A-A", par  # §114 : pas de vue axiale au fake -> chanfrein Ø en coupe d'abord
-assert par['R1'][0][1] == "Vue en coupe A-A", par  # §63 : coupes d'abord (arc réel)
-# §114 : Ø10 posé en coupe d'abord (sans vue axiale) — le zip est décalé
-# par le M4 sauté, le label Ø10 n'apparaît plus dans `par` (comptage ci-dessus fait foi).
-assert par['Tronçon intérieur Ø3.3 L5'][0][1] == "Vue en coupe A-A", par
+assert _posée_dans125("Ø4.4 × 45°", "Vue de mise en plan2"), journal  # §125 : chanfrein extérieur hors coupe d'abord (§113 strict)
+assert _posée_dans125("R1", "Vue de mise en plan2"), journal  # §125 : congé extérieur hors coupe d'abord (§113 strict)
+assert _posée_dans125("Tronçon intérieur Ø3.3 L5", "Vue en coupe A-A"), journal  # §113 : intérieur en coupe uniquement
 print("vues §59/§61 OK ; textes:", m.textes)
 # §83 paramétrie : M4 interne (valeur 3,3 != nominal 4) n'impose PLUS
 # de texte littéral « M4x0.7 » par SetText(0) — la valeur <DIM> reste

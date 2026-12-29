@@ -5154,3 +5154,13 @@ intact.
 **Reste connu (§125 candidat)** : RD6/RD8 partagent les mêmes empreintes (deux tronçons de 5 mm en coupe — Ø15 extérieur et Ø6 intérieur, mêmes stations 0..5) : collision de sélection §85B malgré les points rentrés. Traitement prévu : vérification d'entité sélectionnée en pose (identité des arêtes choisies vs attendues de la feature) avant création.
 
 **Vérification.** 44/44 suites vertes : `test_schema123` étendu (Ø6 extérieur couvert par M6 et Ø3,3 intérieur couvert par M4 → aucune synthèse), `test_pose124` nouveau (suppression chanfrein par annotation + garde notes par lecture de source), `test_pose59` réaligné (GEN rétréci par le nettoyage amont du schéma).
+
+## §125 — Restauration stricte de la doctrine §113 (coupe = intérieur seulement)
+
+**Demande utilisateur (run journal-13 en cours)** : il avait demandé que les cotes de la vue de coupe soient réservées aux taraudages, perçages, passages de vis, profondeurs de poche, etc. (éléments intérieurs), mais Alice met les cotes de forme extérieure sur la coupe. Pourquoi ?
+
+**Cause** : au §114, j'avais ajouté une exception « coupe_defaut » — sans vue axiale (regardant le long de l'axe), les Ø/R/chanfrein extérieurs partaient en coupe d'abord (les silhouettes de la vue de profil extérieure se lisaient faux au terrain de l'époque : Ø8,80 pour Ø4,4). La pièce test 2 n'a que des vues de profil (pas de vue axiale) → l'exception s'appliquait partout et contredisait la règle §113 du demandeur. C'était une déviation de jugement de ma part, la sélection par entité §85B rendant aujourd'hui la vue de profil extérieure fiable (journal-13 : tronçons posés en face avec succès).
+
+**Correctif §125** : `coupe_defaut=False` aux trois sites §114 (Ø de profil, Ø de filetage, chanfrein) + tri du repli rayon (congé extérieur) — la doctrine `_doctrine_vues` s'applique partout dans sa forme §113 d'origine : intérieur → coupe uniquement ; extérieur → vue non coupée d'abord, coupe **en dernier recours** (si la vue extérieure refuse la pose, la coupe est tentée ensuite — la règle est un ordre de préférence, pas une interdiction ; si la coupe est la seule vue, tout y va). Le paramétrage `coupe_defaut` subsiste dans la fonction mais n'est plus activé.
+
+**Vérification.** 44/44 suites vertes : `test_pose59` aligné au journal réel §125 (M6 et chanfrein Ø4,4×45° et R1 en vue de face ; tronçon intérieur Ø3,3 en coupe uniquement ; comptage GEN complet — le Ø4,4 de profil est consommé en face par le repli chanfrein du registre §89 vu « Vue de mise en plan2 »). Dossier consigné intact.

@@ -3700,7 +3700,7 @@ def _cibles_suppression92(plan, existantes, natif_seul=False, coupe_noms=None, h
                     and not _valeur_dans(_v, _rayons100):
                 _cibles.append(_j)
             elif natif_seul and hors_coupe and face_axiale and _e[2] in (coupe_noms or set()) \
-                    and _valeur_dans(_v, _ext_r113):  # §114 : idem Ø (vue axiale requise)
+                    and _valeur_dans(_v, _ext_r113):  # §125 : idem Ø (§113 strict) (vue axiale requise)
                 _cibles.append(_j)  # §113 : rayon extérieur en coupe -> reposé hors coupe
             continue
         if _e[0] == "diam":  # §109 : doublon de Ø entre vues
@@ -4653,7 +4653,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                     f"{face.get('source_feature_type') or ''} {face.get('source_feature_name') or ''}",
                     re.IGNORECASE))
                 _vues_prof = _doctrine_vues(_vues_prof, _interne_d113,
-                                            coupe_defaut=not _vues_face(face.get("axis")))  # §114 : Ø en coupe d'abord sans vue axiale
+                                            coupe_defaut=False)  # §125 : §113 strict — Ø extérieur hors coupe d'abord (retour demande utilisateur)
                 vue = choisit_vue(vues, face.get("axis"), "face")
                 if _interne_d113 and any(_est_coupe(_v) for _v in _vues_prof):
                     vue = None  # §113 : pas de tentative en face pour un alésage intérieur
@@ -4773,7 +4773,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 if cote.get("section_only"):
                     _vues_prof = [v for v in _vues_prof if _est_coupe(v)]
                 _vues_prof = _doctrine_vues(_vues_prof, bool(cote.get("interne")),
-                                            coupe_defaut=not _vues_face(face.get("axis")))  # §113/§114 : Ø de filetage — hors coupe si vue axiale, sinon coupe d'abord
+                                            coupe_defaut=False)  # §125 : §113 strict — Ø de filetage extérieur hors coupe d'abord
                 _court_p = desig
                 for _pref61 in ("Trou taraudé ", "Filetage ", "Taraudage "):
                     if _court_p.startswith(_pref61):
@@ -4901,7 +4901,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # §113 : chanfrein extérieur — vue non coupée d'abord
                 # (doctrine), coupe seulement si le natif y refuse partout.
                 _vues_ch113 = _doctrine_vues(_vues_contenant(face.get("axis")), False,
-                                             coupe_defaut=not _vues_face(face.get("axis")))  # §114 : idem Ø
+                                             coupe_defaut=False)  # §125 : §113 strict — idem Ø
                 if not _vues_ch113 and vue is not None:
                     _vues_ch113 = [vue]
                 if not _vues_ch113:
@@ -5032,8 +5032,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                         if sum((_ctr_r[k] - float(_o_r[k])) * _a_r[k] for k in range(3)) < 0:
                             _sens_r = tuple(-x for x in _a_r)
                         _vues_r = _vues_contenant(face.get("axis"))
-                        _vues_r.sort(key=lambda v: (0 if _est_coupe(v) else 1) if not _vues_face(face.get("axis"))
-                                       else (1 if _est_coupe(v) else 0))  # §113/§114 : hors coupe d'abord si vue axiale, sinon coupe (arc de section lisible)
+                        _vues_r.sort(key=lambda v: (1 if _est_coupe(v) else 0))  # §125 : §113 strict — congé extérieur hors coupe d'abord, coupe en recours
                         if not _vues_r and vue is not None:
                             _vues_r = [vue]
                         for _i_rv, _vue_rv in enumerate(_vues_r):
