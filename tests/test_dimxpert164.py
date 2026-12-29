@@ -136,16 +136,25 @@ class FakeAnn:
         self.dim = dim
         self.model = None
 
-    def Select2(self, sm, mark):
-        if self.model is not None:
+    def Select2(self, *a):
+        if self.model is not None and getattr(self.model, "ann_ok", True):
             self.model.selected_dim = self.dim
             self.model.nb = 1
-        return True
+            return True
+        return False
+
+    def Select3(self, append=False, data=None):
+        if self.model is not None and getattr(self.model, "ann_ok", True):
+            self.model.selected_dim = self.dim
+            self.model.nb = 1
+            return True
+        return False
 
 
 class FakeDim:
     def __init__(self, val_m, textes=None, name="D1"):
         self._v = val_m
+        self.ann_ok = True
         self.textes = dict(textes or {})
         self._name = name
         self.model = None
@@ -165,6 +174,8 @@ class FakeDim:
     def GetAnnotation(self):
         a = FakeAnn(self)
         a.model = self.model
+        if self.model is not None:
+            a.model.ann_ok = self.ann_ok
         return a
 
 
@@ -180,9 +191,19 @@ class FakeExt:
     def __init__(self, model):
         self.model = model
         self.specific_calls = []
+        self.sel_dim_ok = True
 
     def SelectByID2(self, *a):
-        return True
+        if not self.sel_dim_ok:
+            return False
+        nom = a[0] if a else ""
+        for v in self.model.views.values():
+            for d in v.dims:
+                if d.GetNameForSelection() == nom:
+                    self.model.selected_dim = d
+                    self.model.nb = 1
+                    return True
+        return False
 
     def DeleteSelection2(self, opt):
         m = self.model
@@ -247,11 +268,12 @@ class FakeModel:
         self.val_m = 0.0
         self.specific_dim = None
         self.selected_dim = None
+        self.ann_ok = True
         self.specific_calls = []
         self.SelectionManager = _SM(self)
         self.Extension = FakeExt(self)
 
-    def ClearSelection2(self):
+    def ClearSelection2(self, *a):
         self.nb = 0
         self.selected_dim = None
 
@@ -266,6 +288,7 @@ class FakeModel:
         self.created.append(nom)
         d = FakeDim(self.val_m, name=f"D{len(self.created)}")
         d.model = self
+        d.ann_ok = getattr(self, "ann_ok", True)
         if self.current is not None:
             self.current.dims.append(d)
         return d
@@ -325,7 +348,8 @@ _spec = {"kind": "diameter_profil", "value_mm": 6.0, "axis": "X", "label": "Ø6"
 _j = JournalCap()
 _ok, _vo = dx.pose_spec(_m, _spec, _FACE6, [_vue], _geoms, _j)
 assert _ok and _vo is _vue, _j.lignes
-assert _m.created == ["AddDiameterDimension2"], _m.created
+assert len(_m.created) == 1 and _m.created[0] in ("AddHorizontalDimension2",
+                                                  "AddVerticalDimension2"), _m.created
 assert _vue["obj"].sel == [(_e1, False), (_e2, True)], _vue["obj"].sel
 assert _vue["obj"].dims[-1].textes.get(1) == "Ø", _vue["obj"].dims[-1].textes
 print("B OK diamètre : SelectEntity x2 -> AddDiameter, Ø relu :", _j.lignes[-1][:80])
@@ -861,5 +885,118 @@ assert _g_rec["_brut"]["aretes"] == 1, _g_rec["_brut"]
 assert any("GetVisibleComponents" in d and "exception" in d for d in _g_rec["_diag"]), _g_rec["_diag"]
 assert any("ActivateView" in d for d in _g_rec["_diag"]), _g_rec["_diag"]
 print("O OK §171 récolte : activation + repli comp=None + diagnostics")
+
+# ---------------------------------------------------------------------------
+# P) §175 Terrain : récolte OK mais Ø faux NON supprimable (ancien
+# delete_dim Select2(sm,0)) + paire en AddDiameterDimension2.
+# ---------------------------------------------------------------------------
+
+# P1) Paliers : cercle face-on > paire > profil > silh1 ; modes corrects.
+_vuep = {"obj": FakeView("VueP"), "nom": "VueP", "dir": (0.0, 0.0, -1.0), "rang": 0}
+_gp = {"cercles": [
+           {"ent": object(), "centre": (0.0, 0.0, 0.0), "axe": (0.0, 0.0, 1.0),
+            "rayon": 3.0, "silh": False},
+           {"ent": object(), "centre": (-4.0, 0.0, 0.0), "axe": (1.0, 0.0, 0.0),
+            "rayon": 3.0, "silh": False}],
+       "sommets": [],
+       "lignes": [_ligne(object(), (-4.0, 0.0, -3.0), (1.0, 0.0, 0.0)),
+                  _ligne(object(), (-4.0, 0.0, 3.0), (1.0, 0.0, 0.0))]}
+_cands = list(dx._cands_diametre({"axis": "X"}, _FACE6, [_vuep], {id(_vuep): _gp},
+                                 6.0, "diametre"))
+_tags = [c["tag"] for c in _cands]
+assert _tags[0] == "cercle" and _cands[0]["mode"] == "diametre", _tags
+assert "paire" in _tags and _tags.index("paire") < _tags.index("profil"), _tags
+assert _tags.index("profil") < _tags.index("silh1"), _tags
+_prof = _cands[_tags.index("profil")]
+assert _prof["mode"] == "lineaire_radial", _prof
+assert abs(math.dist(_prof["reps"][0], _prof["reps"][1]) - 6.0) <= 1e-9, _prof["reps"]
+_paire = _cands[_tags.index("paire")]
+assert _paire["mode"] == "lineaire_radial", _paire
+print("P1 OK paliers diamètre : cercle>paire>profil>silh1, modes et reps du profil")
+
+# P2) delete_dim : Select3 muet -> repli SelectByID2 par nom, re-scan fait foi.
+_m = FakeModel()
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_dim = FakeDim(0.0072, name="D9")
+_dim.model = _m
+_dim.ann_ok = False
+_vue["obj"].dims.append(_dim)
+_ok_del, _det_del = dx.delete_dim(_m, _vue, _dim)
+assert _ok_del and _vue["obj"].dims == [], (_det_del, _vue["obj"].dims)
+assert "Select3" in _det_del and "SelectByID2 DIMENSION 'D9'" in _det_del, _det_del
+print("P2 OK delete_dim : repli SelectByID2 après Select3 muet, suppression revérifiée")
+
+# P3) delete_dim : toutes voies muettes -> False diagnostiqué, rien n'est caché.
+_m = FakeModel()
+_m.Extension.sel_dim_ok = False
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_dim = FakeDim(0.0072, name="D9")
+_dim.model = _m
+_dim.ann_ok = False
+_vue["obj"].dims.append(_dim)
+_ok_del, _det_del = dx.delete_dim(_m, _vue, _dim)
+assert not _ok_del and _vue["obj"].dims == [_dim], (_det_del, _vue["obj"].dims)
+assert "re-scan" in _det_del, _det_del
+print("P3 OK delete_dim : échec total diagnostiqué (voies + re-scan)")
+
+# P4) PoseAbort : valeur fausse + suppression impossible -> exception,
+# détail (valeur relue, voies) au journal, plus de retour silencieux.
+_m = FakeModel()
+_m.val_m = 0.0072
+_m.ann_ok = False
+_m.Extension.sel_dim_ok = False
+_vue = _mkvue(_m, "Vue de mise en plan2")
+_geoms = {id(_vue): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                     "lignes": [_ligne(_e1, (-4.0, 0.0, -3.0), (1.0, 0.0, 0.0)),
+                                _ligne(_e2, (-4.0, 0.0, 3.0), (1.0, 0.0, 0.0))]}}
+_j = JournalCap()
+_abort = False
+try:
+    dx.pose_spec(_m, {"kind": "diameter_profil", "value_mm": 6.0, "axis": "X",
+                      "label": "Ø6", "entities": ["cyl_0001"]}, _FACE6, [_vue], _geoms, _j)
+except dx.PoseAbort:
+    _abort = True
+assert _abort, _j.lignes
+assert any("NON supprimable" in l and "supprimée=False" in l for l in _j.lignes), _j.lignes
+assert _vue["obj"].dims, "la fausse cote reste visible : le run doit s'arrêter sans sauver"
+print("P4 OK PoseAbort : fausse cote non supprimable -> arrêt global diagnostiqué")
+
+# P5) Silhouette sans courbe : extrémités GetStartPoint/GetEndPoint (IMathPoint).
+class _SilhEnt:
+    def GetCurve(self):
+        return None
+
+    def GetCurve2(self):
+        return None
+
+    def GetStartPoint(self):
+        return types.SimpleNamespace(X=-0.004, Y=0.0, Z=0.003)
+
+    def GetEndPoint(self):
+        return types.SimpleNamespace(X=0.0, Y=0.0, Z=0.003)
+
+
+class _VueSilh:
+    def GetName2(self):
+        return "VueSilh"
+
+    def GetVisibleComponents(self):
+        raise RuntimeError("composants illisibles simulé")
+
+    def GetVisibleEntities2(self, comp, typ):
+        if typ == 4:
+            return [_SilhEnt()]
+        return []
+
+    def GetVisibleEntities(self, comp, typ):
+        return []
+
+
+_g_silh = dx.harvest({"obj": _VueSilh(), "nom": "VueSilh"}, _ModeleRecolte())
+assert len(_g_silh["lignes"]) == 1 and _g_silh["lignes"][0]["silh"] is True, _g_silh
+assert _g_silh["lignes"][0]["ends"] is not None, _g_silh["lignes"]
+assert abs(_g_silh["lignes"][0]["point"][0] + 4.0) <= 1e-9, _g_silh["lignes"][0]["point"]
+assert _g_silh["_silh_sans"] == 0, _g_silh
+print("P5 OK silhouette : génératrice relue via GetStartPoint/GetEndPoint")
 
 print("OK dimxpert164")

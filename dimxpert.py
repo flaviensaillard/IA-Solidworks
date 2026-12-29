@@ -1348,6 +1348,19 @@ def _vertex_point(v):
     return tuple(pts[k] * 1000.0 for k in range(3))
 
 
+def _mathpoint_mm(pt):
+    """IMathPoint (ArrayData ou X/Y/Z, en mètres) -> tuple mm, ou None."""
+    if pt is None:
+        return None
+    pts = _floats(_val(pt, "ArrayData"), 3)
+    if pts is None:
+        xyz = [_nombre(_val(pt, k)) for k in ("X", "Y", "Z")]
+        if any(v is None for v in xyz):
+            return None
+        pts = xyz
+    return tuple(pts[k] * 1000.0 for k in range(3))
+
+
 # Aide officielle 2024 (swViewEntityType_e) : Edge=1, Vertex=2,
 # Face=3, SilhouetteEdge=4.
 _TYPES_VUE = (("aretes", 1), ("sommets", 2), ("silhouettes", 4))
@@ -1498,8 +1511,10 @@ def harvest(vue, model=None):
             return None
         return _cast_typed(c, "ICurve") or c
 
-    def ligne_de(ent, silh):
+    def ligne_de(ent, silh, ent_silh=None):
         cur = courbe_de(ent)
+        if cur is None and ent_silh is not None:
+            cur = courbe_de(ent_silh)
         if cur is not None and _val(cur, "IsLine"):
             prm = _floats(_val(cur, "LineParams"), 6)
             if prm is not None:
@@ -1508,9 +1523,23 @@ def harvest(vue, model=None):
                 ends = None
                 p1 = _vertex_point(_call(ent, "GetStartVertex"))
                 p2 = _vertex_point(_call(ent, "GetEndVertex"))
+                if p1 is None and ent_silh is not None:
+                    p1 = _mathpoint_mm(_call(ent_silh, "GetStartPoint"))
+                    p2 = _mathpoint_mm(_call(ent_silh, "GetEndPoint"))
                 if p1 is not None and p2 is not None:
                     ends = (p1, p2)
                 return {"ent": ent, "point": point, "dir": direc, "ends": ends, "silh": silh}
+        if ent_silh is not None:
+            # ISilhouetteEdge (aide officielle) : GetStartPoint/GetEndPoint
+            # donnent les extrémités ; la génératrice d'un cylindre est
+            # droite, donc la corde = la génératrice.
+            p1 = _mathpoint_mm(_call(ent_silh, "GetStartPoint"))
+            p2 = _mathpoint_mm(_call(ent_silh, "GetEndPoint"))
+            if p1 is not None and p2 is not None:
+                direc = _unit(tuple(p2[k] - p1[k] for k in range(3)))
+                if direc is not None:
+                    return {"ent": ent, "point": p1, "dir": direc,
+                            "ends": (p1, p2), "silh": silh}
         return None
 
     for ent_brute in par_type.get("aretes", []):
@@ -1534,7 +1563,8 @@ def harvest(vue, model=None):
     for ent_brute in par_type.get("silhouettes", []):
         ent = _cast_typed(ent_brute, "IEdge") or ent_brute
         refs.append(ent)
-        rec = ligne_de(ent, True)
+        ent_silh = _cast_typed(ent_brute, "ISilhouetteEdge") or ent_brute
+        rec = ligne_de(ent, True, ent_silh)
         if rec:
             lignes.append(rec)
             continue
@@ -1565,6 +1595,12 @@ class PoseStop(Exception):
     pass
 
 
+class PoseAbort(Exception):
+    """Cote fausse NON supprimable : arrêt global du run, le plan
+    n'est pas enregistré par ce run (une fausse cote ne doit jamais
+    être sauvegardée en silence)."""
+
+
 def _callout_null():
     try:
         import pythoncom
@@ -1575,15 +1611,17 @@ def _callout_null():
 
 
 def _clear_sel(model):
-    _call(model, "ClearSelection2")
+    _call(model, "ClearSelection2", True)
 
 
 def _select_ent(vue, ent, append):
     if bool(_call(vue["obj"], "SelectEntity", ent, bool(append))):
         return True
+    if bool(_call(ent, "Select2", bool(append), None)):
+        return True
     if bool(_call(ent, "Select2", bool(append), 0)):
         return True
-    return bool(_call(ent, "Select4", bool(append), 0, None))
+    return bool(_call(ent, "Select4", bool(append), None))
 
 
 def _dim_value(res):
@@ -1622,25 +1660,64 @@ def _view_dim_names(vue):
 
 
 def delete_dim(model, vue, res):
-    """Supprime et REVÉRIFIE par re-scan des cotes de la vue."""
+    """Supprime et REVÉRIFIE par re-scan des cotes de la vue.
+
+    Voies officielles (aide 2012-2024, forum SOLIDWORKS) :
+    IAnnotation::Select3(Append, SelectData) — Select2 est obsolète ;
+    sélection par nom via SelectByID2(..., "DIMENSION", ...) ;
+    suppression par IModelDocExtension::DeleteSelection2(0).
+    Le retour de DeleteSelection2 est non probant à lui seul :
+    seul le re-scan des noms de cotes de la vue fait foi.
+    Retourne (ok, détail des voies tentées)."""
+    diag = []
     nom = _dim_name(res)
     ext = _val(model, "Extension")
-    _clear_sel(model)
-    choisi = False
-    ann = _call(res, "GetAnnotation") if res is not None else None
     sm = _val(model, "SelectionManager")
-    if ann is not None and sm is not None:
-        choisi = bool(_call(ann, "Select2", sm, 0))
-    if not choisi and nom and ext is not None:
-        choisi = bool(_call(ext, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
-                            False, 0, _callout_null(), 0))
-    if choisi and ext is not None:
-        _call(ext, "DeleteSelection2", 1)
+    avant = _view_dim_names(vue)
+    _call(model, "ActivateView", vue.get("nom"))
     _clear_sel(model)
-    if not nom:
-        return False
-    return nom not in _view_dim_names(vue)
-
+    seldata = _call(sm, "CreateSelectData")
+    if seldata is not None:
+        try:
+            seldata.View = vue.get("obj")
+        except Exception:
+            pass
+    ann = _call(res, "GetAnnotation") if res is not None else None
+    choisi = False
+    if ann is not None:
+        r = _call(ann, "Select3", False, seldata)
+        diag.append(f"annotation Select3(data) -> {r!r}")
+        if bool(r):
+            choisi = True
+        elif seldata is not None:
+            r = _call(ann, "Select3", False, None)
+            diag.append(f"annotation Select3(None) -> {r!r}")
+            choisi = bool(r)
+    if not choisi and nom and ext is not None:
+        r = _call(ext, "SelectByID2", nom, "DIMENSION", 0.0, 0.0, 0.0,
+                  False, 0, _callout_null(), 0)
+        diag.append(f"SelectByID2 DIMENSION {nom!r} -> {r!r}")
+        choisi = bool(r)
+    if not choisi and ann is not None:
+        r = _call(ann, "Select2", False, seldata)
+        diag.append(f"annotation Select2(data) -> {r!r}")
+        choisi = bool(r)
+    if not choisi and ann is not None:
+        r = _call(ann, "Select2", seldata, 0)
+        diag.append(f"annotation Select2(data,0) -> {r!r}")
+        choisi = bool(r)
+    if choisi and ext is not None:
+        r = _call(ext, "DeleteSelection2", 0)
+        diag.append(f"DeleteSelection2(0) -> {r!r}")
+    _clear_sel(model)
+    apres = _view_dim_names(vue)
+    if nom:
+        ok = nom not in apres
+    else:
+        ok = len(apres) < len(avant)
+    diag.append(f"re-scan : {len(avant)} cote(s) avant -> {len(apres)} après ; "
+                f"nom {nom!r} présent={nom in apres if nom else '?'}")
+    return (bool(ok), "; ".join(diag))
 
 def _linear_fn(model, vue, reps):
     p0 = sheet_point_m(vue, reps[0]) if reps else None
@@ -1661,7 +1738,7 @@ def create_dim(model, vue, ents, reps, mode):
     pt = sheet_point_m(vue, reps[0]) if reps else None
     if pt is None:
         return (False, "projection absente pour le point de pose", None, None)
-    if mode == "diametre":
+    if mode == "diametre" and len(ents) == 1:
         fn = "AddDiameterDimension2"
     elif mode == "rayon":
         fn = "AddRadialDimension2"
@@ -1794,10 +1871,20 @@ def _lignes_axiales(g, axe):
 
 
 def _cands_diametre(spec, face, vues, geoms, valeur, mode):
+    """Paliers de fiabilité décroissante, toutes vues confondues :
+    1. cercle face-on -> vraie cote diamètre (AddDiameterDimension2) ;
+    2. paire de génératrices axiales -> cotation linéaire + préfixe Ø
+       (pratique DimXpert en vue profil) ;
+    3. cercle vu de profil (segment de longueur = diamètre) -> linéaire ;
+    4. génératrice seule à r = Ø/2 (dernier recours, valeur revérifiée).
+    Terrain §174 : le palier profil en AddDiameterDimension2 rendait
+    une valeur fausse non supprimable par l'ancien delete_dim."""
     axe = _axis_of(spec, face)
     orig = _origin_of(face)
     diam = float(valeur)
     interne = bool(spec.get("interne"))
+    mode_profil = "lineaire_radial" if mode == "diametre" else mode
+    tiers = {"cercle": [], "paire": [], "profil": [], "silh1": []}
     for vue in _view_order(vues, interne, axe, faceon=True):
         g = geoms.get(id(vue))
         if not g:
@@ -1807,29 +1894,48 @@ def _cands_diametre(spec, face, vues, geoms, valeur, mode):
         for i in range(len(la)):
             for j in range(i + 1, len(la)):
                 if abs(_dist_pt_axe(la[j]["point"], la[i]["point"], axe) - diam) <= TOL_ENT:
-                    yield {"tag": "paire", "vue": vue,
-                           "ents": [la[i]["ent"], la[j]["ent"]],
-                           "silh": [bool(la[i].get("silh")), bool(la[j].get("silh"))],
-                           "reps": [_foot_on_axis(la[i]["point"], orig, axe),
-                                    _foot_on_axis(la[j]["point"], orig, axe)],
-                           "mode": mode}
+                    tiers["paire"].append({"tag": "paire", "vue": vue,
+                                           "ents": [la[i]["ent"], la[j]["ent"]],
+                                           "silh": [bool(la[i].get("silh")), bool(la[j].get("silh"))],
+                                           "reps": [_foot_on_axis(la[i]["point"], orig, axe),
+                                                    _foot_on_axis(la[j]["point"], orig, axe)],
+                                           "mode": mode_profil})
         if vdir is not None:
             for C in g["cercles"]:
                 if C.get("axe") is None:
                     continue
                 if abs(_dot(C["axe"], vdir)) > 0.99 and abs(2.0 * C["rayon"] - diam) <= TOL_ENT:
-                    yield {"tag": "cercle", "vue": vue, "ents": [C["ent"]],
-                           "silh": [bool(C.get("silh"))], "reps": [C["centre"]], "mode": mode}
+                    tiers["cercle"].append({"tag": "cercle", "vue": vue, "ents": [C["ent"]],
+                                            "silh": [bool(C.get("silh"))], "reps": [C["centre"]],
+                                            "mode": mode})
+        for C in g["cercles"]:
+            if C.get("axe") is None or abs(2.0 * C["rayon"] - diam) > TOL_ENT:
+                continue
+            if vdir is not None and abs(_dot(C["axe"], vdir)) > 0.99:
+                continue
+            reps = [C["centre"]]
+            if vdir is not None:
+                # Segment vu de profil : extrémités centre ± r * d, où d est
+                # perpendiculaire à l'axe du cercle et à la direction de vue.
+                d = _unit((axe[1] * vdir[2] - axe[2] * vdir[1],
+                           axe[2] * vdir[0] - axe[0] * vdir[2],
+                           axe[0] * vdir[1] - axe[1] * vdir[0]))
+                if d is not None:
+                    r = C["rayon"]
+                    reps = [tuple(C["centre"][k] - r * d[k] for k in range(3)),
+                            tuple(C["centre"][k] + r * d[k] for k in range(3))]
+            tiers["profil"].append({"tag": "profil", "vue": vue, "ents": [C["ent"]],
+                                    "silh": [bool(C.get("silh"))], "reps": reps,
+                                    "mode": mode_profil})
         for L in la:
             if abs(_dist_pt_axe(L["point"], orig, axe) - diam / 2.0) <= TOL_ENT:
-                yield {"tag": "silh1", "vue": vue, "ents": [L["ent"]],
-                       "silh": [bool(L.get("silh"))],
-                       "reps": [_foot_on_axis(L["point"], orig, axe)], "mode": mode}
-        for C in g["cercles"]:
-            if abs(2.0 * C["rayon"] - diam) <= TOL_ENT and (vdir is None or abs(_dot(C["axe"], vdir)) <= 0.99):
-                yield {"tag": "profil", "vue": vue, "ents": [C["ent"]],
-                       "silh": [bool(C.get("silh"))], "reps": [C["centre"]], "mode": mode}
-
+                tiers["silh1"].append({"tag": "silh1", "vue": vue, "ents": [L["ent"]],
+                                       "silh": [bool(L.get("silh"))],
+                                       "reps": [_foot_on_axis(L["point"], orig, axe)],
+                                       "mode": mode_profil})
+    for tag in ("cercle", "paire", "profil", "silh1"):
+        for cand in tiers[tag]:
+            yield cand
 
 def _cands_rayon(vues, geoms, valeur, interne=False):
     for vue in _view_order(vues, interne):
@@ -2056,13 +2162,13 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             journal.append(f"[dimxpert maison] chanfrein natif posé dans « {vue.get('nom')} » "
                            f"({val:.2f} mm relue fraction, jambe+angle relus dans le texte)")
             return (True, vue, refus)
-        sup = delete_dim(model, vue, res)
+        sup, det_sup = delete_dim(model, vue, res)
         refus.append(f"{vue.get('nom')}[natif]: valeur relue {val}, textes {nums} "
-                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup}")
+                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:160]}")
         if not sup:
             journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
-                           "NON supprimable, revérifiée au re-scan — arrêt de la fonction.")
-            raise PoseStop
+                           f"NON supprimable — {refus[-1]} — arrêt global.")
+            raise PoseAbort
     return (False, None, refus)
 
 
@@ -2119,23 +2225,25 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             refus.append(f"{vue.get('nom')}[{cand['tag']}]: {det}")
             continue
         if val is None or abs(val - attendu) > TOL_LEC + 1e-9:
-            sup = delete_dim(model, vue, res)
+            sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
-            refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: valeur relue {val} != {attendu} ; supprimée={sup}")
+            refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: valeur relue {val} != {attendu} ; "
+                         f"supprimée={sup} ; {det_sup[:160]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote fausse NON supprimable en "
-                               f"« {vue.get('nom')} » — suppression revérifiée échouée, arrêt.")
-                return (False, None)
+                               f"« {vue.get('nom')} » — {refus[-1]} — arrêt global.")
+                raise PoseAbort
             continue
         ok_t, det_t = apply_text(res, spec, cand)
         if not ok_t:
-            sup = delete_dim(model, vue, res)
+            sup, det_sup = delete_dim(model, vue, res)
             _clear_sel(model)
-            refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: {det_t} ; supprimée={sup}")
+            refus.append(f"{vue.get('nom')}[{cand['tag']} via {det}]: {det_t} ; "
+                         f"supprimée={sup} ; {det_sup[:160]}")
             if not sup:
                 journal.append(f"[dimxpert maison] arrêt {label} : cote au texte refusé NON supprimable "
-                               f"en « {vue.get('nom')} » — arrêt.")
-                return (False, None)
+                               f"en « {vue.get('nom')} » — {refus[-1]} — arrêt global.")
+                raise PoseAbort
             continue
         vue["rang"] = int(vue.get("rang") or 0) + 1
         _clear_sel(model)
@@ -2217,12 +2325,14 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                         continue
                     val = _dim_value(res)
                     if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
-                        sup = delete_dim(model, vue, res)
+                        sup, det_sup = delete_dim(model, vue, res)
                         _clear_sel(model)
-                        refus.append(f"{vue.get('nom')}[cosmétique via {fn}]: valeur relue {val} != {valeur} ; supprimée={sup}")
+                        refus.append(f"{vue.get('nom')}[cosmétique via {fn}]: valeur relue {val} != {valeur} ; "
+                                     f"supprimée={sup} ; {det_sup[:160]}")
                         if not sup:
-                            journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — arrêt.")
-                            return (False, None)
+                            journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                           f"{refus[-1]} — arrêt global.")
+                            raise PoseAbort
                         continue
                     _clear_sel(model)
                     journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
@@ -2372,6 +2482,12 @@ def main(argv=None):
                 ok, vue_ok = pose_thread_length(doc_plan, spec, face, vues, geoms, journal, vue_pref=vp)
             else:
                 ok, vue_ok = pose_spec(doc_plan, spec, face, vues, geoms, journal)
+        except PoseAbort:
+            journal.append("[dimxpert maison] arrêt global : une fausse cote n'a pas pu être "
+                           "supprimée et reste sur le plan — plan NON enregistré par ce run "
+                           "(hors sauvegardes périodiques déjà effectuées entre-temps) ; "
+                           "supprimez la cote restante à la main avant de relancer.")
+            return 1
         except PoseStop:
             ok, vue_ok = (False, None)
         if ok and vue_ok is not None:

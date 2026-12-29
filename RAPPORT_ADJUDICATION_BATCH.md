@@ -6214,3 +6214,37 @@ Correctif §174 :
 - En amont, `main` active le document plan (`ActivateDoc3`
   journalisé) avant la récolte.
 Suite 4/4 verte.
+
+### §175 — Terrain : récolte résolue, 6/13 posées ; Ø faux non supprimable — delete officiel + paliers diamètre + PoseAbort
+
+Journal de relance post-§174 : `GetVisibleComponentCount -> 1`,
+`GetVisibleComponents -> tuple[1]`, entités récoltées sur les deux
+vues ; posées : 20, 5, 5, 2, 8 (Vue de mise en plan2) et R1
+(coupe) — 6/13. Chaque Ø (`diameter_profil`) échouait au premier
+candidat (« profil » en `AddDiameterDimension2` sur un cercle vu
+de profil) puis la suppression de la fausse cote échouait aussi :
+l'ancien `delete_dim` appelait `IAnnotation::Select2(sm, 0)`
+(obsolète) et `DeleteSelection2(1)`. Les fausses cotes ont été
+enregistrées malgré l'arrêt par fonction.
+
+Correctif §175 (sources : aide officielle IAnnotation/ISilhouetteEdge,
+forum SOLIDWORKS, exemples publics) :
+- `delete_dim` réécrit : `Select3(Append, SelectData)` puis repli
+  `SelectByID2(nom, "DIMENSION", …)`, `DeleteSelection2(0)`,
+  re-scan des cotes comme preuve, détail des voies retourné et
+  journalisé aux arrêts (valeur relue enfin visible).
+- Fausse cote non supprimable -> `PoseAbort` : arrêt global,
+  plan NON enregistré par ce run au lieu de sauvegarder le faux.
+- Diamètres réordonnés par paliers de fiabilité : cercle face-on
+  (`AddDiameterDimension2`) > paire de génératrices (linéaire +
+  préfixe Ø, pratique DimXpert en profil) > cercle de profil
+  (linéaire sur le segment = diamètre, reps = extrémités) >
+  génératrice seule. `AddDiameterDimension2` réservé à l'entité
+  circulaire unique.
+- Silhouettes relues via `ISilhouetteEdge::GetStartPoint/GetEndPoint`
+  (IMathPoint) : les 12 génératrices de la vue principale cessent
+  d'être « sans courbe » et alimentent le palier paire.
+- `_select_ent` aligné sur les signatures officielles
+  `Select2/Select4(Append, SelectData|None)`.
+Tests P1-P5 (paliers, delete multi-voies, PoseAbort, silhouette),
+B/D adaptés en comportement. Suite 4/4 verte.
