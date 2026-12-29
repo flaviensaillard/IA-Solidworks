@@ -5790,3 +5790,14 @@ document actif), méthodes marquées `_FlagAsMethod`, sorties byref en
 fonctionne), tentatives d'ouverture détaillées au journal. Même
 correction pour les byref de Save3/SaveAs. Tests G/H ajoutés ; suite
 4/4 verte.
+
+### §157 — Terrain V156 : byref `CArgObject` — mauvais VARIANT
+
+Le journal V156 montre les deux refus : `pythoncom.VARIANT` direct →
+« Objects of type CArgObject can not be converted to a COM VARIANT »,
+entiers simples → DISP_E_TYPEMISMATCH. Le patron qui fonctionne sous
+liaison tardive (backend d'extraction éprouvé au terrain) est
+`win32com.client.VARIANT(VT_BYREF|VT_I4, 0)`. Correctif d'une ligne
+dans `_byref_int`, plus diagnostic ajouté : si le plan n'est pas
+retrouvé parmi les documents ouverts, le journal liste ce que
+SolidWorks a d'ouvert. Garde test sur la classe de VARIANT. Suite 4/4.

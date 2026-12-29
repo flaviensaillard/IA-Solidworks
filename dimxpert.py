@@ -145,12 +145,14 @@ def _flag(obj, *noms):
 
 
 def _byref_int():
-    """Sortie byref COM : VARIANT pythoncom (la liaison tardive rejette
-    les byref ctypes — crash terrain §155 de l'ouverture de plan)."""
+    """Sortie byref COM sous liaison tardive : win32com.client.VARIANT
+    (pythoncom.VARIANT direct -> « CArgObject » au terrain §156 ;
+    les entiers simples -> DISP_E_TYPEMISMATCH)."""
     try:
         import pythoncom
+        from win32com.client import VARIANT
 
-        return pythoncom.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+        return VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
     except Exception:
         import ctypes
 
@@ -383,6 +385,10 @@ def main(argv=None):
         return 1
     titres_avant = {t for _d, t, _c in _docs_ouverts(sw) if t}
     doc_plan = _trouver_doc(sw, chemin_plan)
+    if doc_plan is None:
+        ouverts = _docs_ouverts(sw)
+        journal.append("[dimxpert officiel] documents ouverts dans SolidWorks : "
+                       + (", ".join(f"{t or '?'} <{c or '?'}>" for _d, t, c in ouverts) or "(aucun)"))
     ouvert_plan = False
     if doc_plan is None:
         journal.append(f"[dimxpert officiel] plan pas ouvert : ouverture ({chemin_plan.name})...")
