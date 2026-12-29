@@ -6430,3 +6430,30 @@ native dépaquetée a une valeur/texte non conformes, sa
 suppression (désormais identifiée par nom, source cast
 lisible terrain) puis le repli jambe éprouvé prennent le relais.
 Tests W1-W2. Suite 4/4 verte.
+
+### §183 — Terrain 13/13 enregistré ! Natif = arête seule ; diagnostic arbre M6
+
+Journal post-§182 : **13/13 posées, plan enregistré et fermé**
+— première cotation complète. Le natif a créé une cote
+ANGULAIRE (valeur relue 785,398 = π/4 rad ×1000) : aide
+officielle, le type 10 est bien `swChamferDimension`, mais la
+sélection attend l'arête du chanfrein SEULE ; génératrice +
+adjacente = angle entre les deux droites. La suppression de
+cette cote angulaire a fonctionné terrain (`SelectByID2`
+extension(None) -> True, DeleteSelection2, re-scan 10 -> 9) :
+le filet de sécurité est prouvé. Repli jambe ensuite posé.
+Point d'attention : le journal montre un « Ø12 » relu 12,00
+(là où les runs précédents lisaient Ø10) — le schéma étant
+piloté par les faces lues, vérifier que le modèle de test
+n'a pas été modifié entre les runs.
+
+Correctif §183 :
+- Chanfrein natif : sélection de la seule génératrice du
+  chanfrein pour `AddSpecificDimension(10)`.
+- Lecture des paramètres cosmétiques : repli liaison
+  dynamique sur l'objet brut si le cast typé ne rend rien.
+- Diagnostic arbre : chaque feature de type filetage est
+  journalisée avec ses paramètres lus (ThreadCallout, Size,
+  Diameter) — le M6 externe, toujours absent des faits,
+  sera prouvé ou réfuté au prochain run.
+Tests E aligné, X1. Suite 4/4 verte.

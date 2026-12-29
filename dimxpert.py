@@ -675,7 +675,37 @@ def _params_definition(feat):
                 sorts[cle] = v
         if sorts:
             return sorts
+    # Repli cosmétique : les champs texte lus en dynamique sur
+    # l'objet brut (le cast typé peut ne rien rendre).
+    dyn = _dynamique(raw)
+    if dyn is not None and dyn is not raw:
+        sorts = {}
+        for cle in _DEFS_PAR_INTERFACE["ICosmeticThreadFeatureData"]:
+            v = _val(dyn, cle)
+            if isinstance(v, str) and v.strip():
+                sorts[cle] = v
+            elif cle in _CLES_MM and isinstance(v, (int, float)) and not isinstance(v, bool):
+                sorts[f"{cle}_mm"] = round(float(v) * 1000.0, 6)
+        if sorts.get("ThreadCallout") or sorts.get("Size"):
+            return sorts
     return {}
+
+
+def _diag_threads(arbre):
+    """Features d'arbre de type filetage et leurs paramètres lus —
+    diagnostic M6 externe (terrain §182 : seul le M4 interne est
+    relevé, le cosmétique externe reste à prouver)."""
+    out = []
+    pile = list(arbre or [])
+    while pile:
+        rec = pile.pop(0)
+        if "thread" in str(rec.get("type") or "").lower():
+            prm = rec.get("params") or {}
+            out.append(f"{rec.get('type')} nom={rec.get('name')} "
+                       f"appel={prm.get('ThreadCallout')!r} taille={prm.get('Size')!r} "
+                       f"diam_mm={prm.get('Diameter_mm')}")
+        pile.extend(rec.get("subfeatures") or [])
+    return out
 
 
 def _enreg_dim(dim):
@@ -2329,27 +2359,14 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                            f"(lignes={len(g['lignes'])}, diagonales45 rayons={diag45[:8]}, "
                            f"bande {rmin}..{rmax})")
             continue
-        cible_r = rmin if spec.get("interne") else rmax
-        lead = None
-        for L in _lignes_axiales(g, axe):
-            r = _radio(L)
-            if abs(r - cible_r) > 0.06:
-                continue
-            if L.get("ends"):
-                sts = [_station(e, axe) for e in L["ends"]]
-                if max(sts) >= s0c - 0.1 and min(sts) <= s1c + 0.1:
-                    lead = L
-                    break
-            elif s0c - 0.1 <= _station(L["point"], axe) <= s1c + 0.1:
-                lead = L
-                break
-        if lead is None:
-            continue
+        # swDimensionType 10 = swChamferDimension (aide officielle) :
+        # la sélection attend l'arête du chanfrein SEULE ; y joindre
+        # l'arête adjacente créait une cote angulaire (π/4 relue
+        # terrain §182 : 785,4 après ×1000).
         _activate_view(model, vue.get("nom"))
         _clear_sel(model)
-        if not (_select_ent(vue, gen["ent"], False, model)
-                and _select_ent(vue, lead["ent"], True, model)):
-            refus.append(f"{vue.get('nom')}[natif]: sélection génératrice+arête refusée")
+        if not _select_ent(vue, gen["ent"], False, model):
+            refus.append(f"{vue.get('nom')}[natif]: sélection génératrice du chanfrein refusée")
             journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
             continue
         if gen.get("ends"):
@@ -2648,6 +2665,8 @@ def main(argv=None):
     journal.append(f"[dimxpert maison] schéma : {len(schema['dimensions'])} cote(s) sur "
                    f"{schema.get('troncons', 0)} tronçon(s) ; filetages arbre : "
                    + (", ".join(t.get("designation") or "?" for t in faits.get("threads") or []) or "(aucun)"))
+    for _dt in _diag_threads(data.get("feature_tree")):
+        journal.append(f"[dimxpert maison] arbre filetage : {_dt}")
     if not schema["dimensions"]:
         journal.append("[dimxpert maison] schéma vide : arrêt, rien n'est inventé.")
         return 1

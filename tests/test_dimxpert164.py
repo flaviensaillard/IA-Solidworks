@@ -409,8 +409,8 @@ _j = JournalCap()
 _ok, _vo = dx.pose_spec(_m, _spec, _face_cone, [_vue], _geoms, _j)
 assert _ok and _vo is _vue, _j.lignes
 assert _m.specific_calls and _m.specific_calls[0][2] == 10, _m.specific_calls
-assert _vue["obj"].sel == [(_eg, False), (_el, True)], _vue["obj"].sel
-print("E OK chanfrein natif : entités sélectionnées -> AddSpecificDimension(10)")
+assert _vue["obj"].sel == [(_eg, False)], _vue["obj"].sel
+print("E OK chanfrein natif : génératrice seule -> AddSpecificDimension(10)")
 
 # F) Enregistrement du plan via Save3.
 class _DocSave:
@@ -1353,5 +1353,18 @@ _ok, _vo = dx.pose_spec(_m, _spec_ch, _face_cone, [_vue], _geoms, _j)
 assert _ok and _vo is _vue, _j.lignes
 assert any("chanfrein natif posé" in l for l in _j.lignes), _j.lignes
 print("W2 OK §182 chanfrein natif : réponse tuple de l'Extension dépaquetée, cote posée")
+
+# ---------------------------------------------------------------------------
+# X) §183 Terrain 13/13 : natif = arête chanfrein seule (type 10) ;
+# diagnostic arbre des filetages cosmétiques (M6 externe absent).
+# ---------------------------------------------------------------------------
+_arbre_x = [{"type": "Revolution", "name": "Revolve1", "params": {},
+             "subfeatures": [{"type": "CosmeticThread", "name": "cosM6",
+                              "params": {"ThreadCallout": "M6x1.0",
+                                         "Diameter_mm": 3.0},
+                              "subfeatures": []}]}]
+_diag_x = dx._diag_threads(_arbre_x)
+assert len(_diag_x) == 1 and "cosM6" in _diag_x[0] and "M6x1.0" in _diag_x[0], _diag_x
+print("X1 OK §183 diagnostic arbre : filetages cosmétiques listés au journal")
 
 print("OK dimxpert164")
