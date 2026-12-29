@@ -32,7 +32,7 @@ assert '_dim["profondeur_en_longueur"] = True' in _plan
 assert 'not cote.get("profondeur_en_longueur")' in _src
 assert "_att138 = float(nominal) if nominal else rayon * 2.0" in _src  # §138 : nominal seulement sans foret arbre
 assert "_att138 = float(_dr138)" in _src and "litteral=_lit138" in _src  # §138 : ancrage foret + inscription littérale
-assert "[note taraudage §132]" in _src and "rayon_cible=rayon" in _src
+assert "[note taraudage §132]" in _src and "_points_longueur_thread139(" in _src  # §139 : profondeur multi-rayons
 # anciens replis hors référence : disparus
 assert '{_appel112} · ' not in _src
 assert "[appel filetage §126]" not in _src

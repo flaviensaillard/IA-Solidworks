@@ -1565,6 +1565,37 @@ def _points_longueur_thread(face, pts_profil, profondeur_mm, bbox_min, bbox_max,
     return _pairs
 
 
+def _points_longueur_thread139(face, pts_profil, profondeur_mm, bbox_min, bbox_max, vue, cote, rayon_face):
+    """§139 : paires de profondeur aux rayons candidats dans l'ordre —
+    foret de l'arbre (drill_diameter_mm/2), face associée, nominal.
+    Le matcher essaie les variantes dans l'ordre : le rayon qui est
+    sur une vraie génératrice sélectionnable gagne (journal-22 :
+    profondeur M4 en échec budget au seul rayon face)."""
+    _rayons139 = []
+    _dr139 = (cote or {}).get("drill_diameter_mm")
+    if isinstance(_dr139, (int, float)) and _dr139 > 0:
+        _rayons139.append(float(_dr139) / 2.0)
+    if isinstance(rayon_face, (int, float)) and rayon_face > 0 \
+            and all(abs(float(rayon_face) - _r) > 0.01 for _r in _rayons139):
+        _rayons139.append(float(rayon_face))
+    _nom139 = (cote or {}).get("nominal_mm")
+    if isinstance(_nom139, (int, float)) and _nom139 > 0:
+        _rn139 = float(_nom139) / 2.0
+        if all(abs(_rn139 - _r) > 0.01 for _r in _rayons139):
+            _rayons139.append(_rn139)
+    _out139, _vus139 = [], set()
+    for _rc139 in _rayons139:
+        for _paire139 in _points_longueur_thread(
+                face, pts_profil, profondeur_mm, bbox_min, bbox_max, vue,
+                rayon_cible=_rc139):
+            _cle139 = tuple(tuple(round(float(_x), 3) for _x in _p) for _p in _paire139)
+            if _cle139 in _vus139:
+                continue
+            _vus139.add(_cle139)
+            _out139.append(_paire139)
+    return _out139
+
+
 def _dirs_feuille(vue):
     """Directions MODELE des axes feuille (lignes 2 puis 1 de R) :
     points décalés le long de ces directions = sur les silhouettes /
@@ -2052,6 +2083,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
     # décalages §83 sur les 3 premières ; signature d'échec répétée
     # 3 fois -> phase exacte abandonnée (le compteur §72 seul se
     # remettait à zéro sur sélection partielle : broyage sans fin).
+    _t0_84 = time.monotonic()  # §139 : durée réelle du budget journalisée (deadline frais 8 s libellé « 20 s » sinon)
     _dl84 = deadline if deadline is not None else time.monotonic() + _BUDGET_COTE_S
     _seq84 = [(p84, False) for p84 in toutes] + [(p84, True) for p84 in toutes[:3]]
     _skip_exact84 = False
@@ -2073,7 +2105,7 @@ def _pose_dimension(model, vue, points_mm, rang: int, kind="overall",
             continue  # §84 : phase exacte abandonnée -> repli décalages
         if time.monotonic() > _dl84:
             return ("budget", [], dernier_nb,
-                    f"budget temps par cote atteint ({_BUDGET_COTE_S:.0f} s, §84)")
+                    f"budget temps par cote atteint ({max(0.0, _dl84 - _t0_84):.0f} s, §84)")
         pts = []
         projection_ok = True
         for p in points:
@@ -4835,10 +4867,11 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
             if str(cote.get("kind") or "") in ("diameter_profil", "chamfer") \
                     and isinstance(cote.get("value_mm"), (int, float)):
                 _pool_existant89.append(["diam", float(cote["value_mm"]), vue["nom"]])
-            if sauvegarde is not None and time.monotonic() - _last_save72[0] >= 15.0:
-                # §72/§84 : au plus une sauvegarde toutes les 15 s (le save
-                # final reste dans main) — une mort COM ultérieure ne
-                # perd que les cotes des 15 dernières secondes.
+            if sauvegarde is not None and time.monotonic() - _last_save72[0] >= 6.0:
+                # §72/§84 : au plus une sauvegarde toutes les 6 s (le save
+                # final reste dans main) — §139 (journal-22 : mort RPC
+                # COM à ~22 s avec throttle 15 s -> disque revenu au
+                # seul « 20 » malgré M6/M4/Ø15 posées en session).
                 _last_save72[0] = time.monotonic()
                 try:  # sauvegarde intermediaire : une mort COM ulterieure ne perd rien
                     sauvegarde()
@@ -4852,8 +4885,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 "les cotes déjà posées sont sauvées au fil de l'eau.")
             raise _ComMort(str(detail))
         if statut == "budget":
-            raison = (f"budget temps par cote atteint ({_BUDGET_COTE_S:.0f} s, §84) "
-                      f"dans « {vue['nom']} » ({detail})")
+            raison = f"{detail} dans « {vue['nom']} »"  # §139 : detail porte la durée réelle (_dl84-_t0_84)
         elif statut == "selection":
             coords = " ; ".join(f"({x * 1000:.1f}, {y * 1000:.1f})" for x, y in pts)
             nb_txt = f"{nb} entité(s) sélectionnée(s) sur {len(pts)} ; " if nb is not None else ""
@@ -5216,9 +5248,9 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                     _vue_p, cote.get("measure_dir_mm")),
                                 journaliser=(_i_v == len(_vues_prof) - 1))
                             if ok_pose and cote.get("depth_mm") and "texte de cote posé" in (det_pose or ""):  # §112 : sans texte, l'appel en note (§112 ci-dessous) porte la profondeur — pas de thread_length vouée à l'échec
-                                _pts_long = _points_longueur_thread(
+                                _pts_long = _points_longueur_thread139(
                                     face, _pts_profil, float(cote["depth_mm"]),
-                                    bbox_min, bbox_max, _vue_p, rayon_cible=rayon)  # §132 : arêtes réelles du foret en coupe
+                                    bbox_min, bbox_max, _vue_p, cote, rayon)  # §139 : rayons foret/face/nominal
                                 if _pts_long:
                                     _cote_long = dict(cote)
                                     _cote_long["kind"] = "thread_length"
@@ -5230,7 +5262,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                          vertex_dabord=True,
                                          methode_forcee=_methode_depuis_mesure(
                                              _vue_p, face.get("axis")),
-                                         deadline=time.monotonic() + 8.0,  # §138 : budget frais (holder filetage consommé par la désignation)
+                                         deadline=time.monotonic() + 15.0,  # §139 : budget frais 15 s (8 s insuffisant, journal-22)
                                          journaliser=True)
                         else:
                             ok_pose, det_pose = pose(
@@ -5261,9 +5293,9 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                             journal.append(f"[note taraudage §132] « {_court_p} » dans « {_vf132.get('nom')} » (cote au nominal refusée partout — inscription de référence en note)")
                             _fait132 = True
                         if cote.get("depth_mm") and _vf132 is not None:
-                            _pts_long132 = _points_longueur_thread(
+                            _pts_long132 = _points_longueur_thread139(
                                 face, _pts_profil, float(cote["depth_mm"]),
-                                bbox_min, bbox_max, _vf132, rayon_cible=rayon)
+                                bbox_min, bbox_max, _vf132, cote, rayon)  # §139
                             if _pts_long132:
                                 _cote_long132 = dict(cote)
                                 _cote_long132["kind"] = "thread_length"
@@ -5274,7 +5306,7 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                                      vertex_dabord=True,
                                      methode_forcee=_methode_depuis_mesure(
                                          _vf132, face.get("axis")),
-                                     deadline=time.monotonic() + 8.0,  # §138 : idem
+                                     deadline=time.monotonic() + 15.0,  # §139 : idem
                                      journaliser=True)
                         if _fait132:
                             ok_pose = True
@@ -5313,6 +5345,12 @@ def poser_cotes(model, vues, plan: dict, faces: dict, bbox_min, bbox_max, journa
                 # §79 : d'abord la vraie cote de chanfrein native
                 # (demande utilisateur, tous les chanfreins) ; repli
                 # historique Ø d'embouchure × angle si elle refuse.
+                try:  # §139 : sauvegarde forcée AVANT l'outil natif (journal-22 : mort RPC pendant la sélection EDGE du chanfrein)
+                    if sauvegarde is not None:
+                        sauvegarde()
+                        _last_save72[0] = time.monotonic()
+                except Exception:
+                    pass
                 _ok_nat79, _det_nat79 = False, ""
                 for _vue_ch113 in _vues_ch113:
                     _ok_nat79, _det_nat79 = _pose_chamfer_natif(
