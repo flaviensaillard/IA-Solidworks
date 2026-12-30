@@ -3626,7 +3626,8 @@ print("AR34 OK §240 : type CTHREAD (39) essayé CThread/segment/hybride, radial
 
 # §241 (texte utilisateur sur le journal EXP §239 : la cote de
 # profondeur 8 se VOIT en coupe après InsertModelAnnotations3
-# types=32768 — 25 annotations, valeur 8,0 présente en coupe) :
+# types=32768 — 25 annotations, valeur 8,0 présente en coupe, plus
+# §257 : 1048576 hole callouts) :
 # import ciblé des marquées en dernier recours de la profondeur
 # (interne, hors EXP) — garde la cote insérée de coupe à la
 # valeur attendue hors doublon inter-vues (§231), supprime toutes
@@ -3698,7 +3699,8 @@ print("AR39 OK §245 : slots de la référence recopiés (Ø token, M6 nu, M4 pr
 # quel, créations RD seulement si l'import rend vide.
 _src247 = open("dimxpert.py", encoding="utf-8").read()
 assert "def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):" in _src247, "fonction import §247 absente"
-assert '_call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)' in _src247, "arguments import §247 absents"
+assert '_call(_dd, "InsertModelAnnotations3", 0, _types257, True, False, False, False)' in _src247 \
+    and "32768 | 1048576" in _src247, "arguments import §247/§257 absents"
 assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251)" in _src247, "branche import §247 absente"
 assert '_s.get("kind") == "chamfer" and not _s.get("double_chamfer")' in _src247, "filtre chanfrein §250 (AR40 amendé)"
 assert "créations RD désactivées en normal" in _src247, "journal §247 absent"
@@ -3761,7 +3763,7 @@ print("AR43 OK §250 : chanfrein importé écarté, chanfrein de base créé typ
 # remplacés (§250 inchangé).
 _src251 = open("dimxpert.py", encoding="utf-8").read()
 assert "def _visible251(_vue251, _info251):" in _src251, "visibilité §251 absente"
-assert "_hors_ref251 = _copies248[0][4] not in (2, 5, 6)" in _src251, "filtre types §251 absent"
+assert "_hors_ref251 = _copies248[0][4] not in (2, 3, 5, 6)" in _src251, "filtre types §251/§257 absent"
 assert "type hors référence écarté (§251)" in _src251, "motif type §251 absent"
 assert "élément non visible dans cette coupe (§254)" in _src251, "motif visibilité §254 absent"
 assert "_int251[_nm251] = _info251" in _src251, "contexte visibilité §251 absent"
@@ -3846,11 +3848,12 @@ print("AR47 OK §254 : intérieur gardé en coupe visible d'abord, repli toute-v
 # esquisse = une vue d'attache), G1 en vue non récoltée (Q4),
 # remplacement par callout (§252).
 class _Cote48:
-    def __init__(self, nom, valeur_mm, type2, prefixe=""):
+    def __init__(self, nom, valeur_mm, type2, prefixe="", callout=False):
         self._nom = nom
         self._ms = valeur_mm / 1000.0
         self._type2 = type2
         self._pfx = prefixe
+        self._callout = callout
     def GetNameForSelection(self):
         return self._nom
     def GetDimension2(self, i):
@@ -3863,6 +3866,8 @@ class _Cote48:
         return self._type2
     def GetText(self, i):
         return self._pfx if i == 1 else ""
+    def IsHoleCallout(self):
+        return self._callout
 
 class _Vue48:
     def __init__(self, cotes):
@@ -3901,8 +3906,8 @@ def _rejeu48(defs, faits48, interieurs48):
                 _res48[_base48] = _nom48
     return _res48
 
-def _c48(nom_b, vue_suffixe, val, typ, pfx=""):
-    return _Cote48(nom_b + "@modele@" + vue_suffixe, val, typ, pfx)
+def _c48(nom_b, vue_suffixe, val, typ, pfx="", callout=False):
+    return _Cote48(nom_b + "@modele@" + vue_suffixe, val, typ, pfx, callout)
 
 def _info48(rayon):
     return {"spec": {}, "face": {"axis": [1, 0, 0], "origin_mm": [0, 0, 0]},
@@ -4013,30 +4018,92 @@ assert 'for _k253 in ("source_feature", "profile_sketch"):' not in _src255, \
     "§253 force encore le profil en coupe"
 print("AR49 OK §255 : esquisses exportées, vue d'attache Q1/Q2, repli Q4, §253 recentré")
 
-# §256 REJEU (méthode post-§254) : callouts fabriqués (Q3 oui,
-# templates utilisateur verbatim). AR50 : la suppression des
-# cotes simples APRÈS création réussie conduit le vrai code ;
-# AR51 : les signatures de trous (une par kind/Ø/désignation,
-# <NUM_INST> porte la multiplicité ; G1 et le faux « M41 » du
-# G1/4 exclus).
-_sup50 = []
-def _delete50(model, vue, res):
-    _sup50.append(res)
-    return (True, "fake")
-_ancien_delete50 = dx.delete_dim
-dx.delete_dim = _delete50
-_v50_pr = {"nom": "principale", "obj": _Vue48(
-    [_c48("D2@Filetage de perçage1", "pr", 6.0, 6),
-     _c48("D1@Esquisse1", "pr", 2.0, 2)]), "coupe": False}
-_v50_cp = {"nom": "coupe", "obj": _Vue48(
-    [_c48("D2@Filetage de perçage1", "cp", 6.0, 6)]), "coupe": True}
-_j50 = []
-_n50 = dx._supprime_simples_callout(_Doc48(), [_v50_pr, _v50_cp], _j50,
-                                   {"Filetage de perçage1"})
-assert _n50 == 2 and len(_sup50) == 2, (_n50, _sup50)
-assert any("(remplacée par le callout créé)" in _l for _l in _j50), _j50
-dx.delete_dim = _ancien_delete50
-print("AR50 OK rejeu §256 : simples supprimés après callout créé, rien d'autre touché")
+# §257 REJEU : angles importés (2e import + garde snapshot),
+# callouts IMPORTÉS tokenisés (bit 1048576, doc officielle) —
+# les simples correspondantes sont remplacées, le callout
+# tuyauterie sans signature est écarté. Conduit le vrai
+# _import_modele_247 (delete_dim espionné AR48).
+_ancien_delete53 = dx.delete_dim
+dx.delete_dim = _delete48
+
+# S6 — angles type3 : esquisse cotée marquée (D1@Esquisse8) et
+# répétition circulaire gardées, angle de chanfrein toujours écarté.
+_s6_p5 = [_c48("D1@Esquisse8", "p5", 20.0, 3),
+          _c48("D3@Répétition circulaire1", "p5", 349.0, 3),
+          _c48("D2@Chanfrein1", "p5", 45.0, 3)]
+_s6_cp = [_c48("D1@Esquisse8", "cp", 20.0, 3),
+          _c48("D2@Chanfrein1", "cp", 45.0, 3)]
+_r48 = _rejeu48(
+    [("plan5", False, _s6_p5, {}), ("coupe", True, _s6_cp, {})],
+    {"threads": [], "chamfers": [{"source_feature": "Chanfrein1"}],
+     "removals": [], "sketches": ["Esquisse8"], "holes": []}, {})
+assert _r48 == {"D1@Esquisse8": "plan5",
+                "D3@Répétition circulaire1": "plan5"}, _r48
+
+# S7 — callouts importés : M6 (valeur foret 5,0) gardé en plan5 et
+# remplace les Ø6 simples ; callout G1 sans signature écarté,
+# son Ø simple conservé.
+_tpl7 = "<NUM_INST> x <MOD-DIAM> <hw-thrutapdrldia> <hw-thru>\n<hw-threaddesc> <hw-thru>"
+_s7_p5 = [_c48("D1@Perçage1", "p5", 5.0, 6, _tpl7, True),
+          _c48("D2@Filetage de perçage1", "p5", 6.0, 6),
+          _c48("D1@Perçage3", "p5", 13.157, 6, "<hw-threaddesc> <hw-thru>", True),
+          _c48("D2@Filetage de perçage3", "p5", 13.157, 6)]
+_s7_cp = [_c48("D1@Perçage1", "cp", 5.0, 6, _tpl7, True),
+          _c48("D2@Filetage de perçage1", "cp", 6.0, 6)]
+_r48 = _rejeu48(
+    [("plan5", False, _s7_p5, {}), ("coupe", True, _s7_cp, {})],
+    {"threads": [{"interne": True, "designation": "M6x1.0", "nominal_mm": 6.0,
+                  "pitch_mm": 1.0, "drill_diameter_mm": 5.0,
+                  "cosmetic_name": "Filetage de perçage1",
+                  "source_feature": "Perçage1",
+                  "cosmetic_names": ["Filetage de perçage1"]},
+                 {"interne": True, "designation": "G1/4", "nominal_mm": 13.157,
+                  "pitch_mm": None, "drill_diameter_mm": None,
+                  "cosmetic_name": "Filetage de perçage3",
+                  "source_feature": "Perçage3",
+                  "cosmetic_names": ["Filetage de perçage3"]}],
+     "chamfers": [], "removals": [], "sketches": [],
+     "holes": [{"source_feature": "Perçage1", "diameter_mm": 5.0,
+                "designation": "M6x1.0", "nominal_mm": 6.0, "pitch_mm": 1.0,
+                "cosmetic_name": "Filetage de perçage1",
+                "cosmetic_diameter_mm": 6.0, "csink_diameter_mm": None,
+                "csink_angle_deg": None, "cbore_diameter_mm": None,
+                "cbore_depth_mm": None},
+               {"source_feature": "Perçage3", "diameter_mm": 11.0,
+                "designation": "G1/4", "nominal_mm": 13.157, "pitch_mm": None,
+                "cosmetic_name": "Filetage de perçage3",
+                "cosmetic_diameter_mm": 13.157, "csink_diameter_mm": None,
+                "csink_angle_deg": None, "cbore_diameter_mm": None,
+                "cbore_depth_mm": None}]},
+    {})
+assert _r48 == {"D1@Perçage1": "plan5",
+                "D2@Filetage de perçage3": "plan5"}, _r48
+
+# S8 — garde snapshot : une cote linéaire rendue par le seul 2e
+# import est écartée ; un angle type3 du 2e import est gardé.
+class _Vue48bis(_Vue48):
+    def __init__(self, cotes1, cotes2):
+        self._c1, self._c2 = list(cotes1), list(cotes2)
+        self._n48 = 0
+    def GetDisplayDimensions(self):
+        self._n48 += 1
+        return list(self._c1) if self._n48 == 1 else list(self._c1) + list(self._c2)
+
+_sup48.clear()
+_s8_a = [_c48("D1@Esquisse1", "p5", 10.0, 2)]
+_s8_b = [_c48("D1@Esquisse8", "p5", 20.0, 3),
+         _c48("D9@Esquisse9", "p5", 7.0, 2)]
+_v8 = {"nom": "plan5", "obj": _Vue48bis(_s8_a, _s8_b), "coupe": False}
+dx._import_modele_247(_Doc48(), [_v8], [],
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": ["Esquisse1", "Esquisse8", "Esquisse9"], "holes": []},
+    {id(_v8): {}}, {})
+_gardees8 = [_c8.GetNameForSelection() for _c8 in _s8_a + _s8_b
+             if _c8 not in _sup48]
+assert _gardees8 == ["D1@Esquisse1@modele@p5",
+                     "D1@Esquisse8@modele@p5"], _gardees8
+dx.delete_dim = _ancien_delete53
+print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 
 _trous51 = [
     {"source_feature": "Perçage1", "diameter_mm": 5.0, "designation": "M6x1.0",
@@ -4078,11 +4145,27 @@ assert _sigs51[0]["cible_mm"] == 5.0 and _sigs51[1]["cible_mm"] == 9.4 \
     and _sigs51[2]["cible_mm"] == 8.0, _sigs51
 assert _sigs51[0]["noms_simples"] == {"Filetage de perçage1", "Filetage de perçage2",
                                       "Perçage1", "Perçage2"}, _sigs51[0]
-assert _sigs51[1]["prefixe"] == dx._TPL_CALLOUT256["fraise"] \
-    and _sigs51[0]["prefixe"] == dx._TPL_CALLOUT256["taraudage"] \
-    and _sigs51[2]["prefixe"] == dx._TPL_CALLOUT256["lamage"], _sigs51
-assert _sigs51[1]["prefixe"].startswith("<NUM_INST> x <MOD-DIAM>"), _sigs51[1]
+assert _sigs51[0]["valeurs"] == [5.0, 6.0], _sigs51[0]
+assert 9.4 in _sigs51[1]["valeurs"] and 4.5 in _sigs51[1]["valeurs"], _sigs51[1]
+assert 8.0 in _sigs51[2]["valeurs"] and 4.5 in _sigs51[2]["valeurs"], _sigs51[2]
 print("AR51 OK rejeu §256 : 3 signatures (taraudage/fraise/lamage), G1 et faux M41 exclus")
+
+# §257 AR52 : Ø HoleWzd lu 0/absent au terrain (M6 §256 sans
+# signature) — le foret du fait filetage sert de cible.
+_trous52 = [{"source_feature": "Perçage1", "diameter_mm": None,
+             "designation": "M6x1.0", "nominal_mm": 6.0, "pitch_mm": 1.0,
+             "cosmetic_name": "Filetage de perçage1",
+             "cosmetic_diameter_mm": 6.0, "csink_diameter_mm": None,
+             "csink_angle_deg": None, "cbore_diameter_mm": None,
+             "cbore_depth_mm": None}]
+_threads52 = [{"interne": True, "designation": "M6x1.0", "nominal_mm": 6.0,
+               "pitch_mm": 1.0, "drill_diameter_mm": 5.0,
+               "cosmetic_name": "Filetage de perçage1",
+               "source_feature": "Perçage1"}]
+_sigs52 = dx._callouts_depuis_trous(_trous52, _threads52)
+assert len(_sigs52) == 1 and _sigs52[0]["kind"] == "taraudage" \
+    and _sigs52[0]["cible_mm"] == 5.0 and _sigs52[0]["valeurs"] == [5.0, 6.0], _sigs52
+print("AR52 OK §257 : cible taraudage par foret du fait filetage si Ø trou absent")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

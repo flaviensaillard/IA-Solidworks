@@ -8125,3 +8125,16 @@ n'y a pas d'angle de répétition au plan de référence.
 Rejeu fonctionnel d'abord (AR50/AR51), suite 5/5, harnais
 6/6 ; l'extension des jetons par SolidWorks reste à
 prouver au terrain, journal à l'appui.
+
+## §257 — Callouts importés (bit 1048576) + angles type3 : terrain §256 non concluant
+
+Post-§256 (test 4, « pas concluant du tout ») : doc officielle
+(`InsertModelAnnotations3` — 1048576 = hole callouts, `AddHoleCallout2`
+exige un clic OK) → import des callouts générés par SolidWorks au lieu
+des patrons verbatim §256 rejetés. Matching par valeur vs signatures
+(lamé/fraisé/taraudage, cible taraudage par foret du fait filetage —
+Ø HoleWzd lu absent au terrain), callouts hors signatures (G) écartés,
+Ø simples remplacés. Angles : 2e import hidden + garde snapshot +
+admission type3 hors chanfrein (répétitions circulaires,
+`D1@Esquisse8` 20° marqué). Rejeu AR52/AR53 (AR50 remplacé) ; terrain
+test 4 à refaire ; chanfreins créés toujours à corriger ensuite.

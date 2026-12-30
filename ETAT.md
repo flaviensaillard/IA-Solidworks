@@ -1405,3 +1405,43 @@ toujours en plan5. Reste le jeu de chanfreins (§257).
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
+
+## §257 — Terrain §256 non concluant, doc officielle : callouts IMPORTÉS (bit 1048576), angles type3 admis — rejeu AR52/AR53 fait, terrain test 4 à refaire (2026-09-03)
+
+Instruction utilisateur après le run test 4 (§256) : « pas concluant du tout. regarde la doc solidworks
+pour la cotation des trous lamés, fraisés, taraudés, lisse, etc... quand c'est fait depuis au dessus et
+en utilisant l outil de cotation "symbole pour le perçage" » + signalement angles : « Je vois qu'alice
+n arrive pas a extraire les angles des répétition circulaire, ni les angles coté alors que pour l angle
+coté dans l esquisse du 3D, j avais bien coché "marquer la cote à importer dans une mise en plan" ».
+
+**Doc officielle consultée** (help.solidworks.com 2019/2022) :
+- `InsertModelAnnotations3` : `Types` = OU bits `swInsertAnnotation_e` — 32768 marqué pour le plan,
+  1048576 **hole callouts** (« Symbole pour le perçage » côté import : SolidWorks génère les callouts
+  ET étend les `<hw-…>`), 8 dimensions. `DuplicateDims` = éliminer les doublons (True) ; `HiddenFeatureDims`
+  = coter aussi les entités cachées (True) ; `AllViews` = toutes les vues (True).
+- `AddHoleCallout2(X,Y,Z)` : « the user must click OK in the dialog » — clic humain requis, inutilisable
+  en batch → écarté.
+
+**§256 abandonné au profit de §257** : création manuelle rejetée — jetons `<hw-…>` bruts sur la cote
+ordinaire créée (terrain), fraise refusée en plan5 (« projection absente »), taraudage M6 sans signature.
+Nouveau : 1er import `32768 | 1048576` (callouts générés par SolidWorks) ; les callouts dont la valeur
+matche une signature (lamé Ø8, fraise Ø9,4, taraudage M6 foret Ø5) remplacent leurs simples (§252/§257),
+ceux hors signatures (tuyauterie G…) sont écartés et le Ø simple conservé (référence test 4 : Ø13,157).
+**Cible taraudage assouplie** : Ø HoleWzd lu 0/absent au terrain — le foret du fait filetage devient la
+cible principale (AR52).
+
+**Angles (§257)** : le 1er import normal ne rendrait que marquées + callouts ; les angles cotés non
+marqués (répétition circulaire) et les marquées éventuellement filtrées n'arrivent pas. 2e import
+`8 | 32768` hidden=true, **garde snapshot** : avant le 2e, on photographie l'existant par vue (clef
+`D@feat`/`RD`) ; seule une cote type3 hors snapshot survit (les autres sont doublons rendus seulement
+ici → supprimées « rendu seulement par le 2e import » — anti-flood sans casser le test 2 validé).
+Admission type3 hors angle-de-chanfrein (`_hors_ref251` 2/3/5/6, branche chanfrein inchangée) : angle
+d'esquisse marqué (20° Esquisse8) et angle de répétition gardés en principale (schéma §248).
+
+**Rejeu fonctionnel** : AR50 (création manuelle) **remplacé** par AR53 — S6 angles type3 gardés sauf
+chanfrein ; S7 callout M6 importé gardé en plan5 + Ø6 simples remplacés, callout G1 sans signature
+écarté + Ø simple conservé ; S8 garde snapshot (linéaire du 2e import écartée, angle gardé).
+AR51 aligné (valeurs, plus de patrons) + AR52 (foret → cible). Suite 5 fichiers + harnais verts.
+**À refaire au terrain** (test 4) : (1) le callout importé affiche-t-il les jetons étendus ? (2) les
+callouts arrivent-ils (bit 1048576) ? (3) les angles marqués/non marqués arrivent-ils par le 2e import ?
+(4) jeu de chanfreins toujours faux (1×785 + 3×2356) — chantier suivant.
