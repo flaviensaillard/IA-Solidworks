@@ -1778,8 +1778,8 @@ def build_projection(vue, bbox_min, bbox_max):
                 err = (abs((min(xs) + max(xs)) / 2.0 - viewpos[0] * 1000.0)
                        + abs((min(ys) + max(ys)) / 2.0 - viewpos[1] * 1000.0))
             if meilleure is None or err < meilleure[0]:
-                meilleure = (err, proj, mat, etiquette + ("/swap" if swap else ""))
-    err, proj, mat, source_ok = meilleure
+                meilleure = (err, proj, mat, etiquette + ("/swap" if swap else ""), t, scl, swap)
+    err, proj, mat, source_ok, _t_ok, _scl_ok, _swap_ok = meilleure
     if outline is not None:
         if err > 40.0:  # somme des 4 écarts de bornes : ~10 mm par borne
             return False, (f"projection non vérifiable : écart contour {err:.1f} mm > seuil "
@@ -1793,6 +1793,7 @@ def build_projection(vue, bbox_min, bbox_max):
                      f"écart centre {err:.2f} mm (source {source_ok})")
     vue["proj"] = proj
     vue["mat"] = mat
+    vue["proj_params"] = (mat, _t_ok, _scl_ok, _swap_ok)  # §236 : inverse feuille->modèle
     vdir = _unit(tuple(mat[2]))
     vue["dir"] = vdir
     vue["coupe"] = "coupe" in str(vue.get("nom") or "").lower()
@@ -1806,11 +1807,33 @@ def sheet_point_m(vue, p_mm):
     return proj(tuple(float(x) for x in p_mm))
 
 
+def _modele_depuis_feuille(vue, p_mm):
+    """§236 : inverse de sheet_point_m — un point FEUILLE (mm,
+    adressage dessin) vers le modèle (mm), composante le long de
+    la normale de vue perdue (les vues sont de côté : stations et
+    rayons dans le plan sont exacts). Sans paramètres : inchangé.
+    Terrain §234 : les sommets de dessin (IVertex.GetPoint) rendent
+    des coordonnées feuille (extrémités@109,93 pour la station
+    -20) alors que les courbes (CircleParams/LineParams) rendent
+    le modèle — d'où des stations à 0 candidat depuis §193."""
+    params = vue.get("proj_params") if isinstance(vue, dict) else None
+    if params is None or p_mm is None:
+        return p_mm
+    mat, t, scl, swap = params
+    if not scl:
+        return p_mm
+    sx, sy = float(p_mm[0]) / 1000.0, float(p_mm[1]) / 1000.0
+    if swap:
+        sx, sy = sy, sx
+    u0, u1 = (sx - t[0]) / scl, (sy - t[1]) / scl
+    return tuple((u0 * mat[0][k] + u1 * mat[1][k]) * 1000.0 for k in range(3))
+
+
 # ---------------------------------------------------------------------------
 # Récolte des entités visibles des vues (coordonnées modèle)
 # ---------------------------------------------------------------------------
 
-def _vertex_point(v):
+def _vertex_point(v, vue=None):
     if v is None:
         return None
     v = _cast_typed(v, "IVertex") or v
@@ -1819,7 +1842,11 @@ def _vertex_point(v):
         pts = _floats(_val(v, "Point"), 3)
     if pts is None:
         return None
-    return tuple(pts[k] * 1000.0 for k in range(3))
+    pt = tuple(pts[k] * 1000.0 for k in range(3))
+    # §236 : IVertex d'une vue de dessin -> coordonnées FEUILLE ;
+    # convertir en modèle (les silhouettes, elles, passent par
+    # _mathpoint_mm déjà en modèle — inchangées).
+    return _modele_depuis_feuille(vue, pt) if vue is not None else pt
 
 
 def _mathpoint_mm(pt):
@@ -2072,8 +2099,8 @@ def harvest(vue, model=None, jalon=None):
                 point = tuple(prm[k] * 1000.0 for k in range(3))
                 direc = _unit(tuple(prm[3 + k] for k in range(3)))
                 ends = None
-                p1 = _vertex_point(_call(ent, "GetStartVertex"))
-                p2 = _vertex_point(_call(ent, "GetEndVertex"))
+                p1 = _vertex_point(_call(ent, "GetStartVertex"), vue)
+                p2 = _vertex_point(_call(ent, "GetEndVertex"), vue)
                 if p1 is None and ent_silh is not None:
                     p1 = _mathpoint_mm(_call(ent_silh, "GetStartPoint"))
                     p2 = _mathpoint_mm(_call(ent_silh, "GetEndPoint"))
@@ -2122,7 +2149,7 @@ def harvest(vue, model=None, jalon=None):
         if rec:
             lignes.append(rec)
             continue
-        pt = _vertex_point(ent)
+        pt = _vertex_point(ent, vue)
         if pt is not None:
             lignes.append({"ent": ent, "point": pt, "dir": None, "ends": None, "silh": True})
         else:
@@ -2136,7 +2163,7 @@ def harvest(vue, model=None, jalon=None):
     for ent_brute in par_type.get("sommets", []):
         ent = _cast_typed(ent_brute, "IVertex") or ent_brute
         refs.append(ent)
-        pt = _vertex_point(ent)
+        pt = _vertex_point(ent, vue)
         if pt is not None:
             sommets.append({"ent": ent, "point": pt})
     return {"cercles": cercles, "lignes": lignes, "sommets": sommets,

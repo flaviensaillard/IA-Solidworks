@@ -7801,3 +7801,19 @@ d'un chemin de dossier passé au sélecteur de fichier : traité
 comme une sélection de dossier dans l'interface, refusé net
 avec message explicatif dans le moteur en ligne de commande
 (retour 2 avant connexion). Test AR30, suite 5/5, harnais 6/6.
+
+## §236 — Bug de référentiel à la récolte : sommets en coordonnées feuille
+
+Le terrain §234 a livré la preuve du blocage persistant de la
+profondeur : les stations « extrémités » s'affichaient décalées
+de +129,93 mm — signature de coordonnées feuille. Les sommets de
+dessin (IVertex.GetPoint) rendent en effet des points feuille,
+quand les courbes du modèle sous-jacent (cercles, génératrices)
+rendent des coordonnées modèle : la récolte mélangeait les deux
+référentiels, ce qui rendait illusaires toutes les recherches
+d'entités aux stations du modèle depuis l'origine. §236 conserve
+les paramètres de la projection vérifiée et convertit les points
+de sommets feuille -> modèle à la récolte (inverse de la
+projection feuille), sans toucher aux silhouettes déjà en
+modèle. Stations et bouche de l'hybride voient enfin les vraies
+entités. Test AR31, suite 5/5, harnais 6/6.

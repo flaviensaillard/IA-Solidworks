@@ -3552,6 +3552,24 @@ _src235 = open("alice_app.py", encoding="utf-8").read()
 assert "def _set_folder" in _src235 and "Path(path_str).is_dir()" in _src235, "UI dossier §235 absente"
 print("AR30 OK §235 dossier de plans : lot UI prévu, chemin dossier redirigé, CLI refuse net (retour 2)")
 
+# §236 (terrain §234 : hybride prenait un cercle faute d'entités
+# aux stations) : les sommets de dessin rendent des coordonnées
+# FEUILLE (extrémités@109,93 pour station -20) quand les courbes
+# rendent le modèle — _vertex_point convertit via l'inverse de
+# sheet_point_m (proj_params conservés à la vérification).
+_vue236 = {"proj_params": ([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                           (0.1, 0.02), 2.0, False)}
+_pt236 = dx._modele_depuis_feuille(_vue236, (120.0, 60.0, 0.0))
+assert abs(_pt236[0] - 10.0) < 1e-6 and abs(_pt236[1] - 20.0) < 1e-6, _pt236
+assert dx._modele_depuis_feuille({}, (120.0, 60.0, 0.0)) == (120.0, 60.0, 0.0)
+_v236 = types.SimpleNamespace(GetPoint=lambda: (0.12, 0.06, 0.0))
+_ptv236 = dx._vertex_point(_v236, _vue236)
+assert abs(_ptv236[0] - 10.0) < 1e-6 and abs(_ptv236[1] - 20.0) < 1e-6, _ptv236
+assert dx._vertex_point(_v236) == (120.0, 60.0, 0.0)  # sans vue : inchangé (fakes)
+_src236 = open("dimxpert.py", encoding="utf-8").read()
+assert '"proj_params"' in _src236 and "_modele_depuis_feuille(vue" in _src236
+print("AR31 OK §236 récolte : sommets/extrémités feuille convertis en modèle (inverse proj), silhouettes inchangées")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

@@ -768,6 +768,34 @@ Test **AR30** (garde CLI testée sans COM) ; suite 5/5, harnais
 6/6. Pour le test §234 (profondeur), un fichier unique reste le
 plus lisible.
 
+## §236 — Bug de coordonnées à la récolte : les sommets de dessin sont en feuille, pas en modèle
+
+Terrain §234 (11/12) : hybride en échec — seg-diag `3,3` (c'est le
+cercle Ø3,3 de bouche que `_ents_station` trouvait seul) et
+`11,5` (foret). En relisant le journal des stations :
+`extrémités@[109.93, 113.43, ...]` — ces valeurs sont les stations
+modèle (-20, -16.5, ...) **décalées de +129,93**, signature de
+coordonnées **feuille**. Cause : `IVertex.GetPoint` sur une vue de
+dessin rend le point en coordonnées feuille, alors que
+`CircleParams`/`LineParams` (courbes du modèle sous-jacent)
+rendent le modèle. La récolte mélangeait donc deux référentiels
+depuis §164 — d'où des stations à « 0 candidat » à tous les runs
+§§193-234 (les lignes aux stations ne matchaient jamais, seuls
+les centres de cercles, en modèle, pouvaient matcher).
+
+**§236** : les paramètres de la meilleure projection sont
+conservés (`proj_params`) et `_vertex_point(v, vue)` convertit
+feuille -> modèle via l'inverse de `sheet_point_m` (composante
+normale perdue — sans effet sur les stations/rayons des vues de
+côté). Les silhouettes (`_mathpoint_mm`, déjà modèle — la
+principale donnait des stations justes) sont inchangées.
+
+Effets attendus : stations réelles enfin candidates (lignes
+radiales et sommets aux vraies stations), bouche de l'hybride =
+vraie ligne radiale de bouche (plus le cercle), extrémités@
+des stations en valeurs modèle lisibles. Test **AR31** ; suite
+5/5, harnais 6/6.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
