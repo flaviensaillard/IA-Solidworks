@@ -8173,6 +8173,14 @@ snapshot, `AttachAnnotation(2)`, suppression). Rejeu S14 vert ;
 suite 6 fichiers verte. Terrain à refaire : lire les lignes
 §269E — l'err tranche entre wrapper, arguments et état.
 
+**Terrain §269E** : `res=None err=None` sur les enveloppes typée
+et dynamique, 3 orientations — SolidWorks accepte l'appel et
+refuse en silence (pas un défaut de wrapper). **Test 4 mis en
+STAND BY** sur décision de l'utilisateur : on passe à un autre
+plan de test. Reprise test 4 = sonder le None silencieux de
+`CreateDrawViewFromModelView3` (modèle ouvert en session ?
+position ?), puis §268E déroule telle quelle.
+
 ## §268 — Vue temporaire + AttachAnnotation (mécanisme plan9)
 
 Terrain §267 : C (hidden=True) en premier sur vierge rend 14/18 —

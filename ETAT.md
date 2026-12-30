@@ -1524,15 +1524,28 @@ inchangée (sélection, import, candidates, AttachAnnotation(2),
 suppression). Rejeu : S14 vert tel quel (le mock reçoit l'appel via
 la 1re enveloppe) ; suite 6 fichiers verte.
 
-**À refaire au terrain (test 4)** — lignes « §269E création
-*Front enveloppe#N (Type) : res=… err=… » : erreur « Membre
-introuvable » sur #1 + res non-None ensuite = wrapper typé en cause,
-§268E procède ; res=None sans err sur les 4 = SolidWorks refuse
-les arguments (position/orientation/état) — l'err journalisé dira
-lequel ; res non-None dès #1 = §268E avait un autre défaut (§call
-avalant un résultat truthy-non-None ?). Suite inchangée : import
-vue temporaire, candidates, attach=True, suppression, positions+
-angle en plan5. Reste le chantier chanfreins.
+**Terrain §269E (test 4)** : `res=None err=None` sur enveloppe#1
+(IDrawingDoc typée) **et** #2 (dynamique), idem #4 ; #3 énumère
+l'absence sur IModelDoc2 (normal). SolidWorks accepte l'appel et
+retourne None **en silence** — ni wrapper ni exception : refus
+interne. Pistes pour la reprise (non tranchées) : modèle référencé
+non « ouvert » dans la session, position (0.05, 0.05) hors feuille/
+en chevauchement, orientation refusée, feuille inactive. Le bloc
+§268E entier (import vue temporaire → candidates → AttachAnnotation
+→ suppression) reste câblé derrière le premier succès de création ;
+il n'a jamais tourné au terrain. Suite inchangée le jour où la
+création rendra une vue : import vue temporaire, candidates,
+attach=True, suppression, positions+angle en plan5. Reste aussi le
+chantier chanfreins.
+
+**STAND BY (décision utilisateur, 2026-12-21)** : « on va passer à
+un autre plan on met en stand by pour le moment ce plan » — le
+test 4 est mis de côté en l'état (27/31, angles/positions §268E en
+attente d'un `CreateDrawViewFromModelView3` qui rende). Reprise
+test 4 = d'abord sonder pourquoi la création retourne None en
+silence (ouvrir le modèle dans la session ? autre position ?
+essayer `CreateDrawViewFromModelView` v2 avec échelle ?), puis
+laisser §268E dérouler. On passe à un autre plan de test.
 
 ## §268 — Terrain §267 : C vierge = même ensemble qu'A, sonde Types=8 = 0 → vue temporaire + AttachAnnotation (mécanisme UI plan9) — rejeu S14 fait, terrain à refaire (2026-12-21)
 
