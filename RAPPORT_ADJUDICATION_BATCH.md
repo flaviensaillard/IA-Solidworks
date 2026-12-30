@@ -7349,3 +7349,30 @@ sonde (`AddList=… selAprèsAddList=…`), et le succès est
 tracé dans la ligne « posée » (`sélection
 AddSelectionListObject`). Test AR11. Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §215 terrain — 12/13 : `AddList` en type mismatch
+
+La profondeur M3 est posée par le segment exact (6,00 relue,
+rayon 1,500) mais la longueur M6 est perdue partout
+(segment : 15 essais / 25 refus ; muettes : 31 refus) —
+le non-déterminisme du picking segment est confirmé dans
+les deux sens. La voie liste bute dès la sonde :
+`AddList=None/com_error (-2147352571, 'Le type ne
+correspond pas…')`, `selAprèsAddList=None`. Le patron
+`CreateSelectData` est pourtant celui, prouvé terrain,
+des sélections d'arêtes (§176) : le mismatch vient de
+l'objet annotation ou de la forme singulier de l'appel.
+
+### §216 — isoler l'argument fautif, tenter le pluriel
+
+Le diagnostic sonde désormais une matrice
+(`sd=… ALdyn=… ALnone=… ALplur=… selAprèsAL=…`) : objet en
+enveloppe dynamique, seldata None, et forme plurielle
+`AddSelectionListObjects((objet,), seldata)` — celle des
+exemples officiels VBA, qui passent un tableau d'objets.
+Le chemin réel essaie les deux formes sur tous les
+candidats (compteur ≥ 1 ou état vérifié), et le succès
+pluriel est tracé (`sélection AddSelectionListObjects`).
+Test AR12 (singulier en mismatch, pluriel concluant).
+Suite 5/5 verte, non-régression 6/6 identiques.

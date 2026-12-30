@@ -2940,6 +2940,49 @@ assert any("annotation CThread CThread1" in j
            and "AddSelectionListObject" in j for j in _jAR215), _jAR215
 print("AR11 OK §215 CThread : AddSelectionListObject sélectionne, 3,0 relue")
 
+# §216 Terrain §215 : AddSelectionListObject -> type
+# mismatch (0x80020005) sur l'objet typé — la forme
+# plurielle AddSelectionListObjects (tableau) contourne.
+class _SelMgrAR216:
+    def __init__(self):
+        self.sel = None
+
+    def GetSelectedObject6(self, i, m):
+        return self.sel
+
+    def CreateSelectData(self):
+        return types.SimpleNamespace(View=None)
+
+    def AddSelectionListObject(self, obj, data):
+        raise Exception("(-2147352571, 'type mismatch simule')")
+
+    def AddSelectionListObjects(self, objs, data):
+        self.sel = objs[0]
+        return len(objs)
+
+
+class _CtAR216(_CtAR205):
+    def __init__(self, nom, rayons):
+        self._a = _AnnoAR215(nom, rayons)
+
+
+_smgr216 = _SelMgrAR216()
+_vueAR216 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR205([_CtAR216("CThread1", [3.0])])}
+_geomsAR216 = {id(_vueAR216): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR216 = []
+_mod216 = _ModelAR215(_vueAR216["obj"], [(0.003, "RD52@Vue de mise en plan1")])
+_mod216.SelectionManager = _smgr216
+_okAR216, _vueAR216r = dx.pose_thread_length(
+    _mod216, _spec193, _face193, [_vueAR216], _geomsAR216, _jAR216)
+assert _okAR216 is True and _vueAR216r is _vueAR216, _jAR216
+assert any("ALplur=1" in j for j in _jAR216), _jAR216
+assert any("annotation CThread CThread1" in j
+           and "sélection AddSelectionListObjects" in j for j in _jAR216), _jAR216
+print("AR12 OK §216 CThread : singulier en mismatch, pluriel tableau sélectionne")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

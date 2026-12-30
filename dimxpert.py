@@ -3579,8 +3579,9 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _sm210 = _val(model, "SelectionManager")
             _sel210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
                 if _sm210 is not None else None
-            _sd210 = _call(_sm210, "CreateSelectData") \
-                if _sm210 is not None else None
+            _sde210 = _essai(_sm210, "CreateSelectData") \
+                if _sm210 is not None else (None, "skip")
+            _sd210 = _sde210[0]
             if _sd210 is not None:
                 try:
                     _sd210.View = vue.get("obj")
@@ -3589,6 +3590,18 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _add210 = _essai(_sm210, "AddSelectionListObject", _a0, _sd210) \
                 if _sm210 is not None else (None, "skip")
             _seladd210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
+                if _sm210 is not None else None
+            # §216 Terrain §215 : AddList = type mismatch
+            # (0x80020005) — isoler l'argument fautif : objet
+            # dynamique, seldata None, forme plurielle tableau.
+            _ald210 = _essai(_sm210, "AddSelectionListObject",
+                             _dynamique(_a0), _sd210) \
+                if _sm210 is not None else (None, "skip")
+            _aln210 = _essai(_sm210, "AddSelectionListObject", _a0, None) \
+                if _sm210 is not None else (None, "skip")
+            _alp210 = _essai(_sm210, "AddSelectionListObjects", (_a0,), _sd210) \
+                if _sm210 is not None else (None, "skip")
+            _selal210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
                 if _sm210 is not None else None
             _ext210 = _ext_typee(_val(model, "Extension"))
             _sb210 = _essai(_ext210, "SelectByID2", _ci_diag[0], "ANNOTATION",
@@ -3604,7 +3617,12 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 f"SelectByID2={_sb210[0]!r:.30}/{_sb210[1]!r:.50} "
                 f"selAprèsSelect3={_decrit(_sel210)}/{_texte(_call(_sel210, 'GetName'))!r:.40} "
                 f"AddList={_add210[0]!r:.30}/{_add210[1]!r:.50} "
-                f"selAprèsAddList={_decrit(_seladd210)}/{_texte(_call(_seladd210, 'GetName'))!r:.40}")
+                f"selAprèsAddList={_decrit(_seladd210)}/{_texte(_call(_seladd210, 'GetName'))!r:.40} "
+                f"sd={_decrit(_sd210)}/{_sde210[1]!r:.40} "
+                f"ALdyn={_ald210[0]!r:.20}/{_ald210[1]!r:.40} "
+                f"ALnone={_aln210[0]!r:.20}/{_aln210[1]!r:.40} "
+                f"ALplur={_alp210[0]!r:.20}/{_alp210[1]!r:.40} "
+                f"selAprèsAL={_decrit(_selal210)}/{_texte(_call(_selal210, 'GetName'))!r:.40}")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
@@ -3638,7 +3656,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _activate_view(model, vue.get("nom"))
             _clear_sel(model)
             _ok_ct = False
-            _via_al = False
+            _via_al = ""
 
             def _sel_verifiee_ct():
                 # §214 Terrain §213 : Select3 rend False sans erreur
@@ -3753,14 +3771,20 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     for _cib in _cibs_al:
                         if _ok_ct:
                             break
-                        for _data_al in _datas_al:
-                            _n_al = _call(_sm_al, "AddSelectionListObject",
-                                          _cib, _data_al)
-                            if (isinstance(_n_al, (int, float)) and _n_al >= 1) \
-                                    or _sel_verifiee_ct():
-                                _ok_ct = True
-                                _via_al = True
+                        for _meth_al in ("AddSelectionListObject",
+                                         "AddSelectionListObjects"):
+                            if _ok_ct:
                                 break
+                            for _data_al in _datas_al:
+                                _arg_al = (_cib,) \
+                                    if _meth_al == "AddSelectionListObjects" \
+                                    else _cib
+                                _n_al = _call(_sm_al, _meth_al, _arg_al, _data_al)
+                                if (isinstance(_n_al, (int, float)) and _n_al >= 1) \
+                                        or _sel_verifiee_ct():
+                                    _ok_ct = True
+                                    _via_al = _meth_al
+                                    break
             if not _ok_ct:
                 refus.append(f"{vue.get('nom')}[CThread {_nom_ct or '?'}]: sélection refusée (nom et objet)")
                 continue
@@ -3786,7 +3810,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _clear_sel(model)
             journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
                            f"[annotation CThread {_nom_ct or _decrit(_ann_ct)}, rayons attachés {_rays_ct}"
-                           + (", sélection AddSelectionListObject" if _via_al else "")
+                           + (f", sélection {_via_al}" if _via_al else "")
                            + f", {val:.2f} mm relue ; numéro nu]")
             return (True, vue)
 

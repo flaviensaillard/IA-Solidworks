@@ -310,6 +310,12 @@ test_pose82 OK
   (aide officielle ISelectionMgr : alimente la liste de
   sélection par l'objet sans UI), compteur >= 1 ou état
   vérifié ; diag AddList/selAprèsAddList. Test AR11.
+- §215 terrain : 12/13 (profondeur segment gagnée, longueur
+  perdue segment/muettes) ; AddList en type mismatch
+  0x80020005 (DISP_E_TYPEMISMATCH), selAprèsAddList=None.
+- §216 : diagnostic matriciel (objet dynamique / seldata
+  None / pluriel tableau) et voie réelle plurielle
+  AddSelectionListObjects. Test AR12.
 
 ## Historique des références
 
