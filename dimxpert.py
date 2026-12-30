@@ -2313,7 +2313,19 @@ def _view_dim_names(vue):
     return best
 
 
+POSE_TOUT = False  # §222 : mode expérimental « tout poser »
+_EXP_GARDEES = []  # §222 : cotes gardées en EXP (flush journal en fin de run)
+
+
 def delete_dim(model, vue, res):
+    # §222 EXP : aucune cote créée n'est supprimée — l'utilisateur
+    # trie à la main, la postanalyse liste les survivantes.
+    if POSE_TOUT:
+        _nom_exp = _texte(_call(res, "GetNameForSelection")) or "?"
+        _EXP_GARDEES.append(
+            f"[dimxpert maison] EXP-POSE-TOUT (§222) : cote « {_nom_exp} » "
+            f"valeur={_dim_value(res)!r} gardée (non supprimée, tri manuel)")
+        return (True, "EXP-POSE-TOUT gardée (non supprimée, §222)")
     """Supprime et REVÉRIFIE par re-scan des cotes de la vue.
 
     Voies officielles (aide 2012-2024, forum SOLIDWORKS) :
@@ -4265,6 +4277,32 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
 # Main : ouvrir le plan, lire les fonctions du modèle, les coter une à une
 # ---------------------------------------------------------------------------
 
+def analyse_post_cotation(model, vues, journal):
+    """§222 : second journal — énumère les cotes présentes sur le
+    plan (lecture seule), pour comparaison avec le journal de pose
+    après les suppressions manuelles de l'utilisateur."""
+    total = 0
+    for vue in vues or []:
+        vobj = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")
+        dims = _seq(_call(vobj, "GetDisplayDimensions"))
+        journal.append(f"[dimxpert maison] postanalyse « {vue.get('nom')} » : "
+                       f"{len(dims)} cote(s) présente(s)")
+        for res in dims:
+            total += 1
+            _nom_dim = _texte(_call(res, "GetNameForSelection")) or "?"
+            _dim2 = _call(res, "GetDimension2", 0)
+            if _dim2 is None:
+                _dim2 = _call(res, "GetDimension")
+            journal.append(
+                f"[dimxpert maison] postanalyse cote {_nom_dim} dans « {vue.get('nom')} » : "
+                f"valeur={_dim_value(res)!r} type={_val(_dim2, 'Type')!r} "
+                f"préfixe={_dim_text(res, 1)!r:.60} suffixe={_dim_text(res, 2)!r:.60} "
+                f"texte0={_dim_text(res, 0)!r:.60}")
+    journal.append(f"[dimxpert maison] postanalyse terminée : {total} cote(s) "
+                   f"présente(s) au total (lecture seule, plan non enregistré)")
+    return total
+
+
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
@@ -4274,6 +4312,18 @@ def _main_run(argv=None):
     journal = Journal()
     journal.append("[dimxpert maison] démarrage — procédure DimXpert réimplémentée "
                    "(sélection de la fonction dans la vue, ses cotes dans cette vue)")
+    global POSE_TOUT
+    _flg_run = [str(a) for a in argv[1:]]
+    POSE_TOUT = "--pose-tout" in _flg_run
+    _postanalyse = "--postanalyse" in _flg_run
+    if POSE_TOUT:
+        journal.append("[dimxpert maison] mode expérimental POSE-TOUT (§222) : "
+                       "toute cote créée est gardée (tri manuel ensuite, "
+                       "puis bouton Post-analyse pour le second journal).")
+    if _postanalyse:
+        journal.append("[dimxpert maison] mode POST-ANALYSE (§222) : lecture "
+                       "seule, énumération des cotes présentes, plan non "
+                       "enregistré.")
     sw = _connecter_sw()
     if sw is None:
         return 1
@@ -4297,6 +4347,16 @@ def _main_run(argv=None):
     vues = _vues_du_plan(doc_plan, journal)
     journal.append(f"[dimxpert maison] {len(vues)} vue(s) modèle : "
                    + ", ".join(str(v.get("nom")) for v in vues))
+    if _postanalyse:
+        analyse_post_cotation(doc_plan, vues, journal)
+        if ouvert_plan and titre_plan:
+            try:
+                _call(sw, "CloseDoc", titre_plan)
+                journal.append("[dimxpert maison] plan fermé (postanalyse "
+                               "lecture seule, sans enregistrement).")
+            except Exception:
+                pass
+        return 0
     deja = sum(len(_seq(_call(v["obj"], "GetDisplayDimensions"))) for v in vues)
     if deja:
         journal.append(f"[dimxpert maison] attention : {deja} cote(s) déjà affichée(s) — "
@@ -4440,6 +4500,9 @@ def _main_run(argv=None):
                 _enregistrer(doc_plan, chemin_plan, journal)
                 dernier_save = time.monotonic()
     journal.append(f"[dimxpert maison] terminé : {posees}/{len(schema['dimensions'])} cote(s) posée(s)")
+    if _EXP_GARDEES:  # §222 : les gardées EXP sont explicites au journal
+        journal.extend(_EXP_GARDEES)
+        _EXP_GARDEES.clear()
     if not _enregistrer(doc_plan, chemin_plan, journal):
         return 1
     if ouvert_plan and titre_plan:

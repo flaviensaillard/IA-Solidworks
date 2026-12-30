@@ -3130,6 +3130,36 @@ assert _m221.current.dims[-1].textes.get(2) == "x1.0", _m221.current.dims[-1].te
 assert any("<DIM>" in l for l in _j221.lignes), _j221.lignes
 print("AR16 OK §221 désignation pilotée <DIM> : préfixe M + suffixe x1.0 autour de la valeur")
 
+# §222 (proposition utilisateur) : mode expérimental POSE-TOUT
+# (aucune cote créée n'est supprimée, tri manuel ensuite) puis
+# postanalyse = second journal des cotes présentes (lecture seule).
+_vue222 = {"nom": "Vue de mise en plan1", "coupe": False,
+           "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+           "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+           "obj": _VueObjAR205([_CtAR205("CThreadA", [3.0]),
+                                _CtAR205("CThreadB", [2.2])])}
+_geoms222 = {id(_vue222): {"lignes": [], "cercles": [], "sommets": []}}
+_j222 = []
+_mod222 = _ModelAR205(_vue222["obj"],
+                      [(0.005, "RD61@Vue de mise en plan1"),
+                       (0.003, "RD62@Vue de mise en plan1")])
+dx.POSE_TOUT = True
+try:
+    _ok222, _vue222r = dx.pose_thread_length(
+        _mod222, _spec193, _face193, [_vue222], _geoms222, _j222)
+finally:
+    dx.POSE_TOUT = False
+assert _ok222 is True, _j222
+assert len(_vue222["obj"].dims) == 2, _j222  # 5,0 gardée (EXP) + 3,0 posée
+assert any("EXP-POSE-TOUT" in j for j in dx._EXP_GARDEES), dx._EXP_GARDEES
+dx._EXP_GARDEES.clear()
+_j222b = []
+_n222 = dx.analyse_post_cotation(_mod222, [_vue222], _j222b)
+assert _n222 == 2, _j222b
+assert any("postanalyse" in j and "RD61@Vue de mise en plan1" in j
+           and "5.0" in j for j in _j222b), _j222b
+print("AR17 OK §222 pose-tout (5,0 gardée EXP) + postanalyse second journal (2 cotes)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

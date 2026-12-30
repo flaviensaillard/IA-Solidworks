@@ -377,6 +377,35 @@ test_pose82 OK
   AR16 ajouté. Terrain §220 en cours côté utilisateur. Terrain §217
   toujours en cours côté utilisateur (résultat en attente).
 
+## §222 — EXPÉRIENCE « TOUT POSER » + POST-ANALYSE (protocole utilisateur, deux journaux)
+
+Proposition de l'utilisateur : faire poser à Alice « toutes les cotes possibles et
+imaginables », supprimer soi-même les cotes sans sens sur le plan, puis repasser
+Alice en post-analyse (« un bouton qui analyse post cotation et suppression le plan
+et qu'elle crée un deuxième journal ») ; la comparaison des deux journaux dira
+quels appels API fonctionnent réellement.
+
+- **Mode tout-poser** (case UI « Tout poser (expérimental) », flag moteur
+  `--pose-tout`) : `delete_dim` ne supprime plus rien — toute cote créée à valeur
+  étrangère est GARDÉE et journalisée explicitement (« EXP-POSE-TOUT (§222) :
+  cote « nom » valeur=… gardée », flush central en fin de run, les 10 sites de
+  refus passent par `delete_dim`). Le run continue (plus de PoseAbort sur
+  suppression), les alternatives suivantes sont toujours essayées, le plan est
+  enregistré avec le surplus.
+- **Bouton « Post-analyse (2e journal) »** (flag `--postanalyse`, enfant
+  `--alice-postanalyse`) : lecture seule — énumère les cotes présentes par vue
+  (nom stable, valeur lue, type, préfixe/suffixe/texte0 tronqués) dans
+  `{stem}_postanalyse_journal.txt`, plan fermé sans enregistrement.
+- Journal 1 nommé `{stem}_dimxpert_journal_posetout.txt` en mode EXP (distinct
+  du journal normal).
+- Test **AR17** : fixture AR2 en EXP → la 5,0 refusée est gardée (2 cotes),
+  EXP explicite, postanalyse liste les 2 survivantes. Suite 5/5, harnais 6/6.
+
+**Protocole terrain §222** : 1) copie vierge fermée ; 2) cocher « Tout poser »,
+Cotation DimXpert ; 3) supprimer à la main les cotes sans sens, enregistrer ;
+4) bouton Post-analyse ; 5) envoyer les deux journaux + le plan. Reste manuel :
+protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

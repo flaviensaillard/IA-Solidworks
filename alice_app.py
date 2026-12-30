@@ -28,7 +28,7 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-dimxpert"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-dimxpert", "--alice-postanalyse"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
@@ -37,6 +37,10 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-ext
         from dimxpert import main as _dimxpert_main
 
         raise SystemExit(_dimxpert_main(sys.argv[2:]))
+    if sys.argv[1] == "--alice-postanalyse":  # §222 : second journal, lecture seule
+        from dimxpert import main as _dimxpert_main
+
+        raise SystemExit(_dimxpert_main(sys.argv[2:] + ["--postanalyse"]))
     from analyze_drawing import main as _analyze_main
 
     raise SystemExit(_analyze_main(sys.argv[2:]))
@@ -301,6 +305,19 @@ class AliceApp(ctk.CTk):
         )
         self.dimxpert_btn.pack(side="right", padx=(0, 4))
 
+        # §222 : second journal — analyse du plan après cotation
+        # et suppressions manuelles (lecture seule).
+        self.postanalyse_btn = ctk.CTkButton(
+            header, text="Post-analyse (2e journal)", width=170, state="disabled",
+            command=self._start_postanalyse,
+            fg_color="#0f766e", hover_color="#115e59",
+        )
+        self.postanalyse_btn.pack(side="right", padx=(0, 4))
+        self.pose_tout_var = ctk.BooleanVar(value=False)
+        ctk.CTkCheckBox(
+            header, text="Tout poser (expérimental)", variable=self.pose_tout_var,
+        ).pack(side="right", padx=(0, 4))
+
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
@@ -383,6 +400,7 @@ class AliceApp(ctk.CTk):
         self.file_label.configure(text=self.selected_file.name)
         self.analyze_btn.configure(state="normal")
         self.dimxpert_btn.configure(state="normal")
+        self.postanalyse_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -402,6 +420,7 @@ class AliceApp(ctk.CTk):
         self.file_label.configure(text=f"{folder.name} ({len(files)} plans)")
         self.analyze_btn.configure(state="normal")
         self.dimxpert_btn.configure(state="normal")
+        self.postanalyse_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name} (sous-dossiers ignorés)")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -553,12 +572,28 @@ class AliceApp(ctk.CTk):
         if not getattr(self, "selected_files", None):
             return
         self.dimxpert_btn.configure(state="disabled")
+        self.postanalyse_btn.configure(state="disabled")
         self.analyze_btn.configure(state="disabled")
         self._set_status("Cotation DimXpert : schéma du modèle puis import dans les vues…",
                          "DimXpert…", "#7c3aed")
-        threading.Thread(target=self._run_dimxpert, daemon=True).start()
+        threading.Thread(target=self._run_dimxpert,
+                         args=("cotation", bool(self.pose_tout_var.get())),
+                         daemon=True).start()
 
-    def _run_dimxpert(self) -> None:
+    def _start_postanalyse(self) -> None:
+        # §222 : second journal — énumère les cotes présentes sur
+        # le plan après le tri manuel (lecture seule).
+        if not getattr(self, "selected_files", None):
+            return
+        self.dimxpert_btn.configure(state="disabled")
+        self.postanalyse_btn.configure(state="disabled")
+        self.analyze_btn.configure(state="disabled")
+        self._set_status("Post-analyse : énumération des cotes présentes sur le plan…",
+                         "Post-analyse", "#0f766e")
+        threading.Thread(target=self._run_dimxpert,
+                         args=("postanalyse", False), daemon=True).start()
+
+    def _run_dimxpert(self, mode="cotation", pose_tout=False) -> None:
         sections: list[str] = []
         try:
             drawings: list[Path] = list(getattr(self, "selected_files", []))
@@ -567,13 +602,21 @@ class AliceApp(ctk.CTk):
             raw_dir.mkdir(exist_ok=True)
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
+                _mode_arg = "--alice-postanalyse" if mode == "postanalyse" else "--alice-dimxpert"
                 cmd = (
-                    [py_exe, "--alice-dimxpert"]
+                    [py_exe, _mode_arg]
                     if getattr(sys, "frozen", False)
                     else [py_exe, str(APP_DIR / "dimxpert.py")]
                 )
+                _args_plan = [str(drawing)]
+                if mode == "postanalyse":
+                    _args_plan.append("--postanalyse")
+                elif pose_tout:
+                    _args_plan.append("--pose-tout")
                 sections.append(f"=== {drawing.name} ===")
-                self._set_status(f"{prefix}Cotation DimXpert : {drawing.name}…", "DimXpert…", "#7c3aed")
+                self._set_status(f"{prefix}{'Post-analyse' if mode == 'postanalyse' else 'Cotation DimXpert'} : {drawing.name}…",
+                                 "Post-analyse…" if mode == "postanalyse" else "DimXpert…",
+                                 "#0f766e" if mode == "postanalyse" else "#7c3aed")
                 try:
                     import queue as _queue
 
@@ -591,7 +634,7 @@ class AliceApp(ctk.CTk):
                         q.put(None)
 
                     proc = subprocess.Popen(
-                        cmd + [str(drawing)], stdout=subprocess.PIPE,
+                        cmd + _args_plan, stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, errors="replace")
                     threading.Thread(target=_reader, args=(proc,), daemon=True).start()
                     deadline = time.time() + 900
@@ -611,10 +654,14 @@ class AliceApp(ctk.CTk):
                         self._set_output("\n\n".join(sections + ["\n".join(lignes_plan)]))
                     proc.wait()
                     sections.append("\n".join(lignes_plan))
-                    (raw_dir / f"{drawing.stem}_dimxpert_journal.txt").write_text(
+                    _nom_journal = (f"{drawing.stem}_postanalyse_journal.txt"
+                                    if mode == "postanalyse"
+                                    else f"{drawing.stem}_dimxpert_journal"
+                                    f"{'_posetout' if pose_tout else ''}.txt")
+                    (raw_dir / _nom_journal).write_text(
                         "\n".join(lignes_plan), encoding="utf-8")
                     if proc.returncode == 0:
-                        sections.append(f"[{drawing.name}] cotation DimXpert terminée (voir journal ci-dessus).")
+                        sections.append(f"[{drawing.name}] {'post-analyse terminée (second journal ci-dessus).' if mode == 'postanalyse' else 'cotation DimXpert terminée (voir journal ci-dessus).'}")
                     else:
                         sections.append(f"[{drawing.name}] échec ou import sans gain — voir le journal ci-dessus.")
                 except Exception as exc:
@@ -625,7 +672,10 @@ class AliceApp(ctk.CTk):
                         "\n\n".join(sections), encoding="utf-8")
                 except Exception:
                     pass
-            self._set_status("Cotation DimXpert terminée.", "DimXpert", "#7c3aed")
+            self._set_status("Post-analyse terminée." if mode == "postanalyse"
+                             else "Cotation DimXpert terminée.",
+                             "Post-analyse" if mode == "postanalyse" else "DimXpert",
+                             "#0f766e" if mode == "postanalyse" else "#7c3aed")
         except Exception as exc:
             sections.append(f"Erreur pendant la cotation DimXpert : {exc}")
             self._set_status("Erreur pendant la cotation DimXpert.", "Erreur", "#dc2626")
@@ -633,7 +683,8 @@ class AliceApp(ctk.CTk):
             texte = "\n\n".join(sections) if sections else "Aucun plan traité."
             self.after(0, lambda: self._show_journal(texte))
             self.after(0, lambda: (self.dimxpert_btn.configure(state="normal"),
-                                   self.analyze_btn.configure(state="normal")))
+                                   self.analyze_btn.configure(state="normal"),
+                                   self.postanalyse_btn.configure(state="normal")))
 
     def _show_journal(self, texte: str) -> None:
         win = ctk.CTkToplevel(self)

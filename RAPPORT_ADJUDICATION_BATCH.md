@@ -7583,3 +7583,24 @@ supprimée prouvée si valeur étrangère), au lieu du milieu
 seul qui perdait la profondeur au terrain §218.
 
 Suite 5/5 verte, non-régression 6/6.
+
+## §222 — Expérience deux journaux : tout-poser puis post-analyse
+
+Proposition utilisateur : « fa[ire] en sorte que alice récupère toutes les cotes
+possibles et imaginables pour la version 221. ensuite, je supprime moi-même les
+cotes qui n'ont aucun sens, on refait passer alice pour qu'elle voit ce qui reste.
+en comparant les deux journaux tu sauras quels sont les appels qui fonctionnent »,
+puis : « il faut implémenter à alice un bouton qui analyse post cotation et
+suppression le plan et qu'elle crée un deuxième journal ».
+
+Implémentation : POSE_TOUT global moteur court-circuite `delete_dim` (retourne
+succès + détail EXP, donc aucun des 10 sites de refus ne déclenche PoseAbort et
+les alternatives continuent) ; les gardées sont collectées dans `_EXP_GARDEES`
+(nom + valeur) et flushées au journal avant enregistrement. La post-analyse
+(`analyse_post_cotation`) énumère `GetDisplayDimensions` par vue en lecture
+seule (nom, valeur, type, textes) et ferme le plan sans enregistrer. UI :
+case « Tout poser (expérimental) » + bouton « Post-analyse (2e journal) »,
+journaux distincts (`_dimxpert_journal_posetout.txt` /
+`_postanalyse_journal.txt`). Test AR17 vert, suite 5/5, harnais 6/6 identiques.
+La lecture des deux journaux terrain permettra de classer les voies qui
+fonctionnent (segments/fractions §221, chanfrein natif §220, etc.).
