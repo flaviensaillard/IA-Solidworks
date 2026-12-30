@@ -49,6 +49,7 @@ _hidden = [
     "solidworks_model_geometry",
     "analyze_drawing",
     "dimxpert",  # §154 : cotation DimXpert officielle (feuille vierge)
+    "alice_guard",  # garde-fou d'affichage du texte du modèle (rejet dans le code)
     "customtkinter",
     "PIL.Image",
     "darkdetect",

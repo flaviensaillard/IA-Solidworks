@@ -9,7 +9,11 @@ Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
 
 ## Ce qui marche
 
-- Suite de tests unitaires 4/4 verte (voir bloc ci-dessous).
+- Suite de tests unitaires 5/5 verte (voir bloc ci-dessous).
+- Affichage gardé : le texte du modèle (Ollama) est validé par
+  `alice_guard.py` contre le rapport avant affichage ; tout élément absent
+  du rapport (cote, filetage, datum, vue, code) écarte le texte et affiche
+  la liste déterministe des findings. Mode « Sans IA » dans l'interface.
 - Terrain §188 : 13/13 cotes posées et plan enregistré sur pièce test 2,
   Ø6 et R1 en vue principale, chanfrein natif refusé dégradé vers le
   repli jambe (aucune cote parasite : re-scans stables).
@@ -36,6 +40,23 @@ md5 identique, rejeu vert). Sortie brute :
 ```
 $ python tests/run_regression.py
 TOURNAGE 6/6 identiques
+```
+
+Garde-fou d'affichage, même session (`tests/test_alice_guard.py`) :
+
+```
+$ python3 tests/test_alice_guard.py
+G1 OK texte fidèle au rapport : accepté
+G2 OK cote absente : rejeté, liste déterministe affichée
+G3 OK datum inexistant : rejeté
+G4 OK normalisation : virgule décimale, zéros finaux, espaces insécables
+G5 OK tout-va-bien sur rapport en erreur : rejeté
+G6 OK Ollama injoignable : liste déterministe, aucune exception
+G7 OK sans IA : liste déterministe triée par sévérité
+G8 OK filetage et code de règle inventés : rejetés
+G9 OK liste déterministe : auto-validée
+G10 OK rapport sans erreur : message déterministe, modèle non appelé
+OK alice_guard
 ```
 
 Suite unitaire (4 fichiers), même session :

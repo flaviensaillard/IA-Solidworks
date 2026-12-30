@@ -4,7 +4,9 @@ Single-drawing workflow:
 1. Runs ``solidworks_extractor.py --include-model-geometry`` (read-only)
 2. Runs ``analyze_drawing.py`` (deterministic ISO/B-Rep/GD&T checks)
 3. Calls local Ollama (``qwen2.5:7b`` by default, or ``qwen2.5:3b``) so Alice
-   summarizes the compact ``rapport_*.json`` in French, always using "tu".
+   reformulates the deterministic finding lines in French, always using "tu".
+   The model's text is validated by ``alice_guard`` against the report before
+   display; on any mismatch the deterministic lines are shown instead.
 
 100% local. No data leaves the workstation.
 """
@@ -44,6 +46,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from PIL import Image
 
+from alice_guard import rediger_avis  # garde-fou d'affichage (rejet dans le code)
+
 APP_DIR = (
     Path(sys.executable).resolve().parent
     if getattr(sys, "frozen", False)
@@ -73,31 +77,26 @@ SYSTEM_PROMPT = (
     "Ne liste pas les compteurs techniques inutiles (nombre de faces planes, coaxiaux, etc.). "
     "Présente UNE ligne d'erreur par cote (ne regroupe jamais plusieurs cotes sur une même ligne). "
     "N'écris pas de détails internes SolidWorks entre parenthèses comme '(Objet de détail86)'. "
-    "Va droit au but avec des phrases concrètes et tranchées en reprenant UNIQUEMENT les informations présentes dans le rapport JSON "
-    "(ne mentionne jamais de lettre de référence, de vue ou de matériau s'ils ne sont pas dans le message). "
+    "Va droit au but avec des phrases concrètes et tranchées en reprenant UNIQUEMENT les informations présentes dans les lignes ci-dessous "
+    "(ne mentionne jamais de valeur, de lettre de référence, de vue ou de matériau qui n'y figure pas). "
     "N'écris JAMAIS la phrase de conclusion 'Sinon, je ne détecte pas d'autres erreurs.' : "
     "elle sera ajoutée automatiquement à la toute fin. "
     "S'il n'y a aucune erreur ni avertissement, réponds exactement : "
     "'Aucune erreur détectée, tu peux envoyer en fabrication !' "
-    "N'invente JAMAIS de valeur ou de défaut qui n'est pas dans le JSON."
+    "N'invente JAMAIS de valeur ou de défaut qui n'est pas dans les lignes."
 )
 
 
-def call_ollama(model: str, report: dict) -> str:
-    # Strip severity=="info" entries so the LLM never turns internal counters into fake warnings.
-    filtered_findings = [
-        f for f in (report.get("findings") or [])
-        if str(f.get("severity") or "").lower() in ("error", "warning")
-    ]
-    if not filtered_findings:
-        return "Aucune erreur détectée, tu peux envoyer en fabrication !"
-    slim_report = {"findings": filtered_findings}
+def call_ollama(model: str, lignes: list[str]) -> str:
+    # Le modèle ne reçoit plus le JSON du rapport : uniquement les lignes
+    # déjà rédigées par le code (une par finding, alice_guard), à reformuler.
+    # La validation du texte produit se fait ensuite dans alice_guard.
     payload = {
         "model": model,
         "system": SYSTEM_PROMPT,
         "prompt": (
-            "Voici le rapport JSON du plan SolidWorks à relire :\n\n"
-            + json.dumps(slim_report, ensure_ascii=False, indent=2)
+            "Voici les constats déterministes du plan à reformuler en français :\n\n"
+            + "\n".join(lignes)
         ),
         "stream": False,
         "options": {"temperature": 0.2},
@@ -328,6 +327,11 @@ class AliceApp(ctk.CTk):
         )
 
         self.model_var = ctk.StringVar(value="qwen2.5:7b")
+        self.sans_ia_var = ctk.BooleanVar(value=False)
+
+        ctk.CTkCheckBox(
+            ctrl, text="Sans IA", variable=self.sans_ia_var, width=86
+        ).pack(side="left", padx=(0, 6), pady=10)
 
         self.analyze_btn = ctk.CTkButton(
             ctrl, text="Analyser", width=110, state="disabled", command=self._start_analysis
@@ -507,9 +511,17 @@ class AliceApp(ctk.CTk):
                     else:
                         ok_count += 1
 
-                    # Step 3: Local Ollama review
-                    self._set_status(f"{prefix}Rédaction Alice ({model}) : {drawing.name}…")
-                    review = call_ollama(model, report)
+                    # Step 3: Rédaction IA gardée par alice_guard (rejet dans
+                    # le code si le texte cite un élément hors rapport) ou,
+                    # en mode « Sans IA », liste déterministe directe.
+                    if self.sans_ia_var.get():
+                        self._set_status(
+                            f"{prefix}Liste déterministe (sans IA) : {drawing.name}…")
+                        review = rediger_avis(report, None)
+                    else:
+                        self._set_status(f"{prefix}Rédaction Alice ({model}) : {drawing.name}…")
+                        review = rediger_avis(
+                            report, lambda lignes: call_ollama(model, lignes))
                     if len(drawings) > 1:
                         sections.append(f"=== {drawing.name} ===\n{review}")
                     else:
