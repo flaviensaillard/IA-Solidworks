@@ -3522,6 +3522,19 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         journal.append(f"[dimxpert maison] {_nom} CThread « {vue.get('nom')} » : "
                        f"{len(_ct_infos)} annotation(s) — "
                        + "; ".join(f"{_n or '?'} rayons={_r}" for _n, _r, _a in _ct_infos))
+        # §210 Terrain §209 : sélection objet refusée partout —
+        # diagnostic du 1er objet (ce que l'API expose vraiment).
+        if _ct_infos and _ct_infos[0][2] is not None:
+            _a0 = _ct_infos[0][2]
+            _gn210 = _essai(_a0, "GetName")
+            _ty210 = _val(_a0, "Type")
+            if _ty210 is None:
+                _ty210 = _essai(_a0, "GetType")[0]
+            _at210 = _essai(_a0, "GetAttachedEntities")
+            journal.append(
+                f"[dimxpert maison] {_nom} CThread diag « {vue.get('nom')} » : "
+                f"anno={_decrit(_a0)} GetName={_gn210[0]!r:.40} err={_gn210[1]!r:.60} "
+                f"Type={_ty210!r:.30} attachées={len(_seq(_at210[0]))} err2={_at210[1]!r:.60}")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
@@ -3537,6 +3550,18 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         fn_c2 = "AddHorizontalDimension2" if fn_c == "AddVerticalDimension2" \
             else "AddVerticalDimension2"
         ext_ct = _ext_typee(_val(model, "Extension"))
+        # §210 : objet vue sélectionnée (patron récolte §176) pour
+        # les variantes de seldata.View des sélections d'annotation.
+        _vue_sel_obj = None
+        try:
+            if ext_ct is not None and bool(ext_ct.SelectByID2(
+                    str(vue.get("nom") or ""), "DRAWINGVIEW", 0.0, 0.0, 0.0,
+                    False, 0, _callout_null(), 0)):
+                _vue_sel_obj = _essai(_val(model, "SelectionManager"),
+                                      "GetSelectedObject6", 1, -1)[0]
+        except Exception:
+            _vue_sel_obj = None
+        _clear_sel(model)
         for _nom_ct, _rays_ct, _ann_ct in _ct_infos:
             if ext_ct is None and _ann_ct is None:
                 continue
@@ -3554,17 +3579,23 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     if _ok_ct:
                         break
             if not _ok_ct and _ann_ct is not None:
-                # §209 Terrain §207 : GetName vide sur toutes les
-                # enveloppes (les annotations CThread de vue n'ont
-                # pas de nom lisible) — sélection directe de
-                # l'objet énuméré (IAnnotation.Select3, patron
-                # officiel), repli Select4/Select2.
-                _sd_ct = _call(_val(model, "SelectionManager"), "CreateSelectData")
-                if _sd_ct is not None:
-                    try:
-                        _sd_ct.View = vue.get("obj")
-                    except Exception:
-                        pass
+                # §209/§210 Terrain §209 : Select3/4/2 refusés sur
+                # toutes enveloppes avec seldata.View = vue GetViews.
+                # Variantes §210 : seldata.View = vue sélectionnée
+                # (patron récolte) et IView.SelectEntity(annotation).
+                _sm_ct = _val(model, "SelectionManager")
+                _datas_ct = [None]
+                for _vobj_ct in (vue.get("obj"), _vue_sel_obj):
+                    if _vobj_ct is None:
+                        continue
+                    _sd_v = _call(_sm_ct, "CreateSelectData")
+                    if _sd_v is not None:
+                        try:
+                            _sd_v.View = _vobj_ct
+                        except Exception:
+                            pass
+                        if all(_sd_v is not _d for _d in _datas_ct):
+                            _datas_ct.append(_sd_v)
                 _cibs_ct = []
                 for _cib in (_ann_ct, _cast_typed(_ann_ct, "IAnnotation"),
                              _dynamique(_ann_ct)):
@@ -3573,15 +3604,19 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 for _cib in _cibs_ct:
                     if _ok_ct:
                         break
-                    for _data_ct in (None, _sd_ct):
-                        if bool(_call(_cib, "Select3", False, _data_ct)):
-                            _ok_ct = True
+                    for _meth_ct in ("Select3", "Select4", "Select2"):
+                        if _ok_ct:
                             break
-                    if not _ok_ct and _sd_ct is not None and bool(
-                            _call(_cib, "Select4", False, _sd_ct)):
-                        _ok_ct = True
-                    if not _ok_ct and bool(_call(_cib, "Select2", False, _sd_ct)):
-                        _ok_ct = True
+                        for _data_ct in _datas_ct:
+                            if bool(_call(_cib, _meth_ct, False, _data_ct)):
+                                _ok_ct = True
+                                break
+                    if not _ok_ct:
+                        for _vobj_ct in (vue.get("obj"), _vue_sel_obj):
+                            if _vobj_ct is not None and bool(
+                                    _call(_vobj_ct, "SelectEntity", _cib, False)):
+                                _ok_ct = True
+                                break
             if not _ok_ct:
                 refus.append(f"{vue.get('nom')}[CThread {_nom_ct or '?'}]: sélection refusée (nom et objet)")
                 continue

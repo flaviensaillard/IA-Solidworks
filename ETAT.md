@@ -246,6 +246,16 @@ test_pose82 OK
   l'objet annotation énuméré (Select3/Select4/Select2,
   enveloppes brute/castée/dynamique) quand le nom est
   illisible ; rayons attachées toutes enveloppes. Test AR5.
+- §209 terrain (rebuild §208+§209) : schéma 13 confirmé
+  terrain, plan propre (Ø4,4 unique, pas d'overall) — §208
+  validé. 12/13 : profondeur M3 toujours absente — CThread
+  « sélection refusée (nom et objet) » x2 (Select3/4/2
+  refusés sur l'objet énuméré, toutes enveloppes), segment
+  lit encore 8,5 (foret).
+- §210 : variantes de sélection d'annotation — seldata.View
+  vue sélectionnée (patron récolte) + IView.SelectEntity ;
+  journal de diagnostic du 1er objet CThread (GetName/Type/
+  attachées en _essai). Test AR6.
 
 ## Historique des références
 

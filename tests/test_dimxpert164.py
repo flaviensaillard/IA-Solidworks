@@ -2677,6 +2677,62 @@ assert any("annotation CThread" in j for j in _jAR209), _jAR209
 assert any("rayons=[3.0]" in j for j in _jAR209), _jAR209
 print("AR5 OK §209 CThread : sélection objet Select3 (nom vide), 3,0 relue, posée")
 
+# §210 Terrain §209 : Select3/4/2 refusés sur l'objet annotation
+# (toutes enveloppes, seldata View=vue GetViews) — variantes
+# seldata.View=vue sélectionnée et IView.SelectEntity.
+class _AnnoAR210:
+    def __init__(self, rayons):
+        self._ents = [_EntAttAR205(r) for r in rayons]
+
+    def GetName(self):
+        return ""
+
+    def GetNameForSelection(self):
+        return ""
+
+    def GetAttachedEntities(self):
+        return tuple(self._ents)
+
+    def GetAttachedEntityTypes(self):
+        return tuple(1 for _ in self._ents)
+
+    def Select3(self, append, data):
+        return False
+
+    def Select4(self, append, data):
+        return False
+
+    def Select2(self, append, data):
+        return False
+
+
+class _CtAR210:
+    def __init__(self, rayons):
+        self._a = _AnnoAR210(rayons)
+
+    def GetAnnotation(self):
+        return self._a
+
+
+class _VueObjAR210(_VueObjAR205):
+    def SelectEntity(self, ent, append):
+        return isinstance(ent, _AnnoAR210)
+
+
+_vueAR210 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR210([_CtAR210([3.0])])}
+_geomsAR210 = {id(_vueAR210): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR210 = []
+_okAR210, _vueAR210r = dx.pose_thread_length(
+    _ModelAR205(_vueAR210["obj"], [(0.003, "RD46@Vue de mise en plan1")]),
+    _spec193, _face193, [_vueAR210], _geomsAR210, _jAR210)
+assert _okAR210 is True and _vueAR210r is _vueAR210, _jAR210
+assert any("annotation CThread" in j for j in _jAR210), _jAR210
+assert any("CThread diag" in j for j in _jAR210), _jAR210
+print("AR6 OK §210 CThread : Select3 refusé, SelectEntity via vue, 3,0 relue")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

@@ -7190,3 +7190,27 @@ attachées sont lus sur toutes les enveloppes candidates.
 Sélection déterministe par construction : plus de course
 avec la génératrice voisine. Test AR5. Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §209 terrain — 12/13 : §208 confirmé, sélection d'objet CThread refusée
+
+Rebuild §208+§209 : « schéma : 13 cote(s) », capture propre
+(Ø4,4 unique, pas d'overall 20) — l'anti-sur-cotation est
+validée terrain. Reste la profondeur M3 (6) : la voie
+CThread énumère toujours 2 annotations/vue mais la
+sélection directe de l'objet (Select3/Select4/Select2,
+enveloppes brute/castée/dynamique, seldata View=vue
+GetViews) est refusée partout ; le segment lit encore 8,5
+(foret). Bilan 12/13, plan enregistré proprement.
+
+### §210 — mécaniques de sélection restantes + diagnostic
+
+Variantes ajoutées : seldata.View = vue sélectionnée
+(patron récolte §176 : SelectByID2 DRAWINGVIEW +
+GetSelectedObject6(1,-1)) en plus de la vue GetViews et du
+None ; IView.SelectEntity(annotation) sur les deux
+enveloppes de vue. Et journal de diagnostic du premier
+objet énuméré (description, GetName/Type/attachées via
+_essai avec erreurs) : le prochain run dira précisément ce
+que l'API expose sur ces objets. Test AR6. Suite 5/5 verte,
+non-régression 6/6 identiques.
