@@ -40,11 +40,14 @@ RAPPORT = {"findings": [
 ]}
 
 # 1) Texte citant uniquement des éléments du rapport -> accepté.
-_ok, _pb, _sus = ag.validate_llm_reply(
-    "Le filetage M6x1.0 n'a pas de longueur cotée, et le taraudage "
-    "M4x0.7 manque de profondeur. Le datum A n'est pas déclaré. "
-    "La cote de 3.5 mm dans « Vue en coupe A-A » a un double symbole "
-    "et le chanfrein C0.8 est absent.", RAPPORT)
+#    (Une phrase par finding : chaque élément couvert porte sa polarité.)
+_TEXTE_FIDELE = (
+    "Le filetage M6x1.0 n'a pas de longueur cotée. "
+    "Le taraudage M4x0.7 manque de profondeur. "
+    "Le datum A n'est pas déclaré. "
+    "La cote de 3.5 mm dans « Vue en coupe A-A » a un double symbole. "
+    "Le chanfrein C0.8 est absent.")
+_ok, _pb, _sus = ag.validate_llm_reply(_TEXTE_FIDELE, RAPPORT)
 assert _ok and not _pb and not _sus, (_pb, _sus)
 print("G1 OK texte fidèle au rapport : accepté")
 
@@ -66,12 +69,15 @@ assert not _ok and any("datum C" in s for s in _sus), (_pb, _sus)
 print("G3 OK datum inexistant : rejeté")
 
 # 4) Virgule décimale : « 3,5 mm » pour 3.5 au rapport -> accepté.
+#    (Texte complet couvrant tous les findings : l'intention du cas —
+#    la virgule ne doit pas être rejetée — est inchangée ; un texte ne
+#    citant que cette cote serait désormais rejeté pour omission, cf. H3.)
 _ok, _pb, _sus = ag.validate_llm_reply(
-    "La cote de 3,5 mm est en double Ø.", RAPPORT)
+    _TEXTE_FIDELE.replace("3.5 mm", "3,5 mm"), RAPPORT)
 assert _ok, (_pb, _sus)
 # Zéros finaux + espace insécable fine : « 3.50<insécable>mm » -> accepté.
 _ok, _pb, _sus = ag.validate_llm_reply(
-    "La cote de 3.50 mm est en double Ø.", RAPPORT)
+    _TEXTE_FIDELE.replace("3.5 mm", "3.50 mm"), RAPPORT)
 assert _ok, (_pb, _sus)
 print("G4 OK normalisation : virgule décimale, zéros finaux, espaces insécables")
 
@@ -122,5 +128,65 @@ _aff = ag.rediger_avis({"findings": [
      "message": "5 faces cylindriques regroupées."}]}, _ollama_ko)
 assert _aff == ag.MESSAGE_AUCUNE_ERREUR, _aff
 print("G10 OK rapport sans erreur : message déterministe, modèle non appelé")
+
+# ---------------------------------------------------------------------------
+# H) Reproductions de l'utilisateur : omission et contradiction, pas seulement
+#    invention. La couverture et la polarité doivent les rejeter.
+# ---------------------------------------------------------------------------
+
+# H1) Polarité : « Le chanfrein C0.8 est bien coté » alors que le finding
+#     dit qu'il manque -> rejeté.
+_ok, _pb, _sus = ag.validate_llm_reply(
+    _TEXTE_FIDELE.replace("Le chanfrein C0.8 est absent.",
+                          "Le chanfrein C0.8 est bien coté."), RAPPORT)
+assert not _ok and any("CHAMFER_DIMENSION_MISSING" in p for p in _pb), (_pb, _sus)
+print("H1 OK polarité inversée (manque nié près de l'élément) : rejeté")
+
+# H2) Affirmation fausse sur élément réel : « La cote de 3.5 mm est fausse
+#     dans la vue de dessus » alors que le finding parle d'un double Ø ->
+#     rejeté (polarité inversée dans l'autre sens).
+_ok, _pb, _sus = ag.validate_llm_reply(
+    _TEXTE_FIDELE.replace(
+        "La cote de 3.5 mm dans « Vue en coupe A-A » a un double symbole.",
+        "La cote de 3.5 mm est fausse dans la vue de dessus."), RAPPORT)
+assert not _ok and any("DOUBLE_DIAMETER_SYMBOL" in p for p in _pb), (_pb, _sus)
+print("H2 OK affirmation fausse sur valeur réelle : rejeté")
+
+# H3) Omission : une seule erreur citée sur cinq, avec conclusion
+#     « sinon je ne détecte pas d'autres erreurs » -> rejeté, findings
+#     non couverts listés.
+_ok, _pb, _sus = ag.validate_llm_reply(
+    "Le filetage M6x1.0 n'a pas de longueur cotée. "
+    "Sinon, je ne détecte pas d'autres erreurs.", RAPPORT)
+assert not _ok, (_pb, _sus)
+_joined = " ".join(_pb)
+assert "finding non couvert" in _joined and "CHAMFER_DIMENSION_MISSING" in _joined \
+    and "MACHINING_DEPTH_MISSING" in _joined, _pb
+_aff = ag.rediger_avis(
+    RAPPORT,
+    lambda lignes: "Le filetage M6x1.0 n'a pas de longueur cotée. "
+                   "Sinon, je ne détecte pas d'autres erreurs.")
+assert _aff.startswith("La relecture automatique a été écartée"), _aff
+print("H3 OK omission (1 erreur sur 5 citée) : rejeté, non-couverts listés")
+
+# H4) Intégration sur le vrai rapport de la pièce test 2 (entrée golden
+#     rejouée par analyze_drawing) : la liste déterministe est acceptée,
+#     une seule ligne citée est rejetée pour omission.
+import json as _json
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import analyze_drawing as _ad
+
+_racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_donnees = _json.loads(open(os.path.join(
+    _racine, "tests", "golden", "piece-test-2_entree.json"),
+    encoding="utf-8").read())
+_rapport_reel = _ad.analyze_drawing(_donnees)
+_lignes_reelles = ag.lignes_deterministes(_rapport_reel)
+_ok, _pb, _sus = ag.validate_llm_reply("\n".join(_lignes_reelles), _rapport_reel)
+assert _ok, (_pb, _sus)
+_ok, _pb, _sus = ag.validate_llm_reply(_lignes_reelles[0], _rapport_reel)
+assert not _ok and any("finding non couvert" in p for p in _pb), (_pb, _sus)
+print("H4 OK rapport réel pièce test 2 : lignes acceptées, omission rejetée")
 
 print("OK alice_guard")

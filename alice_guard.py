@@ -7,6 +7,16 @@ dimensionnelles, filetages (M6, M6x1.0, TR20x4...), lettres de datum,
 noms de vues, codes de règle. Au moindre élément absent, le texte du
 modèle est écarté et remplacé par la liste déterministe des findings.
 
+Le contrôle va dans les deux sens (échec fermé ; un faux positif ne coûte
+que le texte du modèle, la liste déterministe s'affiche à la place) :
+- COUVERTURE : chaque finding error/warning doit être couvert — au moins
+  un de ses éléments distinctifs (valeur, vue, code, filetage, datum)
+  doit apparaître dans le texte, sinon rejet avec la liste des non-couverts.
+- POLARITÉ : si le finding exprime un manque, le texte doit contenir un
+  marqueur de manque dans le même segment que l'élément ; à l'inverse, un
+  segment affirmant un manque ou une fausseté sur un élément dont le
+  finding ne dit rien est rejeté.
+
 Le modèle ne reçoit plus le JSON du rapport : il reçoit les lignes déjà
 rédigées par le code (une par finding, triées par sévérité) et ne fait que
 les reformuler. La consigne au modèle n'est PAS le contrôle — le rejet
@@ -34,7 +44,7 @@ MESSAGE_AUCUNE_ERREUR = "Aucune erreur détectée, tu peux envoyer en fabricatio
 # décimales nues (« C0,8 »), angles (« 45° »).
 _RE_DIM_MM = re.compile(r"(\d+(?:[.,]\d+)?)\s*mm\b", re.IGNORECASE)
 _RE_DIM_O = re.compile(r"[Øø]\s*(\d+(?:[.,]\d+)?)")
-_RE_DECIMAL = re.compile(r"\b(\d+[.,]\d+)\b")
+_RE_DECIMAL = re.compile(r"(\d+[.,]\d+)")
 _RE_DEGRE = re.compile(r"(\d+(?:[.,]\d+)?)\s*°")
 # Filetages : M6, M6x1.0, TR20x4, G1/2...
 _RE_FILETAGE = re.compile(
@@ -46,6 +56,15 @@ _RE_DATUM = re.compile(r"(?i:\bdatum\b|\bréférence\b)\s*[:#]?\s*([A-Z])\b")
 _RE_VUE_COUPE = re.compile(r"\bvue en coupe\s+([A-Z]-[A-Z])\b", re.IGNORECASE)
 _RE_GUILLEMETS = re.compile(r"[«\"“]([^«»\"”]{1,80})[»\"”]")
 _RE_NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
+# Marqueurs de manque (« il manque », « n'est pas cotée », « absent »...),
+# côté finding comme côté texte. _RE_FAUX : affirmations de fausseté.
+_RE_MANQUE = re.compile(
+    r"manque|absent|non[-\s]?cot|pas cot|n['’]est pas|n['’]a pas|"
+    r"ne figure pas|n['’]appara[iî]t pas|aucun|aucune|\bsans\b|omis|oubli",
+    re.IGNORECASE,
+)
+_RE_FAUX = re.compile(r"\bfaux\b|\bfausse\b|incorrect|erroné|errone", re.IGNORECASE)
+
 # Affirmations « tout va bien » — à ne jamais laisser passer sur des erreurs.
 _RE_TOUT_VA_BIEN = re.compile(
     r"aucune erreur|aucun[e]? (?:problème|probleme|défaut|defaut)|"
@@ -116,6 +135,62 @@ def _univers(rapport: dict) -> tuple[set, set, set, set, set]:
     return nombres, filetages, codes, datums, vues
 
 
+def _vues_du_texte(txt: str) -> set:
+    """Noms de vues cités dans un texte : entre guillemets (« Vue… ») ou
+    coupes nommées (« vue en coupe A-A »), normalisés."""
+    vues = set()
+    for m in _RE_GUILLEMETS.finditer(txt):
+        if "vue" in m.group(1).casefold():
+            vues.add(_norm_nom(m.group(1)))
+    for m in _RE_VUE_COUPE.finditer(txt):
+        vues.add(f"vue en coupe {m.group(1).casefold()}")
+    return vues
+
+
+def _elements_distinctifs(finding: dict) -> set:
+    """Éléments distinctifs d'un finding : son code de règle, ses valeurs
+    dimensionnelles, ses filetages, ses datums et ses noms de vues."""
+    msg = str(finding.get("message") or "")
+    elements = set()
+    if finding.get("rule"):
+        elements.add(("code", str(finding["rule"])))
+    for motif in (_RE_DIM_MM, _RE_DIM_O, _RE_DECIMAL, _RE_DEGRE):
+        for m in motif.finditer(msg):
+            elements.add(("valeur", _norm_nombre(m.group(1))))
+    for m in _RE_FILETAGE.finditer(msg):
+        elements.add(("filetage", _norm_filetage(m.group(0))))
+    for m in _RE_DATUM.finditer(msg):
+        elements.add(("datum", m.group(1)))
+    for vue in _vues_du_texte(msg):
+        elements.add(("vue", vue))
+    return elements
+
+
+def _segments(texte: str) -> list[str]:
+    """Segments de phrase pour la polarité : coupure après . ! ? suivi
+    d'espace, ou retour ligne — jamais sur le point d'une décimale
+    (« M6x1.0 », « C0.8 » restent entiers)."""
+    return [s for s in re.split(r"(?<=[.!?])\s+|\n+", texte) if s.strip()]
+
+
+def _segment_a_element(segment: str, element: tuple) -> bool:
+    genre, cle = element
+    if genre == "code":
+        return cle in segment
+    if genre == "valeur":
+        return any(_norm_nombre(m.group(1)) == cle
+                   for motif in (_RE_DIM_MM, _RE_DIM_O, _RE_DECIMAL, _RE_DEGRE)
+                   for m in motif.finditer(segment))
+    if genre == "filetage":
+        return any(_norm_filetage(m.group(0)) == cle
+                   for m in _RE_FILETAGE.finditer(segment))
+    if genre == "datum":
+        return any(m.group(1) == cle for m in _RE_DATUM.finditer(segment))
+    if genre == "vue":
+        return cle in _norm_nom(segment)
+    return False
+
+
 def validate_llm_reply(
     texte: str, rapport: dict
 ) -> tuple[bool, list[str], list[str]]:
@@ -173,6 +248,50 @@ def validate_llm_reply(
             problemes.append(
                 "le texte affirme qu'il n'y a pas d'erreur alors que le "
                 "rapport contient des erreurs")
+
+    # COUVERTURE + POLARITÉ, pour chaque finding error/warning.
+    if texte.strip():
+        ens_vues = _vues_du_texte(texte)
+        segments = _segments(texte)
+
+        def _present(element: tuple) -> bool:
+            genre, cle = element
+            if genre == "vue":
+                return cle in ens_vues
+            if genre == "code":
+                return cle in texte
+            return _segment_a_element(texte, element)
+
+        for f in findings:
+            sev = str(f.get("severity") or "").casefold()
+            if sev not in (ERREUR, AVERTISSEMENT):
+                continue
+            regle = str(f.get("rule") or "?")
+            message = " ".join(str(f.get("message") or "").split())
+            elements = _elements_distinctifs(f)
+            couverts = [e for e in elements if _present(e)]
+            if not couverts:
+                problemes.append(
+                    f"finding non couvert : {regle} — {message[:70]}")
+                continue
+            # Polarité : le segment mentionnant l'élément doit signaler le
+            # manque si le finding l'exprime, et ne doit rien affirmer de
+            # tel (manque ou fausseté) dans le cas inverse.
+            msg = str(f.get("message") or "")
+            segs = [s for s in segments
+                    if any(_segment_a_element(s, e) for e in couverts)]
+            nom_elem = ", ".join(sorted({c for _g, c in couverts}))
+            if _RE_MANQUE.search(msg):
+                if not any(_RE_MANQUE.search(s) for s in segs):
+                    problemes.append(
+                        f"polarité : le manque n'est pas signalé près de "
+                        f"{nom_elem} alors que {regle} l'exprime")
+            else:
+                if any(_RE_MANQUE.search(s) or _RE_FAUX.search(s) for s in segs):
+                    problemes.append(
+                        f"polarité inversée pour {regle} : le texte affirme "
+                        f"un manque ou une fausseté près de {nom_elem} "
+                        f"que le finding ne dit pas")
 
     return (not suspects and not problemes), problemes, suspects
 
