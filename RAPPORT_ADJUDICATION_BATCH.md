@@ -7713,3 +7713,18 @@ Les EXP-dist fonctionnent (6/10). Toutes les valeurs parasites ont été
 supprimées par l'utilisateur ; la désignation M6 x1.0 ne figure plus au
 journal 2 (Ø6 gardés). `DimXpertManager` inaccessible via Extension
 (terrain) : sonde application §229. Test AR24, suite 5/5, harnais 6/6.
+
+## §230 — Architecture hybride : InsertModelAnnotations3 en voie principale
+
+Verdict demandé par l'utilisateur (« à toi de me dire quelle voie amène
+les meilleurs résultats ») et appliqué : la voie la plus performante au
+terrain est l'import des dimensions modèle marquées pour le plan
+(`InsertModelAnnotations3`, types=32768) — déterministe, liée au modèle,
+gardée 7/7 au tri manuel. Le moteur maison reste indispensable pour les
+désignations de filetage pilotées (`<DIM>`), les profondeurs/longueurs
+(segment) et le chanfrein natif (valeurs système). §230 câble l'hybride
+en mode normal : import anti-doublon en tête, déduplication §208
+(une valeur déjà insérée saute la pose maison équivalente), filetages/
+profondeurs/chanfrein jamais couverts par l'import. Sans dims marquées,
+comportement antérieur inchangé. Zéro API add-in (appel cœur IDrawingDoc
+sous schéma maison). Test AR25 vert, suite 5/5, harnais 6/6.

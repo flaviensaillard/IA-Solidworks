@@ -3467,6 +3467,32 @@ assert "GetAddInObject('DimXpert') : ok" in _j229txt, _j229txt
 assert "mgr=ok part=ok opt=ok" in _j229txt, _j229txt
 print("AR24 OK §229 DimXpertManager : sonde application GetAddInObject, candidats config")
 
+# §230 : voie principale = dims marquées insérées (terrain §229),
+# dédup §208 avec le schéma ; filetages/chanfrein jamais couverts.
+_vue230 = {"nom": "V230", "obj": types.SimpleNamespace(
+    GetDisplayDimensions=lambda: (_DimAR224(0.015), _DimAR224(0.01)))}
+_vals230 = dx._valeurs_cotes_presentes(None, [_vue230])
+assert _vals230 == {"V230": {15.0, 10.0}}, _vals230
+assert dx._couvrable_par_inseree({"kind": "diameter_profil"}) is True
+assert dx._couvrable_par_inseree({"kind": "radius"}) is True
+assert dx._couvrable_par_inseree({"kind": "thread"}) is False
+assert dx._couvrable_par_inseree({"kind": "thread_depth"}) is False
+assert dx._couvrable_par_inseree({"kind": "chamfer"}) is False
+
+
+class _Dessin230:
+    def InsertModelAnnotations3(self, *a):
+        self.args230 = a
+        return ["a", "b", "c"]
+
+
+_j230 = []
+_dd230 = _Dessin230()
+assert dx._insere_marquees(_dd230, _j230) == 3, _j230
+assert _dd230.args230 == (0, 32768, True, True, False, False), _dd230.args230
+assert any("3 annotation(s) insérée(s)" in j for j in _j230), _j230
+print("AR25 OK §230 hybride : insert marquées + dédup, jamais filetage/chanfrein couverts")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

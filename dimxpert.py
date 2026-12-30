@@ -4569,6 +4569,42 @@ def exploration_auto(doc_plan, doc_modele, vues, journal):
                    f"{_decrit(_call(_dd, 'AutoDimension', 0))}")
 
 
+def _insere_marquees(doc_plan, journal):
+    """§230 : voie d'import des cotes modèle marquées pour le plan
+    (InsertModelAnnotations3, types=32768) — terrain §228/229 :
+    déterministe, liée au modèle, gardée 7/7 au tri utilisateur.
+    Élimination des doublons demandée (re-runs sûrs)."""
+    _ann = _call(_doc_dessin(doc_plan), "InsertModelAnnotations3",
+                 0, 32768, True, True, False, False)
+    _n = len(_seq(_ann))
+    journal.append(f"[dimxpert maison] §230 InsertModelAnnotations3 (marquées, "
+                   f"toutes vues, anti-doublon) : {_n} annotation(s) insérée(s)")
+    return _n
+
+
+def _valeurs_cotes_presentes(doc_plan, vues):
+    """§230 : valeurs arrondies (0,01 mm) des cotes déjà sur le
+    plan, par vue — base de la déduplication schéma ↔ insérées."""
+    _out = {}
+    for _vue in vues or []:
+        _vals = set()
+        _vobj = _cast_typed(_vue.get("obj"), "IView") or _vue.get("obj")
+        for _res in _seq(_call(_vobj, "GetDisplayDimensions")):
+            _v = _dim_value(_res)
+            if _v is not None:
+                _vals.add(round(_v, 2))
+        _out[_vue.get("nom")] = _vals
+    return _out
+
+
+def _couvrable_par_inseree(spec):
+    """§230 : kinds que les dims marquées peuvent couvrir — jamais
+    les filetages/profondeurs/chanfrein (moteur maison seul les pose :
+    désignations <DIM>, segments, natif)."""
+    return str(spec.get("kind") or "") in (
+        "diameter_profil", "radius", "turned_segment", "overall")
+
+
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
@@ -4752,10 +4788,24 @@ def _main_run(argv=None):
 
     posees = 0
     _posees_exp = 0  # §227 : retour EXP sur cotes imaginées aussi
+    _vals_inserees = set()  # §230 : valeurs des cotes insérées (dédup)
+    if not POSE_TOUT:  # §230 : voie principale prouvée terrain (§229)
+        _insere_marquees(doc_plan, journal)
+        for _vals_v in _valeurs_cotes_presentes(doc_plan, vues).values():
+            _vals_inserees |= _vals_v
     vue_par_filetage = {}
     dernier_save = time.monotonic()
     for spec in schema["dimensions"]:
         kind = str(spec.get("kind") or "")
+        if (not POSE_TOUT and _couvrable_par_inseree(spec)
+                and _nombre(spec.get("value_mm")) is not None
+                and round(float(spec["value_mm"]), 2) in _vals_inserees):
+            # §230 : déjà sur le plan via une dim marquée insérée —
+            # pas de doublon (anti-sur-cotation §208).
+            journal.append(f"[dimxpert maison] couverte par dim insérée (§230) : "
+                           f"{spec.get('label') or kind} — pose maison sautée")
+            posees += 1
+            continue
         face = face_of(spec)
         try:
             if kind in ("thread_length", "thread_depth"):

@@ -614,6 +614,35 @@ survivantes** (18 principale, 2 coupe), noms/types désormais lisibles.
 Test **AR24**. Suite 5/5, harnais 6/6. Reste manuel : protection de
 branche `main`.
 
+## §230 — Verdict d'architecture : hybride InsertModelAnnotations3 + moteur maison
+
+Réponse à « à toi de me dire quelle voie amène les meilleurs résultats »,
+et application immédiate en mode normal :
+
+**Classement final des voies (preuves terrain §222-229) :**
+1. **`InsertModelAnnotations3` (marquées, types=32768)** — déterministe
+   (25 annotations, 0 échec), liée au modèle, **7/7 gardées au tri**.
+   Limites : cotes marquées seulement, ni désignations ni chanfrein.
+2. **Moteur maison** (segment + natif + `<DIM>`) — seul à poser filetages
+   pilotés et chanfrein système ; segment intermittent (prof. 2/4).
+3. `AddChamferDim` (créé §228) — legacy ; natif `Specific(10)` préféré.
+4. Replis : `AddDimensionExt`, types `AddSpecificDimension`.
+5. Morte : CThread, stations, picking paires, `InsertModelDimensions`,
+   `InsertBaseDim`, `AddAngularRunningDim`.
+
+**§230 (mode normal)** : avant la boucle du schéma, import des dims
+marquées (anti-doublon) puis **déduplication** — une cote du schéma dont
+la valeur est déjà insérée est sautée (« couverte par dim insérée ») ;
+filetages, profondeurs, longueurs et chanfrein restent **toujours** au
+moteur maison. Modèle sans dims marquées → comportement antérieur
+intact. Zéro add-in conservé (appel cœur `IDrawingDoc`, sous schéma
+maison) ; l'EXP juxtapose tout comme avant. Test **AR25**. Suite 5/5,
+harnais 6/6.
+
+**Terrain attendu** : run normal sur copie vierge — journal « §230 »
+(insérées + couvertes + posées maison) ; objectif 14/14 déterministe
+hors segment profondeur. Reste manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
