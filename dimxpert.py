@@ -5193,7 +5193,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     §253 (règle utilisateur) : un enlèvement de matière (et
     son esquisse profil) est systématiquement gardé en coupe
     — sa profondeur et la partie enlevée vivent dans le
-    profil coupé."""
+    profil coupé.
+    §254 (régression pièce test 2 corrigée) : l'intérieur est
+    gardé d'abord dans une coupe où il est visible ; le
+    repli « toute vue visible » (§252) ne sert qu'en
+    l'absence de copie visible en coupe (trou vu de face)."""
     _dd = _doc_dessin(doc_plan)
     _ann = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)
     _nb_ann = len(_seq(_ann))
@@ -5307,13 +5311,22 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         elif _enlev253:  # §253 : enlèvement de matière — coupe systématique
             _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
             _garde248 = _pref248[0] if _pref248 else None
-        elif _interieur248:  # §252 : première vue où l'élément est visible
+        elif _interieur248:  # §254 : coupe visible d'abord, sinon toute vue visible
             _feat251 = _feat252
             _info251 = (interieurs or {}).get(_feat251)
             if _info251 is None:
                 _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
             else:
-                _pref248 = [_c for _c in _copies248 if _visible251(_c[0], _info251)]
+                # §254 (régression terrain pièce test 2 : §252
+                # avait retiré l'exigence « coupe » — les
+                # génératrices CACHÉES de la principale passent
+                # le test de visibilité et gardaient la copie,
+                # la coupe était vidée). La coupe visible prime
+                # toujours ; le repli « toute vue visible » ne
+                # sert qu'en l'absence de copie visible en
+                # coupe (trou vu de face, plan5 pièce test 4).
+                _vis254 = [_c for _c in _copies248 if _visible251(_c[0], _info251)]
+                _pref248 = [_c for _c in _vis254 if _c[0].get("coupe")] or _vis254
             _garde248 = _pref248[0] if _pref248 else None
         else:  # §252 : jamais perdu — rendue seulement en coupe -> gardée en coupe
             _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")] or list(_copies248)
@@ -5347,7 +5360,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _mot248 = ("intérieur gardé en coupe seule" if _garde248[0].get("coupe")
                            else "doublon inter-vues")
             elif _interieur248:
-                _mot248 = "intérieur : élément non visible dans cette coupe (§251)"
+                _mot248 = "intérieur : élément non visible dans cette coupe (§254)"
             elif _garde248 is not None:
                 _mot248 = "doublon inter-vues"
             else:

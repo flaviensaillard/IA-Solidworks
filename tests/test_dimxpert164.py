@@ -3763,7 +3763,7 @@ _src251 = open("dimxpert.py", encoding="utf-8").read()
 assert "def _visible251(_vue251, _info251):" in _src251, "visibilité §251 absente"
 assert "_hors_ref251 = _copies248[0][4] not in (2, 5, 6)" in _src251, "filtre types §251 absent"
 assert "type hors référence écarté (§251)" in _src251, "motif type §251 absent"
-assert "élément non visible dans cette coupe (§251)" in _src251, "motif visibilité §251 absent"
+assert "élément non visible dans cette coupe (§254)" in _src251, "motif visibilité §254 absent"
 assert "_int251[_nm251] = _info251" in _src251, "contexte visibilité §251 absent"
 print("AR44 OK §251 : cotes dites seules (types 2/5/6), intérieur gardé là où l'élément est visible")
 
@@ -3821,6 +3821,21 @@ assert "§253 enlèvements de matière détectés" in _src253, "détection journ
 assert "enlèvement gardé en coupe seule (§253)" in _src253, "motif coupe §253 absent"
 assert "elif _enlev253:" in _src253, "branche enlèvement §253 absente"
 print("AR46 OK §253 : enlèvement détecté (type/nom), esquisse profil liée, coupe systématique au nettoyage")
+
+# §254 (régression terrain pièce test 2 : §252 avait retiré
+# l'exigence « coupe » du garde intérieur — les génératrices
+# cachées de la principale passent _visible251, la copie
+# principale gardée migrait les cotes hors de la coupe) :
+# la coupe visible prime, repli toute-vue seulement si
+# aucune copie n'est visible en coupe (plan5 pièce test 4).
+_src254 = open("dimxpert.py", encoding="utf-8").read()
+assert "_vis254 = [_c for _c in _copies248 if _visible251(_c[0], _info251)]" in _src254, \
+    "collecte visible §254 absente"
+assert "_pref248 = [_c for _c in _vis254 if _c[0].get(\"coupe\")] or _vis254" in _src254, \
+    "priorité coupe §254 absente"
+assert "_pref248 = [_c for _c in _copies248 if _visible251(_c[0], _info251)]" not in _src254, \
+    "ancien garde toute-vue §252 encore présent"
+print("AR47 OK §254 : intérieur gardé en coupe visible d'abord, repli toute-vue si aucune coupe visible")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

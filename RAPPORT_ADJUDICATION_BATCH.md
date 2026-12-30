@@ -8060,3 +8060,17 @@ l'import garde ces cotes dans la première vue en coupe
 où elles sont rendues, avant même la règle intérieur.
 La détection est journalisée pour que le terrain confirme
 les noms réellement lus. Test AR46, suite 5/5, harnais 6/6.
+
+## §254 — Régression §252 sur pièce test 2, corrigée
+
+Le terrain a démenti §252 sur la pièce même qui avait
+validé §249/§250 : les cotes intérieures (Ø et profondeur
+du taraudage) ont migré de la coupe vers la principale.
+Mécanisme : retirer l'exigence « coupe » du test de
+visibilité a faitprimer la principale, où les génératrices
+cachées du trou — récoltées comme les visibles — passent
+le même test. §254 rétablit la priorité absolue à la coupe
+visible ; la visibilité hors coupe ne sert plus qu'en
+repli, pour le trou vu de face de la pièce test 4. Test
+AR47, suite 5/5, harnais 6/6 ; revalidation terrain des
+deux pièces demandée.

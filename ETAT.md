@@ -1244,6 +1244,30 @@ Test **AR46** ; suite 5/5, harnais 6/6. Limite connue :
 le repli RD (import vide) ne crée toujours pas de cote de
 profondeur d'enlèvement (schéma §245 inchangé).
 
+## §254 — Régression pièce test 2 (§252) : la coupe visible prime
+
+Retour terrain utilisateur : pièce test 2 recotée après
+§253 — plus de cotes en coupe, migrées vers la principale.
+Cause (§252, pas §253 dont le sens est inverse) : le garde
+intérieur était devenu « première vue où l'élément est
+visible », exigence coupe retirée ; or `_visible251` est
+vrai en principale via les génératrices **cachées**
+récoltées (`_lignes_axiales` ne filtre pas le caché) — la
+copie principale, énumérée en premier, était gardée et la
+copie coupe supprimée.
+
+Correction : `_vis254` collecte les copies visibles, puis
+la priorité va aux copies **en coupe** ; le repli
+« toute vue visible » (§252) ne sert que si aucune copie
+n'est visible en coupe (trou vu de face, G1 plan5 pièce
+test 4 — comportement préservé). Motif « non visible dans
+cette coupe » étiqueté §254.
+
+Test **AR47** (+ assertion AR44 alignée) ; suite 5/5,
+harnais 6/6. Terrain attendu : pièce test 2 sur copie
+vierge → Ø/profondeur du Filetage de perçage1 de nouveau
+en coupe ; pièce test 4 inchangée (plan5).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
