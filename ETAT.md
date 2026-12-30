@@ -1503,6 +1503,37 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §269 — Terrain §268E : CreateDrawViewFromModelView3 = None ×3 orientations (via _dd seul) → sonde d'enveloppes _essai journalisée — rejeu S14 vert, terrain à refaire (2026-12-21)
+
+Retour terrain §268E (test 4) : trois lignes « §268E vue temporaire
+créée *Front/*Top/*Right -> 'temp268*…' » — le nom affiché est le
+**nom de repli**, preuve que `_tvue268` était None à chaque fois :
+`CreateDrawViewFromModelView3` a retourné None via `_dd` seul
+(aucune ligne d'import vue temporaire ensuite, aucun rattachement).
+Le chemin modèle était pourtant valide (pas de ligne « vue
+temporaire ignorée »). `_call` avalant l'erreur, le journal §268E
+ne disait ni si la méthode est absente du wrapper typé `_dd`
+(leçon §171 : `ActivateView` absent du typé IModelDoc2), ni si
+SolidWorks a rejeté les arguments (orientation/position/chemin).
+
+**Correctif §269E** : la création sonde 4 enveloppes dans l'ordre
+(`_dd`, dynamique(`_dd`), `doc_plan`, dynamique(`doc_plan`)) via
+`_essai` — chaque tentative journalise enveloppe#, type, résultat
+et **texte d'erreur** ; arrêt au premier succès, puis §268E
+inchangée (sélection, import, candidates, AttachAnnotation(2),
+suppression). Rejeu : S14 vert tel quel (le mock reçoit l'appel via
+la 1re enveloppe) ; suite 6 fichiers verte.
+
+**À refaire au terrain (test 4)** — lignes « §269E création
+*Front enveloppe#N (Type) : res=… err=… » : erreur « Membre
+introuvable » sur #1 + res non-None ensuite = wrapper typé en cause,
+§268E procède ; res=None sans err sur les 4 = SolidWorks refuse
+les arguments (position/orientation/état) — l'err journalisé dira
+lequel ; res non-None dès #1 = §268E avait un autre défaut (§call
+avalant un résultat truthy-non-None ?). Suite inchangée : import
+vue temporaire, candidates, attach=True, suppression, positions+
+angle en plan5. Reste le chantier chanfreins.
+
 ## §268 — Terrain §267 : C vierge = même ensemble qu'A, sonde Types=8 = 0 → vue temporaire + AttachAnnotation (mécanisme UI plan9) — rejeu S14 fait, terrain à refaire (2026-12-21)
 
 Retour terrain §267 (test 4) : §267C (hidden=True, PREMIER, vierge)

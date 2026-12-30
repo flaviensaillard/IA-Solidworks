@@ -8160,6 +8160,19 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §269 — Création de vue temporaire : enveloppes sondées (_essai journalisé)
+
+Terrain §268E : `CreateDrawViewFromModelView3` via `_dd` seul =
+None sur *Front/*Top/*Right (noms de repli au journal, aucune
+suite) — erreur avalée par `_call`, cause inconnue (wrapper typé
+sans la méthode, leçon §171, ou arguments rejetés). §269E sonde
+4 enveloppes (_dd, dynamique, doc_plan, dynamique) via `_essai` :
+chaque tentative journalise type/résultat/erreur ; premier succès
+débloque §268E inchangée (import vue temporaire, candidates hors
+snapshot, `AttachAnnotation(2)`, suppression). Rejeu S14 vert ;
+suite 6 fichiers verte. Terrain à refaire : lire les lignes
+§269E — l'err tranche entre wrapper, arguments et état.
+
 ## §268 — Vue temporaire + AttachAnnotation (mécanisme plan9)
 
 Terrain §267 : C (hidden=True) en premier sur vierge rend 14/18 —

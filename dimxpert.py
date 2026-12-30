@@ -5565,8 +5565,24 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     else:
         _seldata268 = _call(_val(doc_plan, "SelectionManager"), "CreateSelectData")
         for _orient268 in ("*Front", "*Top", "*Right"):
-            _tvue268 = _call(_dd, "CreateDrawViewFromModelView3", _chemin268,
-                             _orient268, 0.05, 0.05, 0.0)
+            # §269E (terrain §268E : création = None sur les 3
+            # orientations via _dd seul, erreur avalée par _call) :
+            # _essai journalise l'erreur et les enveloppes
+            # typée/dynamique sont essayées tour à tour (leçon
+            # §171 : le wrapper typé peut ne pas exposer la méthode).
+            _tvue268 = None
+            for _n268, _cand268 in enumerate((_dd, _dynamique(_dd),
+                                              doc_plan, _dynamique(doc_plan)), 1):
+                if _cand268 is None:
+                    continue
+                _res268, _err268 = _essai(_cand268, "CreateDrawViewFromModelView3",
+                                          _chemin268, _orient268, 0.05, 0.05, 0.0)
+                journal.append(f"[dimxpert maison] §269E création {_orient268} "
+                               f"enveloppe#{_n268} ({_decrit(_cand268)}) : "
+                               f"res={_decrit(_res268)} err={_err268!r}")
+                if _res268 is not None:
+                    _tvue268 = _res268
+                    break
             _tobj268 = _cast_typed(_tvue268, "IView") or _tvue268
             _tnom268 = _texte(_call(_tobj268, "GetName2")) or f"temp268{_orient268}"
             journal.append(f"[dimxpert maison] §268E vue temporaire créée "
