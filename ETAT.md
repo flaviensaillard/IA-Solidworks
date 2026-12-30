@@ -463,6 +463,45 @@ fermée (même démarche §222) — le journal 1 montrera ce qu'Alice pose seule
 uniquement en cotes liées ; suppression manuelle des parasites, puis
 Post-analyse (journal 2). Reste manuel : protection de branche `main`.
 
+## §225 — Comparaison des deux journaux §224 + TOUTES les voies de création câblées
+
+**Comparaison journal 1 (§224 EXP) / journal 2 (post-analyse après tri) :**
+
+- **Gardées (11)** : 5 / Ø15 / 5 / Ø10 / 2 / Ø4,4 / 8 / M6 (`M<MOD-DIAM>`+
+  `x1.0`, §221 suit le modèle) / Ø4 / **chanfrein natif** (785,398 lu) / R1,5.
+- **Supprimées par l'utilisateur** : foret EXP « M3,3… », 12× 11,5 (essais
+  segment profondeur), 1029,7 et 4,4 parasites du picking taraudage.
+- **Non posée** : profondeur taraudage (13/14) — segment **non déterministe**
+  (22 essais/29 refus ce run, succès fraction 0,5 au run §222).
+- Voies prouvées : Add{H,V}Dimension2, AddDiameterDimension2, segments
+  (intermittent), natif chanfrein (2/2), `<DIM>` §221. Voies mortes :
+  picking paires taraudage, CThread (sélection), stations.
+
+**Inventaire complet des appels de cote (recherche aide 2023, demande
+utilisateur « je les veux toutes »)** — câblés §225 dans
+`_creation_variantes`/`_essais_creation` (create_dim + chaînes
+segment/CThread/muettes) :
+
+- IModelDoc2 : `Add{Horizontal,Vertical,Diameter,Radial,}Dimension2` (déjà là)
+- Extension : `AddDimension(x,y,z,dir)` dir Right0/Up1/Left2/Down3 ;
+  `AddSpecificDimension` types Ordinate1/Angular3/Radial5/**Diameter6**/
+  HorLinear11/VertLinear12/RadialLinear14/**DiametricLinear15** (Chamfer10
+  déjà là) ; `AddSymmetricDimension` (EXP only)
+- Post-création : `IDisplayDimension.Diametric=True` tenté en EXP (branche
+  diamètre d'`apply_text`)
+
+Hors EXP : arrêt au 1er succès (comportement antérieur + replis). EXP libre :
+**chaque variante qui crée est gardée** (les deux séries EXP-only incluses),
+étiquette journal = liste des voies créées. Test **AR20**. Suite 5/5,
+harnais 6/6. Post-analyse : nom via `_dim_name` (casts) + `Type2` réel
+(les « ? »/None des runs §222-224 venaient de la lecture directe).
+
+**Non câblés (charte §154, décision à confirmer)** : `InsertModelAnnotations2`,
+`IDrawingDoc.AutoDimension`, `AutoDimensionScheme` DimXpert — moteurs
+automatiques abandonnés/spikés avant §160 ; les brancher contredit
+« procédure réimplémentée, zéro API add-in ». Reste manuel : protection de
+branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

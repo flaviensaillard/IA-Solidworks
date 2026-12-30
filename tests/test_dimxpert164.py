@@ -3214,6 +3214,61 @@ _ok224d, _det224d = dx.apply_text(_d224d, _spec224, {"tag": "paire"})
 assert _ok224d is True and (0, "M4x0.7") in _d224d.set_calls, (_det224d, _d224d.set_calls)
 print("AR19 OK §224 EXP libre : <DIM> tenté foret, zéro littéral chanfrein ; normal inchangé")
 
+# §225 (demande utilisateur : TOUTES les possibilités d'appel de
+# cote) : _creation_variantes essaie aussi AddSpecificDimension
+# (types swDimensionType), AddDimensionExt (directions) et, en EXP
+# seulement, AddSymmetricDimension + Specific Ordinate.
+class _Ext225:
+    def __init__(self, ok_types):
+        self.ok_types = ok_types
+        self.calls = []
+
+    def AddSpecificDimension(self, x, y, z, typ, err):
+        self.calls.append(("spec", typ))
+        return _DimAR224(0.01) if typ in self.ok_types else None
+
+    def AddDimension(self, x, y, z, direction):
+        self.calls.append(("extadd", direction))
+        return _DimAR224(0.01)
+
+    def AddSymmetricDimension(self, x, y, z):
+        self.calls.append(("sym",))
+        return _DimAR224(0.01)
+
+
+class _Model225:
+    def __init__(self, ext, diam_ok=True):
+        self.Extension = ext
+        self._diam_ok = diam_ok
+
+    def AddDiameterDimension2(self, x, y, z):
+        return _DimAR224(0.01) if self._diam_ok else None
+
+    def AddDimension2(self, x, y, z):
+        return _DimAR224(0.01)
+
+
+_vue225 = {"nom": "Vue225", "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0)}
+_pt225 = (0.01, 0.02, 0.0)
+_reps225 = [(0.0, 0.0, 0.0)]
+# normal : AddDiameter muet -> Specific(6) prend le relais, stop.
+_m225 = _Model225(_Ext225({6}), diam_ok=False)
+_vars225 = dx._creation_variantes(_m225, _vue225, _pt225, "diametre", _reps225, 1)
+assert [l for l, _r in _vars225] == ["AddSpecificDimension(6)"], _vars225
+# EXP : toutes les variantes qui créent sont exécutées et gardées.
+_m225b = _Model225(_Ext225({6, 15, 1}))
+dx.POSE_TOUT = True
+try:
+    _vars225b = dx._creation_variantes(_m225b, _vue225, _pt225, "diametre", _reps225, 1)
+finally:
+    dx.POSE_TOUT = False
+_lbls225 = [l for l, _r in _vars225b]
+assert "AddDiameterDimension2" in _lbls225, _lbls225
+assert "AddSpecificDimension(15)" in _lbls225, _lbls225
+assert "AddSymmetricDimensionExt" in _lbls225, _lbls225  # EXP-only
+assert "AddSpecificDimension(1=Ordinate)" in _lbls225, _lbls225  # EXP-only
+print("AR20 OK §225 variantes création : Specific/AddDimensionExt en repli, EXP toutes gardées")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

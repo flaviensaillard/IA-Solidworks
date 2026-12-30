@@ -2451,8 +2451,107 @@ def _linear_fn(model, vue, reps):
     return "AddVerticalDimension2"
 
 
+def _creation_variantes(model, vue, pt, mode, reps, n_ents):
+    """§225 (demande utilisateur : TOUTES les possibilités d'appel
+    de cote) — inventaire aide officielle 2023 :
+    IModelDoc2.Add{Horizontal,Vertical,Diameter,Radial,}Dimension2 ;
+    IModelDocExtension.AddDimension(x,y,z,direction)
+    (swSmartDimensionDirection : Right=0, Up=1, Left=2, Down=3) et
+    AddSpecificDimension(x,y,z,type,err) — swDimensionType :
+    Ordinate=1, Angular=3, Radial=5, Diameter=6, Chamfer=10
+    (ancre terrain), HorLinear=11, VertLinear=12,
+    RadialLinear=14, DiametricLinear=15 (ordre de déclaration).
+    Ordre : voie prouvée du mode d'abord. Hors EXP : arrêt au 1er
+    succès. EXP libre : CHAQUE variante qui crée est exécutée et
+    gardée (tri manuel ensuite), y compris les voies EXP-only
+    (AddSymmetricDimension, Specific Ordinate)."""
+    x, y = pt[0], pt[1]
+    ext = _val(model, "Extension")
+
+    def _spec(_t, _dyn=False):
+        _env = _dynamique(ext) if _dyn else _ext_typee(ext)
+        return _flex_dim(_call(_env, "AddSpecificDimension", x, y, 0.0,
+                               _t, _byref_int()))
+
+    def _fn(_nom):
+        return lambda: _flex_dim(_call(model, _nom, x, y, 0.0))
+
+    def _ext_add(_d):
+        return lambda: _flex_dim(_call(ext, "AddDimension", x, y, 0.0, _d))
+
+    def _spec_th(_t):
+        return lambda: _spec(_t)
+
+    def _spec_dyn_th(_t):
+        return lambda: _spec(_t, True)
+
+    _lin = _linear_fn(model, vue, reps)
+    _vert = _lin == "AddVerticalDimension2"
+    _spec_lin = 12 if _vert else 11
+    _dir_lin = 1 if _vert else 0
+    _seq = []  # (label, thunk, exp_only)
+    if mode == "diametre" and n_ents == 1:
+        _seq += [("AddDiameterDimension2", _fn("AddDiameterDimension2"), False),
+                 ("AddSpecificDimension(6)", _spec_th(6), False),
+                 ("AddSpecificDimension(6,dyn)", _spec_dyn_th(6), False),
+                 ("AddDimensionExt(0)", _ext_add(0), False),
+                 ("AddSpecificDimension(15)", _spec_th(15), False)]
+    elif mode == "rayon":
+        _seq += [("AddRadialDimension2", _fn("AddRadialDimension2"), False),
+                 ("AddSpecificDimension(5)", _spec_th(5), False),
+                 ("AddDimensionExt(0)", _ext_add(0), False),
+                 ("AddSpecificDimension(14)", _spec_th(14), False)]
+    else:
+        _seq += [(_lin, _fn(_lin), False),
+                 (f"AddSpecificDimension({_spec_lin})", _spec_th(_spec_lin), False),
+                 (f"AddDimensionExt({_dir_lin})", _ext_add(_dir_lin), False)]
+    _seq.append(("AddDimension2", _fn("AddDimension2"), False))
+    if POSE_TOUT:  # §225 EXP : le reste de la surface API
+        _seq += [("AddSymmetricDimensionExt",
+                  lambda: _flex_dim(_call(ext, "AddSymmetricDimension",
+                                          x, y, 0.0)), True),
+                 ("AddSpecificDimension(1=Ordinate)", _spec_th(1), True)]
+    _out = []
+    for _lbl, _th, _exp_only in _seq:
+        if _exp_only and not POSE_TOUT:
+            continue
+        _r = _th()
+        if _r is not None:
+            _out.append((_lbl, _r))
+            if not POSE_TOUT:
+                break
+    return _out
+
+
+def _essais_creation(model, x, y, fn_c, fn_c2=None):
+    """§225 : chaîne de création segment/CThread (1er succès) —
+    fn_c, fn_c2, Specific Hor/VertLinear, AddDimensionExt,
+    AddDimension2. Rend (res, label)."""
+    res = _flex_dim(_call(model, fn_c, x, y, 0.0))
+    if res is not None:
+        return res, fn_c
+    if fn_c2:
+        res = _flex_dim(_call(model, fn_c2, x, y, 0.0))
+        if res is not None:
+            return res, fn_c2
+    _vert = fn_c == "AddVerticalDimension2"
+    _t = 12 if _vert else 11
+    _d = 1 if _vert else 0
+    ext = _val(model, "Extension")
+    res = _flex_dim(_call(_ext_typee(ext), "AddSpecificDimension",
+                          x, y, 0.0, _t, _byref_int()))
+    if res is not None:
+        return res, f"AddSpecificDimension({_t})"
+    res = _flex_dim(_call(ext, "AddDimension", x, y, 0.0, _d))
+    if res is not None:
+        return res, f"AddDimensionExt({_d})"
+    res = _flex_dim(_call(model, "AddDimension2", x, y, 0.0))
+    return res, "AddDimension2"
+
+
 def create_dim(model, vue, ents, reps, mode):
-    """Sélectionne les entités dans la vue puis crée la cote du type."""
+    """Sélectionne les entités dans la vue puis crée la cote du type
+    (§225 : toutes les variantes de création, cf. _creation_variantes)."""
     _activate_view(model, vue.get("nom"))
     _clear_sel(model)
     for i, ent in enumerate(ents):
@@ -2461,19 +2560,12 @@ def create_dim(model, vue, ents, reps, mode):
     pt = sheet_point_m(vue, reps[0]) if reps else None
     if pt is None:
         return (False, "projection absente pour le point de pose", None, None)
-    if mode == "diametre" and len(ents) == 1:
-        fn = "AddDiameterDimension2"
-    elif mode == "rayon":
-        fn = "AddRadialDimension2"
-    else:
-        fn = _linear_fn(model, vue, reps)
-    res = _flex_dim(_call(model, fn, pt[0], pt[1], 0.0))
-    if res is None:
-        res = _flex_dim(_call(model, "AddDimension2", pt[0], pt[1], 0.0))
-        fn = "AddDimension2(repli)"
-    if res is None:
-        return (False, f"{fn} a rendu None", None, None)
-    return (True, fn, _dim_value(res), res)
+    _vars = _creation_variantes(model, vue, pt, mode, reps, len(ents))
+    if not _vars:
+        return (False, "toutes les variantes de création ont rendu None (§225)",
+                None, None)
+    _fn = "+".join(_l for _l, _r in _vars) if POSE_TOUT else _vars[0][0]
+    return (True, _fn, _dim_value(_vars[0][1]), _vars[0][1])
 
 
 def set_literal_verified(res, txt):
@@ -2578,7 +2670,14 @@ def apply_text(res, spec, cand):
             return (True, "Ø présent")
         _set_dim_text(res, 1, "Ø")
         ok = "Ø" in _dim_text(res, 1) or "<MOD-DIAM>" in _dim_text(res, 1)
-        return (ok, "Ø forcé et relu" if ok else "Ø NON obtenu")
+        _det_dia = "Ø forcé et relu" if ok else "Ø NON obtenu"
+        if POSE_TOUT:  # §225 EXP : bascule d'affichage diamètre/rayon
+            try:
+                setattr(res, "Diametric", True)
+                _det_dia += " ; Diametric=True tenté EXP (§225)"
+            except Exception:
+                _det_dia += " ; Diametric non posé (prop. absente)"
+        return (ok, _det_dia)
     if tag == "chanfrein-jambe" or kind == "chamfer":
         t1 = _dim_text(res, 1)
         if "Ø" in t1 or "<MOD-DIAM>" in t1:
@@ -4066,11 +4165,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             if not _ok_ct:
                 refus.append(f"{vue.get('nom')}[CThread {_nom_ct or '?'}]: sélection refusée (nom et objet)")
                 continue
-            res = _flex_dim(_call(model, fn_c, spb_c[0], spb_c[1], 0.0))
-            if res is None:
-                res = _flex_dim(_call(model, fn_c2, spb_c[0], spb_c[1], 0.0))
-            if res is None:
-                res = _flex_dim(_call(model, "AddDimension2", spb_c[0], spb_c[1], 0.0))
+            res, _lbl_c = _essais_creation(model, spb_c[0], spb_c[1], fn_c, fn_c2)  # §225
             if res is None:
                 refus.append(f"{vue.get('nom')}[CThread {_nom_ct}]: {fn_c} a rendu None")
                 continue
@@ -4149,9 +4244,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                             nb_seg += 1
                             fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
                                 else "AddHorizontalDimension2"
-                            res = _flex_dim(_call(model, fn, spb[0], spb[1], 0.0))
-                            if res is None:
-                                res = _flex_dim(_call(model, "AddDimension2", spb[0], spb[1], 0.0))
+                            res, fn = _essais_creation(model, spb[0], spb[1], fn)  # §225
                             if res is None:
                                 refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
                                 continue
@@ -4212,11 +4305,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             if not _select_ent(vue, entm, False, model):
                 continue
             nb_muet += 1
-            res = _flex_dim(_call(model, fn_m, spb[0], spb[1], 0.0))
-            if res is None:
-                res = _flex_dim(_call(model, fn_m2, spb[0], spb[1], 0.0))
-            if res is None:
-                res = _flex_dim(_call(model, "AddDimension2", spb[0], spb[1], 0.0))
+            res, _lbl_m = _essais_creation(model, spb[0], spb[1], fn_m, fn_m2)  # §225
             if res is None:
                 refus.append(f"{vue.get('nom')}[muette]: {fn_m} a rendu None")
                 continue
@@ -4273,9 +4362,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                             continue
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
-                    res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
-                    if res is None:
-                        res = _flex_dim(_call(model, "AddDimension2", sp1[0], sp1[1], 0.0))
+                    res, fn = _essais_creation(model, sp1[0], sp1[1], fn)  # §225
                     if res is None:
                         refus.append(f"{vue.get('nom')}[{etiquette_pick}]: {fn} a rendu None")
                         continue
@@ -4315,13 +4402,13 @@ def analyse_post_cotation(model, vues, journal):
                        f"{len(dims)} cote(s) présente(s)")
         for res in dims:
             total += 1
-            _nom_dim = _texte(_call(res, "GetNameForSelection")) or "?"
+            _nom_dim = _dim_name(res) or "?"  # §225 : casts ess./dyn.
             _dim2 = _call(res, "GetDimension2", 0)
             if _dim2 is None:
                 _dim2 = _call(res, "GetDimension")
             journal.append(
                 f"[dimxpert maison] postanalyse cote {_nom_dim} dans « {vue.get('nom')} » : "
-                f"valeur={_dim_value(res)!r} type={_val(_dim2, 'Type')!r} "
+                f"valeur={_dim_value(res)!r} type={_val(res, 'Type2')!r} "
                 f"préfixe={_dim_text(res, 1)!r:.60} suffixe={_dim_text(res, 2)!r:.60} "
                 f"texte0={_dim_text(res, 0)!r:.60}")
     journal.append(f"[dimxpert maison] postanalyse terminée : {total} cote(s) "

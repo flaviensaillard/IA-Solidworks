@@ -7633,3 +7633,23 @@ pilotée, validée terrain §222, porte l'angle). Échec de texte → cote
 numérique gardée, journal « EXP libre ». Mode normal strictement inchangé.
 Test AR19 vert (zéro `SetText(0, …)` en EXP, littéral normal préservé),
 suite 5/5, harnais 6/6 identiques.
+
+## §225 — Deux journaux comparés ; toutes les voies de création SOLIDWORKS câblées
+
+Premier cycle complet du protocole §222 : journal 1 EXP §224 (13/14 posées,
+16 parasites gardés) → tri manuel utilisateur → journal 2 post-analyse
+(11 cotes). Survivantes : les cotes du schéma + Ø4 + R1,5 + **chanfrein
+natif** (2e création terrain) + M6 en `M<MOD-DIAM>x1.0` (§221). Supprimées :
+foret EXP, 12× 11,5 segment, parasites picking. La profondeur taraudage
+n'a pas été posée ce run (segment non déterministe : succès §222, échec
+§224) — le picking par paires et les stations restent des voies mortes.
+
+Recherche exhaustive des appels de création de cote (aide officielle 2023)
+puis câblage complet : `AddSpecificDimension` (types 1/5/6/11/12/14/15 +
+10 existant ; ancre `swChamferDimension=10`, ordre de déclaration),
+`IModelDocExtension.AddDimension` (directions 0-3),
+`AddSymmetricDimension` (EXP), toggle `Diametric` (EXP). Mode normal :
+replis supplémentaires après la voie prouvée ; EXP libre : toutes les
+variantes créées sont gardées et journalisées. Test AR20 vert.
+Non câblés par charte §154 : `InsertModelAnnotations2`, `IDrawingDoc.AutoDimension`,
+`AutoDimensionScheme` (à confirmer avec l'utilisateur). Suite 5/5, harnais 6/6.
