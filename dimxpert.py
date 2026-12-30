@@ -3815,13 +3815,13 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                                     for e in L["ends"]):
                 mil = tuple((L["ends"][0][k] + L["ends"][1][k]) / 2.0
                             for k in range(3))
-                out.append((L["ent"], mil))
+                out.append((L["ent"], mil, "ligne"))
         for S in g.get("sommets") or []:
             if abs(_station(S["point"], axe) - s) <= TOL_ENT:
-                out.append((S["ent"], S["point"]))
+                out.append((S["ent"], S["point"], "sommet"))
         for C in g.get("cercles") or []:
             if abs(_station(C["centre"], axe) - s) <= TOL_ENT:
-                out.append((C["ent"], C["centre"]))
+                out.append((C["ent"], C["centre"], "cercle"))
         return out
 
     for vue in ordre:
@@ -3837,8 +3837,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             e0s, e1s = _ents_station(g, s0), _ents_station(g, s1)
             _n0, _n1 = len(e0s), len(e1s)
             essais = 0
-            for ent0, rep0 in e0s:
-                for ent1, rep1 in e1s:
+            for ent0, rep0, _k0 in e0s:
+                for ent1, rep1, _k1 in e1s:
                     if ent0 is ent1 or (essais >= 8 and not POSE_TOUT):
                         continue
                     essais += 1
@@ -4417,18 +4417,23 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                                 _selnom_seg = (_call(_selobj_seg, "GetName")
                                                or _dim_name(_selobj_seg)) \
                                     if _selobj_seg is not None else None
+                                _sm_seg = _val(model, "SelectionManager")  # §239
+                                _seltype_seg = _call(_sm_seg, "GetSelectedObjectType3", 1, -1)
+                                _selcnt_seg = _call(_sm_seg, "GetSelectedObjectCount")
                                 fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
                                     else "AddHorizontalDimension2"
                                 res, fn = _essais_creation(model, spb[0], spb[1], fn)  # §225
                                 if res is None:
                                     _seg_det.append(f"{mode_seg} frac={_frac_seg:g} signe={signe:g} "
-                                                    f"vrad={_ivrad} sel={_selnom_seg!r} val=None")
+                                                    f"vrad={_ivrad} sel={_selnom_seg!r} seltype={_seltype_seg} "
+                                                    f"cnt={_selcnt_seg} val=None")
                                     refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
                                     continue
                                 val = _dim_value(res)
                                 if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
                                     _seg_det.append(f"{mode_seg} frac={_frac_seg:g} signe={signe:g} "
-                                                    f"vrad={_ivrad} sel={_selnom_seg!r} val={val!r}")
+                                                    f"vrad={_ivrad} sel={_selnom_seg!r} seltype={_seltype_seg} "
+                                                    f"cnt={_selcnt_seg} val={val!r}")
                                     sup, det_sup = delete_dim(model, vue, res)
                                     _clear_sel(model)
                                     refus.append(f"{vue.get('nom')}[segment {mode_seg} via {fn}]: valeur relue {val} != {valeur} ; "
@@ -4473,7 +4478,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             continue
         _ext_hyb = _val(model, "Extension")
         nb_hyb = 0
-        for ent_b, rep_b in _bouches:
+        for ent_b, rep_b, _kind_b in _bouches:
+            _ray_b = round(_dist_pt_axe(rep_b, orig, axe), 2)  # §239 diag bouche
             sp_b = sheet_point_m(vue, rep_b)
             if sp_b is None:
                 continue
@@ -4488,38 +4494,46 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     if sp_f is None:
                         continue
                     for mode_h in ("ANNOTATION", "", "VERTEX"):
-                        _activate_view(model, vue.get("nom"))
-                        _clear_sel(model)
-                        if not _select_ent(vue, ent_b, False, model):
-                            continue
-                        if not _pick_exact(_ext_hyb, sp_f[0], sp_f[1], True, kind=mode_h):
-                            continue
-                        nb_hyb += 1
-                        fn_h = "AddVerticalDimension2" if abs(sp_f[1] - sp_b[1]) >= abs(sp_f[0] - sp_b[0]) \
+                        _fn_dom = "AddVerticalDimension2" if abs(sp_f[1] - sp_b[1]) >= abs(sp_f[0] - sp_b[0]) \
                             else "AddHorizontalDimension2"
-                        res, fn_h = _essais_creation(model, sp_f[0], sp_f[1], fn_h)
-                        if res is None:
-                            refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h}]: {fn_h} a rendu None")
-                            continue
-                        val = _dim_value(res)
-                        if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
-                            _seg_det.append(f"hybride {mode_h!r} vrad={_ivrad_h} signe={signe_h:g} val={val!r}")
-                            sup, det_sup = delete_dim(model, vue, res)
+                        for fn_h0 in (_fn_dom, "AddHorizontalDimension2"
+                                        if _fn_dom == "AddVerticalDimension2"
+                                        else "AddVerticalDimension2"):  # §239 deux sens
+                            _activate_view(model, vue.get("nom"))
                             _clear_sel(model)
-                            refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h} via {fn_h}]: valeur relue "
-                                         f"{val} != {valeur} ; supprimée={sup} ; {det_sup[:1500]}")
-                            if not sup:
-                                journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
-                                                 f"{refus[-1]} — arrêt global.")
-                                raise PoseAbort
-                            continue
-                        _clear_sel(model)
-                        journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
-                                       f"[hybride bouche réelle + fond cosmétique (pick {mode_h or 'exact'}), "
-                                       f"{val:.2f} mm relue ; numéro nu]")
-                        return (True, vue)
+                            if not _select_ent(vue, ent_b, False, model):
+                                continue
+                            if not _pick_exact(_ext_hyb, sp_f[0], sp_f[1], True, kind=mode_h):
+                                continue
+                            nb_hyb += 1
+                            res, fn_h = _essais_creation(model, sp_f[0], sp_f[1], fn_h0)
+                            if res is None:
+                                refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h}]: {fn_h} a rendu None")
+                                continue
+                            val = _dim_value(res)
+                            if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                                _seg_det.append(f"hybride {mode_h!r} ent={_kind_b} rep_r={_ray_b:.2f} "
+                                                f"vrad={_ivrad_h} signe={signe_h:g} fn={fn_h} val={val!r}")
+                                sup, det_sup = delete_dim(model, vue, res)
+                                _clear_sel(model)
+                                refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h} via {fn_h}]: valeur relue "
+                                             f"{val} != {valeur} ; supprimée={sup} ; {det_sup[:1500]}")
+                                if not sup:
+                                    journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                                     f"{refus[-1]} — arrêt global.")
+                                    raise PoseAbort
+                                continue
+                            _clear_sel(model)
+                            journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                                           f"[hybride bouche réelle + fond cosmétique (pick {mode_h or 'exact'}), "
+                                           f"{val:.2f} mm relue ; numéro nu]")
+                            return (True, vue)
         journal.append(f"[dimxpert maison] {_nom} hybride « {vue.get('nom')} » : essais={nb_hyb}")
-    for _det_h in [_d for _d in _seg_det if _d.startswith("hybride")][:8]:
+    _vues_det_h = []
+    for _det_h in [_d for _d in _seg_det if _d.startswith("hybride")]:
+        if _det_h not in _vues_det_h:
+            _vues_det_h.append(_det_h)
+    for _det_h in _vues_det_h[:16]:
         journal.append(f"[dimxpert maison] {_nom} seg-diag : {_det_h}")
 
     # §203 : silhouettes muettes de la récolte (non décodées) — les

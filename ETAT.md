@@ -843,6 +843,29 @@ attendu : diag « repère brut (§238) : t_raw=… », sommets@ aux
 vraies stations (-20,-15,-10,-8,-1,0), stations lisant 8,
 profondeur posée (12/12).
 
+## §239 — Terrain §238 : conversion validée (vraies stations), hybride à 5,85 — diag par genre d'entité
+
+Run §238 (11/12) : **conversion §238 confirmée au journal** —
+`t_raw=(129.93,83.69)` estimé, stations converties vraies
+(`extrémités@/sommets@ = -20,-16.5,-15,-10,-8.5,-8,-7.51,-1,0`).
+Les stations profondeur retrouvent 7 entités de bouche mais
+0 au fond -12 (normal : aucune arête réelle à la profondeur du
+taraudage, le foret continue à -8.5). L'hybride essaie 70
+combinaisons et lit **5,85** systématiquement (annotation/vide),
+11,5/10 (vertex) — sans qu'on sache quelle entité de bouche ni
+quel sens de cote produit cette valeur.
+
+**§239** : `_ents_station` tague le genre de chaque entité
+(ligne/sommet/cercle) ; l'hybride essaie **les deux sens** de
+cote (dominant puis autre) avec re-sélection complète ; le
+seg-diag inclut genre+rayon de la bouche, fn réelle, et les
+`seltype/cnt` de sélection du segment (type d'entité réellement
+prise au pick). Diag hybride dédupliqué (16 entrées).
+
+Test **AR33** ; suite 5/5, harnais 6/6. Terrain attendu : les
+seg-diag hybrides désignent la bouche et le sens qui donnent
+8 — ou l'entité parasite exacte (seltype).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

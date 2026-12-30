@@ -7843,3 +7843,16 @@ cette translation par moindres carrés sur les lignes récoltées
 extrémités brutes) et convertit les sommets/extrémités avec la
 rotation seule ; la projection feuille des pickings est
 inchangée. Test AR32, suite 5/5, harnais 6/6.
+
+## §239 — Conversion validée au terrain ; hybride diagnostiqué par genre d'entité
+
+Le run §238 confirme la conversion du repère brut (t_raw estimé,
+stations réelles au journal) : les 7 entités de bouche sont
+trouvées, mais aucune arête réelle n'existe à la station de fond
+de taraudage, et la voie hybride lit systématiquement 5,85 sans
+dire quelle bouche ni quel sens de cote est en cause. §239 tague
+le genre des entités aux stations, fait essayer les deux sens de
+cote à l'hybride avec re-sélection, et enrichit le diagnostic
+seg-diag (genre et rayon de bouche, fonction réelle, type et
+nombre d'entités sélectionnées au pick). Test AR33, suite 5/5,
+harnais 6/6.

@@ -3594,6 +3594,19 @@ assert "_estime_t_raw(vue, lignes)" in _src238 and "_conv_brut" in _src238
 assert "_choisir_proj_harvest" not in _src238, "ancien re-choix §237 encore présent"
 print("AR32 OK §238 repère brut échelle 1 : t_raw moindres carrés, conversion R seul")
 
+# §239 (terrain §238 : conversion validée — t_raw estimé, vraies
+# stations — mais hybride lit 5,85 systématiquement, stations à 0
+# candidat faute d'entité réelle au fond -12) : _ents_station
+# tague le genre d'entité, l'hybride essaie les deux sens de cote
+# et le seg-diag lit le type d'entité sélectionnée (seltype/cnt).
+_src239 = open("dimxpert.py", encoding="utf-8").read()
+assert '"ligne"))' in _src239 or '"ligne")' in _src239, "tag ligne §239 absent"
+assert '"sommet"))' in _src239 or '"sommet")' in _src239, "tag sommet §239 absent"
+assert "GetSelectedObjectType3" in _src239, "seltype §239 absent"
+assert "for fn_h0 in (_fn_dom," in _src239, "deux sens hybride §239 absents"
+assert "ent={_kind_b} rep_r=" in _src239, "diag bouche §239 absent"
+print("AR33 OK §239 : genres d'entités aux stations, hybride deux sens, seg-diag seltype/cnt + bouche")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
