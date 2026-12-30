@@ -1503,6 +1503,46 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §268 — Terrain §267 : C vierge = même ensemble qu'A, sonde Types=8 = 0 → vue temporaire + AttachAnnotation (mécanisme UI plan9) — rejeu S14 fait, terrain à refaire (2026-12-21)
+
+Retour terrain §267 (test 4) : §267C (hidden=True, PREMIER, vierge)
+rend 14/18 — **exactement le même ensemble qu'A** (§267A ensuite
+= 0) : l'hypothèse « esquisses cachées » est réfutée proprement.
+Sonde §267D Types=8 par vue = **0 annotation**, nouveautés
+« aucune ». Conclusion : `InsertModelAnnotations3`, sous toutes
+ses formes essayées (types 32768/8, toutes vues/par vue
+sélectionnée, dup/hidden/sketch, vierge/après), ne rend JAMAIS
+Esquisse6/8/10 ni `D1@Esquisse8` dans une vue existante. La seule
+différence restante avec le succès UI plan9 : la vue était NEUVE.
+
+**Correctif §268E** (`_import_modele_247`, remplace la sonde D) :
+pour chaque orientation (*Front, *Top, *Right — arrêt dès des
+candidates rattachées) : `CreateDrawViewFromModelView3` (chemin
+modèle via `_ref_vue`) → sélection de la vue temporaire → import
+des marquées (combo officiel) → candidates = cotes de la vue
+temporaire hors snapshot `_marquees258` → pour chacune :
+`Select3(False)` de l'annotation + activation + sélection
+append de la 1re vue pleine + **`AttachAnnotation(2)`**
+(swAttachAnnotationOption_View=2, enum officielle — multi-
+sélection annotation+vue, patron exemple officiel) → admise si
+attach=True → suppression de la vue temporaire
+(`DeleteSelection2(0)` sans confirmation, doc ; `EditDelete` en
+repli ; vérification `GetName2` après). Tout journalisé.
+Rejeu : S14 (création *Front enregistrée, attach=(2,), Select3 de
+l'annotation, suppression enregistrée, cote gardée au nettoyage),
+S8/S11 réaccordés (sonde retirée), AR48 vert, suite 6 fichiers verte.
+
+**À refaire au terrain (test 4)** — lignes §268E : création vue
+temporaire (nom/orientation), import (N), candidates (noms),
+une ligne « rattachée à plan5 » par cote (attach=True), suppression
+(nom_après=None), puis §248 : Esquisse6/8/10 gardées en plan5,
+angle 20° rendu (visible ou repositionné §259). Si la vue
+temporaire ne rend toujours pas les manquantes : l'écart UI n'est
+ni l'ordre, ni la sélection, ni les drapeaux, ni la nouveauté —
+restera l'option d'import du dialogue UI (Option=2 selected
+feature ?) à sonder, puis la création directe des positions
+depuis les centres §260. Reste le chantier chanfreins.
+
 ## §267 — Terrain §266 : C (hidden=True) APRÈS A = 0 (test non concluant) → protocole propre : C d'abord sur vierge + sonde D Types=8 par vue non admise — rejeu S8/S11 réaccordés + S12/S13 faits, terrain à refaire (2026-12-21)
 
 Retour terrain §266 (test 4) : §266A rend toujours 14/18 ;

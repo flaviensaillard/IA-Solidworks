@@ -5464,14 +5464,16 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     étendus par SolidWorks), la création manuelle §256 est
     abandonnée ; un 2e import hidden rattrape les angles
     cotés/marques (type3 admis hors chanfrein), garde snapshot
-    anti-flood hors type3. §267 : imports des marquées par vue
+    anti-flood hors type3. §268E : imports des marquées par vue
     SÉLECTIONNÉE au combo officiel AVANT les imports toutes-vues
     (doc 2019 : DuplicateDims=True élimine les doublons, False
     les permet ; AllViews=False vise la vue sélectionnée ;
     §§261-264 après les toutes-vues = 0 au terrain) — les
     positions de perçages (Esquisse6/8/10) et
-    l'angle d'esquisse ne sont rendus que dans une vue ciblée
-    (preuve : import UI de l'utilisateur dans une vue neuve).
+    l'angle d'esquisse ne sont rendus que dans une vue NEUVE
+    (preuve : import UI de l'utilisateur dans plan9) — §268E
+    crée une vue temporaire, y importe, rattache les manquantes
+    à la 1re vue pleine (AttachAnnotation) et la supprime.
     §258 (terrain §257 test 4) : imports en 3 temps — les marquées
     rendues par le 2e import (hidden) sont admises (D1/D2@Esquisse5
     restaurées), seul l'import général ne laisse entrer que les
@@ -5539,29 +5541,86 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     _nouv265 = sorted(_marquees258 - _avant265)
     journal.append(f"[dimxpert maison] §267 nouveautés des imports par vue "
                    f"(avant toutes-vues) : {_nouv265 if _nouv265 else 'aucune'}")
-    # §267D : sonde Types=8 (toutes les dimensions) par vue
-    # sélectionnée, hidden=True — NON admise (voir commentaire
-    # §267) : journalise si Types=8 rend les manquantes.
-    _avant267d = set(_marquees258)
-    for _vue267d in vues or []:
-        if _vue267d.get("coupe"):
-            continue
-        _sel267d = _call(_ext265, "SelectByID2", _vue267d.get("nom"),
-                         "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0, None, 0) \
-            if _ext265 is not None else None
-        _activ267d = _activate_view(doc_plan, _vue267d.get("nom"))
-        _ann267d = _call(_dd, "InsertModelAnnotations3", 0, 8, False,
-                         False, True, False)
-        _nb267d = len(_seq(_ann267d))
-        _nb_pv265 += _nb267d
-        journal.append(f"[dimxpert maison] §267D sonde Types=8 vue "
-                       f"« {_vue267d.get('nom')} » (hidden=True, "
-                       f"sélectionnée={bool(_sel267d)}, activée={_activ267d}) : "
-                       f"{_nb267d} annotation(s)")
-    _nouv267d = sorted(_bases258() - _avant267d)
-    journal.append(f"[dimxpert maison] §267D nouveautés sonde Types=8 "
-                   f"(non admises ; angles type3 auto-admis §257) : "
-                   f"{_nouv267d if _nouv267d else 'aucune'}")
+    # §268E (terrain §267 : C vierge = même ensemble qu'A, sonde
+    # Types=8 = 0 — InsertModelAnnotations3 ne rend JAMAIS
+    # Esquisse6/8/10 ni l'angle dans une vue existante) : on
+    # reproduit le geste UI qui les a rendus (plan9) — CRÉER une
+    # vue temporaire, y importer les marquées (combo officiel,
+    # vue sélectionnée), rattacher les cotes absentes du snapshot
+    # à la 1re vue pleine (AttachAnnotation, option View=2 — doc
+    # officielle : multi-sélection annotation + vue), puis
+    # supprimer la vue temporaire (DeleteSelection2 ne demande
+    # jamais confirmation — doc ; EditDelete en repli journalisé).
+    # Orientations essayées dans l'ordre jusqu'à des candidates
+    # rattachées ; chaque étape est journalisée.
+    _cible268 = next((_v268 for _v268 in vues or []
+                      if not _v268.get("coupe")), None)
+    _ref268 = _ref_vue(_cible268.get("obj")) if _cible268 is not None else None
+    _chemin268 = _ref268 if isinstance(_ref268, str) else \
+        (_texte(_val(_ref268, "GetPathName")) if _ref268 is not None else None)
+    if _cible268 is None or not _chemin268:
+        journal.append("[dimxpert maison] §268E vue temporaire ignorée "
+                       f"(cible={'oui' if _cible268 is not None else 'non'}, "
+                       f"chemin modèle={_chemin268!r})")
+    else:
+        _seldata268 = _call(_val(doc_plan, "SelectionManager"), "CreateSelectData")
+        for _orient268 in ("*Front", "*Top", "*Right"):
+            _tvue268 = _call(_dd, "CreateDrawViewFromModelView3", _chemin268,
+                             _orient268, 0.05, 0.05, 0.0)
+            _tobj268 = _cast_typed(_tvue268, "IView") or _tvue268
+            _tnom268 = _texte(_call(_tobj268, "GetName2")) or f"temp268{_orient268}"
+            journal.append(f"[dimxpert maison] §268E vue temporaire créée "
+                           f"{_orient268} -> {_tnom268!r}")
+            if _tvue268 is None:
+                continue
+            _selt268 = _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
+                             0.0, 0.0, 0.0, False, 0, None, 0) \
+                if _ext265 is not None else None
+            _ann268 = _call(_dd, "InsertModelAnnotations3", 0, 32768, False,
+                            False, False, False)
+            journal.append(f"[dimxpert maison] §268E import marquées vue temporaire "
+                           f"« {_tnom268} » (sélectionnée={bool(_selt268)}) : "
+                           f"{len(_seq(_ann268))} annotation(s)")
+            _cands268 = []
+            for _res268 in _seq(_call(_tobj268, "GetDisplayDimensions")):
+                _nm268 = _dim_name(_res268) or ""
+                _sg268 = _nm268.split("@")
+                _bs268 = _nm268 if _sg268[0].startswith("RD") else \
+                    ("@".join(_sg268[:2]) if len(_sg268) > 1 else _nm268)
+                if _bs268 and _bs268 not in _marquees258:
+                    _cands268.append((_bs268, _res268))
+            journal.append(f"[dimxpert maison] §268E candidates vue temporaire "
+                           f"« {_tnom268} » : "
+                           f"{sorted(_b for _b, _r in _cands268) or 'aucune'}")
+            _fait268 = False
+            for _bs268, _res268 in _cands268:
+                _ann268o = _call(_res268, "GetAnnotation") or _res268
+                _call(doc_plan, "ClearSelection2", True)
+                _rsel268 = _call(_ann268o, "Select3", False, _seldata268)
+                _activ268 = _activate_view(doc_plan, _cible268.get("nom"))
+                _rselv268 = _call(_ext265, "SelectByID2", _cible268.get("nom"),
+                                  "DRAWINGVIEW", 0.0, 0.0, 0.0, True, 0, None, 0) \
+                    if _ext265 is not None else None
+                _ratt268 = _call(_dd, "AttachAnnotation", 2)
+                journal.append(f"[dimxpert maison] §268E {_bs268} rattachée à "
+                               f"« {_cible268.get('nom')} » : "
+                               f"Select3={bool(_rsel268)} "
+                               f"vue_sélectionnée={bool(_rselv268)} attach={_ratt268!r}")
+                if _ratt268:
+                    _marquees258.add(_bs268)
+                    _fait268 = True
+            _call(doc_plan, "ClearSelection2", True)
+            _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
+                  0.0, 0.0, 0.0, False, 0, None, 0) \
+                if _ext265 is not None else None
+            _rdel268a = _call(doc_plan, "EditDelete")
+            _rdel268b = _call(_ext265, "DeleteSelection2", 0)
+            _nom_apres268 = _texte(_call(_tobj268, "GetName2"))
+            journal.append(f"[dimxpert maison] §268E suppression vue temporaire "
+                           f"« {_tnom268} » : EditDelete={_rdel268a!r} "
+                           f"DeleteSelection2(0)={_rdel268b!r} nom_après={_nom_apres268!r}")
+            if _fait268:
+                break
 
     # §257 (doc officielle swInsertAnnotation_e + méthode) :
     # 32768 = cotes marquées pour le plan ; 1048576 = hole

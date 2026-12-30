@@ -8160,6 +8160,27 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §268 — Vue temporaire + AttachAnnotation (mécanisme plan9)
+
+Terrain §267 : C (hidden=True) en premier sur vierge rend 14/18 —
+**même ensemble qu'A** (hypothèse esquisses cachées réfutée) ;
+sonde Types=8 par vue = 0. `InsertModelAnnotations3` ne rend
+jamais Esquisse6/8/10 ni l'angle dans une vue existante, sous
+aucune combination essayée. Seule différence restante avec le
+succès UI (plan9) : la vue était neuve. §268E reproduit le geste :
+`CreateDrawViewFromModelView3` (*Front/*Top/*Right jusqu'à
+candidates), import des marquées dans la vue temporaire (combo
+officiel, vue sélectionnée), candidates = cotes hors snapshot,
+rattachement à la 1re vue pleine par sélection multiple +
+`AttachAnnotation(2)` (swAttachAnnotationOption_View=2, enum
+officielle), suppression de la vue temporaire
+(`DeleteSelection2(0)` — sans confirmation, doc). Admission des
+rattachées ; nettoyage §248 inchangé. Rejeu S14 ; S8/S11
+réaccordés ; AR48 vert ; suite 6 fichiers verte. Terrain à
+refaire : candidates, attach=True ligne par ligne, suppression
+confirmée (nom_après=None), positions+angle en plan5. Chanfreins
+ensuite.
+
 ## §267 — C en premier (vierge) + sonde D Types=8 non admise
 
 Terrain §266 : A rend toujours 14/18 ; C (hidden=True) **après**
