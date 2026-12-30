@@ -279,6 +279,18 @@ test_pose82 OK
   candidats supplémentaires dédoublonnés (plafond 10) ;
   diagnostic sonde aussi les casts ICThread/IAnnotation.
   Test AR8.
+- §212 terrain : 11/13 (les 2 courses segment perdues ce
+  run-ci). Progrès réel : la traversée GetFirstAnnotation3
+  rend des objets SAINS — noms lisibles « Représentation de
+  filetage1 » / « Filetage de perçage1 » (+ nos RDx posées).
+  Mais SelectByID2(nom, ANNOTATION) et les sélections
+  d'objet restent refusés sur ces annotations saines ; les
+  objets chaînés GetFirstCThread sont aussi cassés
+  (« GetFirstCThread.GetName »), casts en échec.
+- §213 : diagnostic ciblé sur la 1re annotation NOMMÉE
+  (GetNameForSelection + résultats bruts _essai de Select3
+  et SelectByID2) ; sélection par nom de sélection +
+  marque -1 en variantes. Test AR9.
 
 ## Historique des références
 

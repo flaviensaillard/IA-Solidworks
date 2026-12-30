@@ -7267,3 +7267,30 @@ de la traversée comme candidats dédoublonnés (plafond
 d'essais), et le diagnostic sonde en plus les casts
 ICThread/IAnnotation. Test AR8. Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §212 terrain — 11/13 : noms enfin lisibles, sélection toujours refusée
+
+Les deux cotes cosmétiques manquent ce run-ci (segment
+perd les deux courses). En revanche l'énumération change
+de nature : la traversée GetFirstAnnotation3/GetNext3 rend
+des objets sains dont GetName lit « Représentation de
+filetage1 » et « Filetage de perçage1 » — les vraies
+annotations des deux filetages (plus nos RD1..RD7 posées,
+inoffensives). Les objets du chaînage GetFirstCThread sont
+en revanche aussi cassés que ceux du tableau
+(« AttributeError: GetFirstCThread.GetName »), et leurs
+casts ICThread/IAnnotation échouent (attribut absent /
+membre introuvable). Reste le paradoxe : sur des objets
+sains et nommés, SelectByID2(nom, "ANNOTATION") comme
+Select3/SelectEntity sont refusés.
+
+### §213 — sonder l'annotation nommée, essayer son nom de sélection
+
+Le diagnostic vise désormais la première annotation nommée
+de la vue : GetNameForSelection (le nom sous lequel
+l'annotation est sélectionnable, distinct de GetName),
+résultats bruts _essai de Select3(False, None) et de
+SelectByID2(nom). La sélection essaie en plus ce nom de
+sélection et la marque -1. Test AR9. Suite 5/5 verte,
+non-régression 6/6 identiques.

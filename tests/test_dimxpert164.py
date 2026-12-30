@@ -2805,6 +2805,46 @@ assert any("annotation CThread CThread1" in j for j in _jAR212), _jAR212
 assert any("CThread diag" in j for j in _jAR212), _jAR212
 print("AR8 OK §212 CThread : chaînage singulier sain préféré au tableau cassé")
 
+# §213 Terrain §212 : noms lisibles via la traversée d'annotations
+# mais SelectByID2(nom) refusé — le nom de SÉLECTION
+# (GetNameForSelection) est la clé de sélection par nom.
+class _AnnoAR213(_AnnoAR205):
+    def GetNameForSelection(self):
+        return "SEL::" + self._nom
+
+
+class _CtAR213(_CtAR205):
+    def __init__(self, nom, rayons):
+        self._a = _AnnoAR213(nom, rayons)
+
+
+class _ExtAR213(_ExtAR205):
+    def SelectByID2(self, name, kind, x, y, z, append, mark, callout, opt):
+        if kind == "DIMENSION":
+            return True
+        return name == "SEL::CThread1"
+
+
+class _ModelAR213(_ModelAR205):
+    def __init__(self, vobj, valeurs):
+        super().__init__(vobj, valeurs)
+        self.Extension = _ExtAR213(vobj)
+
+
+_vueAR213 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR205([_CtAR213("CThread1", [3.0])])}
+_geomsAR213 = {id(_vueAR213): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR213 = []
+_okAR213, _vueAR213r = dx.pose_thread_length(
+    _ModelAR213(_vueAR213["obj"], [(0.003, "RD49@Vue de mise en plan1")]),
+    _spec193, _face193, [_vueAR213], _geomsAR213, _jAR213)
+assert _okAR213 is True and _vueAR213r is _vueAR213, _jAR213
+assert any("annotation CThread CThread1" in j for j in _jAR213), _jAR213
+assert any("selName='SEL::CThread1'" in j for j in _jAR213), _jAR213
+print("AR9 OK §213 CThread : sélection par nom de sélection (GetNameForSelection)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

@@ -3557,8 +3557,10 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                        + "; ".join(f"{_n or '?'} rayons={_r}" for _n, _r, _a in _ct_infos))
         # §210 Terrain §209 : sélection objet refusée partout —
         # diagnostic du 1er objet (ce que l'API expose vraiment).
-        if _ct_infos and _ct_infos[0][2] is not None:
-            _a0 = _ct_infos[0][2]
+        _ci_diag = next((_ci for _ci in _ct_infos if _ci[0]), None) or (
+            _ct_infos[0] if _ct_infos else None)
+        if _ci_diag is not None and _ci_diag[2] is not None:
+            _a0 = _ci_diag[2]
             _gn210 = _essai(_a0, "GetName")
             _ty210 = _val(_a0, "Type")
             if _ty210 is None:
@@ -3568,12 +3570,24 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _cast_b = _cast_typed(_a0, "IAnnotation")
             _gn_a = _essai(_cast_a, "GetName") if _cast_a is not None else (None, "castNone")
             _gn_b = _essai(_cast_b, "GetName") if _cast_b is not None else (None, "castNone")
+            # §213 Terrain §212 : la traversée rend des noms sains
+            # (« Filetage de perçage1 ») mais SelectByID2(nom) et
+            # les sélections d'objet échouent — sonder l'annotation
+            # NOMMÉE : nom de sélection + résultats bruts.
+            _ns210 = _texte(_call(_a0, "GetNameForSelection"))
+            _s3_210 = _essai(_a0, "Select3", False, None)
+            _ext210 = _ext_typee(_val(model, "Extension"))
+            _sb210 = _essai(_ext210, "SelectByID2", _ci_diag[0], "ANNOTATION",
+                            0.0, 0.0, 0.0, False, 0, _callout_null(), 0) \
+                if _ext210 is not None and _ci_diag[0] else (None, "skip")
             journal.append(
                 f"[dimxpert maison] {_nom} CThread diag « {vue.get('nom')} » : "
                 f"anno={_decrit(_a0)} GetName={_gn210[0]!r:.40} err={_gn210[1]!r:.60} "
                 f"Type={_ty210!r:.30} attachées={len(_seq(_at210[0]))} err2={_at210[1]!r:.60} "
                 f"castCT={_gn_a[0]!r:.30}/{_gn_a[1]!r:.40} castAnn={_gn_b[0]!r:.30}/{_gn_b[1]!r:.40} "
-                f"chaînées={len(_annos_chaine)}")
+                f"chaînées={len(_annos_chaine)} selName={_ns210!r:.50} "
+                f"Select3={_s3_210[0]!r:.30}/{_s3_210[1]!r:.50} "
+                f"SelectByID2={_sb210[0]!r:.30}/{_sb210[1]!r:.50}")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
@@ -3608,13 +3622,24 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _clear_sel(model)
             _ok_ct = False
             if _nom_ct and ext_ct is not None:
-                for _nom_sel in (_nom_ct, f"{_nom_ct}@{vue.get('nom')}"):
-                    try:
-                        _ok_ct = bool(ext_ct.SelectByID2(
-                            _nom_sel, "ANNOTATION", 0.0, 0.0, 0.0,
-                            False, 0, _callout_null(), 0))
-                    except Exception:
-                        _ok_ct = False
+                # §213 Terrain §212 : nom lisible via la traversée
+                # mais SelectByID2(nom) refusé — variantes : nom de
+                # sélection (GetNameForSelection) et marque -1.
+                _noms_sel_ct = [_nom_ct, f"{_nom_ct}@{vue.get('nom')}"]
+                _ns_ct = _texte(_call(_ann_ct, "GetNameForSelection")) \
+                    if _ann_ct is not None else None
+                if _ns_ct and _ns_ct not in _noms_sel_ct:
+                    _noms_sel_ct.append(_ns_ct)
+                for _nom_sel in _noms_sel_ct:
+                    for _mark_ct in (0, -1):
+                        try:
+                            _ok_ct = bool(ext_ct.SelectByID2(
+                                _nom_sel, "ANNOTATION", 0.0, 0.0, 0.0,
+                                False, _mark_ct, _callout_null(), 0))
+                        except Exception:
+                            _ok_ct = False
+                        if _ok_ct:
+                            break
                     if _ok_ct:
                         break
             if not _ok_ct and _ann_ct is not None:
