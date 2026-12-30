@@ -1,0 +1,62 @@
+# État du projet — dernière mise à jour : 21/12/2026
+
+> Ce fichier se **réécrit**, il ne s'allonge pas. Un état qui grossit devient un
+> journal, et un journal ne se lit plus. La mémoire longue va dans `JOURNAL.md`.
+
+## Famille en cours
+
+Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
+
+## Ce qui marche
+
+- Suite de tests unitaires 4/4 verte (voir bloc ci-dessous).
+- Terrain §188 : 13/13 cotes posées et plan enregistré sur pièce test 2,
+  Ø6 et R1 en vue principale, chanfrein natif refusé dégradé vers le
+  repli jambe (aucune cote parasite : re-scans stables).
+
+## Ce qui est en suspens
+
+- Lecture des paramètres cosmétiques : ThreadCallout/Size/BlindDepth/Diameter
+  toujours None au terrain §190 malgré les deux cosmétiques trouvés par
+  GetFeatures(False) — sonde §191 journalisée, verdict au prochain run.
+- Filetage externe M6 absent du schéma (13 cotes au lieu de 14) tant que
+  la désignation du cosmétique n'est pas lue.
+- Picking cosmétique du taraudage M4 bloqué : profondeur None jusqu'au
+  §191 (interfaces dirigées) ; sélection des lignes Ø4 non encore prouvée.
+- Chanfrein natif (AddSpecificDimension type 10) : création refusée,
+  repli jambe × angle éprouvé terrain.
+
+## Vérification
+
+Dernière exécution : 21/12/2026 — `tests/run_regression.py` n'existe pas
+encore ; sortie brute de la suite unitaire actuelle (4 fichiers) :
+
+```
+$ for f in tests/test_*.py; do python3 "$f"; done
+AF1 OK §191 dirigé : HoleWzd -> wizard seul (ThreadDepth lu, zéro fuite)
+AF2 OK §191 cosmétique : sonde de lecture consignée dans les paramètres
+AF3 OK §191 diagnostic : la sonde du cosmétique est journalisée
+OK dimxpert164
+§134/§135 Phase A : arbre (listes blanches, ProfileFeature+Type2, cotes affichées, sous-features) OK
+OK
+section silencieuse §108 OK
+repli §86 sans axe profilé OK
+test_pose108 OK
+premier niveau seul retenu, sous-dossiers ignorés OK : ['A.slddrw', 'b.SLDDRW']
+dossier sans plan au premier niveau -> vide OK
+sélecteur « Dossier… » branché sur la liste non récursive OK
+test_pose82 OK
+```
+
+## Prochaine étape
+
+- Rebuild §191 et lancer le run terrain : lire la sonde cosmétique
+  (erreur AccessSelections, valeurs brutes) et le bilan du picking M4.
+
+## Décisions prises — à ne pas rediscuter
+
+- Chaque famille a ses propres seuils, jamais de seuil partagé.
+- Un plan multi-familles est signalé, jamais classé d'office.
+- Les références de `tests/golden/` ne bougent pas sans accord explicite.
+- Vue en coupe réservée au visible-uniquement-en-coupe (§188, choix
+  utilisateur) : taraudage interne en coupe, tout l'externe en principale.
