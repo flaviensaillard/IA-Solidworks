@@ -1503,6 +1503,54 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §270 — Pièce test 3 (prismatique, 1re fonction extrusion) : 17/17 affiché mais chanfrein jamais créé (specs = faces coniques seules) — référence attendue (2026-12-21)
+
+**Terrain test 3, 1er run normal complet** : pièce prismatique
+(1re fonction `Boss.-Extru.1`, plus de révolution), 28 features,
+filetage arbre G1 (`Filetage de perçage1` G1/8, foret Ø9,728 prof
+19,46, centre [30, 30, 25]). Projections vérifiées 0,00 mm sur les
+3 vues ; récoltes plan1 4 cercles/9 lignes, plan3 6/12, coupe 4/16.
+Imports par vue (§267C) 15 (plan1) / 12 (plan3), nouveautés 20
+bases (`D1@Boss.-Extru.1`, `D1/D2@Chanfrein1`, `D1@Congé1/2`,
+`D1@Enlèv. mat.-Extru.2`, `D1`-`D4@Esquisse1`, `D1`-`D4@Esquisse5`,
+`D1`/`D2`/`D3`/`D4@Esquisse6`, `D1/D2@Filetage de perçage1`) —
+**toutes les esquisses rendent en par-vue**, contrairement au
+test 4. §268E : None ×3 orientations (standby, inchangé). Imports
+toutes-vues 14 + 2 + 0. §248 : **17 gardées / 26 supprimées** —
+conformes §§251-255 : `D1@Boss.-Extru.1` 50 gardée plan3 (doublon
+coupe supprimé), enlèvement `D1@Enlèv. mat.-Extru.2` 5 gardé en
+coupe seule (§253, supprimé en plan1), esquisses gardées dans
+leur vue d'attache (§255), simples filetage remplacés par le
+callout (§252), callout RD1 Ø8,8 gardé plan1 (foret G1/8),
+RD2-RD5 écartés hors signatures (§257). **Terminé 17/17**, plan
+enregistré.
+
+**Anomalie chanfrein (prouvée au code)** : `D1@Chanfrein1` (plan1,
+coupe) et `D2@Chanfrein1` (plan1) sont écartées au §248
+« chanfrein importé écarté (§250) », mais la branche de création
+§250 ne pose **rien** — aucune ligne « chanfrein … » au journal.
+Cause : les specs `kind == "chamfer"` ne sont émis que dans la
+boucle `for cone in cones:` (faces **coniques** d'axe parallèle à
+l'axe principal, dimxpert.py ~1805) ; un chanfrein sur arête vive
+prismatique crée des faces **planes** → aucun spec → le filtre
+§250 (`kind == "chamfer"`, dimxpert.py:6282) est vide → 0 essai,
+et `_total247` ne compte que les importées gardées. Le 17/17 est
+donc un compteur d'import seul : la cote jambe×angle type10
+attendue par §250 est **absente du plan**, en silence. (Sur le
+test 4, révolution, les chanfreins coniques émettaient des specs
+et la création tournait : 4 posées / 4 « non posée ».)
+
+**Attente** : la référence test 3 de l'utilisateur (journal EXP
+et/ou post-analyse du plan coté de référence, comme pour le
+test 4) pour adjudication — en particulier : la référence
+porte-t-elle le chanfrein créé type10 ? RD2-RD5 écartés sont-ils
+bien hors cible ? Correctif envisagé si référence confirme :
+émettre un spec chanfrein depuis `faits["chamfers"]` (feature
+`typ == "Chamfer"`, distance/angle lus §267 déjà en faits) quand
+aucun cône ne la couvre, ancré sur les faces planes du chanfrein
+pour la pose existante ; rejeu + terrain. Aucun code touché tant
+que la référence n'a pas parlé (méthode §§239/245).
+
 ## §269 — Terrain §268E : CreateDrawViewFromModelView3 = None ×3 orientations (via _dd seul) → sonde d'enveloppes _essai journalisée — rejeu S14 vert, terrain à refaire (2026-12-21)
 
 Retour terrain §268E (test 4) : trois lignes « §268E vue temporaire

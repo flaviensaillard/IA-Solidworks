@@ -8160,6 +8160,24 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §270 — Test 3 prismatique : 17/17 d'import, chanfrein créé absent (specs coniques seuls)
+
+Premier run normal sur la pièce prismatique (1re fonction
+`Boss.-Extru.1`, filetage G1/8) : projections 0,00 ×3, imports
+par vue 15/12 rendant **toutes** les esquisses (Esquisse1/5/6 —
+contrairement au test 4), §248 17 gardées/26 supprimées conformes
+§§251-255 (extrusion gardée plan3, enlèvement en coupe seule,
+callout G1/8 gardé), **17/17** affiché, plan enregistré.
+**Anomalie** : `D1/D2@Chanfrein1` écartées au §248 en attente de
+création §250, mais **zéro essai** de création — les specs
+chanfrein ne sont émis que pour les faces **coniques** (boucle
+`for cone in cones`) ; un chanfrein prismatique est plan, donc
+aucun spec, et le compteur 17/17 ne compte que les importées :
+la cote jambe×angle type10 est absente du plan en silence.
+Adjudication en attente de la référence EXP/post-analyse test 3
+de l'utilisateur ; correctif envisagé : spec chanfrein émis
+depuis `faits["chamfers"]` quand aucun cône ne couvre.
+
 ## §269 — Création de vue temporaire : enveloppes sondées (_essai journalisé)
 
 Terrain §268E : `CreateDrawViewFromModelView3` via `_dd` seul =
