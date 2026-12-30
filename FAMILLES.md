@@ -5,7 +5,7 @@ protégée** : la colonne vide doit sauter aux yeux.
 
 | Famille | État | Plans de référence | Dernière vérification | Protégée |
 |---|---|---|---|---|
-| Tournage | en cours | — | — | non |
+| Tournage | en cours | pièce test 2 (`tests/golden/piece-test-2_entree.json`) | 2026-12-21 (6/6 identiques) | oui |
 | Fraisage | pas commencé | — | — | non |
 | Tôlerie | pas commencé | — | — | non |
 | Mécano-soudure | pas commencé | — | — | non |

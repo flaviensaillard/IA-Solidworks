@@ -28,8 +28,17 @@ Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
 
 ## Vérification
 
-Dernière exécution : 21/12/2026 — `tests/run_regression.py` n'existe pas
-encore ; sortie brute de la suite unitaire actuelle (4 fichiers) :
+Dernière exécution : 21/12/2026 — référence non-régression pièce test 2
+créée (`tests/golden/`) ; casse volontaire vérifiée (THREAD_LENGTH_MISSING
+error->warning : diff rouge exit 1, refus sans JE CONFIRME, remise en état
+md5 identique, rejeu vert). Sortie brute :
+
+```
+$ python tests/run_regression.py
+TOURNAGE 6/6 identiques
+```
+
+Suite unitaire (4 fichiers), même session :
 
 ```
 $ for f in tests/test_*.py; do python3 "$f"; done
@@ -60,3 +69,7 @@ test_pose82 OK
 - Les références de `tests/golden/` ne bougent pas sans accord explicite.
 - Vue en coupe réservée au visible-uniquement-en-coupe (§188, choix
   utilisateur) : taraudage interne en coupe, tout l'externe en principale.
+
+## Historique des références
+
+- 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
