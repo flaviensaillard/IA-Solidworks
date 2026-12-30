@@ -3467,21 +3467,30 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
 
         def _rayons_attach(anno):
             _out = []
-            for _ent in _seq(_call(anno, "GetAttachedEntities")):
-                _cur = _call(_ent, "GetCurve")
-                for _src in ((_cast_typed(_cur, "ICurve") or _cur),
-                             _call(_ent, "GetSurface")):
-                    if _src is None:
-                        continue
-                    _lu = None
-                    for _cle in ("CircleParams", "CylinderParams"):
-                        _fl = _floats(_val(_src, _cle), 7)
-                        if _fl is not None:
-                            _lu = round(_fl[6] * 1000.0, 3)
+            _cands_ann = []
+            for _cand in (anno,
+                          _cast_typed(anno, "IAnnotation") if anno is not None else None,
+                          _dynamique(anno)):
+                if _cand is not None and all(_cand is not _cc for _cc in _cands_ann):
+                    _cands_ann.append(_cand)
+            for _cand in _cands_ann:
+                for _ent in _seq(_call(_cand, "GetAttachedEntities")):
+                    _cur = _call(_ent, "GetCurve")
+                    for _src in ((_cast_typed(_cur, "ICurve") or _cur),
+                                 _call(_ent, "GetSurface")):
+                        if _src is None:
+                            continue
+                        _lu = None
+                        for _cle in ("CircleParams", "CylinderParams"):
+                            _fl = _floats(_val(_src, _cle), 7)
+                            if _fl is not None:
+                                _lu = round(_fl[6] * 1000.0, 3)
+                                break
+                        if _lu is not None:
+                            _out.append(_lu)
                             break
-                    if _lu is not None:
-                        _out.append(_lu)
-                        break
+                if _out:
+                    break
             return _out
 
         _ct_infos = []
@@ -3507,12 +3516,12 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     if _nom_ct:
                         break
             _rays = _rayons_attach(_ann_ok) if _ann_ok is not None else []
-            _ct_infos.append((_nom_ct, _rays))
+            _ct_infos.append((_nom_ct, _rays, _ann_ok))
         _ct_infos.sort(key=lambda _ci: min(
             (abs(r - nominal / 2.0) for r in _ci[1]), default=1e9))
         journal.append(f"[dimxpert maison] {_nom} CThread « {vue.get('nom')} » : "
                        f"{len(_ct_infos)} annotation(s) — "
-                       + "; ".join(f"{_n or '?'} rayons={_r}" for _n, _r in _ct_infos))
+                       + "; ".join(f"{_n or '?'} rayons={_r}" for _n, _r, _a in _ct_infos))
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
@@ -3528,23 +3537,53 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         fn_c2 = "AddHorizontalDimension2" if fn_c == "AddVerticalDimension2" \
             else "AddVerticalDimension2"
         ext_ct = _ext_typee(_val(model, "Extension"))
-        for _nom_ct, _rays_ct in _ct_infos:
-            if not _nom_ct or ext_ct is None:
+        for _nom_ct, _rays_ct, _ann_ct in _ct_infos:
+            if ext_ct is None and _ann_ct is None:
                 continue
             _activate_view(model, vue.get("nom"))
             _clear_sel(model)
             _ok_ct = False
-            for _nom_sel in (_nom_ct, f"{_nom_ct}@{vue.get('nom')}"):
-                try:
-                    _ok_ct = bool(ext_ct.SelectByID2(
-                        _nom_sel, "ANNOTATION", 0.0, 0.0, 0.0,
-                        False, 0, _callout_null(), 0))
-                except Exception:
-                    _ok_ct = False
-                if _ok_ct:
-                    break
+            if _nom_ct and ext_ct is not None:
+                for _nom_sel in (_nom_ct, f"{_nom_ct}@{vue.get('nom')}"):
+                    try:
+                        _ok_ct = bool(ext_ct.SelectByID2(
+                            _nom_sel, "ANNOTATION", 0.0, 0.0, 0.0,
+                            False, 0, _callout_null(), 0))
+                    except Exception:
+                        _ok_ct = False
+                    if _ok_ct:
+                        break
+            if not _ok_ct and _ann_ct is not None:
+                # §209 Terrain §207 : GetName vide sur toutes les
+                # enveloppes (les annotations CThread de vue n'ont
+                # pas de nom lisible) — sélection directe de
+                # l'objet énuméré (IAnnotation.Select3, patron
+                # officiel), repli Select4/Select2.
+                _sd_ct = _call(_val(model, "SelectionManager"), "CreateSelectData")
+                if _sd_ct is not None:
+                    try:
+                        _sd_ct.View = vue.get("obj")
+                    except Exception:
+                        pass
+                _cibs_ct = []
+                for _cib in (_ann_ct, _cast_typed(_ann_ct, "IAnnotation"),
+                             _dynamique(_ann_ct)):
+                    if _cib is not None and all(_cib is not _cc for _cc in _cibs_ct):
+                        _cibs_ct.append(_cib)
+                for _cib in _cibs_ct:
+                    if _ok_ct:
+                        break
+                    for _data_ct in (None, _sd_ct):
+                        if bool(_call(_cib, "Select3", False, _data_ct)):
+                            _ok_ct = True
+                            break
+                    if not _ok_ct and _sd_ct is not None and bool(
+                            _call(_cib, "Select4", False, _sd_ct)):
+                        _ok_ct = True
+                    if not _ok_ct and bool(_call(_cib, "Select2", False, _sd_ct)):
+                        _ok_ct = True
             if not _ok_ct:
-                refus.append(f"{vue.get('nom')}[CThread {_nom_ct}]: sélection par nom refusée")
+                refus.append(f"{vue.get('nom')}[CThread {_nom_ct or '?'}]: sélection refusée (nom et objet)")
                 continue
             res = _flex_dim(_call(model, fn_c, spb_c[0], spb_c[1], 0.0))
             if res is None:
@@ -3567,7 +3606,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 continue
             _clear_sel(model)
             journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
-                           f"[annotation CThread {_nom_ct} par nom, rayons attachés {_rays_ct}, "
+                           f"[annotation CThread {_nom_ct or _decrit(_ann_ct)}, rayons attachés {_rays_ct}, "
                            f"{val:.2f} mm relue ; numéro nu]")
             return (True, vue)
 

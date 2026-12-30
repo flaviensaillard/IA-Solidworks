@@ -7162,3 +7162,31 @@ trou (conservé sinon, p. ex. tronçon sans cylindre d'appui).
 Référence terrain : 15 cotes dont 2 redondantes -> 13 utiles.
 Test A ajusté (fixture 12), AS1. Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §207 terrain — 14/15 : le picking segment n'est pas déterministe
+
+Même pièce M3x0.5, même code que le run §206 (15/15) :
+cette fois la profondeur (6) n'est pas posée — le segment
+lit 8,5 (profondeur du foret) en modes annotation et repli,
+le duo ne conclut pas, tout est supprimé proprement
+(extension typée), run terminé à 14/15, plan enregistré
+(schéma encore à 15 : exe pré-§208). Enseignement : à
+0,25 mm d'écart entre trait cosmétique (r=1,5) et
+génératrice du foret (r=1,25), le picking par points choisit
+de façon non déterministe d'un run à l'autre. Par ailleurs
+les noms CThread restent vides (? rayons=[]) malgré la
+résolution multi-enveloppes §207 : les annotations CThread
+de vue n'ont pas de nom lisible côté API sur cette version.
+
+### §209 — sélection CThread par l'objet (voie déterministe)
+
+L'énumération donne les objets annotations ; §209 les
+sélectionne directement (Select3 puis Select4/Select2 sur
+enveloppes brute, cast IAnnotation, dynamique) quand aucun
+nom n'est lisible — la sélection par nom reste tentée en
+premier quand un nom existe. Les rayons des entités
+attachées sont lus sur toutes les enveloppes candidates.
+Sélection déterministe par construction : plus de course
+avec la génératrice voisine. Test AR5. Suite 5/5 verte,
+non-régression 6/6 identiques.

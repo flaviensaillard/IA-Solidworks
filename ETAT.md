@@ -236,6 +236,16 @@ test_pose82 OK
   couvrent la portée sans trou (terrain : 20 = 8+2+5+5).
   Référence terrain : 15 -> 13 cotes utiles. Test A ajusté
   (12 fixture), AS1 (chaîne trouée -> overall conservé).
+- §207 terrain (exe §207,/schema 15 pré-§208) : 14/15 — la
+  profondeur M3 (6) NON posée : le segment a lu 8,5 (foret)
+  ce run-ci alors que 6,00 au §206, duo muet aussi. Le
+  picking par points cosmetics/foret (0,25 mm) n'est PAS
+  déterministe d'un run à l'autre. Noms CThread toujours
+  vides (? rayons=[]) malgré §207 multi-enveloppes.
+- §209 : voie CThread déterministe — sélection directe de
+  l'objet annotation énuméré (Select3/Select4/Select2,
+  enveloppes brute/castée/dynamique) quand le nom est
+  illisible ; rayons attachées toutes enveloppes. Test AR5.
 
 ## Historique des références
 
