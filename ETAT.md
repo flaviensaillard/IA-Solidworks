@@ -266,6 +266,19 @@ test_pose82 OK
 - §211 : l'objet CThread énuméré devient candidat annotation
   direct (ICThread hérite IAnnotation) quand GetAnnotation
   est None ; le diagnostic s'affichera sur cet objet. Test AR7.
+- §211 terrain : 12/13 (profondeur manquante, longueur M6
+  posée — l'aléatoire des pickings dans l'autre sens). Le
+  diagnostic §210 s'affiche ENFIN et désigne le coupable :
+  « AttributeError: GetCThreads.GetName » — les objets d'un
+  retour tableau pywin32 sont des wrappers vides (type
+  littéralement nommé « GetCThreads ») ; noms/attachées/
+  sélections impossibles dessus.
+- §212 : énumération par chaînage singulier d'abord
+  (GetFirstCThread/GetNext, aide 2013), tableau en repli ;
+  traversée GetFirstAnnotation3/GetNext3 (aide 2021) en
+  candidats supplémentaires dédoublonnés (plafond 10) ;
+  diagnostic sonde aussi les casts ICThread/IAnnotation.
+  Test AR8.
 
 ## Historique des références
 

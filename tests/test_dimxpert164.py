@@ -2775,6 +2775,36 @@ assert any("CThread diag" in j for j in _jAR211), _jAR211
 assert any("rayons=[3.0]" in j for j in _jAR211), _jAR211
 print("AR7 OK §211 CThread : objet énuméré direct (GetAnnotation None), 3,0 relue")
 
+# §212 Terrain §211 : diag « AttributeError: GetCThreads.GetName »
+# — les objets d'un retour tableau pywin32 sont des wrappers
+# vides ; le chaînage singulier GetFirstCThread/GetNext (aide
+# 2013) donne des objets sains. Chaînage d'abord, tableau repli.
+class _BrokenAR212:
+    pass
+
+
+class _VueObjAR212(_VueObjAR205):
+    def GetFirstCThread(self):
+        return _CtAR205("CThread1", [3.0])
+
+    def GetFirstAnnotation3(self):
+        return None
+
+
+_vueAR212 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR212([_BrokenAR212(), _BrokenAR212()])}
+_geomsAR212 = {id(_vueAR212): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR212 = []
+_okAR212, _vueAR212r = dx.pose_thread_length(
+    _ModelAR205(_vueAR212["obj"], [(0.003, "RD48@Vue de mise en plan1")]),
+    _spec193, _face193, [_vueAR212], _geomsAR212, _jAR212)
+assert _okAR212 is True and _vueAR212r is _vueAR212, _jAR212
+assert any("annotation CThread CThread1" in j for j in _jAR212), _jAR212
+assert any("CThread diag" in j for j in _jAR212), _jAR212
+print("AR8 OK §212 CThread : chaînage singulier sain préféré au tableau cassé")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

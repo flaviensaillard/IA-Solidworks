@@ -7240,3 +7240,30 @@ rend None, l'objet énuméré devient le candidat principal
 attachés, le diagnostic et la sélection. Test AR7 (fake
 GetAnnotation=None, objet sélectionnable). Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §211 terrain — 12/13 : le diagnostic désigne les wrappers tableau cassés
+
+Profondeur manquante cette fois (longueur M6 posée par le
+segment annotation) : l'aléatoire des pickings joue dans
+les deux sens. Mais le diagnostic §210 livre la cause
+racine de tous les échecs CThread depuis §205 :
+« AttributeError: GetCThreads.GetName » (idem
+GetAttachedEntities) — les objets rendus par le retour
+tableau GetCThreads sont des wrappers pywin32 vides, dont
+le type généré porte littéralement le nom de la méthode.
+Aucune sélection n'y est possible, quelle que soit
+l'enveloppe essayée (§§209-211 portaient donc toutes sur
+des coquilles vides).
+
+### §212 — énumération unitaire d'abord
+
+Les patrons officiels fournissent deux énumérations à
+objets unitaires, au marshaling sain : le chaînage
+GetFirstCThread/GetNext (aide 2013) et la traversée
+GetFirstAnnotation3/GetNext3 (aide 2021). §212 les met en
+tête (tableau en repli seulement), ajoute les annotations
+de la traversée comme candidats dédoublonnés (plafond
+d'essais), et le diagnostic sonde en plus les casts
+ICThread/IAnnotation. Test AR8. Suite 5/5 verte,
+non-régression 6/6 identiques.

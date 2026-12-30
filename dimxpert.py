@@ -3443,24 +3443,38 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         vobj = vue.get("obj")
         if mat is None or vobj is None:
             continue
-        # §206 terrain §205 : énumération vide sur les 2 vues
-        # malgré les traits affichés — vue activée d'abord
-        # (les annotations de vue se chargent à l'activation),
-        # plus candidat cast IView typé.
+        # §206/§212 Terrain §211 : diag « AttributeError:
+        # GetCThreads.GetName » — les objets d'un retour TABLEAU
+        # pywin32 sont des wrappers vides ; le chaînage singulier
+        # (GetFirstCThread/GetNext, aide 2013) et la traversée
+        # GetFirstAnnotation3/GetNext3 (aide 2021) marshalent des
+        # objets unitaires sains. Vue activée d'abord (§206).
         _activate_view(model, vue.get("nom"))
-        cts = _seq(_call(vobj, "GetCThreads"))
-        if not cts:
-            cts = _seq(_call(_dynamique(vobj), "GetCThreads"))
-        if not cts:
-            cts = _seq(_call(_cast_typed(vobj, "IView"), "GetCThreads"))
-        if not cts:
-            _ct0 = _call(vobj, "GetFirstCThread")
+        cts = []
+        for _vobj_ct in (vobj, _dynamique(vobj), _cast_typed(vobj, "IView")):
+            if _vobj_ct is None or cts:
+                continue
+            _ct_cur = _call(_vobj_ct, "GetFirstCThread")
             _nct = 0
-            while _ct0 is not None and _nct < 16:
-                cts.append(_ct0)
-                _ct0 = _call(_ct0, "GetNext")
+            while _ct_cur is not None and _nct < 8:
+                cts.append(_ct_cur)
+                _ct_cur = _call(_ct_cur, "GetNext")
                 _nct += 1
         if not cts:
+            cts = _seq(_call(vobj, "GetCThreads"))
+        if not cts:
+            cts = _seq(_call(_cast_typed(vobj, "IView"), "GetCThreads"))
+        _annos_chaine = []
+        for _vobj_ct in (vobj, _cast_typed(vobj, "IView")):
+            if _vobj_ct is None or _annos_chaine:
+                continue
+            _ann_cur = _call(_vobj_ct, "GetFirstAnnotation3")
+            _nan = 0
+            while _ann_cur is not None and _nan < 32:
+                _annos_chaine.append(_ann_cur)
+                _ann_cur = _call(_ann_cur, "GetNext3")
+                _nan += 1
+        if not cts and not _annos_chaine:
             journal.append(f"[dimxpert maison] {_nom} CThread « {vue.get('nom')} » : "
                            f"aucune annotation énumérée (GetCThreads/GetFirstCThread vides)")
             continue
@@ -3520,6 +3534,22 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     break
             _rays = _rayons_attach(_ann_ok) if _ann_ok is not None else []
             _ct_infos.append((_nom_ct, _rays, _ann_ok))
+        # §212 : annotations de la traversée en candidats
+        # supplémentaires (déjà des IAnnotation), triés ensuite
+        # par rayon attaché ; plafond d'essais borné.
+        for _ann_cha in _annos_chaine:
+            _nom_cha = _texte(_call(_ann_cha, "GetName")) or _texte(
+                _call(_ann_cha, "GetNameForSelection"))
+            _ct_infos.append((_nom_cha, _rayons_attach(_ann_cha), _ann_cha))
+        _vus_id_ct = set()
+        _infos_dedup = []
+        for _ci in _ct_infos:
+            if _ci[2] is not None and id(_ci[2]) in _vus_id_ct:
+                continue
+            if _ci[2] is not None:
+                _vus_id_ct.add(id(_ci[2]))
+            _infos_dedup.append(_ci)
+        _ct_infos = _infos_dedup[:10]
         _ct_infos.sort(key=lambda _ci: min(
             (abs(r - nominal / 2.0) for r in _ci[1]), default=1e9))
         journal.append(f"[dimxpert maison] {_nom} CThread « {vue.get('nom')} » : "
@@ -3534,10 +3564,16 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             if _ty210 is None:
                 _ty210 = _essai(_a0, "GetType")[0]
             _at210 = _essai(_a0, "GetAttachedEntities")
+            _cast_a = _cast_typed(_a0, "ICThread")
+            _cast_b = _cast_typed(_a0, "IAnnotation")
+            _gn_a = _essai(_cast_a, "GetName") if _cast_a is not None else (None, "castNone")
+            _gn_b = _essai(_cast_b, "GetName") if _cast_b is not None else (None, "castNone")
             journal.append(
                 f"[dimxpert maison] {_nom} CThread diag « {vue.get('nom')} » : "
                 f"anno={_decrit(_a0)} GetName={_gn210[0]!r:.40} err={_gn210[1]!r:.60} "
-                f"Type={_ty210!r:.30} attachées={len(_seq(_at210[0]))} err2={_at210[1]!r:.60}")
+                f"Type={_ty210!r:.30} attachées={len(_seq(_at210[0]))} err2={_at210[1]!r:.60} "
+                f"castCT={_gn_a[0]!r:.30}/{_gn_a[1]!r:.40} castAnn={_gn_b[0]!r:.30}/{_gn_b[1]!r:.40} "
+                f"chaînées={len(_annos_chaine)}")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
