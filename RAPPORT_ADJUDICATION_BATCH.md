@@ -8160,6 +8160,24 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §272 — Tôlerie test 5 : pli 90° écarté, coin-brisé en spec chanfrein plan, candidats diagnostiqués
+
+Premier run tôlerie (SMBaseFlange + EdgeFlange + BreakCorner) :
+import complet (épaisseur, R3 de pli, angles 140°/90°/10°
+repositionnés §259), §248 24 gardées/28 supprimées, **24/25** —
+le chanfrein plan 5×45° pose sur un mauvais segment (système lu
+9,19 mm ≠ 5, supprimée proprement). Référence utilisateur (23) :
+identique aux 24 gardées à noms près (référentiel Alice gardé),
+sauf **deux chanfreins VUE B ajoutés à la main (5×45°, 1×45°)**,
+l'**angle de pli 90° en trop** (directive : 90° = défaut tôlerie,
+à écarter) et deux mineurs (jambe coin-brisé 1 mm, 50 de tôle de
+base doublant un 50 d'esquisse). Correctif : faits
+`break_corners` → spec plan « 1 × 45° » ; nettoyage écartant pli
+90° (`_pli90_272`) et jambe de coin-brisé remplacée ; pose plan
+avec diagnostic candidats par vue, adjacence la plus longue,
+paires d'abord. AR62 vert ; suite verte. Terrain test 5 :
+attendu 22 gardées + 2 chanfreins créés = **24/24**.
+
 ## §271 — Chanfrein plan : spec depuis les faits + pose native sur arête diagonale
 
 Référence test 3 reçue (images + post-analyse) : le plan

@@ -1503,6 +1503,58 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §272 — Test 5 tôlerie : 24/25, pli 90° écarté (directive), coin-brisé émis en spec plan, diagnostic candidats — terrain à refaire (2026-12-21)
+
+**Terrain test 5 (tôlerie, 1er run)** : arbre lu —
+`SheetMetal:Tôlerie3`, `SMBaseFlange:Tôle de base pliée1`,
+`EdgeFlange:Tôle pliée sur arête1`, `BreakCorner:Coin-brisé1/2`,
+`Fillet:Congé1`, `Chamfer:Chanfrein1`, `FlatPattern` ; schéma
+6 cotes/4 tronçons, projections vérifiées (écarts centre
+0,00-2,11 mm), récoltes 4 vues OK (silhouettes illisibles
+retentées avec succès). Imports par vue rendent **tout**
+(snapshot 26 bases : `Epaisseur@Tôlerie`, `D1@Tôlerie` R3 pli,
+`D4@Pli d'arête1` 90° type3, `D10@Esquisse9` angle 10°…) ;
+§259 repositionne les 3 angles gardés. §248 : **24 gardées /
+28 supprimées** ; chanfrein plan 5×45° **non posée** (segment
+retenu en plan4 → valeurs système lues jambe 9,19 mm/45° ≠ 5 →
+supprimée proprement) ; terminé **24/25**.
+
+**Adjudication vs référence utilisateur (23 cotes)** :
+identiques à noms près (RD↔modèle ; directive : « pour des
+cotes identiques entre les deux plans, tu garde le référentiel
+d'alice ») — plan1 Esquisse1 75/50/80/140°, épaisseur 3, R3,
+20 ; plan2 Esquisse9 Ø10/10/R5/25/35/50/10°, Coin-brisé1 R3,
+Congé1 R1 ; VUE A Esquisse10 40/10. **Écarts** : (1) chanfreins
+VUE B manquants — **5×45°** (Chanfrein1, pose §271 sur mauvais
+segment) et **1×45°** (Coin-brisé2, jamais émis ; l'utilisateur
+les a ajoutés à la main) ; (2) `D4@Pli d'arête1` **90° gardé en
+trop** — directive : « par défaut un angle en tôlerie est de
+90°, donc pas besoin de garder les angles de pliage à 90° » ;
+(3) mineurs : `D1@Coin-brisé2` 1 mm linéaire gardé en plan2
+(référence : rien), `D2@Tôle de base pliée1` 50 gardé en plan2
+en plus du `D9@Esquisse9` 50 (doublon de valeur même vue, non
+tranché).
+
+**§272 implémenté** : (a) `faits_arbre` branche `BreakCorner`
+→ `break_corners` (jambe = 1re cote type2 affichée, angle lu
+type3 sinon 45°) ; `_specs_chanfrein_plan` étendu aux
+coins-brisés → spec « 1 × 45° ». (b) Nettoyage : angle type3
+90° sur feature de pli (`_pli90_272` : nom contient « pli »/
+« tôlerie ») écarté « angle de pli 90° par défaut écarté (§272) »
+; jambe type2 d'un coin-brisé écartée quand spec émis («
+coin-brisé remplacé par le chanfrein plan créé (§272) »).
+(c) `try_planar_chamfer` : diagnostic `(longueur, angle°)` des
+candidats retenus journalisé par vue même quand un candidat
+existe ; adjacence = **plus longue** arête incidente (plus
+l'arête d'entrée) ; variantes paires d'abord, arête seule en
+dernier. Rejeu AR62 (faits coin-brisé, spec « 1 × 45° »,
+`_pli90_272`) ; suite 6 fichiers verte.
+**Terrain à refaire (test 5, normal)** : pli 90° et jambe
+coin-brisé écartés au §248 (22 gardées), deux « chanfrein plan
+natif posé » en plan4 (VUE B) pour 5×45° et 1×45°, terminé
+**24/24** attendu ; le diagnostic candidats tranche le segment
+si un refus persiste.
+
 ## §271 — Test 3 : référence reçue — « 10 x 45° » confirmé en plan1, spec+pose chanfrein plan (§271) — terrain à refaire (2026-12-21)
 
 **Adjudication test 3** (images + post-analyse + EXP utilisateur) :

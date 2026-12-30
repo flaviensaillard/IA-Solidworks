@@ -1288,6 +1288,7 @@ def faits_arbre(arbre):
     de feature (compteur « …M4x0.71 » collé au pas).
     """
     threads, chamfers, fillets, sketches, holes = [], [], [], [], []  # §256 holes
+    break_corners = []  # §272 : coins-brisés tôlerie (jambe lue)
     angles = []  # §258 : angles cotés en esquisse (répétitions, D1@Esquisse8)
 
     def ajouter_thread(entree):
@@ -1476,6 +1477,21 @@ def faits_arbre(arbre):
             if ang is None and len(dims) > 1:
                 ang = _angle_depuis_brut(_nombre(dims[1].get("system_value")))
             chamfers.append({"distance_mm": dist, "angle_deg": ang, "source_feature": nom})
+        elif typ == "BreakCorner":
+            # §272 : coin-brisé tôlerie — jambe lue sur la 1re cote
+            # linéaire (type2) affichée de la feature ; angle lu sur
+            # une cote type3 si présente, sinon 45° (coupe d'angle
+            # du coin-brisé, référence test 5 : « 1 x 45° »).
+            _dist_bc272 = _nombre(params.get("Distance_mm"))
+            _ang_bc272 = _angle_depuis_brut(params.get("Angle"))
+            for _d_bc272 in rec.get("display_dimensions") or []:
+                if _dist_bc272 is None and _nombre(_d_bc272.get("type2")) == 2:
+                    _dist_bc272 = _valeur_cote_mm(_d_bc272)
+                if _ang_bc272 is None and _nombre(_d_bc272.get("type2")) == 3:
+                    _ang_bc272 = _angle_depuis_brut(_nombre(_d_bc272.get("system_value")))
+            break_corners.append({"distance_mm": _dist_bc272,
+                                  "angle_deg": _ang_bc272 if _ang_bc272 else 45.0,
+                                  "source_feature": nom})
         elif typ == "Fillet":
             rayon = _nombre(params.get("Radius_mm"))
             dims = rec.get("display_dimensions") or []
@@ -1556,12 +1572,30 @@ def faits_arbre(arbre):
             "removals": removals,
             "sketches": list(dict.fromkeys(sketches)),
             "angles": _angles_uniq260,  # §258/§260
-            "holes": _holes256}  # §256
+            "holes": _holes256,  # §256
+            "break_corners": break_corners}  # §272
 
 
 # ---------------------------------------------------------------------------
 # Schéma : fonctions manufacturières -> cotes à poser (procédure DimXpert)
 # ---------------------------------------------------------------------------
+
+def _pli90_272(nom_feat, typ, valeur_brute):
+    """§272 (directive utilisateur, terrain test 5) : « par défaut
+    un angle en tôlerie est de 90°, donc pas besoin de garder les
+    angles de pliage à 90° » — True si cote type3 valant 90° sur
+    une feature de pli tôlerie (Pli d'arête, Tôle de base pliée,
+    dossier Tôlerie). Valeur brute au format _dim_value (rad×1000)."""
+    if typ != 3:
+        return False
+    v = _nombre(valeur_brute)
+    if v is None:
+        return False
+    deg = v / 1000.0 * 180.0 / math.pi
+    hay = str(nom_feat or "").lower()
+    return abs(deg - 90.0) <= 0.1 and (
+        "pli" in hay or "tôlerie" in hay or "tolerie" in hay)
+
 
 def _specs_chanfrein_plan(faits, sources_couvertes):
     """§271 (terrain test 3 §270 : référence utilisateur « 10 x 45° »
@@ -1570,7 +1604,8 @@ def _specs_chanfrein_plan(faits, sources_couvertes):
     prismatique = faces planes, jamais émis par la boucle conique.
     Retourne (specs, notes)."""
     specs_pl, notes_pl = [], []
-    for ch in (faits or {}).get("chamfers") or []:
+    for ch in list((faits or {}).get("chamfers") or []) \
+            + list((faits or {}).get("break_corners") or []):  # §272 : + coins-brisés
         src = ch.get("source_feature")
         if src and src in (sources_couvertes or set()):
             continue
@@ -3835,30 +3870,38 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             if not any(abs(_lg271 - _w271) <= max(0.6, 0.08 * _w271)
                        for _w271 in _largeurs):
                 continue
-            _cands271.append((L, (_p0, _p1)))
+            _cands271.append((L, (_p0, _p1), _lg271, _angl271))
+        if _cands271:  # §272 : diagnostic systématique des candidats retenus
+            journal.append(f"[dimxpert maison] chanfrein plan candidats « {vue.get('nom')} » : "
+                           f"{[(round(_lg_c271, 2), round(_ag_c271, 1)) for _l_c271, _se_c271, _lg_c271, _ag_c271 in _cands271]}")
         if not _cands271:
             journal.append(f"[dimxpert maison] chanfrein plan natif refusé : aucun segment diagonal "
                            f"(jambe {leg}, angle {ang}) en « {vue.get('nom')} » "
                            f"(lignes={len(g['lignes'])}, (longueur,angle°)={_diag271[:12]})")
             continue
-        for _diag_l271, (_sp0, _sp1) in _cands271:
+        for _diag_l271, (_sp0, _sp1), _lg_c271, _ag_c271 in _cands271:
             _adj271 = []
             for _bout271 in _diag_l271["ends"]:
                 _adj_b271 = None
+                _best_adj271 = -1.0
                 for _L2 in g["lignes"]:
                     if _L2 is _diag_l271 or not _L2.get("ends"):
                         continue
                     if min(sum((_e[k] - _bout271[k]) ** 2
                                for k in range(3)) ** 0.5
                            for _e in _L2["ends"]) < 0.05:
-                        _adj_b271 = _L2
-                        break
+                        _l2len271 = sum((_L2["ends"][1][k] - _L2["ends"][0][k]) ** 2
+                                        for k in range(3)) ** 0.5
+                        if _l2len271 > _best_adj271:  # §272 : arête d'entrée = plus longue incidente
+                            _best_adj271 = _l2len271
+                            _adj_b271 = _L2
                 _adj271.append(_adj_b271)
-            _seqs271 = [(_diag_l271, None, "arête seule")]
+            _seqs271 = []  # §272 : paires d'abord (arête seule = sans cote aux terrains §271/§272)
             if _adj271[0] is not None:
                 _seqs271.append((_diag_l271, _adj271[0], "arête+entrée"))
             if _adj271[1] is not None:
                 _seqs271.append((_diag_l271, _adj271[1], "arête+entrée"))
+            _seqs271.append((_diag_l271, None, "arête seule"))
             _pt271 = ((_sp0[0] + _sp1[0]) / 2.0, (_sp0[1] + _sp1[1]) / 2.0)
             for _g271, _l271, _lbl271 in _seqs271:
                 _activate_view(model, vue.get("nom"))
@@ -6100,6 +6143,8 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                                    *(_t252.get("cosmetic_names") or [])]:
                         if _nm252:
                             _sup252.add(str(_nm252))
+    _srcs_bc272 = {str(_b.get("source_feature") or "")  # §272 : coins-brisés
+                   for _b in ((faits or {}).get("break_corners") or [])}
     _gardees248 = 0
     _suppr248 = 0
     for _base248, _copies248 in _groupe248.items():
@@ -6117,9 +6162,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         _feat252 = _copies248[0][2].split("@")[1] if "@" in _copies248[0][2] else ""
         _remplacee252 = _feat252 in _sup252 and not _est_call257
         _enlev253 = _feat252 in _noms_coupe253 or _est_nom_enlevement(_feat252)
+        _est_pli90_272 = _pli90_272(_feat252, _copies248[0][4], _copies248[0][3])  # §272
+        _bc_leg272 = _feat252 in _srcs_bc272 and _copies248[0][4] == 2  # §272 jambe coin-brisé
         _repli255 = False  # §255 Q4 : garde par repli (vue non récoltée)
         if _est_chamf248 or _hors_ref251 or _remplacee252 or _hors_snap257 \
-                or _call_sans_sig257:
+                or _call_sans_sig257 or _est_pli90_272 or _bc_leg272:
             _garde248 = None
         elif _enlev253:  # §253 : enlèvement de matière — coupe systématique
             _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
@@ -6196,6 +6243,10 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 continue
             if _est_chamf248:
                 _mot248 = "chanfrein importé écarté (§250)"
+            elif _est_pli90_272:
+                _mot248 = "angle de pli 90° par défaut écarté (§272)"
+            elif _bc_leg272:
+                _mot248 = "coin-brisé remplacé par le chanfrein plan créé (§272)"
             elif _hors_ref251:
                 _mot248 = "type hors référence écarté (§251)"
             elif _remplacee252:

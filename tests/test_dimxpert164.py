@@ -4505,4 +4505,23 @@ _s271c, _n271c = dx._specs_chanfrein_plan(
 assert _s271c == [] and _n271c, (_s271c, _n271c)
 print("AR61 OK §271 : spec chanfrein plan si non couvert, jamais si couvert/sans distance")
 
+# §272 (terrain test 5 tôlerie) : coin-brisé lu en faits (jambe
+# type2 -> mm, angle 45° par défaut) et émis en spec chanfrein
+# plan ; angle de pli 90° détecté pour écart au nettoyage.
+_f272 = dx.faits_arbre([
+    {"type": "BreakCorner", "name": "Coin-brisé2", "params": {},
+     "display_dimensions": [{"type2": 2, "system_value": 0.001}]},
+])
+assert _f272["break_corners"] == [
+    {"distance_mm": 1.0, "angle_deg": 45.0, "source_feature": "Coin-brisé2"}], _f272["break_corners"]
+_s272, _ = dx._specs_chanfrein_plan(_f272, set())
+assert len(_s272) == 1 and _s272[0].get("planar") is True, _s272
+assert _s272[0].get("label") == "1 × 45°", _s272
+assert dx._pli90_272("Pli d'arête1", 3, 1570.7963267948966) is True
+assert dx._pli90_272("Tôle de base pliée1", 3, 1570.7963267948966) is True
+assert dx._pli90_272("Esquisse1", 3, 1570.7963267948966) is False
+assert dx._pli90_272("Pli d'arête1", 3, 2443.460952792067) is False
+assert dx._pli90_272("Pli d'arête1", 2, 90.0) is False
+print("AR62 OK §272 : coin-brisé -> spec plan « 1 × 45° », pli 90° détecté (pli seul, type3 seul)")
+
 print("OK dimxpert164")
