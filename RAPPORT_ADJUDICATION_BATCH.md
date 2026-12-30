@@ -8160,6 +8160,23 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §261 — Imports des marquées par vue active (positions perçages + angle rendu)
+
+Journal terrain §260 : import toutes-vues marquées+callouts 43 annotations,
+marquées hidden 13, général hidden 0, §248 22 gardées / 34 supprimées, 26/30 ;
+scan angles vide, positions Esquisse6/8/10 absentes de plan5. Post-analyse
+utilisateur d'un import UI manuel dans une vue neuve (plan9) : 14 cotes dont
+`D1@Esquisse6` 40, `D2@Esquisse8` 40, `D1@Esquisse8` 20° (valeur brute
+`349.0658503988667` = 0,349 rad ×1000, convention `_dim_value`),
+`D1@Esquisse10` 35, `D2@Esquisse10` 10. L'import « toutes vues » ne les rend pas
+en plan5 ; l'import dans une vue seule activée les rend (l'EXP trouve `349.07`
+en plan5). §261 : par vue pleine activée, `InsertModelAnnotations3(0, 32768,
+False, False, False, False)` après le 2e import §258 et avant l'import général ;
+les nouveautés sont admissibles comme marquées, nettoyage §248 inchangé. Rejeu
+S11 ; AR48/AR53 intacts ; suite 6 fichiers verte. Terrain à refaire : positions
+en plan5 sans perte au nettoyage, angle rendu (repositionnement §259 si caché),
+puis chantier chanfreins (8 specs, 4 posées).
+
 ## §260 — Angle non rendu (scan arbre complet) + positions de trous en plan5 (doublon ciblé)
 
 Terrain §259 : toujours pas de 20° (D3 de §258 préexistant, jamais importé ; extraction

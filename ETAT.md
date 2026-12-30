@@ -1503,6 +1503,36 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §261 — Terrain §260 : angle toujours invisible, positions Esquisse6/8/10 absentes de plan5 → import des marquées PAR VUE ACTIVE (preuve plan9 manuel) — rejeu S11 fait, terrain à refaire (2026-12-21)
+
+Retours terrain §260 : « non ça n apparait pas » (angle) ; positions des perçages/
+taraudages/trous lamés/fraisés toujours absentes en plan5. Journal : imports
+43+13+0, §248 22 gardées/34 supprimées, doublon `D1@Esquisse2` confirmé en plan5
+avec suffixe §260, mais **scan angles vide** (« aucun angle type3 extrait de
+l'arbre ») et Esquisse6/8/10 jamais rendues en plan5 par les imports toutes-vues.
+**Preuve décisive de l'utilisateur** : import UI manuel des cotes marquées dans
+une vue neuve (**plan9**), post-analyse = 14 cotes dont les manquantes :
+`D1@Esquisse6` 40 t2, `D2@Esquisse8` 40 t2, **`D1@Esquisse8` 20° t3** (post-analyse
+brute `349.0658503988667` = 0,349 rad ×1000, convention `_dim_value`),
+`D1@Esquisse10` 35 t2, `D2@Esquisse10` 10 t2. L'EXP trouve aussi `349.07` présent
+en plan5 (§231) alors que le normal ne l'extrait pas.
+
+**Correctif §261** (`_import_modele_247`) : après le 2e import §258
+(`32768 hidden`), import des marquées **par vue pleine activée**
+(`InsertModelAnnotations3(0, 32768, False, False, False, False)`, vue active
+seule comme plan9) ; les nouveautés sont admises comme marquées, le nettoyage
+§248 enlève ensuite les copies hors vue d'attache. L'extraction arbre des angles
+(§§258-260, vide au terrain malgré la cote marquée) est abandonnée comme voie :
+c'est l'import ciblé par vue qui rend la cote. Rejeu : S11 (mock 4 étapes :
+`D1@Esquisse6` admise par l'import par vue, `D9@Esquisse9` générale écartée),
+AR48/AR53 byte-identiques, suite 6 fichiers verte.
+
+**À refaire au terrain** : lignes « §261 import marquées vue » + nouveautés au
+journal ; positions Esquisse6/8/10 (40/40/35/10) en plan5, zéro perte au
+nettoyage (une cote une vue hors exception §260) ; angle 20° rendu en plan5 —
+visible tel quel ou repositionné §259 (`SetPosition2`) si le placement importé
+le cache. Reste le chantier chanfreins : 8 specs tentées, 4 posées, 4 « non posée ».
+
 ## §260 — Terrain §259 : pas de 20°, positions de trous manquantes en plan5 → scan arbre complet des angles + doublon de position en vue pleine (utilisateur : « les deux ») — rejeu AR56/AR57/S10 fait, terrain à refaire (2026-12-21)
 
 Retours terrain §259 : « pas de 20° » ; « Il manque aussi les cotes de positions des
