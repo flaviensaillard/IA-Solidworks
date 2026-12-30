@@ -2097,4 +2097,24 @@ print("AJ2 OK §196 longueur : bilan stations journalisé (candidats/sélections
 assert '_call(doc_t, "GraphicsRedraw2")' in _src
 print("AJ3 OK §196 save : GraphicsRedraw2 après enregistrement (anti-stall souris)")
 
+# ---------------------------------------------------------------------------
+# AK) §197 Terrain §196 : stall « souris » dès la 1re récolte (vue pas
+#     repeinte : 12/12 silhouettes sans courbe, fautes serveur
+#     -2147417851) — récolte dégradée retentée après redraw/rebuild ;
+#     bilan stations détaillé par station.
+# ---------------------------------------------------------------------------
+assert dx._recolte_degradee({"_brut": {"silhouettes": 12}, "_silh_sans": 12}) is True
+assert dx._recolte_degradee({"_brut": {"silhouettes": 12}, "_silh_sans": 1}) is False
+assert dx._recolte_degradee({"_brut": {"silhouettes": 0}, "_silh_sans": 0}) is False
+assert dx._recolte_degradee(None) is False
+assert dx._recolte_degradee({}) is False
+print("AK1 OK §197 récolte dégradée : silhouettes toutes illisibles détectées")
+
+_j194c = []
+_ok194c, _vue194c = dx.pose_thread_length(
+    _Model194(), _spec193, _face193, [_vue193], _geoms194, _j194c)
+assert _ok194c is False and _vue194c is None, _j194c
+assert any("(dernière paire s0:1 s1:1)" in j for j in _j194c), _j194c
+print("AK2 OK §197 stations : effectifs par station au bilan")
+
 print("OK dimxpert164")

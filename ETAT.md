@@ -132,6 +132,11 @@ test_pose82 OK
   voie stations muette (aucun refus journalisé) — bilan
   candidats/sélections journalisé ; stall « souris » de
   SolidWorks après save : GraphicsRedraw2 après enregistrement.
+- §197 (run §196 : 13/14, stall dès la 1re récolte) : la vue
+  principale pas encore repeinte donne 12/12 silhouettes « sans
+  courbe » + fautes serveur -2147417851 — GraphicsRedraw2 avant
+  la 1re récolte et ré-essai auto (×2) si récolte dégradée
+  (_recolte_degradee) ; bilan stations détaillé s0/s1.
 
 ## Historique des références
 

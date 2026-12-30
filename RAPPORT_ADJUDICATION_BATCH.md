@@ -6831,3 +6831,25 @@ Correctif §196 :
   aussi dans le fallback cosmétique.
 - _enregistrer : GraphicsRedraw2 après chaque save réussi.
 Tests AJ1-AJ3. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §197 — Terrain §196 : stall dès la 1re récolte (vue non repeinte, silhouettes illisibles) — redraw préventif + ré-essai auto
+
+Journal : run complet 13/14 enregistré malgré le stall.
+La 1re récolte de la principale rend 12/12 silhouettes
+« sans courbe » avec fautes serveur -2147417851
+(RPC_E_SERVERFAULT, transitoire — le run survit) : la vue
+n'est pas encore repeinte/reconstruite après ouverture,
+l'utilisateur débloque au passage de souris. Cascade :
+lignes=0 -> picking M4 à 0 sélection, candidats stations
+=0, chanfrein natif sans génératrice, R1 en repli coupe.
+Le redraw après save (§196) ne visait pas ce moment-là.
+
+Correctif §197 :
+- GraphicsRedraw2 avant la 1re récolte (+ court sleep).
+- _recolte_degradee() : récolte retentée jusqu'à 2 fois
+  (redraw + ForceRebuild3 + sleep) quand toutes les
+  silhouettes sont illisibles, avec ligne de journal —
+  plus besoin de la souris.
+- Bilan stations : effectifs par station (s0:/s1:) en plus
+  des candidats/sélections.
+Tests AK1-AK2. Suite 5/5 verte, non-régression 6/6 identiques.

@@ -1705,6 +1705,17 @@ def _mathpoint_mm(pt):
 _TYPES_VUE = (("aretes", 1), ("sommets", 2), ("silhouettes", 4))
 
 
+def _recolte_degradee(g):
+    """Récolte sans courbes de silhouettes lisibles (terrain §196 :
+    12/12 « sans courbe » + fautes serveur -2147417851 à la
+    première récolte, vue pas encore repeinte — l'utilisateur
+    débloquait au passage de souris) : à retenter après
+    redraw/rebuild plutôt que de coter sur une récolte vide."""
+    brut = (g or {}).get("_brut") or {}
+    n_silh = brut.get("silhouettes") or 0
+    return bool(n_silh) and (g.get("_silh_sans") or 0) >= n_silh
+
+
 def harvest(vue, model=None):
     obj_brut = vue["obj"]
     obj = _cast_typed(obj_brut, "IView") or obj_brut
@@ -3141,8 +3152,10 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
             continue
         nb_cand = 0
         nb_sel = 0
+        _n0 = _n1 = 0
         for s0, s1 in paires:
             e0s, e1s = _ents_station(g, s0), _ents_station(g, s1)
+            _n0, _n1 = len(e0s), len(e1s)
             essais = 0
             for ent0, rep0 in e0s:
                 for ent1, rep1 in e1s:
@@ -3187,6 +3200,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
         # muettes ? le compteur tranche au prochain run).
         journal.append(f"[dimxpert maison] longueur filetage stations "
                        f"« {vue.get('nom')} » : candidats={nb_cand} "
+                       f"(dernière paire s0:{_n0} s1:{_n1}) "
                        f"sélections={nb_sel} refus={len(refus)}")
 
     ext = _val(model, "Extension")
@@ -3356,12 +3370,28 @@ def _main_run(argv=None):
         except Exception as _exc_actdoc:
             journal.append(f"[dimxpert maison] activation du plan -> exception "
                            f"{type(_exc_actdoc).__name__}: {str(_exc_actdoc)[:80]}")
+    # §197 : purge du paint en attente avant la première récolte
+    # (terrain §196 : stall « souris » dès la 1re vue, silhouettes
+    # illisibles tant que la vue n'est pas repeinte).
+    _call(_doc_dessin(doc_plan), "GraphicsRedraw2")
+    time.sleep(0.3)
     geoms = {}
     for v in vues:
         # §194 : repère de crash — si le processus meurt pendant la
         # récolte, la dernière ligne du journal localise la vue.
         journal.append(f"[dimxpert maison] récolte « {v.get('nom')} » : début…")
         g = harvest(v, doc_plan)
+        _essai_rec = 0
+        while _recolte_degradee(g) and _essai_rec < 2:
+            _essai_rec += 1
+            journal.append(
+                f"[dimxpert maison] récolte « {v.get('nom')} » : silhouettes "
+                f"illisibles ({g.get('_silh_sans')}/{(g.get('_brut') or {}).get('silhouettes')}) "
+                f"— redraw + rebuild + nouvel essai {_essai_rec}…")
+            _call(_doc_dessin(doc_plan), "GraphicsRedraw2")
+            _call(_doc_dessin(doc_plan), "ForceRebuild3", False)
+            time.sleep(0.5)
+            g = harvest(v, doc_plan)
         geoms[id(v)] = g
         journal.append(f"[dimxpert maison] entités « {v.get('nom')} » : {len(g['cercles'])} cercles, "
                        f"{len(g['lignes'])} lignes ({sum(1 for L in g['lignes'] if L.get('silh'))} silhouettes), "
