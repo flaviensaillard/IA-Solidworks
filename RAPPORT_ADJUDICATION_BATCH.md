@@ -8091,3 +8091,21 @@ chanfreins créés faux (1×785 + 3×2356 contre 2+2) avec
 adoptée après §254, aucun de ces points n'est corrigé
 avant les réponses de l'utilisateur sur la règle
 d'attache des esquisses et la création des callouts.
+
+## §255 — Vue d'attache des esquisses (Q1/Q2), repli vue non récoltée (Q4)
+
+L'utilisateur a confirmé ses deux règles implicites : les
+cotes d'une esquisse restent ensemble dans la vue où son
+profil est vu en vraie grandeur, et un intérieur présent
+dans une vue non récoltée n'est jamais supprimé partout.
+Le nettoyage choisit donc pour chaque esquisse la vue qui
+rend le plus de ses cotes (non-coupe à égalité), ce qui
+reproduit la référence pièce test 4 (Esquisse1 en plan7,
+Esquisse5 en plan5, Esquisse2 en coupe) et recentre §253
+sur la seule fonction d'enlèvement. Le Ø du G1/4 revient
+en plan5 par le repli « vue non récoltée ». Conformément
+à la règle de méthode, un rejeu fonctionnel du vrai
+nettoyage (AR48) a d'abord verrouillé la pièce test 2 et
+reproduit les écarts de la pièce test 4, avant que le
+code ne change ; les questions callouts et 349° restent
+en attente de réponses simplifiées.

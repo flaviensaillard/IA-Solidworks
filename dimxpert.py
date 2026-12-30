@@ -1191,6 +1191,12 @@ def _est_esquisse(rec):
         or n.startswith("esquisse") or n.startswith("sketch")
 
 
+def _est_nom_esquisse(nom):
+    """§255 : nom d'esquisse (FR Esquisse…, EN Sketch…)."""
+    n = str(nom or "").lower()
+    return n.startswith("esquisse") or n.startswith("sketch")
+
+
 def faits_arbre(arbre):
     """Filetages / chanfreins / congés déduits de l'arbre de création.
 
@@ -1199,7 +1205,7 @@ def faits_arbre(arbre):
     trou vient du ThreadCallout du cosmétique fils, jamais du seul nom
     de feature (compteur « …M4x0.71 » collé au pas).
     """
-    threads, chamfers, fillets = [], [], []
+    threads, chamfers, fillets, sketches = [], [], [], []
 
     def ajouter_thread(entree):
         # §193 Terrain §192 : le cosmétique M4 relu par
@@ -1238,6 +1244,8 @@ def faits_arbre(arbre):
     def visite(rec, parent=None):
         typ = str(rec.get("type") or "")
         nom = str(rec.get("name") or "")
+        if _est_esquisse(rec) and nom:  # §255 : vue d'attache (Q1/Q2)
+            sketches.append(nom)
         params = rec.get("params") or {}
         if typ == "CosmeticThread":
             if parent is None and rec.get("owner_name"):
@@ -1361,7 +1369,8 @@ def faits_arbre(arbre):
                              "profile_sketch": _profil253})
         _esc_attente253 = None
     return {"threads": threads, "chamfers": chamfers, "fillets": fillets,
-            "removals": removals}
+            "removals": removals,
+            "sketches": list(dict.fromkeys(sketches))}
 
 
 # ---------------------------------------------------------------------------
@@ -5197,7 +5206,13 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     §254 (régression pièce test 2 corrigée) : l'intérieur est
     gardé d'abord dans une coupe où il est visible ; le
     repli « toute vue visible » (§252) ne sert qu'en
-    l'absence de copie visible en coupe (trou vu de face)."""
+    l'absence de copie visible en coupe (trou vu de face).
+    §255 (Q1/Q2/Q4 confirmées par l'utilisateur) : les cotes
+    d'une esquisse restent ensemble dans sa vue d'attache
+    (profil en vraie grandeur : vue rendant le plus de ses
+    cotes, non-coupe à égalité) ; §253 ne force plus que la
+    fonction d'enlèvement en coupe ; un intérieur invisible
+    partout mais présent en vue non récoltée y est gardé."""
     _dd = _doc_dessin(doc_plan)
     _ann = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)
     _nb_ann = len(_seq(_ann))
@@ -5230,12 +5245,16 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     # esquisse profil ; repli sur le nom seul si l'arbre n'a
     # pas livré le type — détection journalisée (confirmation
     # terrain du type/nom réellement lus sur le modèle).
+    # §255 (Q1 confirmée) : seule la FONCTION d'enlèvement est
+    # forcée en coupe (§253) — son esquisse profil suit sa vue
+    # d'attache (ci-dessous), pas systématiquement la coupe.
     _noms_coupe253 = set()
     for _r253 in (faits or {}).get("removals") or []:
-        for _k253 in ("source_feature", "profile_sketch"):
-            _v253 = str(_r253.get(_k253) or "")
-            if _v253:
-                _noms_coupe253.add(_v253)
+        _v253 = str(_r253.get("source_feature") or "")
+        if _v253:
+            _noms_coupe253.add(_v253)
+    _noms_esq255 = {str(_n255) for _n255 in (faits or {}).get("sketches") or []
+                    if str(_n255)}
     journal.append(f"[dimxpert maison] §253 enlèvements de matière détectés : "
                    f"{sorted(_noms_coupe253) if _noms_coupe253 else 'aucun'}")
     def _visible251(_vue251, _info251):
@@ -5279,6 +5298,31 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 (vue, res, _nom248, _dim_value(res), _val(res, "Type2"),
                  _feat248 in _noms_int248, _feat248 in _noms_chamf248,
                  _dim_text(res, 1)))
+    # §255 (Q1/Q2 confirmées) : vue d'attache d'une esquisse =
+    # celle où son profil est vu en vraie grandeur — proxy
+    # matériel : la vue rendant le plus de cotes de l'esquisse ;
+    # à égalité, une non-coupe d'abord, puis l'ordre des vues.
+    # Toutes ses cotes sont ensuite gardées dans cette vue.
+    _home255 = {}
+    _compt255 = {}
+    for _copies255 in _groupe248.values():
+        _f255 = _copies255[0][2].split("@")[1] if "@" in _copies255[0][2] else ""
+        if _f255 not in _noms_esq255 and not _est_nom_esquisse(_f255):
+            continue
+        _c255 = _compt255.setdefault(_f255, {})
+        for _cp255 in _copies255:
+            _c255[id(_cp255[0])] = _c255.get(id(_cp255[0]), 0) + 1
+    for _f255, _c255 in _compt255.items():
+        _best255 = None
+        for _i255, _v255 in enumerate(vues or []):
+            _n255 = _c255.get(id(_v255), 0)
+            if not _n255:
+                continue
+            _cle255 = (-_n255, bool(_v255.get("coupe")), _i255)
+            if _best255 is None or _cle255 < _best255[0]:
+                _best255 = (_cle255, _v255)
+        if _best255 is not None:
+            _home255[_f255] = _best255[1]
     _sup252 = set()  # §252 : callout présent -> cotes simples du trou remplacées
     for _copies252 in _groupe248.values():
         for _c252 in _copies252:
@@ -5306,6 +5350,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         _feat252 = _copies248[0][2].split("@")[1] if "@" in _copies248[0][2] else ""
         _remplacee252 = _feat252 in _sup252
         _enlev253 = _feat252 in _noms_coupe253 or _est_nom_enlevement(_feat252)
+        _repli255 = False  # §255 Q4 : garde par repli (vue non récoltée)
         if _est_chamf248 or _hors_ref251 or _remplacee252:
             _garde248 = None
         elif _enlev253:  # §253 : enlèvement de matière — coupe systématique
@@ -5315,7 +5360,12 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             _feat251 = _feat252
             _info251 = (interieurs or {}).get(_feat251)
             if _info251 is None:
-                _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
+                _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")]
+                if not _pref248:  # §255 Q4 : repli vue non récoltée
+                    _pref248 = [_c for _c in _copies248
+                                if not (geoms or {}).get(id(_c[0]))]
+                    _repli255 = bool(_pref248)
+                _pref248 = _pref248 or list(_copies248)
             else:
                 # §254 (régression terrain pièce test 2 : §252
                 # avait retiré l'exigence « coupe » — les
@@ -5327,6 +5377,14 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 # coupe (trou vu de face, plan5 pièce test 4).
                 _vis254 = [_c for _c in _copies248 if _visible251(_c[0], _info251)]
                 _pref248 = [_c for _c in _vis254 if _c[0].get("coupe")] or _vis254
+                if not _pref248:  # §255 Q4 : jamais supprimé partout
+                    _pref248 = [_c for _c in _copies248
+                                if not (geoms or {}).get(id(_c[0]))]
+                    _repli255 = bool(_pref248)
+            _garde248 = _pref248[0] if _pref248 else None
+        elif _feat252 in _home255:  # §255 : esquisse dans sa vue d'attache (Q1/Q2)
+            _pref248 = [_c for _c in _copies248 if _c[0] is _home255[_feat252]] \
+                or list(_copies248)
             _garde248 = _pref248[0] if _pref248 else None
         else:  # §252 : jamais perdu — rendue seulement en coupe -> gardée en coupe
             _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")] or list(_copies248)
@@ -5337,9 +5395,10 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _gardees248 += 1
                 _suf253 = " (§253 enlèvement gardé en coupe)" \
                     if _enlev253 and _vue248.get("coupe") else ""
+                _suf255 = " (§255 repli vue non récoltée)" if _repli255 else ""
                 journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
                                f"dans « {_vue248.get('nom')} » : valeur={_val248!r} "
-                               f"type={_typ248!r}{_suf253}")
+                               f"type={_typ248!r}{_suf253}{_suf255}")
                 continue
             if _est_chamf248:
                 _mot248 = "chanfrein importé écarté (§250)"
@@ -5361,6 +5420,8 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                            else "doublon inter-vues")
             elif _interieur248:
                 _mot248 = "intérieur : élément non visible dans cette coupe (§254)"
+            elif _feat252 in _home255:
+                _mot248 = "esquisse gardée dans sa vue d'attache (§255)"
             elif _garde248 is not None:
                 _mot248 = "doublon inter-vues"
             else:

@@ -1325,6 +1325,44 @@ vue de vraie grandeur ? une esquisse = une vue d'attache ?
 création des callouts en normal ? repli « jamais supprimer
 un intérieur partout » ? type3 Répétition ?).
 
+## §255 — Q1/Q2/Q4 appliquées : vue d'attache des esquisses, repli G1
+
+Réponses utilisateur : Q1 oui (les cotes d'une esquisse
+vont dans la vue où son profil est vu en vraie grandeur),
+Q2 oui (une esquisse = une seule vue d'attache), Q4 oui
+(un intérieur invisible partout mais présent en vue non
+récoltée y est gardé). Q3/Q5 reformulées en langage simple
+(callouts à fabriquer ? 349° de répétition voulu ?),
+en attente de réponse.
+
+Méthode (règle post-§254 tenue) : d'abord le rejeu
+fonctionnel AR48 conduisant le vrai `_import_modele_247`
+avec de faux objets COM — S1 (pièce test 2 §250/§254)
+passait déjà, S2/S3 échouaient exactement sur les écarts
+terrain test 4 ; puis le code ; rejeu vert ensuite.
+
+- `faits_arbre` exporte `sketches` (noms des esquisses
+  de l'arbre, sous-features comprises) ;
+- **vue d'attache** d'une esquisse au nettoyage : la vue
+  rendant le plus de ses cotes (compté sur l'énumération
+  de l'import) ; à égalité non-coupe d'abord, puis ordre
+  des vues ; toutes ses cotes y sont gardées (motif
+  « esquisse gardée dans sa vue d'attache (§255) ») —
+  Esquisse1 -> plan7, Esquisse5 -> plan5, Esquisse2 ->
+  coupe sur pièce test 4 (rejoue la référence) ;
+- **§253 recentré** : seule la fonction d'enlèvement est
+  forcée en coupe ; son esquisse profil suit sa vue
+  d'attache et n'est plus déplacée en coupe à tort ;
+- **Q4** : intérieur sans copie visible nulle part mais
+  présent dans une vue non récoltée (géométrie absente —
+  plan5 à projection non vérifiable) : gardé là
+  (« (§255 repli vue non récoltée) » au journal) — le Ø
+  G1/4 13,157 revient en plan5.
+
+Tests **AR48** (rejeu 4 scénarios) + **AR49** ; suite 5/5,
+harnais 6/6. Restent ouverts : callouts (Q3), 349°
+répétition (Q5), jeu de chanfreins créés faux sur test 4.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

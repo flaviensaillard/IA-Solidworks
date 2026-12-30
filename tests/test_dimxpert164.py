@@ -3837,6 +3837,182 @@ assert "_pref248 = [_c for _c in _copies248 if _visible251(_c[0], _info251)]" no
     "ancien garde toute-vue §252 encore présent"
 print("AR47 OK §254 : intérieur gardé en coupe visible d'abord, repli toute-vue si aucune coupe visible")
 
+# §255 REJEU FONCTIONNEL (règle de méthode post-§254) : le vrai
+# _import_modele_247 conduit par de faux objets (les helpers
+# _call/_val retombent en getattr simple sans COM), delete_dim
+# espionné. Scénarios : pièce test 2 §250/§254 (intérieur en
+# coupe malgré les génératrices cachées de la principale),
+# esquisses pièce test 4 (Q1 profil vraie grandeur, Q2 une
+# esquisse = une vue d'attache), G1 en vue non récoltée (Q4),
+# remplacement par callout (§252).
+class _Cote48:
+    def __init__(self, nom, valeur_mm, type2, prefixe=""):
+        self._nom = nom
+        self._ms = valeur_mm / 1000.0
+        self._type2 = type2
+        self._pfx = prefixe
+    def GetNameForSelection(self):
+        return self._nom
+    def GetDimension2(self, i):
+        return self
+    @property
+    def SystemValue(self):
+        return self._ms
+    @property
+    def Type2(self):
+        return self._type2
+    def GetText(self, i):
+        return self._pfx if i == 1 else ""
+
+class _Vue48:
+    def __init__(self, cotes):
+        self._cotes = cotes
+    def GetDisplayDimensions(self):
+        return list(self._cotes)
+
+class _Doc48:
+    def InsertModelAnnotations3(self, *args):
+        return [object()]
+
+_sup48 = []
+def _delete48(model, vue, res):
+    _sup48.append(res)
+    return (True, "fake")
+_ancien_delete48 = dx.delete_dim
+dx.delete_dim = _delete48
+
+def _rejeu48(defs, faits48, interieurs48):
+    _sup48.clear()
+    _vues48, _geoms48 = [], {}
+    for _nom48, _coupe48, _cotes48, _geom48 in defs:
+        _v48 = {"nom": _nom48, "obj": _Vue48(_cotes48), "coupe": _coupe48}
+        _vues48.append(_v48)
+        if _geom48 is not None:
+            _geoms48[id(_v48)] = _geom48
+    _j48 = []
+    dx._import_modele_247(_Doc48(), _vues48, _j48, faits48, _geoms48, interieurs48)
+    _res48 = {}
+    for (_nom48, _cp48, _cotes48, _g48) in defs:
+        for _c48 in _cotes48:
+            if _c48 not in _sup48:
+                _seg48 = _c48.GetNameForSelection().split("@")
+                _base48 = _c48.GetNameForSelection() if _seg48[0].startswith("RD") \
+                    else ("@".join(_seg48[:2]) if len(_seg48) > 1 else _seg48[0])
+                _res48[_base48] = _nom48
+    return _res48
+
+def _c48(nom_b, vue_suffixe, val, typ, pfx=""):
+    return _Cote48(nom_b + "@modele@" + vue_suffixe, val, typ, pfx)
+
+def _info48(rayon):
+    return {"spec": {}, "face": {"axis": [1, 0, 0], "origin_mm": [0, 0, 0]},
+            "a": None, "b": None, "rayons": [rayon]}
+
+def _geom_ligne48(rayon):
+    return {"cercles": [], "lignes": [{"point": [5.0, rayon, 0.0],
+                                       "dir": [1.0, 0.0, 0.0],
+                                       "ends": None, "silh": False}]}
+
+# S1 — pièce test 2 : intérieur en coupe même si les génératrices
+# cachées de la principale passent le test de visibilité (§254).
+_s1_pr = [_c48("D1@Esquisse1", "pr", 2.0, 2), _c48("D2@Filetage de perçage1", "pr", 4.0, 6),
+          _c48("D1@Filetage de perçage1", "pr", 8.0, 2), _c48("D1@Chanfrein1", "pr", 1.0, 2)]
+_s1_cp = [_c48("D1@Esquisse1", "cp", 2.0, 2), _c48("D2@Filetage de perçage1", "cp", 4.0, 6),
+          _c48("D1@Filetage de perçage1", "cp", 8.0, 2), _c48("D1@Chanfrein1", "cp", 1.0, 2)]
+_r48 = _rejeu48(
+    [("principale", False, _s1_pr, _geom_ligne48(2.0)),
+     ("coupe", True, _s1_cp, _geom_ligne48(2.0))],
+    {"threads": [{"interne": True, "designation": "M4x0.7",
+                  "cosmetic_name": "Filetage de perçage1",
+                  "source_feature": "Perçage1",
+                  "cosmetic_names": ["Filetage de perçage1"]}],
+     "chamfers": [{"source_feature": "Chanfrein1"}], "removals": [],
+     "sketches": ["Esquisse1"]},
+    {"Filetage de perçage1": _info48(2.0)})
+assert _r48 == {"D1@Esquisse1": "principale",
+                "D2@Filetage de perçage1": "coupe",
+                "D1@Filetage de perçage1": "coupe"}, _r48
+
+# S2 — pièce test 4, esquisses (Q1/Q2) : Esquisse1 -> plan7,
+# Esquisse5 -> plan5 (même profil d'enlèvement !), Esquisse2 ->
+# coupe par majorité de copies, profondeur Extru.3 -> coupe.
+def _s2c(noms, suf):
+    return [_c48(n, suf, 1.0, 2) for n in noms]
+_s2_p5 = _s2c(["D1@Esquisse1", "D2@Esquisse1", "D1@Esquisse2", "D5@Esquisse2",
+               "30@Esquisse5", "D1@Esquisse5", "D2@Esquisse5"], "p5")
+_s2_cp = _s2c(["D1@Esquisse1", "D2@Esquisse1", "D3@Esquisse1", "D4@Esquisse1",
+               "D1@Esquisse2", "D2@Esquisse2", "D3@Esquisse2", "D4@Esquisse2",
+               "D5@Esquisse2", "D6@Esquisse2", "30@Esquisse5", "D1@Esquisse5",
+               "D1@Enlèv. mat.-Extru.3"], "cp")
+_s2_p7 = _s2c(["D1@Esquisse1", "D2@Esquisse1", "D3@Esquisse1", "D4@Esquisse1",
+               "D2@Esquisse2", "D3@Esquisse2", "D4@Esquisse2", "D6@Esquisse2",
+               "D2@Esquisse5", "D1@Enlèv. mat.-Extru.3"], "p7")
+_s2_p5[0]._type2 = 6
+_s2_p5[1]._type2 = 6
+_r48 = _rejeu48(
+    [("plan5", False, _s2_p5, {}), ("coupe", True, _s2_cp, {}),
+     ("plan7", False, _s2_p7, {})],
+    {"threads": [], "chamfers": [],
+     "removals": [{"source_feature": "Enlèv. mat.-Extru.3",
+                   "profile_sketch": "Esquisse2"},
+                  {"source_feature": "Enlèv. mat.-Extru.1",
+                   "profile_sketch": "Esquisse5"}],
+     "sketches": ["Esquisse1", "Esquisse2", "Esquisse5"]},
+    {})
+assert _r48.get("D1@Esquisse1") == "plan7" and _r48.get("D4@Esquisse1") == "plan7", _r48
+assert _r48.get("30@Esquisse5") == "plan5" and _r48.get("D1@Esquisse5") == "plan5" \
+    and _r48.get("D2@Esquisse5") == "plan5", _r48
+assert _r48.get("D1@Esquisse2") == "coupe" and _r48.get("D6@Esquisse2") == "coupe", _r48
+assert _r48.get("D1@Enlèv. mat.-Extru.3") == "coupe", _r48
+
+# S3 — G1 invisible partout mais présent en vue non récoltée (Q4) :
+# gardé dans la vue non récoltée, pas supprimé.
+_s3_p5 = [_c48("D2@Filetage de perçage3", "p5", 13.157, 6)]
+_s3_cp = [_c48("D2@Filetage de perçage3", "cp", 13.157, 6)]
+_s3_p7 = [_c48("D2@Filetage de perçage3", "p7", 13.157, 6)]
+_r48 = _rejeu48(
+    [("plan5", False, _s3_p5, None), ("coupe", True, _s3_cp, _geom_ligne48(20.0)),
+     ("plan7", False, _s3_p7, _geom_ligne48(20.0))],
+    {"threads": [{"interne": True, "designation": "G1/4",
+                  "cosmetic_name": "Filetage de perçage3",
+                  "source_feature": "Perçage3",
+                  "cosmetic_names": ["Filetage de perçage3"]}],
+     "chamfers": [], "removals": [], "sketches": []},
+    {"Filetage de perçage3": _info48(6.5785)})
+assert _r48 == {"D2@Filetage de perçage3": "plan5"}, _r48
+
+# S4 — callout présent : les cotes simples du même trou sont
+# remplacées (§252), le callout est gardé.
+_s4_p5 = [_c48("RD1", "p5", 5.0, 6, "M6x1.0 - 6H A TRAVERS TOUT"),
+          _c48("D2@Filetage de perçage1", "p5", 6.0, 6)]
+_s4_cp = [_c48("D2@Filetage de perçage1", "cp", 6.0, 6)]
+_r48 = _rejeu48(
+    [("plan5", False, _s4_p5, {}), ("coupe", True, _s4_cp, {})],
+    {"threads": [{"interne": True, "designation": "M6x1.0",
+                  "cosmetic_name": "Filetage de perçage1",
+                  "source_feature": "Perçage1",
+                  "cosmetic_names": ["Filetage de perçage1"]}],
+     "chamfers": [], "removals": [], "sketches": []},
+    {"Filetage de perçage1": _info48(2.4455)})
+assert _r48 == {"RD1@modele@p5": "plan5"}, _r48
+
+dx.delete_dim = _ancien_delete48
+print("AR48 OK rejeu §255 : test2 (§254) verrouillé, esquisses Q1/Q2, G1 Q4, callout §252")
+
+# §255 (compléments du rejeu AR48) : faits_arbre exporte les
+# noms d'esquisses ; la vue d'attache et le repli Q4 sont dans
+# le nettoyage ; l'esquisse profil n'est plus forcée en coupe
+# par §253 (fonction d'enlèvement seule).
+_f255 = dx.faits_arbre(_arbre253)
+assert _f255["sketches"] == ["Esquisse1", "Esquisse2", "Esquisse9"], _f255["sketches"]
+_src255 = open("dimxpert.py", encoding="utf-8").read()
+assert "_home255[_f255] = _best255[1]" in _src255, "vue d'attache §255 absente"
+assert "esquisse gardée dans sa vue d'attache (§255)" in _src255, "motif esquisse §255 absent"
+assert "(§255 repli vue non récoltée)" in _src255, "suffixe repli Q4 absent"
+assert 'for _k253 in ("source_feature", "profile_sketch"):' not in _src255, \
+    "§253 force encore le profil en coupe"
+print("AR49 OK §255 : esquisses exportées, vue d'attache Q1/Q2, repli Q4, §253 recentré")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
