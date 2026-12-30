@@ -3539,6 +3539,19 @@ assert "_det_triees" in _src234, "diag trié §234 absent"
 assert "_ents_station(g, _s_bouche)" in _src234, "bouche réelle §234 absente"
 print("AR29 OK §234 hybride bouche réelle + fond cosmétique, seg-diag trié (valeurs créées d'abord)")
 
+# §235 (question utilisateur : « c'est dérangeant si je sélectionne
+# un dossier de plan ? ») : NON — le bouton dossier alimente déjà
+# le lot de cotation (chaque .SLDDRW coté séquentiellement).
+# Durcissement du cas limite : chemin de dossier au sélecteur de
+# fichier = traitement dossier ; en CLI moteur, refus clair (2)
+# avant toute connexion SolidWorks.
+import tempfile as _tempfile235
+
+assert dx._main_run([_tempfile235.mkdtemp()]) == 2, "dossier CLI non refusé (§235)"
+_src235 = open("alice_app.py", encoding="utf-8").read()
+assert "def _set_folder" in _src235 and "Path(path_str).is_dir()" in _src235, "UI dossier §235 absente"
+print("AR30 OK §235 dossier de plans : lot UI prévu, chemin dossier redirigé, CLI refuse net (retour 2)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

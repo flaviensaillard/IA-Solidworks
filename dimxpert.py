@@ -4708,6 +4708,12 @@ def _main_run(argv=None):
         print("Usage : dimxpert.py <plan.sldrw>", flush=True)
         return 2
     chemin_plan = Path(argv[0])
+    if chemin_plan.is_dir():  # §235 : un dossier n'est pas un plan
+        print(f"Usage : dimxpert.py <plan.sldrw> — {chemin_plan} est un "
+              f"DOSSIER : en cotation par l'interface Alice, choisis le "
+              f"bouton dossier (chaque .SLDDRW du dossier est coté l'un "
+              f"après l'autre, sous-dossiers ignorés).", flush=True)
+        return 2
     journal = Journal()
     journal.append("[dimxpert maison] démarrage — procédure DimXpert réimplémentée "
                    "(sélection de la fonction dans la vue, ses cotes dans cette vue)")

@@ -747,6 +747,27 @@ trié (valeurs créées d'abord) et étendu à l'hybride.
 Test **AR29** ; suite 5/5, harnais 6/6. Terrain attendu : 12/12
 via l'hybride, ou seg-diag hybride désignant le point de fond.
 
+## §235 — Dossier de plans en cotation : déjà prévu (lot séquentiel) + cas limite durci
+
+Question utilisateur : « c'est dérangeant si je sélectionne un
+dossier de plan ? » — **non** : le bouton dossier de l'UI
+alimente `selected_files` avec tous les `.SLDDRW` du dossier
+(non récursif, §82) et la cotation les traite **l'un après
+l'autre** (journal par plan `{stem}_dimxpert_journal.txt` +
+`bilan_dimxpert_dossier.txt`), chaque plan étant enregistré et
+fermé avant le suivant.
+
+Durcissement §235 du seul cas limite : un **chemin de dossier**
+donné au sélecteur de *fichier* (tapé/collé) — avant : le moteur
+tentait d'ouvrir le dossier comme un plan. Maintenant : côté UI,
+`_set_folder` partagé traite ce chemin comme une sélection de
+dossier ; côté moteur CLI, refus net avec message explicatif
+(retour 2, avant toute connexion SolidWorks).
+
+Test **AR30** (garde CLI testée sans COM) ; suite 5/5, harnais
+6/6. Pour le test §234 (profondeur), un fichier unique reste le
+plus lisible.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

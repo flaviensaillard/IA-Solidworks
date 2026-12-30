@@ -395,6 +395,9 @@ class AliceApp(ctk.CTk):
         )
         if not path_str:
             return
+        if Path(path_str).is_dir():  # §235 : dossier tapé au sélecteur de fichier
+            self._set_folder(Path(path_str))
+            return
         self.selected_file = Path(path_str)
         self.selected_files = [self.selected_file]
         self.file_label.configure(text=self.selected_file.name)
@@ -407,7 +410,9 @@ class AliceApp(ctk.CTk):
         dir_str = filedialog.askdirectory(title="Choisir un dossier contenant des plans .SLDDRW")
         if not dir_str:
             return
-        folder = Path(dir_str)
+        self._set_folder(Path(dir_str))
+
+    def _set_folder(self, folder) -> None:  # §235 : partagé fichier/dossier
         # §82 : dossier NON récursif (sous-dossiers ignorés) pour
         # l'analyse, les cotations de lot et l'export PNG — seuls les
         # .SLDDRW directement dans le dossier choisi comptent.

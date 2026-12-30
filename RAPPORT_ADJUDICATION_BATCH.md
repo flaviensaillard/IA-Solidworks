@@ -7788,3 +7788,16 @@ cosmétique pické à son extrémité — la cote ne repose plus sur la
 création refusée en coupe. Le diagnostic est trié (valeurs
 créées d'abord) et couvre l'hybride. Test AR29, suite 5/5,
 harnais 6/6.
+
+## §235 — Sélection d'un dossier de plans : mode lot déjà en place, cas limite verrouillé
+
+À la question « c'est dérangeant si je sélectionne un dossier de
+plan ? », la réponse est non pour la cotation : le bouton dossier
+de l'interface collecte les .SLDDRW du dossier choisi (non
+récursif) et la cotation DimXpert les traite séquentiellement,
+un journal par plan et un bilan de dossier, chaque plan étant
+enregistré et fermé avant le suivant. §235 durcit le cas limite
+d'un chemin de dossier passé au sélecteur de fichier : traité
+comme une sélection de dossier dans l'interface, refusé net
+avec message explicatif dans le moteur en ligne de commande
+(retour 2 avant connexion). Test AR30, suite 5/5, harnais 6/6.
