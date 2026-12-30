@@ -7759,3 +7759,17 @@ réfutés au terrain) passe en trois rondes avec redessin entre
 chacune, fraction 0,75 (prouvée) en premier, et le duo tente les
 extrémités en type ANNOTATION explicite. Test AR27, suite 5/5,
 harnais 6/6 ; terrain attendu 12/12.
+
+## §233 — Profondeur/longueur avant les désignations ; diagnostic du picking en coupe
+
+Le terrain §232 (11/12) confirme la longueur M6 par segment
+annotation fraction 0,75 dès la ronde 1, mais la profondeur M4
+reste introuvable en coupe malgré trois rondes : chaque picking
+au point du segment cosmétique sélectionne autre chose. §233
+pose les cotes segment (profondeur, longueur) avant les
+désignations de filetage — la cote M4 créée en coupe
+concurrençait le picking — et journalise pour chaque essai faux
+le mode, la fraction, le signe, l'axe radial, le nom de l'entité
+sélectionnée et la valeur relue (`seg-diag`), pour désigner
+l'entité parasite si le blocage persiste. Test AR28, suite 5/5,
+harnais 6/6.

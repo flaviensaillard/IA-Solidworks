@@ -4229,6 +4229,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                            + f", {val:.2f} mm relue ; numéro nu]")
             return (True, vue)
 
+    _seg_det = []  # §233 : détail des essais segment (terrain : que prend le pick ?)
     # §232 : 3 rondes du segment — le picking par points est
     # dépendant de l'état de sélection/redraw (profondeur :
     # 2/6 runs §222-231) ; chaque ronde repart après
@@ -4251,7 +4252,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             if mat is None:
                 continue
             nb_seg = 0
-            for v_rad in (tuple(mat[1]), tuple(mat[0])):
+            for _ivrad, v_rad in enumerate((tuple(mat[1]), tuple(mat[0]))):
                 v_rad = _unit(v_rad)
                 if v_rad is None:
                     continue
@@ -4291,14 +4292,23 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                                 if not okp:
                                     continue
                                 nb_seg += 1
+                                _selobj_seg = _call(_val(model, "SelectionManager"),
+                                                    "GetSelectedObject6", 1, -1)
+                                _selnom_seg = (_call(_selobj_seg, "GetName")
+                                               or _dim_name(_selobj_seg)) \
+                                    if _selobj_seg is not None else None
                                 fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
                                     else "AddHorizontalDimension2"
                                 res, fn = _essais_creation(model, spb[0], spb[1], fn)  # §225
                                 if res is None:
+                                    _seg_det.append(f"{mode_seg} frac={_frac_seg:g} signe={signe:g} "
+                                                    f"vrad={_ivrad} sel={_selnom_seg!r} val=None")
                                     refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
                                     continue
                                 val = _dim_value(res)
                                 if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                                    _seg_det.append(f"{mode_seg} frac={_frac_seg:g} signe={signe:g} "
+                                                    f"vrad={_ivrad} sel={_selnom_seg!r} val={val!r}")
                                     sup, det_sup = delete_dim(model, vue, res)
                                     _clear_sel(model)
                                     refus.append(f"{vue.get('nom')}[segment {mode_seg} via {fn}]: valeur relue {val} != {valeur} ; "
@@ -4315,6 +4325,11 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                                 return (True, vue)
             journal.append(f"[dimxpert maison] {_nom} segment "
                            f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
+
+    for _det_seg in _seg_det[:8]:
+        journal.append(f"[dimxpert maison] {_nom} seg-diag : {_det_seg}")
+    if len(_seg_det) > 8:
+        journal.append(f"[dimxpert maison] {_nom} seg-diag : (+{len(_seg_det) - 8} autres essais)")
 
     # §203 : silhouettes muettes de la récolte (non décodées) — les
     # lignes cosmétiques y figurent probablement (principale :
@@ -4803,7 +4818,15 @@ def _main_run(argv=None):
     # doublons inter-vues + coupe pour l'externe : voir ETAT).
     vue_par_filetage = {}
     dernier_save = time.monotonic()
-    for spec in schema["dimensions"]:
+    # §233 (terrain §232 : profondeur jamais prise en coupe) : les
+    # cotes segment (profondeur/longueur) se posent AVANT les
+    # désignations de filetage — la cote M4 déjà créée en coupe
+    # (RD1) concurrençait le picking du segment cosmétique.
+    _specs_pose = ([_s for _s in schema["dimensions"]
+                    if _s.get("kind") in ("thread_depth", "thread_length")]
+                   + [_s for _s in schema["dimensions"]
+                      if _s.get("kind") not in ("thread_depth", "thread_length")])
+    for spec in _specs_pose:
         kind = str(spec.get("kind") or "")
         face = face_of(spec)
         try:

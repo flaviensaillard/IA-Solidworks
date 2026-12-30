@@ -699,6 +699,31 @@ présentes) ; test A ajusté (schéma fixture 12 -> 11). Suite 5/5,
 harnais 6/6. **Terrain attendu** : run normal — 12/12 si le segment
 accroche la profondeur à une des 3 rondes, journal « ronde » sinon.
 
+## §233 — Terrain §232 : 11/12, profondeur toujours invisible en coupe — ordre + diagnostic
+
+Run §232 : schéma 12 confirmé (note gorge au journal), longueur
+M6 posée **ronde 1, fraction 0,75, mode annotation** ; profondeur
+M4 en échec aux 3 rondes (36 essais/rondes, picks toujours
+acceptés mais jamais la valeur 8). Les rondes seules ne suffisent
+pas : en coupe, le picking au point du segment cosmétique prend
+systématiquement autre chose.
+
+**Hypothèse §233** : la cote de désignation M4 (RD1, créée en
+coupe avant la profondeur dans l'ordre du schéma) concurrence le
+picking — ses lignes de rappel/leader sont des annotations
+voisines des points du segment. Correctif : **profondeur et
+longueur se posent avant les désignations de filetage** (partition
+stable des specs dans la boucle de pose) — coupe vierge de cotes
+au moment du picking. En renfort, **diagnostic `seg-diag`** : mode,
+fraction, signe, axe radial, nom de l'entité réellement
+sélectionnée (`GetSelectedObject6`) et valeur relue pour les
+8 premiers essais faux — le prochain journal dira exactement ce
+que le pick prend en coupe si la profondeur résiste encore.
+
+Test **AR28** ; suite 5/5, harnais 6/6. Terrain attendu : 12/12
+si l'hypothèse RD1 est la bonne ; sinon les seg-diag désignent
+l'entité parasite. Reste manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

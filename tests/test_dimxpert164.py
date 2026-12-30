@@ -3519,6 +3519,16 @@ assert "for _ronde_seg in (1, 2, 3):" in _src232, "rondes segment §232 absentes
 assert 'kind="ANNOTATION"' in _src232, "duo ANNOTATION §232 absent"
 print("AR27 OK §232 : ni Ø embouchure ni Ø gorge (règle utilisateur), segment 3 rondes fraction 0,75 d'abord")
 
+# §233 (terrain §232 : 11/12, profondeur jamais prise en coupe
+# malgré 3 rondes) : profondeur/longueur posées AVANT les
+# désignations de filetage (la cote M4 RD1 en coupe concurrençait
+# le picking) + diagnostic seg-diag de ce que chaque essai prend.
+_src233 = open("dimxpert.py", encoding="utf-8").read()
+assert "_specs_pose" in _src233 and '"thread_depth", "thread_length"' in _src233, "ordre §233 absent"
+assert "_seg_det" in _src233 and "seg-diag" in _src233, "diagnostic segment §233 absent"
+assert "GetSelectedObject6" in _src233, "lecture sélection §233 absente"
+print("AR28 OK §233 : cotes segment avant filetages, seg-diag (mode/frac/signe/sel/valeur)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
