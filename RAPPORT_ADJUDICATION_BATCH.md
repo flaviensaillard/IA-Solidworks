@@ -8012,3 +8012,19 @@ chanfrein au nettoyage et pose le chanfrein de base en
 création native même quand l'import réussit ; le reste
 vient de l'import comme en §248/§249. Test AR43, suite
 5/5, harnais 6/6.
+
+## §251 — Procédure généralisée : cotes dites, intérieur visible par coupe
+
+L'utilisateur valide §250 et énonce la procédure pour les
+plans à venir : importer uniquement les cotes dites (comme
+pièce test 2), ne garder en coupe que l'intérieur des
+éléments visibles dans cette coupe (plusieurs coupes
+possibles), supprimer l'intérieur des vues non-coupe,
+remplacer les chanfreins. §251 généralise le nettoyage :
+filtre des types de référence (2/5/6) à l'import, et
+visibilité de chaque élément intérieur testée par coupe
+sur la géométrie récoltée (génératrices axiales aux rayons
+foret/cosmétique dans les stations du schéma) — l'intérieur
+est gardé dans la première coupe où il est visible, jamais
+en vue non-coupe. Pièce test 2 inchangée (13/13 attendues).
+Test AR44, suite 5/5, harnais 6/6.

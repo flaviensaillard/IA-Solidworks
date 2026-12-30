@@ -1154,6 +1154,32 @@ gardées + chanfrein natif type10 créé, copies importées
 du chanfrein supprimées, terminé **13/13** — post-analyse
 identique à celle reçue (11 principale + 2 coupe).
 
+## §251 — Procédure généralisée : cotes dites, intérieur visible par coupe, chanfreins remplacés
+
+Validation §250 (« c'est parfait ! ») puis procédure pour
+toutes les pièces à venir, énoncée par l'utilisateur :
+importer uniquement les cotes dites (comme pièce test 2),
+en coupe ne garder que l'intérieur **des éléments visibles**
+dans cette coupe (plusieurs coupes possibles), supprimer
+l'intérieur des vues non-coupe, remplacer les chanfreins.
+**§251** généralise le nettoyage §248/§250 en conséquence :
+(1) filtre de types — seules les cotes de référence
+(**types 2/5/6**) survivent à l'import, les autres types
+sont écartés (« type hors référence écarté (§251) ») ;
+(2) visibilité par coupe — pour chaque taraudage interne,
+le contexte (face, stations, rayons foret/cosmétique)
+est testé sur la géométrie récoltée de chaque coupe
+(`_visible251` : génératrices axiales au rayon dans les
+stations) ; l'intérieur est gardé dans la première coupe
+**où l'élément est visible**, supprimé des autres coupes
+(« élément non visible dans cette coupe ») et des vues
+non-coupe (inchangé) ; visible nulle part → supprimé
+partout, journalisé (« élément visible en aucune
+coupe ») ; (3) chanfreins remplacés inchangés (§250).
+Pièce test 2 inchangée (une coupe, élément visible) :
+terrain attendu identique §250, **13/13**. Test **AR44** ;
+suite 5/5, harnais 6/6.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

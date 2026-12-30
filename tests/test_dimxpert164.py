@@ -3697,9 +3697,9 @@ print("AR39 OK §245 : slots de la référence recopiés (Ø token, M6 nu, M4 pr
 # le normal applique ça à la lettre — import types=32768 tel
 # quel, créations RD seulement si l'import rend vide.
 _src247 = open("dimxpert.py", encoding="utf-8").read()
-assert "def _import_modele_247(doc_plan, vues, journal, faits):" in _src247, "fonction import §247 absente"
+assert "def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):" in _src247, "fonction import §247 absente"
 assert '_call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)' in _src247, "arguments import §247 absents"
-assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits)" in _src247, "branche import §247 absente"
+assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251)" in _src247, "branche import §247 absente"
 assert '_s.get("kind") == "chamfer" and not _s.get("double_chamfer")' in _src247, "filtre chanfrein §250 (AR40 amendé)"
 assert "créations RD désactivées en normal" in _src247, "journal §247 absent"
 print("AR40 OK §247 : normal = import des annotations du modèle tel quel (référence gardée), RD en repli si vide")
@@ -3752,6 +3752,20 @@ assert "_noms_chamf248" in _src250, "features chanfrein §250 absentes"
 assert "chanfrein importé écarté (§250)" in _src250, "écart chanfrein §250 absent"
 assert '_s.get("kind") == "chamfer" and not _s.get("double_chamfer")' in _src250, "filtre chanfrein créé §250 absent"
 print("AR43 OK §250 : chanfrein importé écarté, chanfrein de base créé type10 (jambe×angle)")
+
+# §251 (procédure généralisée utilisateur, plusieurs plans à
+# venir) : importer uniquement les cotes dites (types 2/5/6) ;
+# en coupe, intérieur gardé seulement là où l'élément est
+# VISIBLE dans la géométrie récoltée (plusieurs coupes) ;
+# intérieur supprimé des vues non-coupe ; chanfreins
+# remplacés (§250 inchangé).
+_src251 = open("dimxpert.py", encoding="utf-8").read()
+assert "def _visible251(_vue251, _info251):" in _src251, "visibilité §251 absente"
+assert "_hors_ref251 = _copies248[0][4] not in (2, 5, 6)" in _src251, "filtre types §251 absent"
+assert "type hors référence écarté (§251)" in _src251, "motif type §251 absent"
+assert "élément non visible dans cette coupe (§251)" in _src251, "motif visibilité §251 absent"
+assert "_int251[_nm251] = _info251" in _src251, "contexte visibilité §251 absent"
+print("AR44 OK §251 : cotes dites seules (types 2/5/6), intérieur gardé là où l'élément est visible")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

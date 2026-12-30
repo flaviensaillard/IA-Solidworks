@@ -5110,7 +5110,7 @@ def _valeurs_cotes_presentes(doc_plan, vues):
     return _out
 
 
-def _import_modele_247(doc_plan, vues, journal, faits):
+def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
     D@Esquisse1/Chanfrein/Filetage/Congé, Ø en type6, angle du
@@ -5118,7 +5118,12 @@ def _import_modele_247(doc_plan, vues, journal, faits):
     en type5 ; zéro cote créée RD gardée) : le mode normal
     applique ça à la lettre — InsertModelAnnotations3
     types=32768 (arguments du journal EXP §226), puis §248.
-    Import vide -> les créations RD (§246) restent le repli."""
+    Import vide -> les créations RD (§246) restent le repli.
+    §251 (procédure généralisée utilisateur) : seules les cotes
+    dites sont gardées (types 2/5/6 de la référence) ; en coupe,
+    l'intérieur n'est gardé que là où l'élément est VISIBLE
+    dans la géométrie récoltée de la vue (plusieurs coupes
+    possibles), jamais en vue non-coupe."""
     _dd = _doc_dessin(doc_plan)
     _ann = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)
     _nb_ann = len(_seq(_ann))
@@ -5142,6 +5147,29 @@ def _import_modele_247(doc_plan, vues, journal, faits):
                 _v248 = str(_t248.get(_k248) or "")
                 if _v248:
                     _noms_int248.add(_v248)
+    def _visible251(_vue251, _info251):
+        """Élément intérieur visible dans cette coupe : ses
+        génératrices axiales (rayon foret/cosmétique, stations
+        du schéma) sont dans la géométrie récoltée de la vue."""
+        _g251 = (geoms or {}).get(id(_vue251))
+        if not _g251 or not _info251:
+            return False
+        _face251 = _info251.get("face")
+        _axe251 = _axis_of(_info251.get("spec") or {}, _face251)
+        _orig251 = _origin_of(_face251)
+        _a251, _b251 = _info251.get("a"), _info251.get("b")
+        for _L251 in _lignes_axiales(_g251, _axe251):
+            _r251 = _dist_pt_axe(_L251["point"], _orig251, _axe251)
+            if not any(abs(_r251 - _rc251) <= 0.08
+                       for _rc251 in _info251.get("rayons") or []):
+                continue
+            if _a251 is not None and _b251 is not None:
+                _st251 = _station(_L251["point"], _axe251)
+                if not min(_a251, _b251) - 0.1 <= _st251 <= max(_a251, _b251) + 0.1:
+                    continue
+            return True
+        return False
+
     _groupe248 = {}
     for vue in vues or []:
         _vobj = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")
@@ -5157,15 +5185,25 @@ def _import_modele_247(doc_plan, vues, journal, faits):
     _suppr248 = 0
     for _copies248 in _groupe248.values():
         _interieur248 = any(_c[5] for _c in _copies248)
-        if _interieur248:
-            _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")]
-        else:
-            _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")]
         _est_chamf248 = any(_c[6] for _c in _copies248)
+        _hors_ref251 = _copies248[0][4] not in (2, 5, 6)
         # §250 : les chanfreins importés (jambe type2 + angle
         # type3) sont écartés — la cote chanfrein est CRÉÉE
         # (type10 jambe×angle pilotée, comme avant §245).
-        _garde248 = None if _est_chamf248 else (_pref248[0] if _pref248 else None)
+        if _est_chamf248 or _hors_ref251:
+            _garde248 = None
+        elif _interieur248:  # §251 : coupe(s) où l'élément est visible
+            _feat251 = _copies248[0][2].split("@")[1] if "@" in _copies248[0][2] else ""
+            _info251 = (interieurs or {}).get(_feat251)
+            if _info251 is None:
+                _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")]
+            else:
+                _pref248 = [_c for _c in _copies248
+                            if _c[0].get("coupe") and _visible251(_c[0], _info251)]
+            _garde248 = _pref248[0] if _pref248 else None
+        else:
+            _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")]
+            _garde248 = _pref248[0] if _pref248 else None
         for _c248 in _copies248:
             _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248 = _c248
             if _c248 is _garde248:
@@ -5176,9 +5214,14 @@ def _import_modele_247(doc_plan, vues, journal, faits):
                 continue
             if _est_chamf248:
                 _mot248 = "chanfrein importé écarté (§250)"
+            elif _hors_ref251:
+                _mot248 = "type hors référence écarté (§251)"
+            elif _interieur248 and _garde248 is None:
+                _mot248 = "intérieur : élément visible en aucune coupe (§251)"
+            elif _interieur248 and not _vue248.get("coupe"):
+                _mot248 = "intérieur gardé en coupe seule"
             elif _interieur248:
-                _mot248 = ("intérieur gardé en coupe seule" if _garde248 is not None
-                           else "intérieur hors coupe")
+                _mot248 = "intérieur : élément non visible dans cette coupe (§251)"
             elif _garde248 is not None:
                 _mot248 = "doublon inter-vues"
             else:
@@ -5390,8 +5433,26 @@ def _main_run(argv=None):
     _total247 = len(schema["dimensions"])
     _import247_ok = False
     if not POSE_TOUT:
+        _int251 = {}
+        for _s251 in schema["dimensions"]:
+            if _s251.get("kind") == "thread" and _s251.get("interne"):
+                _f251 = face_of(_s251)
+                _ray251 = [r / 2.0 for r in (_nombre(_s251.get("drill_diameter_mm")),
+                                             _nombre(_s251.get("nominal_mm"))) if r]
+                if _f251 is not None and _ray251:
+                    _info251 = {"spec": _s251, "face": _f251,
+                                "a": _nombre(_s251.get("station_a_mm")),
+                                "b": _nombre(_s251.get("station_b_mm")),
+                                "rayons": _ray251}
+                    for _t251 in faits.get("threads") or []:
+                        if _t251.get("interne") and \
+                                _t251.get("designation") == _s251.get("designation"):
+                            for _nm251 in (str(_t251.get("cosmetic_name") or ""),
+                                           str(_t251.get("source_feature") or "")):
+                                if _nm251:
+                                    _int251[_nm251] = _info251
         try:
-            _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits)
+            _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251)
         except PoseAbort:
             journal.append("[dimxpert maison] arrêt §248 : une cote importée en doublon ou "
                            "hors de sa vue n'a pas pu être supprimée — plan NON enregistré "
