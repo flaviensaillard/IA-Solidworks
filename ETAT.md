@@ -183,6 +183,16 @@ test_pose82 OK
   milieu du segment + voie « silhouettes muettes » (entités
   _silh_muets de la récolte, 6/12 en principale, essayées
   une à une, valeur relue exigée).
+- §204 (run §203 : AVORTÉ, fausse cote « 4 » insupprimable) : le
+  plan était DÉJÀ ouvert au lancement -> enveloppe différente,
+  SelectByID2 de suppression en type mismatch (arg callout) sur
+  les formes dynamiques, et la voie muettes a créé une fausse
+  cote en principale pour la profondeur interne -> PoseAbort,
+  run stoppé avant M6/chanfrein/R1, aucun save du run (disque
+  vierge intact). Correctif : _ext_typee() en tête des voies
+  picking/suppression (forme récolte) ; les 4 boucles de
+  pose_thread_length restreintes à la vue allouée
+  (bool(coupe) != bool(interne)).
 
 ## Historique des références
 

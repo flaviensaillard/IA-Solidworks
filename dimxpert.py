@@ -2260,15 +2260,24 @@ def delete_dim(model, vue, res):
                 break
         if choisi:
             break
+    ext_sel = None
     if not choisi and nom and ext is not None:
         # §187 Terrain : le retour None masquait les exceptions de
         # marshaling (« via extension(None) -> None » là où le run
         # §182 donnait True) — _essai distingue exception et False,
         # et l'Extension du document dynamique est aussi tentée.
+        # §204 : la forme typée en tête (terrain §203 : toutes les
+        # formes dynamiques en type mismatch arg callout -> fausse
+        # cote insupprimable, arrêt global).
         ext_dyn_doc = _val(_dynamique(model), "Extension")
-        for ext_label, ext_c in (("extension", ext),
-                                 ("extension dynamique", _dynamique(ext)),
-                                 ("extension doc dynamique", ext_dyn_doc)):
+        _cands_ext = []
+        for _lab, _c in (("extension typée", _ext_typee(ext)), ("extension", ext),
+                         ("extension dynamique", _dynamique(ext)),
+                         ("extension doc dynamique", ext_dyn_doc),
+                         ("extension doc typée", _ext_typee(ext_dyn_doc))):
+            if _c is not None and all(_c is not _cc for _l2, _cc in _cands_ext):
+                _cands_ext.append((_lab, _c))
+        for ext_label, ext_c in _cands_ext:
             if choisi:
                 break
             for co_label, co in (("None", None), ("callout", _callout_null())):
@@ -2278,6 +2287,7 @@ def delete_dim(model, vue, res):
                             + (f" exc={err}" if err else ""))
                 if bool(r):
                     choisi = True
+                    ext_sel = ext_c
                     break
     if not choisi and ann is not None:
         r = _call(ann, "Select2", False, seldata)
@@ -2291,8 +2301,8 @@ def delete_dim(model, vue, res):
         r = _call(res, "Select3", False, seldata)
         diag.append(f"cote Select3(data) -> {r!r}")
         choisi = bool(r)
-    if choisi and ext is not None:
-        r = _call(ext, "DeleteSelection2", 0)
+    if choisi and (ext_sel or ext) is not None:
+        r = _call(ext_sel or _ext_typee(ext), "DeleteSelection2", 0)
         diag.append(f"DeleteSelection2(0) -> {r!r}")
     _clear_sel(model)
     apres = _dim_sources(vue)
@@ -3032,7 +3042,20 @@ def pose_spec(model, spec, face, vues, geoms, journal):
     return (False, None)
 
 
+def _ext_typee(ext):
+    """§204 : enveloppe typée IModelDocExtension (forme prouvée par
+    la récolte : SelectByID2 vue accepté tel quel). Terrain §203 :
+    plan déjà ouvert au lancement -> Extension dynamique seule,
+    SelectByID2 en type mismatch (arg callout) partout — pickings
+    muets et suppression d'une fausse cote impossible (arrêt
+    global). La forme typée passe en tête des voies."""
+    if ext is None:
+        return None
+    return _cast_typed(ext, "IModelDocExtension") or ext
+
+
 def _pick(ext, x_m, y_m, append):
+    ext = _ext_typee(ext)
     pts = [(float(x_m), float(y_m))]
     for dx, dy in ((0.0008, 0.0), (-0.0008, 0.0), (0.0, 0.0008), (0.0, 0.0008), (0.0, -0.0008)):
         pts.append((float(x_m) + dx, float(y_m) + dy))
@@ -3058,6 +3081,7 @@ def _pick_exact(ext, x_m, y_m, append, kind=""):
     §203 : kind paramétrable — terrain §202, au milieu du segment
     le type vide prenait la génératrice réelle voisine (foret
     11,5) : essai en type ANNOTATION explicite."""
+    ext = _ext_typee(ext)
     try:
         return bool(ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
                                     bool(append), 0, _callout_null(), 0))
@@ -3298,7 +3322,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         return out
 
     for vue in ordre:
-        if vue.get("coupe") and not interne:
+        if bool(vue.get("coupe")) != bool(interne):
             continue  # §188 : filetage externe en vue principale
         g = geoms.get(id(vue)) if geoms else None
         if not g:
@@ -3377,7 +3401,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
     # segment) ; valeur relue exigée, suppression vérifiée sinon.
     _paires_seg = list(dict.fromkeys(paires))
     for vue in ordre:
-        if vue.get("coupe") and not interne:
+        if bool(vue.get("coupe")) != bool(interne):
             continue  # §188 : filetage externe en vue principale
         mat = vue.get("mat")
         if mat is None:
@@ -3449,7 +3473,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
     # l'entité seule, valeur relue exigée, suppression vérifiée
     # sinon (les autres muettes donnent leurs vraies longueurs).
     for vue in ordre:
-        if vue.get("coupe") and not interne:
+        if bool(vue.get("coupe")) != bool(interne):
             continue
         g = geoms.get(id(vue)) if geoms else None
         if not g:
@@ -3508,7 +3532,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
 
     ext = _val(model, "Extension")
     for vue in ordre:
-        if vue.get("coupe") and not interne:
+        if bool(vue.get("coupe")) != bool(interne):
             continue  # §188 : filetage externe en vue principale
         mat = vue.get("mat")
         if mat is None:

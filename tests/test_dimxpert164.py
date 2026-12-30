@@ -2410,4 +2410,17 @@ assert _ok203b is True and _vue203b is _vue193, _j203b
 assert any("segment muet de la récolte" in j for j in _j203b), _j203b
 print("AQ2 OK §203 silhouettes muettes : entité seule dimensionnée, 3,0 relue")
 
+# §204 Terrain §203 : plan déjà ouvert (enveloppe différente) ->
+# suppression SelectByID2 en type mismatch partout, fausse cote
+# « muette » créée en PRINCIPALE pour la profondeur (interne) ->
+# arrêt global. Garde : interne = coupe seule, externe =
+# principale seule, dans les 4 boucles de pose_thread_length.
+_j204 = []
+_ok204, _vue204 = dx.pose_thread_length(
+    _Model203b(), _spec193, _face193, [_vue193], _geoms203, _j204, interne=True)
+assert _ok204 is False and _vue204 is None, _j204
+assert not any("segment muet de la récolte" in j for j in _j204), _j204
+assert any("non posée" in j for j in _j204), _j204
+print("AQ3 OK §204 vues allouées : interne ne tente jamais la principale")
+
 print("OK dimxpert164")

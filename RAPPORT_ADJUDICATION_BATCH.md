@@ -7032,3 +7032,28 @@ Correctif §203 :
   y figurent probablement (aucun rayon décodé ne les
   montre).
 Tests AQ1-AQ2. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §204 — Run §203 AVORTÉ : fausse cote muette insupprimable (plan déjà ouvert -> enveloppe typée cassée côté suppression)
+
+Journal : récolte OK, poses jusqu'au foret M4, puis
+profondeur : segment essais=0 (pickings muets sous
+l'enveloppe du plan déjà ouvert), et la voie muettes crée
+en PRINCIPALE une cote 4,0 != 8,0 dont la suppression
+échoue sur toutes les voies — SelectByID2 DIMENSION en
+type mismatch (arg 8, callout) sur extension, dynamique
+et doc dynamique. PoseAbort : arrêt global avant
+longueur M6, chanfrein et R1. Aucun « plan enregistré »
+avant l'arrêt : le fichier disque reste la copie vierge
+de départ ; la fausse cote RD9@Vue de mise en plan1
+(capture utilisateur, « 4 » bas à gauche) n'existe qu'en
+mémoire — fermeture sans enregistrer.
+
+Correctif §204 :
+- _ext_typee() : enveloppe IModelDocExtension typée en
+  tête de _pick/_pick_exact et des candidates de
+  delete_dim (forme prouvée par la récolte dans le même
+  run), DeleteSelection2 via l'extension qui a sélectionné.
+- pose_thread_length : les 4 boucles (stations, segment,
+  muettes, duo) exigent bool(coupe) == bool(interne) —
+  plus jamais de création hors vue allouée.
+Test AQ3. Suite 5/5 verte, non-régression 6/6 identiques.
