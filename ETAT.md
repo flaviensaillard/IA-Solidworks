@@ -1268,6 +1268,22 @@ harnais 6/6. Terrain attendu : pièce test 2 sur copie
 vierge → Ø/profondeur du Filetage de perçage1 de nouveau
 en coupe ; pièce test 4 inchangée (plan5).
 
+## Règle de méthode — non-régression terrain (post-§254)
+
+Régression pièce test 2 introduite par §252 (retour
+utilisateur) : une règle validée terrain ne se modifie
+plus sans rejeu. Avant tout changement du
+nettoyage/garde, les scénarios déjà validés (pièce test 2
+§250 : intérieur en coupe malgré les génératrices cachées
+visibles en principale ; pièce test 4 §252/§253 : plan5,
+callout, enlèvement en coupe) sont rejoués contre le vrai
+code de sélection — test fonctionnel, pas de chaîne source
+(la forme AR45 qui a laissé passer §252 est insuffisante).
+Si le rejeu ne peut pas conduire le vrai code, le
+changement n'est pas livré tant que le harnais de rejeu
+n'existe pas. La validation terrain reste l'arbitre, mais
+elle ne doit plus servir de test de non-régression.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
