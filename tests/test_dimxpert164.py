@@ -3087,4 +3087,32 @@ _dims_gap208 = dx.build_schema(_data_gap208)["dimensions"]
 assert [d["value_mm"] for d in _dims_gap208 if d["kind"] == "overall"] == [20.0], _dims_gap208
 print("AS1 OK §208 anti-sur-cotation : Ø jamais doublé, overall seulement si chaîne trouée")
 
+# §219 Terrain §218 (variante M3.5x0.6) : nominal hors table +
+# compteur collé au pas (« M3.5x0.61 ») -> désignation fantôme,
+# dédup manquée, foret « non émis ». Recalibrage + fusion.
+assert dx._designation("Trou taraudé M3.5x0.61") == ("M3.5x0.6", 3.5, 0.6), \
+    dx._designation("Trou taraudé M3.5x0.61")
+assert dx._designation("Trou taraudé M3.5x0.6") == ("M3.5x0.6", 3.5, 0.6)
+_arbre219 = [
+    {"type": "HoleWzd", "name": "Trou taraudé M3.5x0.61",
+     "params": {"ThreadCallout": "", "Diameter_mm": 0.0, "HoleDepth_mm": 0.0,
+                "ThreadDepth_mm": 0.007},
+     "subfeatures": [{"type": "CosmeticThread", "name": "Filetage de perçage1",
+                      "params": {"ThreadCallout": "Trou taraudé M3.5x0.6",
+                                 "Diameter_mm": 0.0035, "BlindDepth_mm": 0.007}},
+                     {"type": "Sketch",
+                      "sketch_dimensions": [{"name": "Diamètre taraudage",
+                                             "system_value": 0.0029}]}]},
+    {"type": "CosmeticThread", "name": "Filetage de perçage1",
+     "owner_name": "Trou taraudé M3.5x0.61", "owner_type": "HoleWzd",
+     "params": {"ThreadCallout": "Trou taraudé M3.5x0.6",
+                "Diameter_mm": 0.0035, "BlindDepth_mm": 0.007}},
+]
+_f219 = dx.faits_arbre(_arbre219)
+assert len(_f219["threads"]) == 1, _f219["threads"]
+_t219 = _f219["threads"][0]
+assert _t219["designation"] == "M3.5x0.6" and _t219["interne"] is True, _t219
+assert _t219.get("drill_diameter_mm") == 2.9, _t219
+print("AS2 OK §219 désignation M3.5x0.6 recalée, thread interne unique, foret Ø2,9")
+
 print("OK dimxpert164")

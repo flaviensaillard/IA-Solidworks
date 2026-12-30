@@ -336,7 +336,23 @@ test_pose82 OK
   GetSystemChamferValues pilotées) ; les littéraux restants
   sont signalés FIGÉ au journal ; sonde de présence
   InsertCallout au diag CThread (callout piloté = seule
-  désignation liée au modèle). Test AR14. Terrain §217
+  désignation liée au modèle). Test AR14.
+- §217/§218 terrain (modèle MODIFIÉ M5x0.8 / M3.5x0.6 /
+  chanfrein 0,9x35 / R1,5 — build §218, plan possiblement
+  pré-ouvert) : 12/14. Les avertissements FIGÉ §218
+  apparaissent bien. Bugs schéma : thread interne dédoublé
+  « M3.5x0.61 » (compteur collé au pas, nominal hors table)
+  + « sans cylindre de foret : non émis » ; chanfrein natif
+  sans génératrice trouvée à 35° et repli jambe sans
+  candidat ; profondeur perdue au segment (7/11), longueur
+  M5 gagnée segment exacte (2,055 / 4,00 relue). Diag :
+  sdDyn membre introuvable AUSSI (CreateSelectData absent
+  des 2 enveloppes), callout[InsertCallout=non …] partout.
+- §219 : pas recalé hors table (+3.5:0.6, snap grille 0,05),
+  fusion threads tolérante (±0,011), foret nominal-pas en
+  repli ; diag GetSelectionSpecification -> Select3/AddList
+  avec la spécification de la vue ; diag chanfrein élargi
+  (cosdir,rayon) + repli zéro candidat journalisé. Test AS2. Terrain §217
   toujours en cours côté utilisateur (résultat en attente).
 
 ## Historique des références

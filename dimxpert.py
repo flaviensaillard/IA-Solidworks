@@ -1110,7 +1110,7 @@ def read_model(doc_modele):
 _RE_DESIG = re.compile(r"\b([MG])\s*(\d+(?:[.,]\d+)?)\s*(?:[x×]\s*(\d+(?:[.,]\d+)?))?", re.I)
 
 
-_PAS_GROS = {3.0: 0.5, 4.0: 0.7, 5.0: 0.8, 6.0: 1.0, 8.0: 1.25, 10.0: 1.5,
+_PAS_GROS = {3.0: 0.5, 3.5: 0.6, 4.0: 0.7, 5.0: 0.8, 6.0: 1.0, 8.0: 1.25, 10.0: 1.5,
              12.0: 1.75, 16.0: 2.0, 20.0: 2.5}
 
 
@@ -1130,6 +1130,15 @@ def _designation(texte):
     if pas is not None and std is not None and abs(pas - std) <= 0.06:
         pas = std
         pas_txt = ("%g" % pas) if pas != int(pas) else ("%.1f" % pas)
+    elif pas is not None:
+        # §219 Terrain §218 : pas « 0.61 » lu pour un M3.5x0.6 =
+        # pas réel + chiffre de compteur collé (nom de fonction) ;
+        # les pas manufacturiers sont sur grille de 0,05 mm.
+        pas_r = round(pas * 20.0) / 20.0
+        if abs(pas - pas_r) <= 0.011:
+            pas = pas_r
+            pas_txt = ("%.1f" % pas) if abs(pas * 10 - round(pas * 10)) < 1e-9 \
+                else ("%g" % pas)
     des = m.group(1).upper() + m.group(2).replace(",", ".")
     if pas_txt:
         des += "x" + pas_txt
@@ -1165,9 +1174,13 @@ def faits_arbre(arbre):
         # interne et foret compatible (None ou égal) => fusion ;
         # un boss M6 externe ne fusionne jamais avec un trou M6.
         for t in threads:
-            if (t.get("designation") == entree.get("designation")
+            _p_t, _p_e = t.get("pitch_mm"), entree.get("pitch_mm")
+            _pitch_ok = (_p_t is None or _p_e is None
+                         or abs(float(_p_t) - float(_p_e)) <= 0.011)  # §219
+            if ((t.get("designation") == entree.get("designation")
+                 or t.get("nominal_mm") == entree.get("nominal_mm"))
                     and t.get("nominal_mm") == entree.get("nominal_mm")
-                    and t.get("pitch_mm") == entree.get("pitch_mm")
+                    and _pitch_ok
                     and bool(t.get("interne")) == bool(entree.get("interne"))):
                 d_t = t.get("drill_diameter_mm")
                 d_e = entree.get("drill_diameter_mm")
@@ -1439,6 +1452,10 @@ def build_schema(data):
             cible = _nombre(t.get("drill_diameter_mm"))
             if cible is not None and cible <= 0:
                 cible = None
+            if cible is None and t.get("nominal_mm") and t.get("pitch_mm"):
+                # §219 Terrain §218 : propriété HoleWzd illisible —
+                # le foret vaut nominal - pas (M4x0.7 -> Ø3,3).
+                cible = round(float(t["nominal_mm"]) - float(t["pitch_mm"]), 6)
             f = cyl_par_dia.get(round(cible, 3)) if cible is not None else None
             if f is None:
                 for cand in cyl_axe:
@@ -2954,13 +2971,13 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                 gen = L
                 break
         if gen is None:
-            diag45 = [round(_radio(L), 2)
-                      for L in g["lignes"] if L.get("dir") is not None
-                      and abs(abs(_dot(L["dir"], axe)) - cos_h) <= 0.08]
+            diag_toutes = [(round(abs(_dot(L["dir"], axe)), 2)
+                            if L.get("dir") is not None else None,
+                            round(_radio(L), 2)) for L in g["lignes"]]
             journal.append(f"[dimxpert maison] chanfrein natif refusé : "
                            f"aucune génératrice au demi-angle en « {vue.get('nom')} » "
-                           f"(lignes={len(g['lignes'])}, diagonales45 rayons={diag45[:8]}, "
-                           f"bande {rmin}..{rmax})")
+                           f"(lignes={len(g['lignes'])}, (cosdir,rayon)={diag_toutes[:10]}, "
+                           f"bande {rmin}..{rmax}, cos_cible={cos_h:.3f})")
             continue
         # swDimensionType 10 = swChamferDimension (aide officielle :
         # arête du chanfrein d'abord, puis arête d'entrée). §218 :
@@ -3096,6 +3113,10 @@ def pose_spec(model, spec, face, vues, geoms, journal):
                 journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:3])})")
             return (True, vue_nat)
         cands = _cands_chanfrein_fallback(spec, face, vues, geoms)
+        if not cands:
+            journal.append(f"[dimxpert maison] chanfrein repli {label} : aucun candidat "
+                           f"(jambe {spec.get('leg_mm') or spec.get('axial_mm')} mm, "
+                           f"angle {spec.get('angle_deg')})")
         attendu_defaut = float(spec.get("mouth_diameter_mm") or valeur or 0)
     elif kind == "thread":
         _drill = spec.get("drill_diameter_mm")
@@ -3723,6 +3744,26 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 if _sm210 is not None else (None, "skip")
             _selal210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
                 if _sm210 is not None else None
+            # §219 Terrain §218 : CreateSelectData absent des deux
+            # enveloppes (sd/sdDyn membre introuvable) — obtenir un
+            # ISelectData via la spécification de la sélection de la
+            # vue (SelectByID2 DRAWINGVIEW prouvé terrain).
+            _spec210 = (None, "skip")
+            _s3spec210 = (None, "skip")
+            _addspec210 = (None, "skip")
+            _selspec210 = None
+            if _sm210 is not None:
+                _extspec210 = _ext_typee(_val(model, "Extension"))
+                if _extspec210 is not None:
+                    _essai(_extspec210, "SelectByID2", str(vue.get("nom") or ""),
+                           "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0,
+                           _callout_null(), 0)
+                _spec210 = _essai(_sm210, "GetSelectionSpecification", 1)
+                if _spec210[0] is not None:
+                    _s3spec210 = _essai(_a0, "Select3", False, _spec210[0])
+                    _addspec210 = _essai(_sm210, "AddSelectionListObject",
+                                         _a0, _spec210[0])
+                    _selspec210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0]
             # §218 : le callout cosmétique piloté (note liée à la
             # fonction modèle) est le seul texte de désignation
             # qui suive une modification du modèle — sonder la
@@ -3758,7 +3799,11 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 f"S3sd={_s3sd210[0]!r:.20}/{_s3sd210[1]!r:.40} "
                 f"ALplur={_alp210[0]!r:.20}/{_alp210[1]!r:.40} "
                 f"selAprèsAL={_decrit(_selal210)}/{_texte(_call(_selal210, 'GetName'))!r:.40} "
-                f"callout[{_co210txt}])")
+                f"callout[{_co210txt}] "
+                f"spec={_decrit(_spec210[0])}/{_spec210[1]!r:.40} "
+                f"S3spec={_s3spec210[0]!r:.20}/{_s3spec210[1]!r:.40} "
+                f"AddSpec={_addspec210[0]!r:.20}/{_addspec210[1]!r:.40} "
+                f"selAprèsSpec={_decrit(_selspec210)}/{_texte(_call(_selspec210, 'GetName'))!r:.40})")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
