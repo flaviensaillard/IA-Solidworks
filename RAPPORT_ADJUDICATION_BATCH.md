@@ -8160,6 +8160,26 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §262 — Import par vue : combo EXP prouvé (dup/hidden/sketch=True)
+
+Terrain §261 : « pas bon » — les imports par vue (§261, combo
+`(0, 32768, False, False, False, False)`) ont rendu **0 annotation** en
+plan5 comme en plan7, nouveautés « aucune », §248 23 gardées / 35
+supprimées, 27/31 ; positions Esquisse6/8/10 et angle toujours absents
+de plan5. Diagnostic : `DuplicateDims=False` bloque les cotes déjà
+insérées par les imports toutes-vues précédents et
+`UsePlacementInSketch=False` ne place pas les cotes d'esquisse sans
+placement automatique. Le combo EXP §226 qui rend `349.07` en plan5
+(terrain test 4) utilise `dup=True, hidden=True, sketch=True`. §262 :
+l'import par vue devient `InsertModelAnnotations3(0, 32768, False,
+True, True, True)` — Types reste « marquées » (§251) — et le résultat
+d'activation de la vue est journalisé. Rejeu S12 (mock enregistrant
+les appels) ; S11/AR48/AR53 intacts ; suite 6 fichiers verte. Terrain
+à refaire : N>0 en plan5, nouveautés Esquisse6/8/10, positions et
+angle en plan5 sans perte au nettoyage ; si N=0 avec activée=True,
+sélection explicite de la vue (SelectByID2) avant import. Chanfreins
+(8 specs, 4 posées) ensuite.
+
 ## §261 — Imports des marquées par vue active (positions perçages + angle rendu)
 
 Journal terrain §260 : import toutes-vues marquées+callouts 43 annotations,

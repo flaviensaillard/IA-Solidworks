@@ -4169,6 +4169,27 @@ dx._import_modele_247(_Doc48(), [_v11], [],
      "sketches": ["Esquisse6", "Esquisse9"], "holes": []},
     {id(_v11): {}}, {})
 assert _s11_c[0] not in _sup48 and _s11_d[0] in _sup48, _sup48
+# S12 — §262 (terrain §261 : import par vue = 0 annotation) :
+# le combo par vue reprend celui de l'EXP qui rend 349,07 en
+# plan5 (dup=True, hidden=True, sketch=True) ; l'activation est
+# journalisée pour diagnostiquer un éventuel échec d'activation.
+class _Doc48rec(_Doc48):
+    def __init__(self):
+        self.appels = []
+    def InsertModelAnnotations3(self, *a):
+        self.appels.append(a)
+        return [object()]
+_sup48.clear()
+_doc12 = _Doc48rec()
+_v12 = {"nom": "plan5", "obj": _Vue48bis([], [], [], []), "coupe": False}
+_j12 = []
+dx._import_modele_247(_doc12, [_v12], _j12,
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": [], "holes": []},
+    {id(_v12): {}}, {})
+assert (0, 32768, False, True, True, True) in _doc12.appels, _doc12.appels
+assert any("§262" in _l for _l in _j12), _j12
+print("AR58 OK §262 : import par vue combo EXP (dup/hidden/sketch=True), activation journalisée")
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 

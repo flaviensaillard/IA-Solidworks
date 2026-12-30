@@ -1503,6 +1503,35 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §262 — Terrain §261 : « pas bon », imports par vue = 0 annotation → combo EXP prouvé (dup/hidden/sketch=True) + activation journalisée — rejeu S12 fait, terrain à refaire (2026-12-21)
+
+Retour terrain §261 : « pas bon ». Journal : imports 45+13, **§261 import
+par vue = 0 annotation** (plan5 et plan7), nouveautés « aucune », §248
+23/35, terminé 27/31 — positions Esquisse6/8/10 et angle toujours absents
+de plan5 (image jointe). Diagnostic : le combo §261
+`(0, 32768, False, False, False, False)` bloquait tout — `DuplicateDims
+=False` refuse les cotes déjà insérées par les imports toutes-vues
+précédents, `UsePlacementInSketch=False` ne place pas les cotes
+d'esquisse sans placement automatique. Le combo EXP (§226) qui rend
+`349.07` en plan5 au terrain test 4 est `(dup=True, hidden=True,
+sketch=True)` (3e import EXP types=557064).
+
+**Correctif §262** : l'import par vue devient
+`InsertModelAnnotations3(0, 32768, False, True, True, True)` (Types =
+marquées seules, §251) ; `_activate_view` est journalisé
+(« activée=True/False ») pour diagnostiquer un échec d'activation le
+cas échéant. Admission/nettoyage inchangés. Rejeu : S12 (mock
+enregistrant les appels — le combo §262 est présent, ligne §262 au
+journal), S11/AR48/AR53 intacts, suite 6 fichiers verte.
+
+**À refaire au terrain** : « §262 import marquées vue … activée=? :
+N annotation(s) » avec N>0 en plan5 ; nouveautés listées incluant
+Esquisse6/8/10 ; positions 40/40/35/10 et angle 20° en plan5 ; zéro
+perte au nettoyage §248 (une cote une vue hors §260). Si N=0 avec
+activée=True, l'étape suivante sera la sélection explicite de la vue
+(SelectByID2, comme la récolte) avant l'import. Reste le chantier
+chanfreins : 8 specs tentées, 4 posées, 4 « non posée ».
+
 ## §261 — Terrain §260 : angle toujours invisible, positions Esquisse6/8/10 absentes de plan5 → import des marquées PAR VUE ACTIVE (preuve plan9 manuel) — rejeu S11 fait, terrain à refaire (2026-12-21)
 
 Retours terrain §260 : « non ça n apparait pas » (angle) ; positions des perçages/
