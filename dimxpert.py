@@ -2154,7 +2154,7 @@ def _clear_sel(model):
     _call(model, "ClearSelection2", True)
 
 
-def _seldata_vue(smgr, vobj):
+def _seldata_vue(smgr, vobj, model=None):
     """ISelectData réel (terrain §216 : le wrapper typé du
     SelectionManager n'expose pas CreateSelectData — membre
     introuvable — le seldata était None partout). Repli
@@ -2164,6 +2164,12 @@ def _seldata_vue(smgr, vobj):
     sd = _call(smgr, "CreateSelectData")
     if sd is None:
         sd = _essai(_dynamique(smgr), "CreateSelectData")[0]
+    if sd is None and model is not None:
+        # §220 Terrain §219 : absent des deux enveloppes du
+        # SelectionManager obtenu par _val — tenter celui du
+        # modèle en enveloppe dynamique (sonde sdDM au diag).
+        sd = _essai(_call(_dynamique(model), "SelectionManager"),
+                    "CreateSelectData")[0]
     if sd is not None and vobj is not None:
         try:
             sd.View = vobj
@@ -3028,15 +3034,31 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             pt = sheet_point_m(vue, pt_modele)
             if pt is None:
                 continue
-            _err_nat = _byref_int()
-            brut_ext = _call(_ext_typee(_val(model, "Extension")), "AddSpecificDimension",
-                             pt[0], pt[1], 0.0, 10, _err_nat)
-            res = _flex_dim(brut_ext)
+            # §220 Terrain §219 : création None err=0 sur les deux
+            # variantes (sélections acceptées) — essayer placement
+            # décalé hors entité et enveloppe dynamique de l'Extension.
+            res = None
+            brut_ext = None
             brut_doc = None
-            if res is None:
-                brut_doc = _call(model, "AddSpecificDimension",
-                                 pt[0], pt[1], 0.0, 10, _err_nat)
-                res = _flex_dim(brut_doc)
+            _err_nat = _byref_int()
+            for _off_nat in (0.0, 0.01):
+                if res is not None:
+                    break
+                for _env_nat in (_ext_typee(_val(model, "Extension")),
+                                 _dynamique(_val(model, "Extension")),
+                                 model):
+                    _err_nat = _byref_int()
+                    _brut_nat = _call(_env_nat, "AddSpecificDimension",
+                                      pt[0] + _off_nat, pt[1] + _off_nat, 0.0,
+                                      10, _err_nat)
+                    res = _flex_dim(_brut_nat)
+                    if _env_nat is model:
+                        brut_doc = _brut_nat
+                    else:
+                        brut_ext = _brut_nat
+                    if res is not None:
+                        _nat_lbl += f" dép{_off_nat:g}"
+                        break
             if res is None:
                 refus.append(f"{vue.get('nom')}[natif {_nat_lbl}]: AddSpecificDimension sans cote "
                              f"(brut ext={_decrit(brut_ext)} doc={_decrit(brut_doc)} err={_byref_val(_err_nat, 'int')!r} ; "
@@ -3764,6 +3786,27 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     _addspec210 = _essai(_sm210, "AddSelectionListObject",
                                          _a0, _spec210[0])
                     _selspec210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0]
+            # §220 Terrain §219 : spec(1) -> paramètre non trouvé ;
+            # sonder le SelectionManager du modèle dynamique
+            # (chaine _seldata_vue étendue) et spec(1, marque).
+            _smdd210 = _call(_dynamique(model), "SelectionManager") \
+                if _sm210 is not None else None
+            _sddm210 = _essai(_smdd210, "CreateSelectData") \
+                if _smdd210 is not None else (None, "skip")
+            _sddmv210 = _sddm210[0]
+            if _sddmv210 is not None:
+                try:
+                    _sddmv210.View = vue.get("obj")
+                except Exception:
+                    pass
+            _s3dm210 = _essai(_a0, "Select3", False, _sddmv210) \
+                if _sddmv210 is not None else (None, "skip")
+            _spec2a210 = _essai(_sm210, "GetSelectionSpecification", 1, -1) \
+                if _sm210 is not None else (None, "skip")
+            _spec2b210 = _essai(_sm210, "GetSelectionSpecification", 1, 0) \
+                if _sm210 is not None else (None, "skip")
+            _selspec2_210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
+                if _sm210 is not None else None
             # §218 : le callout cosmétique piloté (note liée à la
             # fonction modèle) est le seul texte de désignation
             # qui suive une modification du modèle — sonder la
@@ -3803,7 +3846,12 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 f"spec={_decrit(_spec210[0])}/{_spec210[1]!r:.40} "
                 f"S3spec={_s3spec210[0]!r:.20}/{_s3spec210[1]!r:.40} "
                 f"AddSpec={_addspec210[0]!r:.20}/{_addspec210[1]!r:.40} "
-                f"selAprèsSpec={_decrit(_selspec210)}/{_texte(_call(_selspec210, 'GetName'))!r:.40})")
+                f"selAprèsSpec={_decrit(_selspec210)}/{_texte(_call(_selspec210, 'GetName'))!r:.40} "
+                f"sdDM={_decrit(_sddmv210)}/{_sddm210[1]!r:.40} "
+                f"S3dm={_s3dm210[0]!r:.20}/{_s3dm210[1]!r:.40} "
+                f"spec2a={_decrit(_spec2a210[0])}/{_spec2a210[1]!r:.40} "
+                f"spec2b={_decrit(_spec2b210[0])}/{_spec2b210[1]!r:.40} "
+                f"selAprèsSpec2={_decrit(_selspec2_210)}/{_texte(_call(_selspec2_210, 'GetName'))!r:.40})")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
@@ -3889,7 +3937,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 for _vobj_ct in (vue.get("obj"), _vue_sel_obj):
                     if _vobj_ct is None:
                         continue
-                    _sd_v = _seldata_vue(_sm_ct, _vobj_ct)
+                    _sd_v = _seldata_vue(_sm_ct, _vobj_ct, model)
                     if _sd_v is not None and \
                             all(_sd_v is not _d for _d in _datas_ct):
                         _datas_ct.append(_sd_v)
@@ -3930,7 +3978,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     for _vobj_al in (vue.get("obj"), _vue_sel_obj):
                         if _vobj_al is None:
                             continue
-                        _sd_al = _seldata_vue(_sm_al, _vobj_al)
+                        _sd_al = _seldata_vue(_sm_al, _vobj_al, model)
                         if _sd_al is not None and \
                                 all(_sd_al is not _d for _d in _datas_al):
                             _datas_al.append(_sd_al)

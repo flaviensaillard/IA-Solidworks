@@ -3070,6 +3070,41 @@ assert any("natif posé" in l and "valeurs système pilotées=" in l and "0.0008
            for l in _j218.lignes), _j218.lignes
 print("AR14 OK §218 chanfrein natif piloté : valeurs système relues (0,0008 m / 45°), cote acceptée sans texte")
 
+# §220 Terrain §219 : création native None err=0 sur extension
+# typée — les variantes enveloppe (dynamique/doc) et placement
+# décalé sont essayées avant le repli jambe.
+class _ModelAR220(FakeModel):
+    def __init__(self):
+        super().__init__()
+        self.n_asd = 0
+
+    def AddSpecificDimension(self, x, y, z, typ, err):
+        self.n_asd += 1
+        self.specific_calls.append((x, y, typ))
+        if self.n_asd < 3:
+            return None
+        d = self.specific_dim
+        if d is not None and self.current is not None:
+            self.current.dims.append(d)
+            self.selected_dim = d
+            self.nb = 1
+        return d
+
+
+_m220 = _ModelAR220()
+_vue220 = _mkvue(_m220, "Vue de mise en plan2")
+_geoms220 = {id(_vue220): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                           "lignes": [_geoms218[id(_vue218)]["lignes"][0],
+                                      _geoms218[id(_vue218)]["lignes"][1]]}}
+_m220.specific_dim = FakeDim(0.0008, textes={0: "0,8 × 45°"}, name="DNAT3")
+_m220.specific_dim.model = _m220
+_j220 = JournalCap()
+_ok220, _vo220 = dx.pose_spec(_m220, _spec218, _face_cone, [_vue220], _geoms220, _j220)
+assert _ok220 and _vo220 is _vue220, _j220.lignes
+assert _m220.n_asd == 3, _m220.n_asd
+assert any("natif posé" in l and "dép0" in l for l in _j220.lignes), _j220.lignes
+print("AR15 OK §220 chanfrein natif : 3e enveloppe (doc) crée, cote pilotée acceptée")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

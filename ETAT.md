@@ -352,7 +352,20 @@ test_pose82 OK
   fusion threads tolérante (±0,011), foret nominal-pas en
   repli ; diag GetSelectionSpecification -> Select3/AddList
   avec la spécification de la vue ; diag chanfrein élargi
-  (cosdir,rayon) + repli zéro candidat journalisé. Test AS2. Terrain §217
+  (cosdir,rayon) + repli zéro candidat journalisé. Test AS2.
+- §219 terrain : 14/14 (modèle courant M4 prof. 8 / M6 avec
+  prof. 4 / chanfrein 1x45° / R1,5) — profondeur et longueur
+  posées par le segment exacte ce run (2,000/8,00 et
+  2,446/4,00 relues) ; schéma 14 légitime (embouchure Ø4
+  distincte du col Ø4,4). Diag : spec(1) en paramètre non
+  trouvé ; chanfrein natif : création None err=0 sur les
+  deux variantes (sélections acceptées, génératrice
+  trouvée à 45°), repli jambe posé (suffixe FIGÉ).
+- §220 : diag seldata v2 (SelectionManager via modèle
+  dynamique -> sdDM/S3dm ; GetSelectionSpecification(1,
+  marque) -> spec2a/spec2b) ; _seldata_vue étendu au modèle
+  dynamique ; natif chanfrein : variantes placement décalé
+  (0 / +10 mm) x enveloppes (typée/dynamique/doc). Test AR15. Terrain §217
   toujours en cours côté utilisateur (résultat en attente).
 
 ## Historique des références

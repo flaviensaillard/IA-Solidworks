@@ -7510,3 +7510,44 @@ demandée : copie vierge **fermée** de la variante modifiée
 (le journal reçu ne montre pas les lignes d'ouverture —
 plan possiblement pré-ouvert, enveloppe dégradée connue
 §203).
+
+
+### §219 terrain — 14/14, et deux refus tertiaires informatifs
+
+Sur le modèle courant (interne M4x0.7 prof. 8, externe
+M6x1.0 prof. 4, chanfrein 1×45°, congé R1,5), les 14 cotes
+du schéma sont posées : profondeur par le segment exact
+(rayon 2,000, 8,00 relue), longueur par le segment exact
+(rayon 2,446, 4,00 relue). Le schéma à 14 est légitime :
+l'embouchure Ø4 du nouveau chanfrein diffère du col Ø4,4
+(FILTRE §208 par valeur+axe, les deux coexistent).
+
+Le diagnostic enregistre deux échecs précis :
+
+- `spec=None/com_error (-2147352561, 'Paramètre non…')` :
+  `GetSelectionSpecification(1)` est refusé en
+  paramètre-sortie/non-compris sur ce poste — la source
+  « spécification » du seldata n'est pas encore obtenue.
+- Chanfrein natif : la génératrice est enfin trouvée à
+  45° et les deux variantes (génératrice seule,
+  génératrice + entrée) atteignent la création, qui
+  rend **`None` avec `err=0`** sur l'extension typée —
+  refus silencieux de SolidWorks, pas une erreur
+  d'argument. Le repli jambe pose la cote (suffixe
+  d'angle FIGÉ signalé).
+
+### §220 — dernières variantes documentées des deux côtés
+
+- **Seldata** : le diag sonde (a) le SelectionManager
+  obtenu via le modèle en enveloppe dynamique
+  (`sdDM/S3dm` — la chaîne `_seldata_vue` étendue suit si
+  concluante) et (b) `GetSelectionSpecification(1, marque)`
+  à deux arguments (`spec2a/spec2b`).
+- **Chanfrein natif** : la création est retentée en
+  placement décalé (+10 mm feuille, hors entité — le
+  placement GUI se fait au clic, loin de la pièce) et sur
+  trois enveloppes (typée, dynamique, document), étiquetées
+  au journal (`dép0`/`dép0.01`).
+
+Test AR15 (les trois formes d'enveloppe essayées, créé à
+la troisième). Suite 5/5 verte, non-régression 6/6.
