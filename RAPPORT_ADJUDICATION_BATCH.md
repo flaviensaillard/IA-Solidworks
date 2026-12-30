@@ -6944,3 +6944,34 @@ Correctif §200 :
 - Fixture _spec193 alignée sur la convention schéma réelle
   (stations négatives, face en -X).
 Tests AN1-AN2. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §201 — Run §200 : signes alignés, station intérieure sans entité — voie « segment cosmétique en son milieu »
+
+Journal : 13/14, aucun crash. Stations détail désormais
+cohérent (négatif des deux côtés, s0:1 sur la dernière
+paire) : cercles@[-20,-15,-10,-8,-0.8,0], extrémités@
+[-10,-8,-0.8,0] — la station intérieure -3.8 (et -5) n'a
+ni cercle ni extrémité : la voie stations ne peut pas
+construire la paire (-3.8,-0.8), structurellement. Le
+picking cosmétique exact, désormais aux bonnes
+coordonnées, accroche encore les voisines aux extrémités
+du segment (à -0.8 vit l'arête verticale du chanfrein ;
+à -3.8 le segment se termine) : cote 24,8 relue et
+supprimée. M4 : les deux objets sont enfin lus
+(CDispatch ×2, indices 1/2/0) et le ré-essai part ; les
+valeurs créées sont étrangères (3141,59 ; 4,4 ; 24,8 ;
+15,0) — toutes relues non conformes et supprimées avec
+preuve ; repli foret inchangé.
+
+Correctif §201 :
+- Nouvelle voie longueur « segment cosmétique en son
+  milieu » : un seul picking exact (type vide) au centre
+  du segment cosmétique (rayon 2,4455, station médiane),
+  dimension sur l'entité seule (Add*Dimension2 puis
+  AddDimension2), valeur relue == 3 exigée, suppression
+  vérifiée sinon ; essaie les deux côtés, deux paires,
+  modes exacte/repli ; bilan essais= journalisé.
+  Au milieu du segment, le point exact est à 0 mm de la
+  ligne cosmétique (2,8 mm feuille de la génératrice Ø6,
+  Ø4,4 hors segment) — là où les extrémités butaient.
+Test AO1. Suite 5/5 verte, non-régression 6/6 identiques.

@@ -2302,4 +2302,18 @@ assert _ok200 is True and _vue200 is _vue193, _j200
 assert any("arêtes réelles aux stations" in j for j in _j200), _j200
 print("AN2 OK §200 stations : face en -X, schéma en +X -> candidats trouvés")
 
+# ---------------------------------------------------------------------------
+# AO) §201 Terrain §200 : signes alignés mais station intérieure
+#     (-3,8) sans entité — picking d'extrémités du segment
+#     cosmétique sur les voisines (24,8). Voie segment en son
+#     milieu, entité seule dimensionnée, valeur relue exigée.
+# ---------------------------------------------------------------------------
+_j201 = []
+_mod201 = _Model199b()
+_ok201, _vue201 = dx.pose_thread_length(
+    _mod201, _spec193, _face193, [_vue193], _geoms199, _j201)
+assert _ok201 is True and _vue201 is _vue193, _j201
+assert any("segment cosmétique exacte en son milieu" in j for j in _j201), _j201
+print("AO1 OK §201 segment cosmétique : milieu exact, 3,0 relue, posée")
+
 print("OK dimxpert164")

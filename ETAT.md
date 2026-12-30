@@ -161,6 +161,13 @@ test_pose82 OK
   picking longueur étaient calculés à l'envers (cote « cosmétique
   exacte » 24,8 du §199 elle-même faussée). Collecte des objets
   sélectionnés M4 sur indices (1, 2, 0) : l'indice 2 rendait None.
+- §201 (run §200 : 13/14, signes alignés) : la station intérieure
+  -3,8 n'a aucune entité (cercles@[-20,-15,-10,-8,-0,8,0]) — voie
+  stations impossible ; picking d'extrémités du segment
+  cosmétique sur les voisines (24,8 relue/supprimée). Nouvelle
+  voie « segment en son milieu » : un picking exact au centre
+  du segment cosmétique Ø4,891, entité seule dimensionnée,
+  valeur relue exigée (suppression vérifiée sinon).
 
 ## Historique des références
 

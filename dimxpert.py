@@ -3318,6 +3318,74 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                            f"« {vue.get('nom')} » : paires={[(round(a, 2), round(b, 2)) for a, b in paires]} "
                            f"cercles@{_c_st[:14]} extrémités@{_l_st[:14]}")
 
+    # §201 : segment cosmétique pris en son MILIEU (un seul picking,
+    # dimension sur l'entité seule) — les pickings aux extrémités du
+    # segment accrochent les voisines (terrain §§198-200 : cote 24,8
+    # relue/supprimée ; à l'extrémité -0,8 vit l'arête verticale du
+    # chanfrein, à -3,8 rien). Au milieu, le point exact est sur le
+    # segment cosmétique, loin de Ø6 (2,8 mm feuille) et Ø4,4 (hors
+    # segment) ; valeur relue exigée, suppression vérifiée sinon.
+    _paires_seg = list(dict.fromkeys(paires))
+    for vue in ordre:
+        if vue.get("coupe"):
+            continue  # §188 : filetage externe en vue principale
+        mat = vue.get("mat")
+        if mat is None:
+            continue
+        nb_seg = 0
+        for v_rad in (tuple(mat[1]), tuple(mat[0])):
+            v_rad = _unit(v_rad)
+            if v_rad is None:
+                continue
+            for s0, s1 in _paires_seg[:2]:
+                for signe in (1.0, -1.0):
+                    def _pt_seg(s, _signe=signe, _vr=v_rad):
+                        return tuple(_point_sur_axe(axe, orig, s)[k]
+                                     + _signe * cos_r * _vr[k] for k in range(3))
+
+                    spm = sheet_point_m(vue, _pt_seg((s0 + s1) / 2.0))
+                    spa = sheet_point_m(vue, _pt_seg(s0))
+                    spb = sheet_point_m(vue, _pt_seg(s1))
+                    if spm is None or spa is None or spb is None:
+                        continue
+                    _ext_seg = _val(model, "Extension")
+                    for mode_seg in ("exacte", "repli"):
+                        _activate_view(model, vue.get("nom"))
+                        _clear_sel(model)
+                        if mode_seg == "exacte":
+                            okp = _pick_exact(_ext_seg, spm[0], spm[1], False)
+                        else:
+                            okp = _pick(_ext_seg, spm[0], spm[1], False)
+                        if not okp:
+                            continue
+                        nb_seg += 1
+                        fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
+                            else "AddHorizontalDimension2"
+                        res = _flex_dim(_call(model, fn, spb[0], spb[1], 0.0))
+                        if res is None:
+                            res = _flex_dim(_call(model, "AddDimension2", spb[0], spb[1], 0.0))
+                        if res is None:
+                            refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
+                            continue
+                        val = _dim_value(res)
+                        if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                            sup, det_sup = delete_dim(model, vue, res)
+                            _clear_sel(model)
+                            refus.append(f"{vue.get('nom')}[segment {mode_seg} via {fn}]: valeur relue {val} != {valeur} ; "
+                                         f"supprimée={sup} ; {det_sup[:1500]}")
+                            if not sup:
+                                journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                               f"{refus[-1]} — arrêt global.")
+                                raise PoseAbort
+                            continue
+                        _clear_sel(model)
+                        journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                                       f"[segment cosmétique {mode_seg} en son milieu, rayon {cos_r:.3f} mm, "
+                                       f"{val:.2f} mm relue ; numéro nu]")
+                        return (True, vue)
+        journal.append(f"[dimxpert maison] longueur filetage segment "
+                       f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
+
     ext = _val(model, "Extension")
     for vue in ordre:
         if vue.get("coupe"):
