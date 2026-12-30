@@ -1059,6 +1059,35 @@ terrain seule. Reste le contrôle visuel utilisateur sur le
 plan (rendu des slots) et la protection de branche main
 (manuelle, inchangée).
 
+## §247 — À la lettre : normal = import des annotations du modèle, RD en repli
+
+Run EXP §246+ (vues Vue de mise en plan4 / Vue en coupe E-E)
+puis tri manuel utilisateur et post-analyse : **14 cotes
+gardées, toutes importées du modèle** (D@Esquisse1 ×8,
+D@Chanfrein1 jambe+angle, D@Congé1 R, D@Représentation
+longueur, D@Filetage profondeur+Ø4). Types gardés : Ø en
+**type6** (Ø6/Ø10/Ø15/Ø4,4/Ø4 taraudage nominal), angle
+chanfrein en **type3**, jambe/longueurs/profondeur/longueur
+filetage en type2 (overall 20 conservé), R en type5.
+**Zéro cote créée RD conservée** (ni type2 à préfixe token,
+ni type10 ×2 de §245). Retour utilisateur : « tu as juste à
+appliquer ça à la lettre » + « tu ne remarque rien sur le
+type de cote que j'ai gardé ? ».
+
+**§247** : en mode normal, `_import_modele_247` appelle
+`InsertModelAnnotations3(0, 32768, True, False, False,
+False)` (arguments exacts du journal EXP §226/§241), garde
+toutes les cotes importées (rien supprimé, rien créé),
+énumère chacune au journal (nom/valeur/type) et fixe le
+compteur final. Les créations RD (§246, 13/13) ne tournent
+que si l'import rend vide. EXP inchangé. Le schéma §245
+(13 cotes) reste journalisé et pilote le repli. Test
+**AR40** ; suite 5/5, harnais 6/6. Terrain attendu (copie
+vierge — un plan déjà coté doublerait les importées —
+normal) : « §247 : 14 cote(s) importée(s) gardée(s) »,
+terminé 14/14, post-analyse identique à la référence
+(12 principale + 2 coupe).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

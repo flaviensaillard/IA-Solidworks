@@ -7957,3 +7957,20 @@ chanfreins type10 — natif (valeurs système) et AddChamferDim
 (785,398… relue, type=10 vérifié). Profondeur et longueur
 filetage par segment cosmétique ronde 1. Aucun changement
 de code : validation terrain consignée.
+
+## §247 — À la lettre : seules les cotes importées survivent au tri
+
+Après le run EXP §245/§246, l'utilisateur trie le plan et
+sa post-analyse ne garde que 14 cotes, toutes importées des
+annotations du modèle (InsertModelAnnotations3) : diamètres
+en type6 (y compris Ø4,4 et le Ø4 nominal du taraudage),
+angle de chanfrein en type3 avec sa jambe en type2,
+longueurs en type2 (overall 20 conservé), longueur et
+profondeur de filetage depuis leurs features, R en type5.
+Aucune cote créée par nos appels (RD, type2 à token,
+type10) n'a survécu. §247 applique ça à la lettre : le mode
+normal importe les annotations marquées (types=32768,
+arguments du journal EXP) et ne crée rien quand l'import
+rend ; les créations RD validées en §246 ne servent plus
+qu'en repli à import vide. EXP inchangé. Test AR40, suite
+5/5, harnais 6/6.

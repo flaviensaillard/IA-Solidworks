@@ -3691,6 +3691,19 @@ assert "double_chamfer" in _src245 and "def try_addchamferdim" in _src245, "doub
 assert "dict(_spec_ch245, double_chamfer=True)" in _src245, "copie schéma chanfrein §245 absente"
 print("AR39 OK §245 : slots de la référence recopiés (Ø token, M6 nu, M4 préfixe, R, double chanfrein)")
 
+# §247 (postanalyse utilisateur après EXP : les seules cotes
+# gardées sont les IMPORTÉES du modèle — D@feature, Ø type6,
+# angle type3, longueurs type2, R type5 ; zéro RD créé) :
+# le normal applique ça à la lettre — import types=32768 tel
+# quel, créations RD seulement si l'import rend vide.
+_src247 = open("dimxpert.py", encoding="utf-8").read()
+assert "def _import_modele_247(doc_plan, vues, journal):" in _src247, "fonction import §247 absente"
+assert '_call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)' in _src247, "arguments import §247 absents"
+assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal)" in _src247, "branche import §247 absente"
+assert "if not _import247_ok:" in _src247, "garde créations RD §247 absente"
+assert "créations RD désactivées en normal" in _src247, "journal §247 absent"
+print("AR40 OK §247 : normal = import des annotations du modèle tel quel (référence gardée), RD en repli si vide")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

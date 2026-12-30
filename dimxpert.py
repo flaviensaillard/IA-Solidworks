@@ -5103,6 +5103,37 @@ def _valeurs_cotes_presentes(doc_plan, vues):
     return _out
 
 
+def _import_modele_247(doc_plan, vues, journal):
+    """§247 (postanalyse utilisateur après run EXP : seules les
+    cotes IMPORTÉES du modèle ont survécu au tri manuel —
+    D@Esquisse1/Chanfrein/Filetage/Congé, Ø en type6, angle du
+    chanfrein en type3, jambe/longueurs/profondeur en type2, R
+    en type5 ; zéro cote créée RD gardée) : le mode normal
+    applique ça à la lettre — InsertModelAnnotations3
+    types=32768 (arguments du journal EXP §226), rien supprimé,
+    rien créé. Retour (rendues > 0, cotes présentes énumérées) ;
+    import vide -> les créations RD (§246) restent le repli."""
+    _dd = _doc_dessin(doc_plan)
+    _ann = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)
+    _nb_ann = len(_seq(_ann))
+    journal.append(f"[dimxpert maison] §247 InsertModelAnnotations3 types=32768 : "
+                   f"{_nb_ann} annotation(s) rendue(s)")
+    if not _nb_ann:
+        return (False, 0)
+    _total = 0
+    for vue in vues or []:
+        _vobj = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")
+        for res in _seq(_call(_vobj, "GetDisplayDimensions")):
+            _total += 1
+            journal.append(f"[dimxpert maison] §247 import gardé {_dim_name(res) or '?'} "
+                           f"dans « {vue.get('nom')} » : valeur={_dim_value(res)!r} "
+                           f"type={_val(res, 'Type2')!r}")
+    journal.append(f"[dimxpert maison] §247 : {_total} cote(s) importée(s) gardée(s) "
+                   f"(référence postanalyse utilisateur)")
+    return (_total > 0, _total)
+
+
+
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
@@ -5292,44 +5323,59 @@ def _main_run(argv=None):
 
     posees = 0
     _posees_exp = 0  # §227 : retour EXP sur cotes imaginées aussi
-    # §231 : pas d'insertion automatique en normal (retirée §230 —
-    # doublons inter-vues + coupe pour l'externe : voir ETAT).
+    # §247 (« applique ça à la lettre » : les seules cotes gardées
+    # de la postanalyse EXP sont les importées du modèle) : en
+    # normal, l'import types=32768 tel quel fait foi — les
+    # créations RD ci-dessous ne tournent que s'il rend vide.
+    _total247 = len(schema["dimensions"])
+    _import247_ok = False
+    if not POSE_TOUT:
+        _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal)
+        if _import247_ok:
+            posees = _nb247
+            _total247 = _nb247
+            journal.append("[dimxpert maison] §247 : import seul appliqué (copie de la "
+                           "référence gardée) — créations RD désactivées en normal.")
+    # §231 d'abord (insert blanket retiré §230 : doublons), puis
+    # §247 : l'import sélectif-total de la référence gardée fait
+    # foi en normal ; créations RD ci-dessous en repli si vide.
     vue_par_filetage = {}
     dernier_save = time.monotonic()
-    # §233 (terrain §232 : profondeur jamais prise en coupe) : les
-    # cotes segment (profondeur/longueur) se posent AVANT les
-    # désignations de filetage — la cote M4 déjà créée en coupe
-    # (RD1) concurrençait le picking du segment cosmétique.
-    _specs_pose = ([_s for _s in schema["dimensions"]
-                    if _s.get("kind") in ("thread_depth", "thread_length")]
-                   + [_s for _s in schema["dimensions"]
-                      if _s.get("kind") not in ("thread_depth", "thread_length")])
-    for spec in _specs_pose:
-        kind = str(spec.get("kind") or "")
-        face = face_of(spec)
-        try:
-            if kind in ("thread_length", "thread_depth"):
-                vp = vue_par_filetage.get(round(float(spec.get("nominal_mm") or -1), 3))
-                ok, vue_ok = pose_thread_length(
-                    doc_plan, spec, face, vues, geoms, journal, vue_pref=vp,
-                    interne=(kind == "thread_depth"))
-            else:
-                ok, vue_ok = pose_spec(doc_plan, spec, face, vues, geoms, journal)
-        except PoseAbort:
-            journal.append("[dimxpert maison] arrêt global : une fausse cote n'a pas pu être "
-                           "supprimée et reste sur le plan — plan NON enregistré par ce run "
-                           "(hors sauvegardes périodiques déjà effectuées entre-temps) ; "
-                           "supprimez la cote restante à la main avant de relancer.")
-            return 1
-        except PoseStop:
-            ok, vue_ok = (False, None)
-        if ok and vue_ok is not None:
-            posees += 1
-            if kind == "thread":
-                vue_par_filetage[round(float(spec.get("nominal_mm") or -1), 3)] = vue_ok
-            if time.monotonic() - dernier_save >= 6.0:
-                _enregistrer(doc_plan, chemin_plan, journal)
-                dernier_save = time.monotonic()
+    if not _import247_ok:  # §247 : créations RD seulement si l'import est vide
+        # §233 (terrain §232 : profondeur jamais prise en coupe) : les
+        # cotes segment (profondeur/longueur) se posent AVANT les
+        # désignations de filetage — la cote M4 déjà créée en coupe
+        # (RD1) concurrençait le picking du segment cosmétique.
+        _specs_pose = ([_s for _s in schema["dimensions"]
+                        if _s.get("kind") in ("thread_depth", "thread_length")]
+                       + [_s for _s in schema["dimensions"]
+                          if _s.get("kind") not in ("thread_depth", "thread_length")])
+        for spec in _specs_pose:
+            kind = str(spec.get("kind") or "")
+            face = face_of(spec)
+            try:
+                if kind in ("thread_length", "thread_depth"):
+                    vp = vue_par_filetage.get(round(float(spec.get("nominal_mm") or -1), 3))
+                    ok, vue_ok = pose_thread_length(
+                        doc_plan, spec, face, vues, geoms, journal, vue_pref=vp,
+                        interne=(kind == "thread_depth"))
+                else:
+                    ok, vue_ok = pose_spec(doc_plan, spec, face, vues, geoms, journal)
+            except PoseAbort:
+                journal.append("[dimxpert maison] arrêt global : une fausse cote n'a pas pu être "
+                               "supprimée et reste sur le plan — plan NON enregistré par ce run "
+                               "(hors sauvegardes périodiques déjà effectuées entre-temps) ; "
+                               "supprimez la cote restante à la main avant de relancer.")
+                return 1
+            except PoseStop:
+                ok, vue_ok = (False, None)
+            if ok and vue_ok is not None:
+                posees += 1
+                if kind == "thread":
+                    vue_par_filetage[round(float(spec.get("nominal_mm") or -1), 3)] = vue_ok
+                if time.monotonic() - dernier_save >= 6.0:
+                    _enregistrer(doc_plan, chemin_plan, journal)
+                    dernier_save = time.monotonic()
     if POSE_TOUT:  # §226 EXP : cotes imaginées au-delà du schéma, toutes vues
         _specs_exp_list = _specs_exp(data)
         journal.append(f"[dimxpert maison] EXP §226 : {len(_specs_exp_list)} cote(s) imaginée(s) "
@@ -5351,7 +5397,7 @@ def _main_run(argv=None):
                 _posees_exp += 1
         journal.append(f"[dimxpert maison] EXP §226 : {_posees_exp}/{len(_specs_exp_list)} "
                        f"cote(s) imaginée(s) posée(s)")
-    journal.append(f"[dimxpert maison] terminé : {posees}/{len(schema['dimensions'])} cote(s) posée(s)")
+    journal.append(f"[dimxpert maison] terminé : {posees}/{_total247} cote(s) posée(s)")
     if POSE_TOUT:  # §226 EXP : appels d'import automatique
         exploration_auto(doc_plan, doc_modele, vues, journal)
     if _EXP_GARDEES:  # §222 : les gardées EXP sont explicites au journal
