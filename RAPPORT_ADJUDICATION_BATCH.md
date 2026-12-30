@@ -7699,3 +7699,17 @@ après la voie native (sélection fraîche — leur interfaçage §227 coïncide
 avec le 1er échec natif), DimXpertManager retenté (config × enveloppes),
 _axis_of robuste aux faces planaires (IndexError _dot((),()) reproduit et
 corrigé). Test AR23, suite 5/5, harnais 6/6.
+
+## §229 — Deux journaux bouclés : les survivantes désignent les voies qui comptent
+
+Post-analyse §228 après tri utilisateur : 20 cotes restantes. Les dims
+modèle insérées par `InsertModelAnnotations3` (types=32768) sont gardées
+(7, dont les Ø type6 des esquisses et le cosmétique) — voie confirmée par
+l'humain, pas seulement par la création. `AddChamferDim` a créé ce run
+(sélection dyade fraîche, §228) et sa cote type10 survit aux côtés de la
+native §220 ; `AddAngularRunningDim` reste refusé. Le segment cosmétique
+reste intermittent (profondeur 2/4, longueur 4/4, fraction 0,75 vue).
+Les EXP-dist fonctionnent (6/10). Toutes les valeurs parasites ont été
+supprimées par l'utilisateur ; la désignation M6 x1.0 ne figure plus au
+journal 2 (Ø6 gardés). `DimXpertManager` inaccessible via Extension
+(terrain) : sonde application §229. Test AR24, suite 5/5, harnais 6/6.

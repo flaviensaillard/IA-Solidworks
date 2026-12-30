@@ -587,6 +587,33 @@ Test **AR23**. Suite 5/5, harnais 6/6.
 Suite du protocole : tri manuel + post-analyse sur le plan du run §227
 pour confirmer les survivantes. Reste manuel : protection de branche `main`.
 
+## §229 — Verdict complet deux journaux (§228) : survivantes du tri utilisateur
+
+Run §228 + post-analyse de l'utilisateur (« supprimé tout ce qui était
+inutile ou redondant, sans m'attarder à la sur-cotation ») : **20 cotes
+survivantes** (18 principale, 2 coupe), noms/types désormais lisibles.
+
+- **Dims modèle insérées gardées (7)** : `D6` Ø15 type6, `D3` 2, `D4` 10,
+  `D7` 5, `D8` 20, `D1` 4 (@Représentation de filetage1), `D2` Ø4 type6
+  (@Filetage de perçage1, coupe) — `InsertModelAnnotations3` types=32768 :
+  voie **confirmée par le tri**, pas seulement par la création.
+- **Chanfrein** : les DEUX cotes type10 gardées — natif §220 (`RD6`) ET
+  **`AddChamferDim` créé** ce run (`RD30`, sélection dyade fraîche §228) ;
+  `AddAngularRunningDim` toujours refusé.
+- **Segment** : profondeur M4 non posée ce run (2/4 runs), longueur M6
+  posée fraction 0,75 (4/4) — intermittent confirmé, profondeur plus faible.
+- **EXP-dist** : 6/10 posées (8/10/12/15/20/5), `RD40/RD41/RD43` gardées ;
+  18/23/30/35 sans entité mesurée.
+- **Supprimées** : toutes les valeurs parasites (11,5×10, 0, 24,8, 1082…),
+  le foret EXP « M3,3… », et la désignation M6 « x1.0 » ne se retrouve pas
+  telle quelle au journal 2 (Ø6 nus gardés à la place).
+- `DimXpertManager` : toujours None via Extension (6 essais, configs
+  dédupliquées) — §229 sonde la voie application
+  (`GetApplication`/`GetAddInObject`), journalisée si présente.
+
+Test **AR24**. Suite 5/5, harnais 6/6. Reste manuel : protection de
+branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

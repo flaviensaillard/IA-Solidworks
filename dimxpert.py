@@ -4495,11 +4495,17 @@ def exploration_auto(doc_plan, doc_modele, vues, journal):
     #    GetAutoDimSchemeOption -> AutoDimensionScheme(option))
     try:
         _ext_m = _val(doc_modele, "Extension")
-        _cfg = _texte(_val(_call(doc_modele, "GetActiveConfiguration"), "Name")) or "Default"
+        _cfg_obj = _call(doc_modele, "GetActiveConfiguration")
+        _cfg = _texte(_val(_cfg_obj, "Name")) or "Default"
+        _noms_cfg = []  # §229 : candidats (Name, GetName, Default) dédupliqués
+        for _cand in (_cfg, _texte(_call(_cfg_obj, "GetName")), "Default"):
+            if _cand and _cand not in _noms_cfg:
+                _noms_cfg.append(_cand)
+        journal.append(f"[dimxpert maison] EXP §229 configurations candidates : {_noms_cfg!r}")
         _mgr = None
         for _env_lbl, _env_dx in (("ext", _ext_m), ("ext_typée", _ext_typee(_ext_m)),
                                   ("ext_dyn", _dynamique(_ext_m))):
-            for _nom_dx in (_cfg, "Default"):
+            for _nom_dx in _noms_cfg:
                 if _mgr is not None:
                     break
                 _mgr = _call(_env_dx, "DimXpertManager", _nom_dx, True)
@@ -4507,6 +4513,15 @@ def exploration_auto(doc_plan, doc_modele, vues, journal):
                                f"via {_env_lbl} : {'ok' if _mgr is not None else 'None'}")
             if _mgr is not None:
                 break
+        if _mgr is None:  # §229 : voie application (GetAddInObject)
+            _app_dx = _call(doc_modele, "GetApplication")
+            for _nom_app in ("DimXpert", "SldWorks.DimXpert"):
+                _obj_app = _call(_app_dx, "GetAddInObject", _nom_app)
+                journal.append(f"[dimxpert maison] EXP §229 GetAddInObject({_nom_app!r}) : "
+                               f"{'ok' if _obj_app is not None else 'None'}")
+                if _obj_app is not None:
+                    _mgr = _obj_app
+                    break
         _dxp = _val(_mgr, "DimXpertPart") if _mgr is not None else None
         _opt = _val(_dxp, "GetAutoDimSchemeOption") if _dxp is not None else None
         _ok_dx = _call(_dxp, "AutoDimensionScheme", _opt) if _dxp is not None else None

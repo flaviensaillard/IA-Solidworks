@@ -3437,6 +3437,36 @@ assert "DimXpertManager('Default') via ext : ok" in _j228txt, _j228txt
 assert "mgr=ok part=ok opt=ok" in _j228txt, _j228txt
 print("AR23 OK §228 terrain : axe planaire, extras chanfrein post-natif, DimXpertManager retenté")
 
+# §229 : DimXpertManager inaccessible via Extension (terrain §228 :
+# 6 essais None) — sonde par GetApplication/GetAddInObject, et
+# candidats de configuration via Name/GetName dédupliqués.
+class _ExtMod229:
+    def DimXpertManager(self, cfg, create):
+        return None
+
+
+class _App229:
+    def GetAddInObject(self, nom):
+        return types.SimpleNamespace(DimXpertPart=_DXP227()) if nom == "DimXpert" else None
+
+
+class _Modele229:
+    Extension = _ExtMod229()
+
+    def GetActiveConfiguration(self):
+        return types.SimpleNamespace(Name="Defaut")
+
+    def GetApplication(self):
+        return _App229()
+
+
+_j229 = []
+dx.exploration_auto(_Dessin226(), _Modele229(), [{"nom": "V", "coupe": False}], _j229)
+_j229txt = "\n".join(str(x) for x in _j229)
+assert "GetAddInObject('DimXpert') : ok" in _j229txt, _j229txt
+assert "mgr=ok part=ok opt=ok" in _j229txt, _j229txt
+print("AR24 OK §229 DimXpertManager : sonde application GetAddInObject, candidats config")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
