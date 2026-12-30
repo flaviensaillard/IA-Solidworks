@@ -7092,3 +7092,28 @@ exact (ICosmeticThreadFeatureData.Diameter, terrain 4,891)
 est propagé params -> dict filetage -> schéma (thread_length
 avait None ; thread_depth le nominal) — cos_r devient exact.
 Tests AR1-AR2. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §205 terrain — 15/15 POSÉES/ENREGISTRÉES : critère atteint
+
+Journal : « terminé : 15/15 cote(s) posée(s) », plan
+enregistré et fermé, capture utilisateur conforme (3 en
+principale sur le Ø6, 8 en coupe pour la profondeur). Deux
+victoires distinctes :
+- Longueur M6 (3) : voie segment, mode annotation, rayon
+  2,446 EXACT propagé (3,00 relue) — là où l'approximation
+  2,46 (0,41 x nominal) lisait 4,4 aux runs précédents. Le
+  Ø cosmétique exact était la clé du picking.
+- Profondeur M4 (8) : voie duo exacte aux stations du modèle
+  (8,00 relue) après 7 refus du segment (foret 11,5).
+La voie CThread §205 n'a rien énuméré sur aucune vue : pas
+une ligne CThread au journal — GetCThreads/GetFirstCThread
+vides sur l'enveloppe d'objet vue courante.
+
+### §206 — énumération CThread durcie (auto-diagnostic)
+
+Activation de la vue avant énumération (les annotations de
+vue se chargent à l'activation), candidat supplémentaire
+cast IView typé, et journal explicite « aucune annotation
+énumérée » quand tout reste vide. No-op sûr si vide : les
+voies segment/duo restent derrière. Test AR3. Suite 5/5
+verte, non-régression 6/6 identiques.

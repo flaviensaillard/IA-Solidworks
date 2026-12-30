@@ -3418,9 +3418,16 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         vobj = vue.get("obj")
         if mat is None or vobj is None:
             continue
+        # §206 terrain §205 : énumération vide sur les 2 vues
+        # malgré les traits affichés — vue activée d'abord
+        # (les annotations de vue se chargent à l'activation),
+        # plus candidat cast IView typé.
+        _activate_view(model, vue.get("nom"))
         cts = _seq(_call(vobj, "GetCThreads"))
         if not cts:
             cts = _seq(_call(_dynamique(vobj), "GetCThreads"))
+        if not cts:
+            cts = _seq(_call(_cast_typed(vobj, "IView"), "GetCThreads"))
         if not cts:
             _ct0 = _call(vobj, "GetFirstCThread")
             _nct = 0
@@ -3429,6 +3436,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 _ct0 = _call(_ct0, "GetNext")
                 _nct += 1
         if not cts:
+            journal.append(f"[dimxpert maison] {_nom} CThread « {vue.get('nom')} » : "
+                           f"aucune annotation énumérée (GetCThreads/GetFirstCThread vides)")
             continue
 
         def _rayons_attach(anno):

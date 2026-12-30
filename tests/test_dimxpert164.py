@@ -2555,4 +2555,39 @@ assert any("annotation CThread CThreadB" in j for j in _jAR2), _jAR2
 assert [d.GetNameForSelection() for d in _vueAR2["obj"].dims] == ["RD42a"], _jAR2
 print("AR2 OK §205 CThread refusé (5,0) supprimé prouvé, suivant accepté (3,0)")
 
+# §206 Terrain §205 : 15/15 atteint (segment annotation au rayon
+# exact + duo exacte) mais énumération CThread vide sur les 2
+# vues — activation de la vue avant énumération.
+class _VueObjAR206:
+    def __init__(self, cts):
+        self._cts = cts
+        self.dims = []
+        self.active = False
+
+    def GetCThreads(self):
+        return tuple(self._cts) if self.active else ()
+
+    def GetDisplayDimensions(self):
+        return tuple(self.dims)
+
+
+class _ModelAR206(_ModelAR205):
+    def ActivateView(self, nom):
+        self._vobj.active = True
+        return True
+
+
+_vueAR206 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR206([_CtAR205("CThread1", [3.0])])}
+_geomsAR206 = {id(_vueAR206): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR206 = []
+_okAR206, _vueAR206r = dx.pose_thread_length(
+    _ModelAR206(_vueAR206["obj"], [(0.003, "RD43@Vue de mise en plan1")]),
+    _spec193, _face193, [_vueAR206], _geomsAR206, _jAR206)
+assert _okAR206 is True and _vueAR206r is _vueAR206, _jAR206
+assert any("annotation CThread CThread1" in j for j in _jAR206), _jAR206
+print("AR3 OK §206 CThread : énumération après activation de la vue, 3,0 relue")
+
 print("OK dimxpert164")

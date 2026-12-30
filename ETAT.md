@@ -209,6 +209,15 @@ test_pose82 OK
   (params Diameter_mm) propagé au dict filetage puis au schéma
   (thread_length/thread_depth), cos_r exact au lieu de
   0,41 x nominal. Tests AR1-AR2.
+- §205 terrain : 15/15 POSÉES/ENREGISTRÉES sur copie vierge —
+  CRITÈRE ATTEINT. Longueur M6 par segment annotation au
+  rayon EXACT 2,446 propagé (3,00 relue ; 2,46 lisait 4,4).
+  Profondeur M4 par duo exacte (8,00 relue). La voie CThread
+  a énuméré vide sur les 2 vues (aucune ligne) malgré les
+  traits affichés.
+- §206 : énumération CThread après activation de la vue +
+  candidat cast IView ; journal explicite si énumération
+  vide. Test AR3.
 
 ## Historique des références
 
