@@ -7410,3 +7410,45 @@ jamais été essayée avec un vrai seldata. Le diag journalise
 `sdDyn=…` et sonde `Select3` avec le seldata réel (`S3sd=`).
 Test AR13 (premier appel typé en échec simulé, dynamique
 concluant). Suite 5/5 verte, non-régression 6/6 identiques.
+
+
+### §218 — le plan doit suivre le modèle : pourchasser les textes figés
+
+Test utilisateur décisif : après modification du modèle
+(`pièce test 2` rouverte), les diamètres, longueurs, rayon
+et longueur de filetage suivent — ce sont de vraies cotes
+pilotées. Mais M6→M5 affiche toujours « M6 », M3x0,5→M3,5x0,6
+affiche toujours « M3x0,5 », et l'angle du chanfrein reste
+celui lu à la pose. Diagnostic code : les désignations sont
+posées par `set_literal_verified` (SetText §181) sur des
+cotes dont la valeur pilotée est remplacée par le texte
+figé ; l'angle du chanfrein repli est concaténé en suffixe
+littéral (`× {_fmt(ang)}°`, angle lu sur le modèle à la
+pose). Conclusion utilisateur, retenue comme exigence :
+**aucun texte figé** — le plan doit suivre la pièce.
+
+Correctifs §218 :
+- **Chanfrein** : la cote native est pilotée par le modèle
+  (valeurs système jambe/angle). Protocole officiel complet
+  réessayé : extension **typée**, `Error` en **byref**
+  (`_byref_int`, les entiers simples donnaient
+  DISP_E_TYPEMISMATCH), variantes génératrice seule puis
+  génératrice + arête d'entrée (procédure GUI officielle),
+  vérification par `GetSystemChamferValues` (nouveau helper
+  `_byref_double`) en plus de la valeur/texte. Si elle
+  passe, « 0,8 × 45° » suit le modèle comme les Ø.
+- **Textes figés restants signalés** : chaque littéral
+  réussi porte désormais « FIGÉ » au journal (désignation
+  filetage, suffixe d'angle du repli jambe) — plus aucune
+  cote figée silencieuse.
+- **Désignations filetage** : la seule forme liée au modèle
+  est le callout cosmétique (note générée depuis les
+  données de la fonction ; l'aide confirme la propagation
+  modèle→plan). `ICThread` n'expose aucun `InsertCallout` ;
+  le diag sonde désormais la présence d'une telle méthode
+  sur l'annotation (`callout[InsertCallout=…]`) sans
+  l'appeler. Selon le résultat terrain (§217 en cours),
+  §219 câblera le callout piloté ou la cote d'annotation.
+
+Test AR14 (valeurs système relues sans texte exploitable,
+cote acceptée). Suite 5/5 verte, non-régression 6/6.

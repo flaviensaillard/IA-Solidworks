@@ -184,6 +184,38 @@ def _flag(obj, *noms):
             pass
 
 
+def _byref_double():
+    """Sortie byref double (GetSystemChamferValues) : même patron
+    que _byref_int (§218)."""
+    try:
+        import pythoncom
+        from win32com.client import VARIANT
+
+        return VARIANT(pythoncom.VT_BYREF | pythoncom.VT_R8, 0.0)
+    except Exception:
+        import ctypes
+
+        return ctypes.byref(ctypes.c_double(0.0))
+
+
+def _byref_val(v, kind="double"):
+    """Lire la sortie d'un byref _byref_int/_byref_double :
+    VARIANT.value sous Windows, pointeur ctypes sinon."""
+    if v is None:
+        return None
+    val = _val(v, "value")
+    if val is not None:
+        return val
+    try:
+        import ctypes
+
+        if kind == "int":
+            return int(ctypes.cast(v, ctypes.POINTER(ctypes.c_int)).contents.value)
+        return float(ctypes.cast(v, ctypes.POINTER(ctypes.c_double)).contents.value)
+    except Exception:
+        return None
+
+
 def _byref_int():
     """Sortie byref COM sous liaison tardive : win32com.client.VARIANT
     (pythoncom.VARIANT direct -> « CArgObject » au terrain §156 ;
@@ -2450,6 +2482,7 @@ def apply_text(res, spec, cand):
             return (False, "désignation absente")
         ok, det = set_literal_verified(res, des)
         if ok:
+            det += " ; désignation FIGÉE non liée au modèle (§218)"
             t1 = _dim_text(res, 1)
             if "Ø" in t1 or "<MOD" in t1:
                 _set_dim_text(res, 1, "")
@@ -2460,7 +2493,7 @@ def apply_text(res, spec, cand):
         ang = spec.get("angle_deg")
         if isinstance(leg, (int, float)) and isinstance(ang, (int, float)):
             ok, det = set_literal_verified(res, f"{_fmt(leg)} × {_fmt(ang)}°")
-            return (ok, f"littéral jambe×angle ({det})" if ok else det)
+            return (ok, f"littéral jambe×angle intégralement FIGÉ ({det})" if ok else det)
         return (False, "jambe/angle absents pour le littéral")
     if cand.get("mode") == "diametre" or (tag in ("cercle", "profil", "paire", "silh1") and kind != "chamfer"):
         t1 = _dim_text(res, 1)
@@ -2479,7 +2512,8 @@ def apply_text(res, spec, cand):
             if "°" not in t2:
                 _set_dim_text(res, 2, t2 + f" × {_fmt(ang)}°")
         ok = ("°" in _dim_text(res, 2) or "×" in _dim_text(res, 2)) and "Ø" not in _dim_text(res, 1)
-        return (ok, "jambe sans Ø, angle lu" if ok else "angle/Ø parasite NON conforme")
+        return (ok, "jambe sans Ø, angle lu mais suffixe FIGÉ (§218)"
+                if ok else "angle/Ø parasite NON conforme")
     if cand.get("mode") == "rayon":
         t1 = _dim_text(res, 1)
         if "Ø" in t1:
@@ -2928,40 +2962,90 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                            f"(lignes={len(g['lignes'])}, diagonales45 rayons={diag45[:8]}, "
                            f"bande {rmin}..{rmax})")
             continue
-        # swDimensionType 10 = swChamferDimension (aide officielle) :
-        # la sélection attend l'arête du chanfrein SEULE ; y joindre
-        # l'arête adjacente créait une cote angulaire (π/4 relue
-        # terrain §182 : 785,4 après ×1000).
+        # swDimensionType 10 = swChamferDimension (aide officielle :
+        # arête du chanfrein d'abord, puis arête d'entrée). §218 :
+        # la cote native est PILOTÉE par le modèle (valeurs système
+        # jambe/angle, GetSystemChamferValues) — seule forme
+        # « jambe × angle » qui suive une modification du modèle.
+        # Variantes : génératrice seule (§182 : la paire donnait
+        # une angulaire π/4 relue — revérifié ici par les valeurs
+        # système), puis génératrice + arête d'entrée. Extension
+        # TYPÉE + Error byref : les entiers simples donnent
+        # DISP_E_TYPEMISMATCH (patron _byref_int, terrain §156).
         _activate_view(model, vue.get("nom"))
-        _clear_sel(model)
-        if not _select_ent(vue, gen["ent"], False, model):
-            refus.append(f"{vue.get('nom')}[natif]: sélection génératrice du chanfrein refusée")
-            journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
-            continue
+        _lead = None
         if gen.get("ends"):
-            pt_modele = tuple((gen["ends"][0][k] + gen["ends"][1][k]) / 2.0 for k in range(3))
-        else:
-            pt_modele = gen["point"]
-        pt = sheet_point_m(vue, pt_modele)
-        if pt is None:
-            continue
-        # AddSpecificDimension appartient à IModelDocExtension (aide
-        # officielle), pas à IModelDoc2 : Extension d'abord.
-        # Terrain §185 : à sélection simple, le retour vaut
-        # (code, None) sans cote créée — refus dégradé vers le
-        # repli jambe, jamais d'arrêt (le re-scan restait stable).
-        brut_ext = _call(_val(model, "Extension"), "AddSpecificDimension",
-                         pt[0], pt[1], 0.0, 10, 0)
-        res = _flex_dim(brut_ext)
-        brut_doc = None
-        if res is None:
-            brut_doc = _call(model, "AddSpecificDimension",
-                             pt[0], pt[1], 0.0, 10, 0)
-            res = _flex_dim(brut_doc)
-        if res is None:
-            refus.append(f"{vue.get('nom')}[natif]: AddSpecificDimension sans cote "
-                         f"(brut ext={_decrit(brut_ext)} doc={_decrit(brut_doc)} ; "
-                         f"création refusée, repli ensuite)")
+            _cands_lead = []
+            for _L in g["lignes"]:
+                if _L is gen or _L.get("dir") is None or not _L.get("ends"):
+                    continue
+                _dmin_lead = min(
+                    (sum((_e[k] - _g0[k]) ** 2 for k in range(3)) ** 0.5
+                     for _e in _L["ends"] for _g0 in gen["ends"]),
+                    default=1e9)
+                if _dmin_lead < 0.05:
+                    _axial_lead = abs(abs(_dot(_L["dir"], axe)) - 1.0) < 0.1
+                    _cands_lead.append((0 if _axial_lead else 1, _L))
+            if _cands_lead:
+                _cands_lead.sort(key=lambda _t: _t[0])
+                _lead = _cands_lead[0][1]
+        _seqs_nat = [(gen, None)] + ([(gen, _lead)] if _lead is not None else [])
+        res = None
+        _nat_lbl = "génératrice seule"
+        _err_nat = None
+        _sys_nat = (None, None)
+        _natives_ok = False
+        for _g_n, _l_n in _seqs_nat:
+            _nat_lbl = "génératrice+entrée" if _l_n is not None else "génératrice seule"
+            _clear_sel(model)
+            if not _select_ent(vue, _g_n["ent"], False, model):
+                refus.append(f"{vue.get('nom')}[natif {_nat_lbl}]: sélection génératrice du chanfrein refusée")
+                continue
+            if _l_n is not None and not _select_ent(vue, _l_n["ent"], True, model):
+                refus.append(f"{vue.get('nom')}[natif {_nat_lbl}]: sélection arête d'entrée refusée")
+                continue
+            if _g_n.get("ends"):
+                pt_modele = tuple((_g_n["ends"][0][k] + _g_n["ends"][1][k]) / 2.0 for k in range(3))
+            else:
+                pt_modele = _g_n["point"]
+            pt = sheet_point_m(vue, pt_modele)
+            if pt is None:
+                continue
+            _err_nat = _byref_int()
+            brut_ext = _call(_ext_typee(_val(model, "Extension")), "AddSpecificDimension",
+                             pt[0], pt[1], 0.0, 10, _err_nat)
+            res = _flex_dim(brut_ext)
+            brut_doc = None
+            if res is None:
+                brut_doc = _call(model, "AddSpecificDimension",
+                                 pt[0], pt[1], 0.0, 10, _err_nat)
+                res = _flex_dim(brut_doc)
+            if res is None:
+                refus.append(f"{vue.get('nom')}[natif {_nat_lbl}]: AddSpecificDimension sans cote "
+                             f"(brut ext={_decrit(brut_ext)} doc={_decrit(brut_doc)} err={_byref_val(_err_nat, 'int')!r} ; "
+                             f"création refusée, variante suivante)")
+                continue
+            _dim_nat = _call(res, "GetDimension2", 0)
+            if _dim_nat is None:
+                _dim_nat = _call(res, "GetDimension")
+            if _dim_nat is not None:
+                _lv_nat = _byref_double()
+                _av_nat = _byref_double()
+                _raw_sys = _call(_dim_nat, "GetSystemChamferValues", _lv_nat, _av_nat)
+                _l_sys = _byref_val(_lv_nat, "double")
+                _a_sys = _byref_val(_av_nat, "double")
+                if isinstance(_raw_sys, (list, tuple)) and _raw_sys:
+                    _fl_sys = [v for v in _raw_sys[1:] if isinstance(v, (int, float))]
+                    if len(_fl_sys) >= 2:
+                        _l_sys, _a_sys = _fl_sys[0], _fl_sys[1]
+                    elif len(_fl_sys) == 1 and _a_sys is None:
+                        _l_sys = _fl_sys[0]
+                if isinstance(_a_sys, (int, float)):
+                    _a_sys = math.degrees(float(_a_sys))
+                _sys_nat = (_l_sys, _a_sys)
+            _natives_ok = True
+            break
+        if not _natives_ok:
             journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
             continue
         val = _dim_value(res)
@@ -2969,13 +3053,20 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         ok_val = val is not None and abs(val - float(leg_ax)) <= TOL_LEC
         ok_txt = any(abs(n - float(leg_ax)) <= 0.05 for n in nums) and (
             not isinstance(ang, (int, float)) or any(abs(n - float(ang)) <= 0.1 for n in nums))
-        if ok_val and ok_txt:
+        _l_sys, _a_sys = _sys_nat
+        ok_sys = isinstance(_l_sys, (int, float)) \
+            and abs(float(_l_sys) * 1000.0 - float(leg_ax)) <= TOL_LEC \
+            and (not isinstance(ang, (int, float))
+                 or (isinstance(_a_sys, (int, float))
+                     and abs(float(_a_sys) - float(ang)) <= 0.1))
+        if ok_sys or (ok_val and ok_txt):
             journal.append(f"[dimxpert maison] chanfrein natif posé dans « {vue.get('nom')} » "
-                           f"({val:.2f} mm relue fraction, jambe+angle relus dans le texte)")
+                           f"[{_nat_lbl}, valeurs système pilotées={_sys_nat}, "
+                           f"{val} relue fraction, textes={nums}]")
             return (True, vue, refus)
         sup, det_sup = delete_dim(model, vue, res)
-        refus.append(f"{vue.get('nom')}[natif]: valeur relue {val}, textes {nums} "
-                     f"(jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:1500]}")
+        refus.append(f"{vue.get('nom')}[natif {_nat_lbl}]: valeur relue {val}, textes {nums}, "
+                     f"système={_sys_nat} (jambe {leg_ax}, angle {ang}) ; supprimée={sup} ; {det_sup[:1500]}")
         journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
         if not sup:
             journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
@@ -3632,6 +3723,20 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 if _sm210 is not None else (None, "skip")
             _selal210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
                 if _sm210 is not None else None
+            # §218 : le callout cosmétique piloté (note liée à la
+            # fonction modèle) est le seul texte de désignation
+            # qui suive une modification du modèle — sonder la
+            # PRÉSENCE d'une méthode d'insertion sans l'appeler.
+            _co210 = []
+            for _nom_m210 in ("InsertCallout", "InsertThreadCallout",
+                              "ShowCallout"):
+                try:
+                    _co210.append(
+                        f"{_nom_m210}="
+                        f"{'oui' if hasattr(_dynamique(_a0), _nom_m210) else 'non'}")
+                except Exception:
+                    _co210.append(f"{_nom_m210}=?")
+            _co210txt = " ".join(_co210)
             _ext210 = _ext_typee(_val(model, "Extension"))
             _sb210 = _essai(_ext210, "SelectByID2", _ci_diag[0], "ANNOTATION",
                             0.0, 0.0, 0.0, False, 0, _callout_null(), 0) \
@@ -3652,7 +3757,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 f"sdDyn={_decrit(_sdv210)}/{_sdd210[1]!r:.40} "
                 f"S3sd={_s3sd210[0]!r:.20}/{_s3sd210[1]!r:.40} "
                 f"ALplur={_alp210[0]!r:.20}/{_alp210[1]!r:.40} "
-                f"selAprèsAL={_decrit(_selal210)}/{_texte(_call(_selal210, 'GetName'))!r:.40}")
+                f"selAprèsAL={_decrit(_selal210)}/{_texte(_call(_selal210, 'GetName'))!r:.40} "
+                f"callout[{_co210txt}])")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):

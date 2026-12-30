@@ -3031,6 +3031,45 @@ assert any("annotation CThread CThread1" in j
            and "sélection AddSelectionListObject," in j for j in _jAR217), _jAR217
 print("AR13 OK §217 CThread : vrai seldata (dynamique) -> AddSelectionListObject sélectionne")
 
+# §218 Retour terrain utilisateur (modification du modèle) :
+# la cote chanfrein native est pilotée (valeurs système
+# jambe/angle) — vérification par GetSystemChamferValues,
+# sans valeur ni texte exploitables.
+class _DimSysAR218:
+    def GetSystemChamferValues(self, lv, av):
+        import ctypes as _ct218
+
+        _ct218.cast(lv, _ct218.POINTER(_ct218.c_double)).contents.value = 0.0008
+        _ct218.cast(av, _ct218.POINTER(_ct218.c_double)).contents.value = math.pi / 4
+        return True
+
+
+class _DimNatAR218(FakeDim):
+    def GetDimension2(self, i):
+        return _DimSysAR218()
+
+
+_m218 = FakeModel()
+_vue218 = _mkvue(_m218, "Vue de mise en plan2")
+_geoms218 = {id(_vue218): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                           "lignes": [
+                               _ligne(_eg, (0.0, 2.2, 0.0), (-0.7071, 0.7071, 0.0),
+                                      ends=((0.0, 2.2, 0.0), (-0.8, 3.0, 0.0)), silh=False),
+                               _ligne(_el, (-4.0, 3.0, 0.0), (-1.0, 0.0, 0.0),
+                                      ends=((-0.8, 3.0, 0.0), (-8.0, 3.0, 0.0)), silh=False)]}}
+_m218.specific_dim = _DimNatAR218(0.0008, textes={}, name="DNAT2")
+_m218.specific_dim.model = _m218
+_spec218 = {"kind": "chamfer", "value_mm": 4.4, "mouth_diameter_mm": 4.4, "leg_mm": 0.8,
+            "axial_mm": 0.8, "angle_deg": 45.0, "label": "0,8 × 45°", "axis": "X",
+            "entities": ["con_0001", "cyl_0001"], "interne": False}
+_j218 = JournalCap()
+_ok218, _vo218 = dx.pose_spec(_m218, _spec218, _face_cone, [_vue218], _geoms218, _j218)
+assert _ok218 and _vo218 is _vue218, _j218.lignes
+assert _m218.specific_calls and _m218.specific_calls[0][2] == 10, _m218.specific_calls
+assert any("natif posé" in l and "valeurs système pilotées=" in l and "0.0008" in l
+           for l in _j218.lignes), _j218.lignes
+print("AR14 OK §218 chanfrein natif piloté : valeurs système relues (0,0008 m / 45°), cote acceptée sans texte")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

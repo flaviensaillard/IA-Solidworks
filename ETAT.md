@@ -325,6 +325,19 @@ test_pose82 OK
   (_seldata_vue) pour les voies CThread objet/liste ;
   diag sdDyn + sonde Select3 avec seldata réel (S3sd).
   Test AR13.
+- §218 (retour utilisateur modification du modèle) : les
+  Ø/longueurs/R/longueur de filetage suivent (cotes
+  pilotées), mais les DÉSIGNATIONS filetage et l'angle du
+  chanfrein sont des littéraux FIGÉS à la pose (SetText) —
+  interdit par l'utilisateur : le plan doit suivre la
+  pièce. Correctif chanfrein : protocole natif officiel
+  complet (extension typée, Error byref, variantes
+  génératrice seule / +arête d'entrée, vérification par
+  GetSystemChamferValues pilotées) ; les littéraux restants
+  sont signalés FIGÉ au journal ; sonde de présence
+  InsertCallout au diag CThread (callout piloté = seule
+  désignation liée au modèle). Test AR14. Terrain §217
+  toujours en cours côté utilisateur (résultat en attente).
 
 ## Historique des références
 
