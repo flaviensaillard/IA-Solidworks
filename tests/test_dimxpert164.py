@@ -2355,4 +2355,59 @@ assert any("segment cosmétique exacte en son milieu" in j for j in _j202), _j20
 assert any("profondeur taraudage stations détail" in j for j in _j202), _j202
 print("AP1 OK §202 profondeur taraudage : coupe, segment Ø majeur, 8,0 relue")
 
+# ---------------------------------------------------------------------------
+# AQ) §203 Terrain §202 : milieu du segment = génératrice réelle
+#     (foret 11,5 ; Ø4,4) — les cosmétiques ne passent ni par EDGE
+#     ni par type vide. Essai ANNOTATION + silhouettes muettes.
+# ---------------------------------------------------------------------------
+class _Ext203:
+    def SelectByID2(self, name, kind, x, y, z, append, mark, callout, opt):
+        return kind == "ANNOTATION"
+
+
+class _Model203:
+    def __init__(self):
+        self.Extension = _Ext203()
+
+    def AddVerticalDimension2(self, x, y, z):
+        return _Dim193()
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return _Dim193()
+
+    def AddDimension2(self, x, y, z):
+        return _Dim193()
+
+
+_j203 = []
+_ok203, _vue203 = dx.pose_thread_length(
+    _Model203(), _spec193, _face193, [_vue193], _geoms199, _j203)
+assert _ok203 is True and _vue203 is _vue193, _j203
+assert any("cosmétique annotation en son milieu" in j for j in _j203), _j203
+print("AQ1 OK §203 segment annotation : type ANNOTATION au milieu, 3,0 relue")
+
+
+class _Model203b:
+    def __init__(self):
+        self.Extension = types.SimpleNamespace(SelectByID2=lambda *a: False)
+
+    def AddVerticalDimension2(self, x, y, z):
+        return None
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return _Dim193()
+
+    def AddDimension2(self, x, y, z):
+        return None
+
+
+_geoms203 = {id(_vue193): {"lignes": [], "cercles": [], "sommets": [],
+                           "_silh_muets": [_Ent193()]}}
+_j203b = []
+_ok203b, _vue203b = dx.pose_thread_length(
+    _Model203b(), _spec193, _face193, [_vue193], _geoms203, _j203b)
+assert _ok203b is True and _vue203b is _vue193, _j203b
+assert any("segment muet de la récolte" in j for j in _j203b), _j203b
+print("AQ2 OK §203 silhouettes muettes : entité seule dimensionnée, 3,0 relue")
+
 print("OK dimxpert164")

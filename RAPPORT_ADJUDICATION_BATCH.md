@@ -7002,3 +7002,33 @@ Correctif §202 :
 Test A mis à jour (fixture : 13 cotes, thread_depth 8 Ø4)
 + AP1. Suite 5/5 verte, non-régression 6/6 identiques
 (analyseur inchangé). Schéma terrain attendu : 15 cotes.
+
+### §203 — Run §202 : schéma 15 confirmé, mais le milieu du segment prend les réelles (11,5 / Ø4,4) — essai ANNOTATION + silhouettes muettes
+
+Journal : schéma 15, run complet 13/15 enregistré.
+Profondeur M4 : stations détail coupe incohérent sur les
+extrémités (coordonnées feuille 278..298 — les ends des
+lignes de coupe sont en repère feuille, pas modèle ; les
+cercles restent en modèle), segment exacte/repli au milieu
+= génératrice du foret, dimension 11,5 relue et supprimée
+(les lignes cosmétiques Ø4,0 ne sont donc pas prises par
+SelectByID2 en type vide/EDGE au point exact). Longueur
+M6 : segment exacte = cercle Ø4,4 (RD10, 4,4 relue/
+supprimée), repli = 24,8. Les cosmétiques ne sont pas des
+entités EDGE sélectionnables par coordonnées — hypothèse
+annotation, ou présence parmi les silhouettes muettes.
+
+Correctif §203 :
+- Segment : mode « annotation » en tête (picking exact au
+  milieu en type ANNOTATION explicite), avant exacte/repli.
+- Récolte : les entités silhouettes non décodées sont
+  conservées (_silh_muets, liste brute).
+- Voie « muettes » dans pose_thread_length : chaque
+  entité muette sélectionnée (_select_ent), dimension
+  sur l'entité seule (les deux orientations + AddDimension2),
+  valeur relue == cible exigée, suppression vérifiée
+  sinon ; bilan « muettes » journalisé. En principale,
+  6 muettes pour 12 silhouettes : les cosmétiques Ø4,891
+  y figurent probablement (aucun rayon décodé ne les
+  montre).
+Tests AQ1-AQ2. Suite 5/5 verte, non-régression 6/6 identiques.

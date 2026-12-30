@@ -176,6 +176,13 @@ test_pose82 OK
   pose_thread_length(interne=True) : coupe d'abord, mêmes voies
   (stations / segment en milieu / duo). Schéma terrain attendu :
   15 cotes.
+- §203 (run §202 : 13/15, schéma 15 confirmé) : les segments
+  cosmétiques ne sont pas pris en EDGE/type vide (milieu =
+  génératrice du foret 11,5 en coupe, cercle Ø4,4 en
+  principale — relus/supprimés). Essai type ANNOTATION au
+  milieu du segment + voie « silhouettes muettes » (entités
+  _silh_muets de la récolte, 6/12 en principale, essayées
+  une à une, valeur relue exigée).
 
 ## Historique des références
 

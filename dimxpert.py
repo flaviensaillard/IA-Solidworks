@@ -1947,6 +1947,7 @@ def harvest(vue, model=None, jalon=None):
     cercles, lignes, sommets = [], [], []
     refs = []
     silh_sans = 0
+    silh_muets = []
 
     def courbe_de(ent):
         c = _call(ent, "GetCurve")
@@ -2021,6 +2022,12 @@ def harvest(vue, model=None, jalon=None):
             lignes.append({"ent": ent, "point": pt, "dir": None, "ends": None, "silh": True})
         else:
             silh_sans += 1
+            # §203 : entité brute conservée — les lignes cosmétiques
+            # sont probablement parmi ces silhouettes non décodées
+            # (terrain §202 : 6/12 en principale, rayons absents) ;
+            # la voie « muettes » les dimensionnera à l'aveugle
+            # contrôlé (valeur relue exigée).
+            silh_muets.append(ent_brute)
     for ent_brute in par_type.get("sommets", []):
         ent = _cast_typed(ent_brute, "IVertex") or ent_brute
         refs.append(ent)
@@ -2028,7 +2035,8 @@ def harvest(vue, model=None, jalon=None):
         if pt is not None:
             sommets.append({"ent": ent, "point": pt})
     return {"cercles": cercles, "lignes": lignes, "sommets": sommets,
-            "_brut": brut, "_silh_sans": silh_sans, "_refs": refs, "_diag": diag}
+            "_brut": brut, "_silh_sans": silh_sans, "_refs": refs, "_diag": diag,
+            "_silh_muets": silh_muets}
 
 
 # ---------------------------------------------------------------------------
@@ -3040,15 +3048,18 @@ def _pick(ext, x_m, y_m, append):
     return False
 
 
-def _pick_exact(ext, x_m, y_m, append):
+def _pick_exact(ext, x_m, y_m, append, kind=""):
     """§199 : picking au point exact, type vide seulement — les
     lignes cosmétiques (annotation) ne sont pas des EDGE/VERTEX ;
     le _pick générique, qui essaie EDGE d'abord (avec offsets),
     peut accrocher la génératrice voisine à 1,2 mm feuille
     (terrain §198 longueur M6 : cote 24,8 créée sur les voisines,
-    relue puis supprimée)."""
+    relue puis supprimée).
+    §203 : kind paramétrable — terrain §202, au milieu du segment
+    le type vide prenait la génératrice réelle voisine (foret
+    11,5) : essai en type ANNOTATION explicite."""
     try:
-        return bool(ext.SelectByID2("", "", float(x_m), float(y_m), 0.0,
+        return bool(ext.SelectByID2("", kind, float(x_m), float(y_m), 0.0,
                                     bool(append), 0, _callout_null(), 0))
     except Exception:
         return False
@@ -3388,10 +3399,16 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     if spm is None or spa is None or spb is None:
                         continue
                     _ext_seg = _val(model, "Extension")
-                    for mode_seg in ("exacte", "repli"):
+                    for mode_seg in ("annotation", "exacte", "repli"):
                         _activate_view(model, vue.get("nom"))
                         _clear_sel(model)
-                        if mode_seg == "exacte":
+                        if mode_seg == "annotation":
+                            # §203 : type ANNOTATION explicite au point
+                            # exact du segment (terrain §202 : le type
+                            # vide prenait la génératrice réelle).
+                            okp = _pick_exact(_ext_seg, spm[0], spm[1], False,
+                                              kind="ANNOTATION")
+                        elif mode_seg == "exacte":
                             okp = _pick_exact(_ext_seg, spm[0], spm[1], False)
                         else:
                             okp = _pick(_ext_seg, spm[0], spm[1], False)
@@ -3424,6 +3441,70 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                         return (True, vue)
         journal.append(f"[dimxpert maison] {_nom} segment "
                        f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
+
+    # §203 : silhouettes muettes de la récolte (non décodées) — les
+    # lignes cosmétiques y figurent probablement (principale :
+    # 6/12 sans courbe, aucun rayon cosmétique parmi les décodées).
+    # Essai entité par entité : sélection _select_ent, dimension sur
+    # l'entité seule, valeur relue exigée, suppression vérifiée
+    # sinon (les autres muettes donnent leurs vraies longueurs).
+    for vue in ordre:
+        if vue.get("coupe") and not interne:
+            continue
+        g = geoms.get(id(vue)) if geoms else None
+        if not g:
+            continue
+        muets = g.get("_silh_muets") or []
+        mat = vue.get("mat")
+        if not muets or mat is None:
+            continue
+        _vr = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
+
+        def _pt_muet(s, _vr=_vr):
+            return tuple(_point_sur_axe(axe, orig, s)[k]
+                         + (cos_r * _vr[k] if _vr else 0.0) for k in range(3))
+
+        _s0m, _s1m = _paires_seg[0]
+        spa = sheet_point_m(vue, _pt_muet(_s0m))
+        spb = sheet_point_m(vue, _pt_muet(_s1m))
+        if spa is None or spb is None:
+            continue
+        fn_m = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
+            else "AddHorizontalDimension2"
+        fn_m2 = "AddHorizontalDimension2" if fn_m == "AddVerticalDimension2" \
+            else "AddVerticalDimension2"
+        nb_muet = 0
+        for entm in muets:
+            _activate_view(model, vue.get("nom"))
+            _clear_sel(model)
+            if not _select_ent(vue, entm, False, model):
+                continue
+            nb_muet += 1
+            res = _flex_dim(_call(model, fn_m, spb[0], spb[1], 0.0))
+            if res is None:
+                res = _flex_dim(_call(model, fn_m2, spb[0], spb[1], 0.0))
+            if res is None:
+                res = _flex_dim(_call(model, "AddDimension2", spb[0], spb[1], 0.0))
+            if res is None:
+                refus.append(f"{vue.get('nom')}[muette]: {fn_m} a rendu None")
+                continue
+            val = _dim_value(res)
+            if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                sup, det_sup = delete_dim(model, vue, res)
+                _clear_sel(model)
+                refus.append(f"{vue.get('nom')}[muette via {fn_m}]: valeur relue {val} != {valeur} ; "
+                             f"supprimée={sup} ; {det_sup[:1500]}")
+                if not sup:
+                    journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                   f"{refus[-1]} — arrêt global.")
+                    raise PoseAbort
+                continue
+            _clear_sel(model)
+            journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                           f"[segment muet de la récolte, {val:.2f} mm relue ; numéro nu]")
+            return (True, vue)
+        journal.append(f"[dimxpert maison] {_nom} muettes "
+                       f"« {vue.get('nom')} » : essais={nb_muet} refus={len(refus)}")
 
     ext = _val(model, "Extension")
     for vue in ordre:
