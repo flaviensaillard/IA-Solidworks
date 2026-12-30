@@ -1503,6 +1503,37 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §267 — Terrain §266 : C (hidden=True) APRÈS A = 0 (test non concluant) → protocole propre : C d'abord sur vierge + sonde D Types=8 par vue non admise — rejeu S8/S11 réaccordés + S12/S13 faits, terrain à refaire (2026-12-21)
+
+Retour terrain §266 (test 4) : §266A rend toujours 14/18 ;
+**§266C (hidden=True) = 0** dans les deux vues — mais C tournait
+après A, qui avait déjà posé ses 14 dans chaque vue : soit les
+esquisses 6/8/10 ne sont pas des « features cachées » au sens API,
+soit C ne peut rien ajouter une fois A passé. Nouveautés inchangées
+(24 bases, toujours ni Esquisse6/8/10 ni l'angle) ; §248 23/35,
+27/31.
+
+**Correctif §267** (protocole de diagnostic en un run) :
+- **C d'abord** : variante hidden=True (types=32768) en PREMIER,
+  sur dessin vierge, avant A — si les esquisses sont cachées,
+  C seul doit rendre les manquantes (nouveautés) ;
+- **A ensuite** inchangée (rendu prouvé 14/18) ;
+- **Sonde D Types=8 par vue** (hidden=True, sélectionnée) :
+  NON admise — nouveautés journalisées seulement ; au nettoyage,
+  un angle type3 rendu par D est auto-admis (§257), les linéaires
+  sonde sont supprimés (§251) en attendant le verdict terrain.
+Rejeu : S8/S11 réaccordés (5 snapshots), S12/S13 §267 (C, A et D
+émis ; sélection assertée), AR48 vert, suite 6 fichiers verte.
+
+**À refaire au terrain (test 4)** — trois lignes décisives :
+« §267C …plan5 : N » (N>14 ou nouveautés Esquisse6/8/10+angle =
+hypothèse cachées confirmée) ; « §267 nouveautés » ; « §267D
+sonde Types=8 …plan5 : N » + « §267D nouveautés sonde » (si D rend
+les manquantes : §268 admettra D de façon restreinte — angles +
+positions matchées, jamais en aveugle). Si C et D restent muets :
+repli vue neuve temporaire + `AttachAnnotation` vers plan5
+(mécanisme UI plan9). Reste le chantier chanfreins.
+
 ## §266 — Terrain §265 : l'ordre vierge débloque l'import par vue (A=14/18), test 2 confirmé 13/13 AU TERRAIN ; mais pas Esquisse6/8/10 ni l'angle → variante C hidden=True — rejeu S12/S13 faits, terrain à refaire (2026-12-21)
 
 Retours terrain §265 : **test 2 : « c'est bon » — 13/13** (journal :

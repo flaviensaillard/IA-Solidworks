@@ -8160,6 +8160,22 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §267 — C en premier (vierge) + sonde D Types=8 non admise
+
+Terrain §266 : A rend toujours 14/18 ; C (hidden=True) **après**
+A = 0 — test non concluant (A avait déjà posé ses cotes dans les
+vues). §267 nettoie le protocole en un seul run : C (hidden=True,
+types=32768) **d'abord** sur dessin vierge, puis A ; puis sonde D
+Types=8 par vue sélectionnée (hidden=True) **non admise** —
+nouveautés journalisées, angles type3 auto-admis au nettoyage
+(§257), linéaires sonde supprimés (§251) en attente du verdict.
+Snapshot après A+C pour l'admission ; nettoyage §248 inchangé.
+Rejeu : S8/S11 réaccordés (5 snapshots), S12/S13 §267, AR48 vert ;
+suite 6 fichiers verte. Terrain à refaire : compteurs C (vierge)
+et D + leurs nouveautés en plan5. Si D rend les manquantes :
+§268 = admission restreinte de D (angles + positions matchées).
+Sinon repli vue neuve + `AttachAnnotation`. Chanfreins ensuite.
+
 ## §266 — Variante C hidden=True (esquisses cachées ?) ; test 2 confirmé 13/13 au terrain
 
 Terrain §265 : **test 2 = 13/13 confirmé au terrain** (journal

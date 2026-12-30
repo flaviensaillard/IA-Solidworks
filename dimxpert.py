@@ -5464,7 +5464,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     étendus par SolidWorks), la création manuelle §256 est
     abandonnée ; un 2e import hidden rattrape les angles
     cotés/marques (type3 admis hors chanfrein), garde snapshot
-    anti-flood hors type3. §266 : imports des marquées par vue
+    anti-flood hors type3. §267 : imports des marquées par vue
     SÉLECTIONNÉE au combo officiel AVANT les imports toutes-vues
     (doc 2019 : DuplicateDims=True élimine les doublons, False
     les permet ; AllViews=False vise la vue sélectionnée ;
@@ -5500,23 +5500,26 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     # neuve (plan9 : positions Esquisse6/8/10 + angle rendus).
     # Même patron §264 (sélection DRAWINGVIEW append=False +
     # activation, sélection maintenue, dup=False = doublons
-    # permis). Terrain §265 : variante A (sk=False) rend 14/18
-    # en plan5/plan7 mais PAS Esquisse6/8/10 ni l'angle ;
-    # variante B (sk=True) = 0 après A. §266 : B est remplacée
-    # par C (hidden=True, sk=False) — les esquisses 6/8/10 sont
-    # vraisemblablement CACHÉES dans le modèle (« insert
-    # dimensions from features that are hidden »), l'import UI
-    # plan9 les force. Nouveautés admises comme marquées
-    # (snapshot après les deux variantes) ; les imports 1-2
-    # complètent ensuite, le nettoyage §248 élimine les copies
-    # hors vue d'attache.
+    # permis). Terrain §265 : A (sk=False) rend 14/18 en
+    # plan5/plan7 mais PAS Esquisse6/8/10 ni l'angle ; B
+    # (sk=True) = 0 après A. Terrain §266 : C (hidden=True)
+    # APRÈS A = 0 aussi (conclusif seulement si A n'a rien
+    # consommé). §267 : protocole propre — C (hidden=True)
+    # D'ABORD sur dessin vierge, puis A (tests l'hypothèse
+    # esquisses cachées sans pollution d'ordre) ; puis SONDE D
+    # Types=8 par vue (hidden=True) NON admise : ses nouveautés
+    # sont journalisées, le nettoyage §257 admet de toute façon
+    # les type3 (angles) rendus, les linéaires sonde restent
+    # écartés (§251) tant que le terrain n'a pas tranché.
+    # Nouveautés A+C admises comme marquées (snapshot) ; les
+    # imports 1-2 complètent ensuite, §248 élimine les copies.
     _avant265 = _bases258()
     _ext265_obj = _val(doc_plan, "Extension")
     _ext265 = (_cast_typed(_ext265_obj, "IModelDocExtension") or _ext265_obj
                or _dynamique(_ext265_obj)) if _ext265_obj is not None else None
     _call(doc_plan, "ClearSelection2", True)
     _nb_pv265 = 0
-    for _hid265, _sk265, _tag265 in ((False, False, "A"), (True, False, "C")):
+    for _types265, _hid265, _tag265 in ((32768, True, "C"), (32768, False, "A")):
         for _vue265 in vues or []:
             if _vue265.get("coupe"):
                 continue
@@ -5524,18 +5527,41 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                             "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0, None, 0) \
                 if _ext265 is not None else None
             _activ265 = _activate_view(doc_plan, _vue265.get("nom"))
-            _ann265 = _call(_dd, "InsertModelAnnotations3", 0, 32768, False,
-                            False, _hid265, _sk265)
+            _ann265 = _call(_dd, "InsertModelAnnotations3", 0, _types265, False,
+                            False, _hid265, False)
             _nb265 = len(_seq(_ann265))
             _nb_pv265 += _nb265
-            journal.append(f"[dimxpert maison] §266{_tag265} import marquées vue "
-                           f"« {_vue265.get('nom')} » (hidden={_hid265}, sketch={_sk265}, "
+            journal.append(f"[dimxpert maison] §267{_tag265} import marquées vue "
+                           f"« {_vue265.get('nom')} » (types={_types265}, hidden={_hid265}, "
                            f"sélectionnée={bool(_sel265)}, activée={_activ265}) : "
                            f"{_nb265} annotation(s)")
     _marquees258 = _bases258()
     _nouv265 = sorted(_marquees258 - _avant265)
-    journal.append(f"[dimxpert maison] §266 nouveautés des imports par vue "
+    journal.append(f"[dimxpert maison] §267 nouveautés des imports par vue "
                    f"(avant toutes-vues) : {_nouv265 if _nouv265 else 'aucune'}")
+    # §267D : sonde Types=8 (toutes les dimensions) par vue
+    # sélectionnée, hidden=True — NON admise (voir commentaire
+    # §267) : journalise si Types=8 rend les manquantes.
+    _avant267d = set(_marquees258)
+    for _vue267d in vues or []:
+        if _vue267d.get("coupe"):
+            continue
+        _sel267d = _call(_ext265, "SelectByID2", _vue267d.get("nom"),
+                         "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0, None, 0) \
+            if _ext265 is not None else None
+        _activ267d = _activate_view(doc_plan, _vue267d.get("nom"))
+        _ann267d = _call(_dd, "InsertModelAnnotations3", 0, 8, False,
+                         False, True, False)
+        _nb267d = len(_seq(_ann267d))
+        _nb_pv265 += _nb267d
+        journal.append(f"[dimxpert maison] §267D sonde Types=8 vue "
+                       f"« {_vue267d.get('nom')} » (hidden=True, "
+                       f"sélectionnée={bool(_sel267d)}, activée={_activ267d}) : "
+                       f"{_nb267d} annotation(s)")
+    _nouv267d = sorted(_bases258() - _avant267d)
+    journal.append(f"[dimxpert maison] §267D nouveautés sonde Types=8 "
+                   f"(non admises ; angles type3 auto-admis §257) : "
+                   f"{_nouv267d if _nouv267d else 'aucune'}")
 
     # §257 (doc officielle swInsertAnnotation_e + méthode) :
     # 32768 = cotes marquées pour le plan ; 1048576 = hole

@@ -4119,7 +4119,7 @@ _s8_a = [_c48("D1@Esquisse1", "p5", 10.0, 2)]
 _s8_b = [_c48("D1@Esquisse5", "p5", 10.0, 2)]
 _s8_c = [_c48("D1@Esquisse8", "p5", 20.0, 3),
          _c48("D9@Esquisse9", "p5", 7.0, 2)]
-_v8 = {"nom": "plan5", "obj": _Vue48bis([], [], _s8_a, _s8_b, _s8_c),
+_v8 = {"nom": "plan5", "obj": _Vue48bis([], [], [], _s8_a, _s8_b, _s8_c),
         "coupe": False}
 dx._import_modele_247(_Doc48(), [_v8], [],
     {"threads": [], "chamfers": [], "removals": [],
@@ -4167,7 +4167,7 @@ _sup48.clear()
 _s11_a = []
 _s11_c = [_c48("D1@Esquisse6", "p5", 40.0, 2)]
 _s11_d = [_c48("D9@Esquisse9", "p5", 7.0, 2)]
-_v11 = {"nom": "plan5", "obj": _Vue48bis(_s11_a, _s11_c, [], [], _s11_d),
+_v11 = {"nom": "plan5", "obj": _Vue48bis(_s11_a, _s11_c, [], [], [], _s11_d),
         "coupe": False}
 dx._import_modele_247(_Doc48(), [_v11], [],
     {"threads": [], "chamfers": [], "removals": [],
@@ -4195,8 +4195,10 @@ dx._import_modele_247(_doc12, [_v12], _j12,
     {id(_v12): {}}, {})
 assert (0, 32768, False, False, False, False) in _doc12.appels, _doc12.appels
 assert (0, 32768, False, False, True, False) in _doc12.appels, _doc12.appels
-assert any("§266A import marquées vue" in _l for _l in _j12), _j12
-print("AR58 OK §266 : imports par vue AVANT toutes-vues (variantes hidden=False/hidden=True), vue sélectionnée")
+assert (0, 8, False, False, True, False) in _doc12.appels, _doc12.appels
+assert any("§267C import marquées vue" in _l for _l in _j12), _j12
+assert any("§267D sonde" in _l for _l in _j12), _j12
+print("AR58 OK §267 : C hidden d'abord + A + sonde Types=8 par vue AVANT toutes-vues")
 # S13 — §264 (terrain §263 : sélectionnée=True mais dup=True
 # éliminait les doublons) : la vue est sélectionnée
 # (SelectByID2 DRAWINGVIEW, append=False — patron officiel)
@@ -4221,11 +4223,12 @@ dx._import_modele_247(_doc13, [_v13], _j13,
     {id(_v13): {}}, {})
 assert (0, 32768, False, False, False, False) in _doc13.appels, _doc13.appels
 assert (0, 32768, False, False, True, False) in _doc13.appels, _doc13.appels
+assert (0, 8, False, False, True, False) in _doc13.appels, _doc13.appels
 assert _doc13.Extension.sels and _doc13.Extension.sels[0][0] == "plan5" \
     and _doc13.Extension.sels[0][1] == "DRAWINGVIEW" \
     and _doc13.Extension.sels[0][5] is False, _doc13.Extension.sels
-assert any("§266A import marquées vue" in _l for _l in _j13), _j13
-print("AR59 OK §266 : sélection DRAWINGVIEW (append=False) avant imports par vue (dessin vierge)")
+assert any("§267C import marquées vue" in _l for _l in _j13), _j13
+print("AR59 OK §267 : sélection DRAWINGVIEW (append=False) avant imports par vue (dessin vierge)")
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 
