@@ -3570,6 +3570,26 @@ _src236 = open("dimxpert.py", encoding="utf-8").read()
 assert '"proj_params"' in _src236 and "_modele_depuis_feuille(vue" in _src236
 print("AR31 OK §236 récolte : sommets/extrémités feuille convertis en modèle (inverse proj), silhouettes inchangées")
 
+# §237 (terrain §236 : candidats aux stations enfin présents mais
+# lectures 10,0 pour 8 — projection choisie au centre seul,
+# échelle/rotation ambiguës) : re-choix de la projection après
+# récolte sur les lignes (point modèle vs segment feuille brut).
+_I237 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+assert dx._proj_point(_I237, (0.0, 0.0), 1.0, False, (10.0, 20.0, 30.0)) == (0.01, 0.02)
+_vue237 = {"proj_params": (_I237, (0.01, 0.0), 2.0, False),
+           "proj_candidats": [("faux-echelle", _I237, (0.01, 0.0), 2.0, False),
+                              ("juste", _I237, (0.0, 0.0), 1.0, False)]}
+_lignes237 = [{"point": (10.0, 0.0, 0.0), "ends": ((10.0, 0.0, 0.0), (20.0, 0.0, 0.0)),
+               "_ends_feuille": True}]
+_diag237 = []
+assert dx._choisir_proj_harvest(_vue237, _lignes237, _diag237) == "juste", _diag237
+assert _vue237["proj_params"][2] == 1.0, _vue237["proj_params"]
+assert any("proj re-choisie" in d for d in _diag237), _diag237
+assert dx._choisir_proj_harvest({}, _lignes237) is None  # sans candidats : inchangé
+_src237 = open("dimxpert.py", encoding="utf-8").read()
+assert '"proj_candidats"' in _src237 and "_choisir_proj_harvest(vue, lignes, diag)" in _src237
+print("AR32 OK §237 projection re-choisie sur lignes récoltées (écart médian), conversion différée")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

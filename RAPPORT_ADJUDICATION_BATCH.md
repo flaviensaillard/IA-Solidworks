@@ -7817,3 +7817,16 @@ de sommets feuille -> modèle à la récolte (inverse de la
 projection feuille), sans toucher aux silhouettes déjà en
 modèle. Stations et bouche de l'hybride voient enfin les vraies
 entités. Test AR31, suite 5/5, harnais 6/6.
+
+## §237 — Projection re-choisie sur la géométrie récoltée
+
+Le terrain §236 a validé la conversion feuille -> modèle (les
+stations trouvent enfin leurs entités) mais révélé une
+projection mal choisie : vérifiée au centre seul quand le contour
+est illisible, elle laisse l'échelle et la rotation ambiguës, et
+les cotes lues aux stations s'en trouvaient décalées (10,0 pour
+8). §237 conserve tous les candidats de projection et, après la
+récolte, retient celui dont la projection des points modèle des
+lignes épouse les extrémités feuille brutes récoltées (écart
+médian minimal) ; la conversion des points est différée après
+ce choix. Test AR32, suite 5/5, harnais 6/6.

@@ -1777,6 +1777,8 @@ def build_projection(vue, bbox_min, bbox_max):
             else:
                 err = (abs((min(xs) + max(xs)) / 2.0 - viewpos[0] * 1000.0)
                        + abs((min(ys) + max(ys)) / 2.0 - viewpos[1] * 1000.0))
+            vue.setdefault("proj_candidats", []).append(
+                (etiquette + ("/swap" if swap else ""), mat, t, scl, swap))  # §237
             if meilleure is None or err < meilleure[0]:
                 meilleure = (err, proj, mat, etiquette + ("/swap" if swap else ""), t, scl, swap)
     err, proj, mat, source_ok, _t_ok, _scl_ok, _swap_ok = meilleure
@@ -1798,6 +1800,71 @@ def build_projection(vue, bbox_min, bbox_max):
     vue["dir"] = vdir
     vue["coupe"] = "coupe" in str(vue.get("nom") or "").lower()
     return True, detail_ok
+
+
+def _proj_point(mat, t, scl, swap, p_mm):
+    """§237 : projection modèle (mm) -> feuille (m), formule de
+    fabrique ci-dessous — factorisée pour le re-choix (§237)."""
+    m = (p_mm[0] / 1000.0, p_mm[1] / 1000.0, p_mm[2] / 1000.0)
+    sx = scl * _dot(mat[0], m) + t[0]
+    sy = scl * _dot(mat[1], m) + t[1]
+    return (sy, sx) if swap else (sx, sy)
+
+
+def _choisir_proj_harvest(vue, lignes, diag=None):
+    """§237 : re-choix de la projection parmi les candidats de la
+    vérification — au centre seul, rotation/échelle sont ambiguës
+    (terrain §236 : stations décalées, lectures 10,0 pour 8).
+    Critère : proj(point modèle LineParams) doit tomber sur le
+    segment des extrémités FEUILLE brutes des lignes récoltées
+    (écart médian minimal). Met à jour proj/proj_params si mieux."""
+    cands = vue.get("proj_candidats") or []
+    if not cands:
+        return None
+
+    def _score(params):
+        _lbl, mat, t, scl, swap = params
+        errs = []
+        for L in lignes or []:
+            if not L.get("_ends_feuille") or not L.get("ends") or not L.get("point"):
+                continue
+            ps = _proj_point(mat, t, scl, swap, L["point"])
+            x1, y1 = L["ends"][0][0] / 1000.0, L["ends"][0][1] / 1000.0
+            x2, y2 = L["ends"][1][0] / 1000.0, L["ends"][1][1] / 1000.0
+            vx, vy = x2 - x1, y2 - y1
+            wx, wy = ps[0] - x1, ps[1] - y1
+            den = vx * vx + vy * vy
+            tt = 0.0 if den == 0 else max(0.0, min(1.0, (wx * vx + wy * vy) / den))
+            errs.append(((wx - tt * vx) ** 2 + (wy - tt * vy) ** 2) ** 0.5 * 1000.0)
+        if not errs:
+            return None
+        errs.sort()
+        return errs[len(errs) // 2]
+
+    scores = []
+    for _c in cands:
+        _sc = _score(_c)
+        if _sc is not None:
+            scores.append((_sc, _c))
+    if not scores:
+        return None
+    scores.sort(key=lambda sc: sc[0])
+    best_s, best = scores[0]
+    cur = vue.get("proj_params")
+    cur_s = None
+    for _sc2, _c2 in scores:
+        if cur is not None and (_c2[1], _c2[2], _c2[3], _c2[4]) == tuple(cur):
+            cur_s = _sc2
+            break
+    if cur_s is None or best_s < cur_s - 0.01:
+        _lbl, mat, t, scl, swap = best
+        vue["proj_params"] = (mat, t, scl, swap)
+        vue["proj"] = lambda p, _m=mat, _t=t, _s=scl, _w=swap: _proj_point(_m, _t, _s, _w, p)
+        if diag is not None:
+            diag.append(f"proj re-choisie (§237) : {_lbl} écart médian {best_s:.2f} mm "
+                        f"(avant {cur_s if cur_s is None else round(cur_s, 2)})")
+        return _lbl
+    return None
 
 
 def sheet_point_m(vue, p_mm):
@@ -2099,14 +2166,17 @@ def harvest(vue, model=None, jalon=None):
                 point = tuple(prm[k] * 1000.0 for k in range(3))
                 direc = _unit(tuple(prm[3 + k] for k in range(3)))
                 ends = None
-                p1 = _vertex_point(_call(ent, "GetStartVertex"), vue)
-                p2 = _vertex_point(_call(ent, "GetEndVertex"), vue)
+                p1 = _vertex_point(_call(ent, "GetStartVertex"))
+                p2 = _vertex_point(_call(ent, "GetEndVertex"))
+                _ef = p1 is not None and p2 is not None  # §237 : extrémités feuille brutes
                 if p1 is None and ent_silh is not None:
                     p1 = _mathpoint_mm(_call(ent_silh, "GetStartPoint"))
                     p2 = _mathpoint_mm(_call(ent_silh, "GetEndPoint"))
+                    _ef = False
                 if p1 is not None and p2 is not None:
                     ends = (p1, p2)
-                return {"ent": ent, "point": point, "dir": direc, "ends": ends, "silh": silh}
+                return {"ent": ent, "point": point, "dir": direc, "ends": ends, "silh": silh,
+                        "_ends_feuille": _ef}
         if ent_silh is not None:
             # ISilhouetteEdge (aide officielle) : GetStartPoint/GetEndPoint
             # donnent les extrémités ; la génératrice d'un cylindre est
@@ -2149,9 +2219,10 @@ def harvest(vue, model=None, jalon=None):
         if rec:
             lignes.append(rec)
             continue
-        pt = _vertex_point(ent, vue)
+        pt = _vertex_point(ent)
         if pt is not None:
-            lignes.append({"ent": ent, "point": pt, "dir": None, "ends": None, "silh": True})
+            lignes.append({"ent": ent, "point": pt, "dir": None, "ends": None, "silh": True,
+                           "_pt_feuille": True})  # §237 : point feuille brut
         else:
             silh_sans += 1
             # §203 : entité brute conservée — les lignes cosmétiques
@@ -2163,9 +2234,23 @@ def harvest(vue, model=None, jalon=None):
     for ent_brute in par_type.get("sommets", []):
         ent = _cast_typed(ent_brute, "IVertex") or ent_brute
         refs.append(ent)
-        pt = _vertex_point(ent, vue)
+        pt = _vertex_point(ent)
         if pt is not None:
             sommets.append({"ent": ent, "point": pt})
+    # §237 : projection re-choisie sur les lignes récoltées, puis
+    # conversion feuille -> modèle des seuls points bruts (§236).
+    _choisir_proj_harvest(vue, lignes, diag)
+    for L in lignes:
+        if L.get("_ends_feuille") and L.get("ends"):
+            L["ends"] = (_modele_depuis_feuille(vue, L["ends"][0]),
+                         _modele_depuis_feuille(vue, L["ends"][1]))
+        L.pop("_ends_feuille", None)
+        if L.get("_pt_feuille") and L.get("point") is not None:
+            L["point"] = _modele_depuis_feuille(vue, L["point"])
+        L.pop("_pt_feuille", None)
+    for S in sommets:
+        if S.get("point") is not None:
+            S["point"] = _modele_depuis_feuille(vue, S["point"])
     return {"cercles": cercles, "lignes": lignes, "sommets": sommets,
             "_brut": brut, "_silh_sans": silh_sans, "_refs": refs, "_diag": diag,
             "_silh_muets": silh_muets}
@@ -3791,7 +3876,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                        f"« {vue.get('nom')} » : candidats={nb_cand} "
                        f"(dernière paire s0:{_n0} s1:{_n1}) "
                        f"sélections={nb_sel} refus={len(refus)}")
-        if not nb_cand:
+        if not nb_cand or interne:
             # §199 : dire où sont réellement les stations récoltées
             # (terrain §198 : 0 candidat malgré 6 lignes — la station
             # intérieure au tronçon n'a ni cercle ni extrémité).
@@ -3800,9 +3885,11 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _l_st = sorted({round(_station(_e, axe), 2)
                             for L in g.get("lignes") or [] if L.get("ends")
                             for _e in L["ends"]})
+            _s_st = sorted({round(_station(S["point"], axe), 2)
+                            for S in g.get("sommets") or [] if S.get("point")})
             journal.append(f"[dimxpert maison] {_nom} stations détail "
                            f"« {vue.get('nom')} » : paires={[(round(a, 2), round(b, 2)) for a, b in paires]} "
-                           f"cercles@{_c_st[:14]} extrémités@{_l_st[:14]}")
+                           f"cercles@{_c_st[:14]} extrémités@{_l_st[:14]} sommets@{_s_st[:14]}")
 
     # §205 : annotation CThread de la vue allouée, sélectionnée PAR
     # NOM (aide officielle 2013/2021 : IView.GetCThreads(),

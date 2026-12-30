@@ -796,6 +796,29 @@ vraie ligne radiale de bouche (plus le cercle), extrémités@
 des stations en valeurs modèle lisibles. Test **AR31** ; suite
 5/5, harnais 6/6.
 
+## §237 — Terrain §236 : stations candidates enfin, mais projection fausse — re-choix sur lignes récoltées
+
+Run §236 (11/12) : la conversion feuille->modèle fonctionne —
+les stations trouvent **18 candidats / 18 sélections** (au lieu
+de 0 depuis §193). Mais les cotes créées lisent **10,0 au lieu
+de 8** : la projection retenue à la vérification n'est fausse
+qu'en échelle/rotation — le contrôle « par centre » (contour
+illisible) ne peut pas les distinguer, et la conversion inverse
+décale les stations récoltées (entités réelles à -10 lues -12).
+
+**§237** : tous les candidats de projection sont conservés, et
+après la récolte, `_choisir_proj_harvest` re-choisit la projection
+dont `proj(point modèle LineParams)` tombe sur le segment des
+extrémités feuille brutes des lignes récoltées (écart médian) —
+vérité terrain geometry, pas le centre seul. La conversion
+feuille->modèle (§236) est différée après ce re-choix. Le détail
+des stations (cercles/extrémités/sommets convertis) est journalisé
+systématiquement pour l'interne.
+
+Test **AR32** ; suite 5/5, harnais 6/6. Terrain attendu : ligne
+« proj re-choisie » au diag de récolte si la coupe change de
+projection, stations lisant 8, profondeur posée (12/12).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
