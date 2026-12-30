@@ -7870,3 +7870,17 @@ CThread), au picking du segment et à celui du fond hybride,
 filtre les directions radiales parallèles à l'axe, et fait
 lire au diagnostic le type de l'entité réellement sélectionnée
 (t2, index 2). Test AR34, suite 5/5, harnais 6/6.
+
+## §241 — La profondeur vient de l'import des marquées (texte de l'utilisateur)
+
+L'utilisateur renvoie à son journal EXP §239 : la cote de
+profondeur de 8 mm s'y voit en coupe, et la seule voie qui la
+produise est InsertModelAnnotations3 (types=32768, 25
+annotations ; valeur 8,0 présente en coupe après import),
+toutes les voies maison échouant par ailleurs. §241 prend la
+profondeur par un import ciblé des annotatons marquées en
+dernier recours : instantané avant/après par vue, conservation
+de la seule cote insérée de coupe à la valeur attendue et sans
+doublon inter-vues (§231), suppression de toutes les autres
+cotes insérées, arrêt net si l'une d'elles est insupprimable.
+Test AR35, suite 5/5, harnais 6/6.

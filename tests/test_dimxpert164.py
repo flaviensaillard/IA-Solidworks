@@ -3625,6 +3625,20 @@ assert "t2={_seltype2_h}" in _src240, "diag t2 hybride §240 absent"
 assert '"GetSelectedObjectType3", _idx_v, -1) == 39' in _src240, "vérif type 39 §240 absente"
 print("AR34 OK §240 : type CTHREAD (39) essayé CThread/segment/hybride, radial ⟂ axe, diag t2 index entité")
 
+# §241 (texte utilisateur sur le journal EXP §239 : la cote de
+# profondeur 8 se VOIT en coupe après InsertModelAnnotations3
+# types=32768 — 25 annotations, valeur 8,0 présente en coupe) :
+# import ciblé des marquées en dernier recours de la profondeur
+# (interne, hors EXP) — garde la cote insérée de coupe à la
+# valeur attendue hors doublon inter-vues (§231), supprime toutes
+# les autres insérées, arrêt net si insupprimable.
+_src241 = open("dimxpert.py", encoding="utf-8").read()
+assert '"InsertModelAnnotations3", 0, 32768' in _src241, "import marquées §241 absent"
+assert "cote insérée" in _src241 and "_garde241" in _src241, "garde §241 absente"
+assert "doublon inter-vues" in _src241 or "_bases241" in _src241, "filtre doublon §231/§241 absent"
+assert "import §241 pollué" in _src241, "arrêt pollution §241 absent"
+print("AR35 OK §241 : profondeur par import ciblé des marquées (coupe, hors doublon §231, reste supprimé)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

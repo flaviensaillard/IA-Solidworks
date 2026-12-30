@@ -899,6 +899,36 @@ Test **AR34** ; suite 5/5, harnais 6/6. Terrain attendu : run
 normal — soit « posée : Profondeur taraudage » par CThread/
 segment/hybride (t2=39 au diag), soit seg-diag avec t2 réel.
 
+## §241 — Profondeur par import ciblé des marquées : la cote 8 que l'utilisateur voit en coupe vient d'InsertModelAnnotations3
+
+Retour utilisateur sur §240 (journal collé encore au format
+§239 — exe à reconstruire) : « je viens de te donner un texte
+qui te disais comment la prendre ». Relecture du journal EXP
+§239 fourni : la seule voie qui produise une cote **8,0 en
+coupe** est `InsertModelAnnotations3` types=32768 (25
+annotations rendues) — la valeur 8,0 figure dans les « valeurs
+présentes » de la coupe après import, alors que toutes les
+voies maison (stations/segment/hybride/CThread) échouent.
+C'est la cote que l'utilisateur voit sur le plan.
+
+**§241** : dernier recours de `pose_thread_length(interne)`
+(hors EXP) — import ciblé des marquées
+(`InsertModelAnnotations3(0, 32768, True, False, False, False)`,
+même combo que l'EXP), instantané avant/après des cotes par
+vue ; on garde la première cote insérée **en coupe**, à la
+valeur de profondeur, dont la base de nom n'existe pas en
+principale (filtre doublon inter-vues §231) ; **toutes** les
+autres cotes insérées sont supprimées (pas de retour des
+doublons §230/231). Cote insérée insupprimable ⇒ suppression
+de la candidate tentée + `PoseAbort` (arrêt net, plan non
+enregistré par ce run). EXP inchangé (l'exploration importe
+déjà tout).
+
+Test **AR35** ; suite 5/5, harnais 6/6. Terrain attendu (exe
+reconstruit, copie vierge, mode normal) : « posée :
+Profondeur taraudage M4x0.7 8 [… §241 cote insérée … gardée] »
+et **12/12**.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

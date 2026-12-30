@@ -4672,6 +4672,89 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
                                    f"[arête cosmétique duo {etiquette_pick} aux stations du modèle, rayon {cos_r:.3f} mm, {val:.2f} mm relue ; numéro nu]")
                     return (True, vue)
+    # §241 (texte utilisateur sur le journal EXP §239 : « je la vois
+    # moi la cote de 8 de profondeur » — dans l'EXP, la seule voie
+    # qui produise un 8 en coupe est InsertModelAnnotations3
+    # types=32768, 25 annotations rendues, valeur 8,0 présente en
+    # coupe après import) : import CIBLÉ des marquées pour la
+    # profondeur seule — on garde la cote insérée de la coupe à la
+    # valeur attendue (hors doublon inter-vues §231 : même base
+    # présente en principale = tronçon dupliqué, écarté) et on
+    # supprime TOUTES les autres annotations insérées, pour ne pas
+    # reproduire les doublons qui ont fait retirer l'insert du
+    # normal (§231). Échec de suppression = arrêt net (plan non
+    # enregistré par ce run), jamais de plan pollué accepté.
+    if interne and not POSE_TOUT:
+        _dd241 = _doc_dessin(model)
+        if _dd241 is not None:
+            def _dims241(_vue):
+                _vo = _cast_typed(_vue.get("obj"), "IView") or _vue.get("obj")
+                _out = []
+                for _res241 in _seq(_call(_vo, "GetDisplayDimensions")):
+                    _nm241 = _dim_name(_res241)
+                    if _nm241:
+                        _out.append((_nm241, _dim_value(_res241), _res241))
+                return _out
+
+            _avant241 = {}
+            for _vue241 in ordre:
+                try:
+                    _avant241[_vue241.get("nom")] = {_n for _n, _v, _r in _dims241(_vue241)}
+                except Exception:
+                    _avant241[_vue241.get("nom")] = set()
+            _vue_coupe241 = next((v for v in ordre if v.get("coupe")), None)
+            if _vue_coupe241 is not None:
+                _activate_view(model, _vue_coupe241.get("nom"))
+            _ann241 = _call(_dd241, "InsertModelAnnotations3", 0, 32768,
+                            True, False, False, False)
+            journal.append(f"[dimxpert maison] {_nom} §241 insert marquées : "
+                           f"{len(_seq(_ann241))} annotation(s) rendue(s)")
+            _nouv241 = []
+            for _vue241 in ordre:
+                for _nm241, _vl241, _res241 in _dims241(_vue241):
+                    if _nm241 not in _avant241.get(_vue241.get("nom"), set()):
+                        _nouv241.append((_vue241, _nm241, _vl241, _res241))
+            _bases241 = {}
+            for _vue241, _nm241, _vl241, _res241 in _nouv241:
+                _bases241.setdefault(_nm241.split("@")[0], set()).add(_vue241.get("nom"))
+            _cands241 = []
+            for _ent241 in _nouv241:
+                _vue241, _nm241, _vl241, _res241 = _ent241
+                if not _vue241.get("coupe"):
+                    continue
+                if _vl241 is None or abs(_vl241 - valeur) > TOL_LEC + 1e-9:
+                    continue
+                if len(_bases241.get(_nm241.split("@")[0], ())) > 1:
+                    continue  # §231 : même base en principale = doublon inter-vues
+                _cands241.append(_ent241)
+            _garde241 = _cands241[0] if _cands241 else None
+            _ech241 = 0
+            for _vue241, _nm241, _vl241, _res241 in _nouv241:
+                if _garde241 is not None and _res241 is _garde241[3]:
+                    continue
+                _sup241, _det241 = delete_dim(model, _vue241, _res241)
+                if not _sup241:
+                    _ech241 += 1
+                    journal.append(f"[dimxpert maison] {_nom} §241 : cote insérée "
+                                   f"{_nm241!r} (valeur {_vl241!r}) NON supprimable — {_det241[:400]}")
+            if _garde241 is not None and not _ech241:
+                _clear_sel(model)
+                journal.append(f"[dimxpert maison] posée : {label} dans "
+                               f"« {_garde241[0].get('nom')} » [§241 cote insérée "
+                               f"{_garde241[1]!r} gardée ({_garde241[2]:.2f} mm relue), "
+                               f"{len(_nouv241) - 1} autre(s) annotation(s) insérée(s) "
+                               f"supprimée(s) ; candidates coupe hors doublon="
+                               f"{len(_cands241)}]")
+                return (True, _garde241[0])
+            if _ech241:
+                if _garde241 is not None:
+                    delete_dim(model, _garde241[0], _garde241[3])
+                journal.append(f"[dimxpert maison] arrêt {label} : import §241 pollué "
+                               f"({_ech241} cote(s) insérée(s) insupprimable(s)) — arrêt global.")
+                raise PoseAbort
+            journal.append(f"[dimxpert maison] {_nom} §241 : aucune cote insérée "
+                           f"retenue (nouvelles={len(_nouv241)}, candidates coupe "
+                           f"valeur={len(_cands241)})")
     journal.append(f"[dimxpert maison] non posée : {label} — picking cosmétique sans valeur conforme"
                    + (f" ({'; '.join(refus[:4])})" if refus else ""))
     return (False, None)
