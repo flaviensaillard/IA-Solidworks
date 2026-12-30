@@ -1677,8 +1677,10 @@ assert len(_csc188) == 1 and _csc188[0]["ents"] == [_ec1, _ec2] \
 _ok, _vo = dx.pose_spec(_m, _spec188, _face188, [_vue], _geoms, _j)
 assert _ok and _vo is _vue, _j.lignes
 assert _vue["obj"].sel == [(_ec1, False), (_ec2, True)], _vue["obj"].sel
-assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7" or \
-    _vue["obj"].dims[-1].textes.get(1) == "M4x0.7", _vue["obj"].dims[-1].textes
+# §221 : valeur mesurée = nominal (4,0) -> désignation pilotée
+# <DIM> (préfixe « M » + suffixe « x0.7 »), plus de littéral complet.
+assert _vue["obj"].dims[-1].textes.get(1) == "M" and \
+    _vue["obj"].dims[-1].textes.get(2) == "x0.7", _vue["obj"].dims[-1].textes
 print("AC3 OK §188 taraudage : lignes cosmétiques Ø nominal retenues avant le foret")
 
 # ---------------------------------------------------------------------------
@@ -1730,8 +1732,10 @@ _ok189, _vo189 = dx.pose_thread_cosmetic_pick(
     dict(_FACE6, diameter_mm=3.3, face_id="cyl_drill"), [_vue], {}, _j)
 assert _ok189 and _vo189 is _vue, _j.lignes
 assert any("cosmétique picking" in l and "4.00 mm relue" in l for l in _j.lignes), _j.lignes
-assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
-print("AD2 OK §189 taraudage : picking cosmétique Ø nominal, littéral posé")
+# §221 : picking au nominal -> désignation pilotée <DIM>.
+assert _vue["obj"].dims[-1].textes.get(1) == "M" and \
+    _vue["obj"].dims[-1].textes.get(2) == "x0.7", _vue["obj"].dims[-1].textes
+print("AD2 OK §189/§221 taraudage : picking cosmétique Ø nominal, désignation <DIM> pilotée")
 
 # ---------------------------------------------------------------------------
 # AE) §190 Terrain §189 : cosmétiques trouvés mais paramètres None
@@ -3104,6 +3108,27 @@ assert _ok220 and _vo220 is _vue220, _j220.lignes
 assert _m220.n_asd == 3, _m220.n_asd
 assert any("natif posé" in l and "dép0" in l for l in _j220.lignes), _j220.lignes
 print("AR15 OK §220 chanfrein natif : 3e enveloppe (doc) crée, cote pilotée acceptée")
+
+# §221 (conseil utilisateur) : <DIM> reste dans le texte de
+# cotation — préfixe/suffixe autour de la valeur pilotée quand
+# la valeur mesurée égale le nominal (boss Ø6 -> M6x1.0 suivi).
+_m221 = FakeModel()
+_m221.val_m = 0.006
+_e221a, _e221b = object(), object()
+_vue221 = _mkvue(_m221, "Vue de mise en plan2")
+_geoms221 = {id(_vue221): {"cercles": [], "sommets": [], "_brut": {}, "_silh_sans": 0,
+                           "lignes": [_ligne(_e221a, (-4.0, 0.0, -3.0), (1.0, 0.0, 0.0)),
+                                      _ligne(_e221b, (-4.0, 0.0, 3.0), (1.0, 0.0, 0.0))]}}
+_spec221 = {"kind": "thread", "value_mm": 6.0, "nominal_mm": 6.0, "pitch_mm": 1.0,
+            "designation": "M6x1.0", "label": "M6x1.0", "interne": False, "axis": "X",
+            "entities": ["cyl_0001"]}
+_j221 = JournalCap()
+_ok221, _vo221 = dx.pose_spec(_m221, _spec221, _FACE6, [_vue221], _geoms221, _j221)
+assert _ok221, _j221.lignes
+assert _m221.current.dims[-1].textes.get(1) == "M", _m221.current.dims[-1].textes
+assert _m221.current.dims[-1].textes.get(2) == "x1.0", _m221.current.dims[-1].textes
+assert any("<DIM>" in l for l in _j221.lignes), _j221.lignes
+print("AR16 OK §221 désignation pilotée <DIM> : préfixe M + suffixe x1.0 autour de la valeur")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

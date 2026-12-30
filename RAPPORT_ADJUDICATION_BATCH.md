@@ -7551,3 +7551,35 @@ Le diagnostic enregistre deux échecs précis :
 
 Test AR15 (les trois formes d'enveloppe essayées, créé à
 la troisième). Suite 5/5 verte, non-régression 6/6.
+
+
+### §221 — `<DIM>` dans le texte : la désignation suit le nominal
+
+Conseil utilisateur (images de ses cotes manuelles à
+l'appui : M6 entre les génératrices du boss, M4 entre les
+génératrices cosmétiques) : « pour que ça fonctionne, il
+faut que ce soit `<DIM>` dans le texte de cotation ». Un
+texte intégralement remplacé par `SetText` (§181) perd le
+pilote de la valeur : la cote ne suit plus le modèle.
+Inversement, préfixe + `<DIM>` + suffixe conserve la
+valeur mesurée pilotée par les entités sélectionnées.
+
+`apply_text` (kind thread) applique désormais, quand la
+valeur relue égale le nominal (±TOL_LEC) : préfixe
+lettre (« M »), suffixe « x<pas> », valeur `<DIM>`
+intacte — « M6x1.0 » sur le boss Ø6 suit donc un passage
+du boss à Ø5 (« M5x… »). Limites assumées et journalisées :
+le suffixe de pas reste littéral (aucun second pilote
+n'existe dans un texte de cote), et le repli foret
+Ø3,3 (valeur ≠ nominal) garde le littéral complet
+signalé FIGÉ. Tests AC3/AD2 ajustés au nouveau texte
+(préfixe/suffixe), AR16 ajouté, test C (foret) inchangé.
+
+Pour la profondeur du taraudage, le conseil « arête de
+fond de filet » est pris comme échantillonnage du segment
+cosmétique vers son fond : fractions 0,5 / 0,25 / 0,75 le
+long du segment (18 tentatives max par vue, chacune
+supprimée prouvée si valeur étrangère), au lieu du milieu
+seul qui perdait la profondeur au terrain §218.
+
+Suite 5/5 verte, non-régression 6/6.

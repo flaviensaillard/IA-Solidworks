@@ -2503,6 +2503,25 @@ def apply_text(res, spec, cand):
         des = str(spec.get("designation") or "").strip()
         if not des:
             return (False, "désignation absente")
+        # §221 (conseil utilisateur, terrain §220) : <DIM> doit
+        # rester dans le texte pour que la valeur reste pilotée —
+        # préfixe « M » + <DIM> + suffixe « x<pas> » quand la
+        # valeur mesurée égale le nominal (boss Ø6 -> « M6x1.0 »
+        # suit un changement de Ø). Le pas reste littéral en
+        # suffixe ; repli foret (valeur Ø3,3) -> littéral FIGÉ.
+        _m_des = re.match(r"^([A-Z]+)([0-9]+(?:[.,][0-9]+)?)"
+                          r"(?:x([0-9]+(?:[.,][0-9]+)?))?$", des)
+        _nom_des = _nombre(spec.get("nominal_mm"))
+        _val_des = _dim_value(res)
+        if _m_des and _nom_des and _val_des is not None \
+                and abs(_val_des - _nom_des) <= TOL_LEC + 1e-9:
+            _set_dim_text(res, 1, _m_des.group(1))
+            _set_dim_text(res, 2,
+                          f"x{_m_des.group(3)}" if _m_des.group(3) else "")
+            if _dim_text(res, 1).strip() == _m_des.group(1):
+                return (True, "désignation pilotée <DIM> (nominal), "
+                              "pas littéral (§221)")
+            return (False, "préfixe <DIM> non relu")
         ok, det = set_literal_verified(res, des)
         if ok:
             det += " ; désignation FIGÉE non liée au modèle (§218)"
@@ -4060,52 +4079,60 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                         return tuple(_point_sur_axe(axe, orig, s)[k]
                                      + _signe * cos_r * _vr[k] for k in range(3))
 
-                    spm = sheet_point_m(vue, _pt_seg((s0 + s1) / 2.0))
                     spa = sheet_point_m(vue, _pt_seg(s0))
                     spb = sheet_point_m(vue, _pt_seg(s1))
-                    if spm is None or spa is None or spb is None:
+                    if spa is None or spb is None:
                         continue
                     _ext_seg = _val(model, "Extension")
-                    for mode_seg in ("annotation", "exacte", "repli"):
-                        _activate_view(model, vue.get("nom"))
-                        _clear_sel(model)
-                        if mode_seg == "annotation":
-                            # §203 : type ANNOTATION explicite au point
-                            # exact du segment (terrain §202 : le type
-                            # vide prenait la génératrice réelle).
-                            okp = _pick_exact(_ext_seg, spm[0], spm[1], False,
-                                              kind="ANNOTATION")
-                        elif mode_seg == "exacte":
-                            okp = _pick_exact(_ext_seg, spm[0], spm[1], False)
-                        else:
-                            okp = _pick(_ext_seg, spm[0], spm[1], False)
-                        if not okp:
+                    # §221 (conseil utilisateur : arête de fond de
+                    # filet) : échantillonner aussi vers le fond du
+                    # segment (fractions 0,25/0,75), le milieu seul
+                    # perdait la profondeur (terrain §218 : 7/11).
+                    for _frac_seg in (0.5, 0.25, 0.75):
+                        spm = sheet_point_m(
+                            vue, _pt_seg(s0 + _frac_seg * (s1 - s0)))
+                        if spm is None:
                             continue
-                        nb_seg += 1
-                        fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
-                            else "AddHorizontalDimension2"
-                        res = _flex_dim(_call(model, fn, spb[0], spb[1], 0.0))
-                        if res is None:
-                            res = _flex_dim(_call(model, "AddDimension2", spb[0], spb[1], 0.0))
-                        if res is None:
-                            refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
-                            continue
-                        val = _dim_value(res)
-                        if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
-                            sup, det_sup = delete_dim(model, vue, res)
+                        for mode_seg in ("annotation", "exacte", "repli"):
+                            _activate_view(model, vue.get("nom"))
                             _clear_sel(model)
-                            refus.append(f"{vue.get('nom')}[segment {mode_seg} via {fn}]: valeur relue {val} != {valeur} ; "
-                                         f"supprimée={sup} ; {det_sup[:1500]}")
-                            if not sup:
-                                journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
-                                               f"{refus[-1]} — arrêt global.")
-                                raise PoseAbort
-                            continue
-                        _clear_sel(model)
-                        journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
-                                       f"[segment cosmétique {mode_seg} en son milieu, rayon {cos_r:.3f} mm, "
-                                       f"{val:.2f} mm relue ; numéro nu]")
-                        return (True, vue)
+                            if mode_seg == "annotation":
+                                # §203 : type ANNOTATION explicite au point
+                                # exact du segment (terrain §202 : le type
+                                # vide prenait la génératrice réelle).
+                                okp = _pick_exact(_ext_seg, spm[0], spm[1], False,
+                                                  kind="ANNOTATION")
+                            elif mode_seg == "exacte":
+                                okp = _pick_exact(_ext_seg, spm[0], spm[1], False)
+                            else:
+                                okp = _pick(_ext_seg, spm[0], spm[1], False)
+                            if not okp:
+                                continue
+                            nb_seg += 1
+                            fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
+                                else "AddHorizontalDimension2"
+                            res = _flex_dim(_call(model, fn, spb[0], spb[1], 0.0))
+                            if res is None:
+                                res = _flex_dim(_call(model, "AddDimension2", spb[0], spb[1], 0.0))
+                            if res is None:
+                                refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
+                                continue
+                            val = _dim_value(res)
+                            if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                                sup, det_sup = delete_dim(model, vue, res)
+                                _clear_sel(model)
+                                refus.append(f"{vue.get('nom')}[segment {mode_seg} via {fn}]: valeur relue {val} != {valeur} ; "
+                                             f"supprimée={sup} ; {det_sup[:1500]}")
+                                if not sup:
+                                    journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                                   f"{refus[-1]} — arrêt global.")
+                                    raise PoseAbort
+                                continue
+                            _clear_sel(model)
+                            journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                                           f"[segment cosmétique {mode_seg} en son milieu (fraction {_frac_seg:g}), "
+                                           f"rayon {cos_r:.3f} mm, {val:.2f} mm relue ; numéro nu]")
+                            return (True, vue)
         journal.append(f"[dimxpert maison] {_nom} segment "
                        f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
 

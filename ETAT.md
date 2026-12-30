@@ -365,7 +365,16 @@ test_pose82 OK
   dynamique -> sdDM/S3dm ; GetSelectionSpecification(1,
   marque) -> spec2a/spec2b) ; _seldata_vue étendu au modèle
   dynamique ; natif chanfrein : variantes placement décalé
-  (0 / +10 mm) x enveloppes (typée/dynamique/doc). Test AR15. Terrain §217
+  (0 / +10 mm) x enveloppes (typée/dynamique/doc). Test AR15.
+- §221 (conseil utilisateur + images cotes manuelles) :
+  <DIM> doit rester dans le texte de cotation pour garder
+  la valeur pilotée. apply_text thread : quand la valeur
+  mesurée égale le nominal, préfixe « M » + <DIM> +
+  suffixe « x<pas> » (désignation pilotée, pas littéral) ;
+  repli foret Ø3,3 inchangé en littéral FIGÉ signalé.
+  Segment cosmétique : fractions 0,5/0,25/0,75 (fond de
+  filet) en plus du milieu. Tests AC3/AD2 mis à jour,
+  AR16 ajouté. Terrain §220 en cours côté utilisateur. Terrain §217
   toujours en cours côté utilisateur (résultat en attente).
 
 ## Historique des références
