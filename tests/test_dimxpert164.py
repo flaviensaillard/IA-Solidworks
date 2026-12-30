@@ -4100,20 +4100,22 @@ assert _r48 == {"D1@Perçage1": "plan5",
 # cachées au 2e (admises), général au 3e (seuls les type3 nouveaux
 # entrent). Conduit le vrai _import_modele_247.
 class _Vue48bis(_Vue48):
-    def __init__(self, cotes1, cotes2, cotes3):
+    def __init__(self, cotes1, cotes2, cotes3, cotes4):
         self._etapes48 = [list(cotes1), list(cotes1) + list(cotes2),
-                          list(cotes1) + list(cotes2) + list(cotes3)]
+                          list(cotes1) + list(cotes2) + list(cotes3),
+                          list(cotes1) + list(cotes2) + list(cotes3)
+                          + list(cotes4)]
         self._n48 = 0
     def GetDisplayDimensions(self):
         self._n48 += 1
-        return list(self._etapes48[min(self._n48 - 1, 2)])
+        return list(self._etapes48[min(self._n48 - 1, 3)])
 
 _sup48.clear()
 _s8_a = [_c48("D1@Esquisse1", "p5", 10.0, 2)]
 _s8_b = [_c48("D1@Esquisse5", "p5", 10.0, 2)]
 _s8_c = [_c48("D1@Esquisse8", "p5", 20.0, 3),
          _c48("D9@Esquisse9", "p5", 7.0, 2)]
-_v8 = {"nom": "plan5", "obj": _Vue48bis(_s8_a, _s8_b, _s8_c), "coupe": False}
+_v8 = {"nom": "plan5", "obj": _Vue48bis(_s8_a, _s8_b, [], _s8_c), "coupe": False}
 dx._import_modele_247(_Doc48(), [_v8], [],
     {"threads": [], "chamfers": [], "removals": [],
      "sketches": ["Esquisse1", "Esquisse5", "Esquisse8", "Esquisse9"], "holes": []},
@@ -4153,6 +4155,20 @@ _r48 = _rejeu48(
     {})
 assert _s10_p5[0] not in _sup48 and _s10_cp[0] not in _sup48, _sup48
 assert _s10_p5[1] in _sup48 and _s10_cp[1] not in _sup48, _sup48
+# S11 — §261 : positions rendues par l'import marquées dans la
+# vue active seule (D1@Esquisse6, vue plan9 de référence) admises ;
+# nouveautés de l'import général hors type3 toujours écartées.
+_sup48.clear()
+_s11_a = []
+_s11_c = [_c48("D1@Esquisse6", "p5", 40.0, 2)]
+_s11_d = [_c48("D9@Esquisse9", "p5", 7.0, 2)]
+_v11 = {"nom": "plan5", "obj": _Vue48bis(_s11_a, [], _s11_c, _s11_d),
+        "coupe": False}
+dx._import_modele_247(_Doc48(), [_v11], [],
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": ["Esquisse6", "Esquisse9"], "holes": []},
+    {id(_v11): {}}, {})
+assert _s11_c[0] not in _sup48 and _s11_d[0] in _sup48, _sup48
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 

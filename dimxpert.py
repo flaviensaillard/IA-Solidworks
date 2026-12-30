@@ -5464,7 +5464,10 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     étendus par SolidWorks), la création manuelle §256 est
     abandonnée ; un 2e import hidden rattrape les angles
     cotés/marques (type3 admis hors chanfrein), garde snapshot
-    anti-flood hors type3.
+    anti-flood hors type3. §261 : import des marquées par vue pleine
+    activée (seule) — les positions de perçages (Esquisse6/8/10) et
+    l'angle d'esquisse ne sont rendus que dans une vue ciblée
+    (preuve : import UI de l'utilisateur dans une vue neuve).
     §258 (terrain §257 test 4) : imports en 3 temps — les marquées
     rendues par le 2e import (hidden) sont admises (D1/D2@Esquisse5
     restaurées), seul l'import général ne laisse entrer que les
@@ -5511,6 +5514,29 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     _marquees258 |= _bases258()
     journal.append(f"[dimxpert maison] §258 2e import types=32768 hidden : "
                    f"{_nb_ann2} annotation(s) (marquées §258)")
+    # §261 (terrain §260 + postanalyse plan9 de l'utilisateur) :
+    # l'import « toutes vues » ne rend pas en plan5 les positions
+    # des perçages (Esquisse6/8/10, angle D1@Esquisse8) que l'import
+    # UI des marquées réussit dans une vue seule (plan9 : 40/40/35/10
+    # + 20°) — même écart entre l'EXP (48 annotations, 349,07 en
+    # plan5) et le normal. On importe donc aussi les marquées dans
+    # chaque vue pleine ACTIVÉE (AllViews=False, paramètres de
+    # l'exemple officiel / combo EXP), admises comme marquées ; le
+    # nettoyage §248 enlève ensuite les copies hors vue d'attache.
+    _avant_pv261 = set(_marquees258)
+    for _vue261 in vues or []:
+        if _vue261.get("coupe"):
+            continue
+        _activate_view(doc_plan, _vue261.get("nom"))
+        _annv261 = _call(_dd, "InsertModelAnnotations3", 0, 32768, False, False, False, False)
+        journal.append(f"[dimxpert maison] §261 import marquées vue "
+                       f"« {_vue261.get('nom')} » (active, seule) : "
+                       f"{len(_seq(_annv261))} annotation(s)")
+    _apres_pv261 = _bases258()
+    _nouv261 = sorted(_apres_pv261 - _avant_pv261)
+    _marquees258 |= _apres_pv261
+    journal.append(f"[dimxpert maison] §261 nouveautés des imports par vue : "
+                   f"{_nouv261 if _nouv261 else 'aucune'}")
     _ann3 = _call(_dd, "InsertModelAnnotations3", 0, 8, True, False, True, False)
     _nb_ann3 = len(_seq(_ann3))
     journal.append(f"[dimxpert maison] §258 3e import types=8 hidden : "
