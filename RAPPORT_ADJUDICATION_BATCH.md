@@ -7452,3 +7452,61 @@ Correctifs §218 :
 
 Test AR14 (valeurs système relues sans texte exploitable,
 cote acceptée). Suite 5/5 verte, non-régression 6/6.
+
+
+### §217/§218 terrain — modèle modifié : 12/14, trois verdicts
+
+Le run (build §218) porte sur la pièce modifiée par
+l'utilisateur : externe M5x0.8 (Ø cosmétique 4,11, prof. 4),
+interne M3.5x0.6 (prof. 7, foret Ø2,9), chanfrein 0,9×35°,
+congé R1,5, col Ø3,4. Posées : 12/14, dont la longueur M5
+par le segment exact (rayon 2,055, 4,00 relue) et les
+désignations littérales désormais **signalées FIGÉES** au
+journal, comme §218 l'exige. Non posées : la profondeur
+(segment 7 essais / 11 refus) et le chanfrein — le natif
+ne trouve aucune génératrice « au demi-angle » à 35°
+(`diagonales45 rayons=[]`), le repli jambe aucun candidat.
+
+Trois verdicts du diagnostic :
+
+1. **`sdDyn` membre introuvable aussi** : `CreateSelectData`
+   est absent du SelectionManager sur l'enveloppe typée
+   *et* dynamique — le vrai `ISelectData` de §217 n'a donc
+   jamais pu être fabriqué sur ce poste. Les sélections
+   CThread restent refusées (Select3/AddList inchangés).
+2. **`callout[InsertCallout=non …]`** : aucune méthode
+   d'insertion de callout sur l'annotation en enveloppe
+   dynamique — la voie « note pilotée » n'a pas de porte
+   d'entrée évidente côté ICThread/IAnnotation.
+3. **Schéma fautif sur M3.5** : « M3.5x0.61 » (le chiffre de
+   compteur du nom de fonction collé au pas, nominal absent
+   de la table de recalibrage) dédouble le taraudage
+   interne (14 cotes au lieu de 13) et laisse un spec
+   « sans cylindre de foret : non émis » (foret Ø2,9 non
+   apparié).
+
+### §219 — schéma filetage robuste hors standards, sondes restantes
+
+- `_designation` : entrée 3.5:0.6 dans la table des pas
+  gros + recalage sur grille de 0,05 mm quand le nominal
+  est hors table (« 0.61 » → 0.6) ; la désignation fantôme
+  disparaît à la source.
+- Fusion des threads tolérante (pas à ±0,011 près) :
+  HoleWzd et cosmétique relu fusionnent même si une source
+  diverge légèrement.
+- Foret de repli `nominal − pas` quand la propriété
+  HoleWzd est illisible (M3.5x0.6 → Ø2,9 apparié).
+- Diagnostic : obtenir un `ISelectData` via
+  `GetSelectionSpecification` après sélection de la vue
+  (`spec=/S3spec=/AddSpec=/selAprèsSpec=`), dernière source
+  plausible du sélecteur manquant.
+- Chanfrein : le refus « aucune génératrice » journalise
+  désormais `(cosdir, rayon)` de *toutes* les lignes et le
+  cosinus cible ; le repli zéro candidat est journalisé.
+
+Test AS2 (désignation recalée, thread unique, foret Ø2,9).
+Suite 5/5 verte, non-régression 6/6. Relance terrain
+demandée : copie vierge **fermée** de la variante modifiée
+(le journal reçu ne montre pas les lignes d'ouverture —
+plan possiblement pré-ouvert, enveloppe dégradée connue
+§203).
