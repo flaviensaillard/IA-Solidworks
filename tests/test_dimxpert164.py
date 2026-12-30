@@ -3473,25 +3473,19 @@ _vue230 = {"nom": "V230", "obj": types.SimpleNamespace(
     GetDisplayDimensions=lambda: (_DimAR224(0.015), _DimAR224(0.01)))}
 _vals230 = dx._valeurs_cotes_presentes(None, [_vue230])
 assert _vals230 == {"V230": {15.0, 10.0}}, _vals230
-assert dx._couvrable_par_inseree({"kind": "diameter_profil"}) is True
-assert dx._couvrable_par_inseree({"kind": "radius"}) is True
-assert dx._couvrable_par_inseree({"kind": "thread"}) is False
-assert dx._couvrable_par_inseree({"kind": "thread_depth"}) is False
-assert dx._couvrable_par_inseree({"kind": "chamfer"}) is False
+print("AR25 OK §230 valeurs présentes par vue (diagnostic EXP §231)")
 
-
-class _Dessin230:
-    def InsertModelAnnotations3(self, *a):
-        self.args230 = a
-        return ["a", "b", "c"]
-
-
-_j230 = []
-_dd230 = _Dessin230()
-assert dx._insere_marquees(_dd230, _j230) == 3, _j230
-assert _dd230.args230 == (0, 32768, True, True, False, False), _dd230.args230
-assert any("3 annotation(s) insérée(s)" in j for j in _j230), _j230
-print("AR25 OK §230 hybride : insert marquées + dédup, jamais filetage/chanfrein couverts")
+# §231 (terrain §230 + rappel utilisateur : « en coupe, que
+# l'intérieur ») : l'insertion automatique surchargeait le moteur
+# maison (doublons inter-vues, cotes externes en coupe, les deux
+# tronçons « 5 » écrasés par la dédup par valeur) — retirée du mode
+# NORMAL ; elle ne vit plus que dans exploration_auto (EXP), avec
+# diagnostic des valeurs par vue.
+_src231 = open("dimxpert.py", encoding="utf-8").read()
+assert "couverte par dim insérée" not in _src231, "dédup §230 encore câblée"
+assert "_insere_marquees" not in _src231, "insert normal encore présent"
+assert "EXP §231 valeurs présentes" in _src231, "diagnostic EXP §231 absent"
+print("AR26 OK §231 insert retiré du normal (surcharge/doublons), diagnostic EXP par vue")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

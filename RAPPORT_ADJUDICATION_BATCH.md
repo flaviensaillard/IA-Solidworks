@@ -7728,3 +7728,17 @@ en mode normal : import anti-doublon en tête, déduplication §208
 profondeurs/chanfrein jamais couverts par l'import. Sans dims marquées,
 comportement antérieur inchangé. Zéro API add-in (appel cœur IDrawingDoc
 sous schéma maison). Test AR25 vert, suite 5/5, harnais 6/6.
+
+## §231 — Retrait de l'insert du mode normal : la méthode qui surchargeait
+
+Le run normal §230 (12/14) a produit les doublons signalés par
+l'utilisateur : l'insertion automatique (`InsertModelAnnotations3`,
+toutes vues) plaçait des cotes externes en coupe et doublait les valeurs
+entre vues, là où le moteur maison respectait l'allocation §188
+(principale par défaut, coupe = interne seulement). Sa déduplication par
+valeur écrasait aussi les deux tronçons « 5 » distincts du schéma.
+Verdict appliqué selon la règle utilisateur (« si elle fait la même
+chose mais en moins bien, l'enlever du mode normal ») : insert retiré du
+normal (code de dédup supprimé), conservé en EXP avec diagnostic des
+valeurs présentes par vue. Le segment reste intermittent (profondeur et
+longueur en échec ce run). Test AR26, suite 5/5, harnais 6/6.

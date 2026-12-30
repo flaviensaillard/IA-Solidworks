@@ -643,6 +643,31 @@ harnais 6/6.
 (insérées + couvertes + posées maison) ; objectif 14/14 déterministe
 hors segment profondeur. Reste manuel : protection de branche `main`.
 
+## §231 — Insert retiré du mode normal : c'est lui qui surchargeait (terrain §230)
+
+Run normal §230 de l'utilisateur : 12/14, mais doublons constatés et
+rappel de règle — « en mode normal, les cotes sont sur la pièce, non en
+coupe ; en coupe, seulement ce qui est à l'intérieur ».
+
+**Méthode qui surcharge identifiée** : `InsertModelAnnotations3`
+(toutes vues) posait des cotes externes en coupe (le « 8 » et le « R1,5 »
+« couverts » venaient de valeurs insérées hors vue principale) et doublait
+les valeurs entre vues (Ø4 présent des deux côtés) ; sa dédup par valeur
+écrasait en outre les deux tronçons « 5 » du schéma en un seul. Le moteur
+maison, lui, a respecté l'allocation sur tout le run (Ø4,4/M6/chanfrein en
+principale, foret en coupe car interne). L'insert fait donc le même
+travail **en moins bien sur le placement** → **retiré du mode normal**
+(dédup §230 et appel supprimés) ; il reste dans le bloc EXP
+(`exploration_auto`), augmenté d'un diagnostic des valeurs présentes
+par vue après insertion.
+
+**Segment** : ce run, profondeur ET longueur ont échoué (36/46, 72/80) —
+l'intermittence reste le chantier ouvert n°1 du moteur maison.
+
+Test **AR26** (absence du câblage normal, diagnostic EXP présent) ; AR25
+conservé pour `_valeurs_cotes_presentes`. Suite 5/5, harnais 6/6.
+Reste manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
