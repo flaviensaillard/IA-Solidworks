@@ -3767,6 +3767,32 @@ assert "élément non visible dans cette coupe (§251)" in _src251, "motif visib
 assert "_int251[_nm251] = _info251" in _src251, "contexte visibilité §251 absent"
 print("AR44 OK §251 : cotes dites seules (types 2/5/6), intérieur gardé là où l'élément est visible")
 
+# §252 (terrain pièce test 4, référence utilisateur 28 cotes) :
+# vue à projection non vérifiable gardée pour l'import (plan5) ;
+# visibilité intérieur dans toute vue (cercle de face ou
+# génératrices) ; callout de trou remplaçant les cotes simples
+# du trou taraudé ; faits fusionnés gardant tous les noms de
+# cosmétiques ; natif chanfrein autorisé en coupe.
+_arbre252 = [
+    {"type": "CosmeticThread", "name": "Filetage de perçage1",
+     "owner_name": "Perçage1", "owner_type": "HoleWzd",
+     "owner_params": {"Diameter_mm": 5.0},
+     "params": {"ThreadCallout": "Trou taraudé M6x1.0", "Diameter_mm": 6.0}},
+    {"type": "CosmeticThread", "name": "Filetage de perçage2",
+     "owner_name": "Perçage2", "owner_type": "HoleWzd",
+     "owner_params": {"Diameter_mm": 5.0},
+     "params": {"ThreadCallout": "Trou taraudé M6x1.0", "Diameter_mm": 6.0}},
+]
+_f252 = dx.faits_arbre(_arbre252)["threads"]
+assert len(_f252) == 1 and _f252[0].get("cosmetic_names") == \
+    ["Filetage de perçage1", "Filetage de perçage2"], _f252
+_src252 = open("dimxpert.py", encoding="utf-8").read()
+assert 'v["proj_ok"] = bool(ok)' in _src252, "vue gardée §252 absente"
+assert 'if not POSE_TOUT and not v.get("proj_ok", True):' in _src252, "récolte sautée §252 absente"
+assert "remplacé par le callout (§252)" in _src252, "callout §252 absent"
+assert 'for _C251 in _g251.get("cercles") or []:' in _src252, "visibilité cercle §252 absente"
+print("AR45 OK §252 : plan5 gardée pour l'import, intérieur visible toute vue, callout remplace, cosmétiques fusionnés nommés")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

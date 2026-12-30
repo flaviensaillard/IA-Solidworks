@@ -8028,3 +8028,22 @@ foret/cosmétique dans les stations du schéma) — l'intérieur
 est gardé dans la première coupe où il est visible, jamais
 en vue non-coupe. Pièce test 2 inchangée (13/13 attendues).
 Test AR44, suite 5/5, harnais 6/6.
+
+## §252 — Pièce test 4 : vue non vérifiable, visibilité toute vue, callout
+
+Premier plan multi-vues (pièce test 4 : vue de face
+non vérifiable en projection, coupe, vue d'extrémité ;
+trois taraudages dont deux M6 identiques et un G1/4).
+La référence utilisateur (28 cotes triées de l'EXP)
+corrige le run normal §251 sur quatre points : la vue à
+projection non vérifiable est gardée pour l'import (sa
+récolte RD est sautée, ses cotes sont énumérées et
+nettoyées) ; la visibilité d'un élément intérieur se
+teste dans toute vue (cercle du trou en vue de face ou
+génératrices en coupe) et non plus seulement en coupe ;
+le callout de trou importé remplace les cotes simples
+de ce taraudage ; le natif chanfrein essaie aussi la
+coupe, où vivent ses génératrices. Reste un écart de
+placement (Esquisse2 en coupe dans la référence, en
+vue principale chez nous) soumis à l'utilisateur.
+Test AR45, suite 5/5, harnais 6/6.

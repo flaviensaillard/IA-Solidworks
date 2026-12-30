@@ -1180,6 +1180,43 @@ Pièce test 2 inchangée (une coupe, élément visible) :
 terrain attendu identique §250, **13/13**. Test **AR44** ;
 suite 5/5, harnais 6/6.
 
+## §252 — Pièce test 4 : vue non vérifiable gardée, visibilité toute vue, callout du trou
+
+Référence utilisateur pièce test 4 (post-analyse EXP
+triée : 28 cotes — plan5 : 10, coupe A-A : 11, plan7 : 7)
+comparée au run normal §251 (13 gardées, 22 supprimées,
+chanfreins 1/8). Écarts corrigés :
+
+- **vue plan5 exclue à tort** (projection non vérifiable,
+  écart centre 25 mm) : en normal elle reste dans les vues
+  (`proj_ok=False`), récolte sautée, mais l'import §247
+  l'énumère et la nettoie comme les autres (§251 la
+  perdait : ses copies restaient sur le plan) ;
+- **visibilité intérieur** : testée dans **toute vue** —
+  cercle du trou vu de face (rayons foret/cosmétique dans
+  les cercles récoltés) en plus des génératrices axiales ;
+  gardée dans la première vue où l'élément est visible
+  (G1 Ø13,157 reste en plan5 comme la référence) ;
+- **callout du trou** : une importée dont le préfixe porte
+  la désignation du taraudage (`M6x1.0 - 6H A TRAVERS TOUT`,
+  tokens `<HOLE-…>`) remplace les cotes simples de ce trou
+  (Ø/profondeur supprimés, « remplacé par le callout ») ;
+  la fusion des faits identiques garde tous les noms de
+  cosmétiques (`cosmetic_names` : les deux trous M6) ;
+- **chanfrein natif en coupe** autorisé en normal (les
+  génératrices vivent dans le profil coupé ; ordre des vues
+  inchangé : principale d'abord) ;
+- extérieur rendue seulement en coupe : **gardée en coupe**
+  au lieu d'être supprimée (« jamais perdu »).
+
+Test **AR45** ; suite 5/5, harnais 6/6. **Écart restant
+connu** : placement `Esquisse2`/`Enlèv. mat.-Extru.3`
+(référence : coupe A-A ; §252 : plan7, première principale)
+— règle de distinction Esquisse1(plan7)/Esquisse2(coupe)
+demandée à l'utilisateur. Terrain attendu pièce test 4 :
+plan5 couverte (ØG1 gardé, callouts gardés, simples M6
+supprimés), chanfreins type10 en coupe.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

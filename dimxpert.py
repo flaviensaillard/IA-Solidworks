@@ -1193,7 +1193,16 @@ def faits_arbre(arbre):
                     for k, v in entree.items():
                         if t.get(k) is None and v is not None:
                             t[k] = v
+                    # §252 : deux cosmétiques identiques fusionnent
+                    # (deux trous M6) — tous leurs noms sont gardés.
+                    _cn252 = entree.get("cosmetic_name")
+                    if _cn252:
+                        _lst252 = t.setdefault("cosmetic_names", [])
+                        if _cn252 not in _lst252:
+                            _lst252.append(_cn252)
                     return
+        if entree.get("cosmetic_name") and not entree.get("cosmetic_names"):
+            entree["cosmetic_names"] = [entree["cosmetic_name"]]
         threads.append(entree)
 
     def visite(rec, parent=None):
@@ -3313,8 +3322,10 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         return _dist_pt_axe(L["point"], orig, axe)
     s0c, s1c = _intervalle_axial(face, axe)
     for vue in _view_order(vues, bool(spec.get("interne")), axe):
-        if vue.get("coupe") and not spec.get("interne") and not POSE_TOUT:
-            continue  # §188 : chanfrein externe en vue principale (§226 EXP : toutes vues)
+        # §252 terrain pièce test 4 : les génératrices du
+        # chanfrein vivent dans le profil coupé — la coupe est
+        # essayée en normal aussi (ordre des vues : principale
+        # d'abord, §188 inchangé pour le reste).
         g = geoms.get(id(vue))
         if not g or cos_h is None:
             continue
@@ -5147,6 +5158,9 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _v248 = str(_t248.get(_k248) or "")
                 if _v248:
                     _noms_int248.add(_v248)
+            for _nm248 in _t248.get("cosmetic_names") or []:
+                if str(_nm248):
+                    _noms_int248.add(str(_nm248))
     def _visible251(_vue251, _info251):
         """Élément intérieur visible dans cette coupe : ses
         génératrices axiales (rayon foret/cosmétique, stations
@@ -5154,6 +5168,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         _g251 = (geoms or {}).get(id(_vue251))
         if not _g251 or not _info251:
             return False
+        for _C251 in _g251.get("cercles") or []:  # §252 : trou vu de face (plan5)
+            _rc251 = _nombre(_C251.get("rayon"))
+            if _rc251 is not None and any(abs(_rc251 - _rr251) <= 0.08
+                                          for _rr251 in _info251.get("rayons") or []):
+                return True
         _face251 = _info251.get("face")
         _axe251 = _axis_of(_info251.get("spec") or {}, _face251)
         _orig251 = _origin_of(_face251)
@@ -5176,11 +5195,28 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         for res in _seq(_call(_vobj, "GetDisplayDimensions")):
             _nom248 = _dim_name(res) or "?"
             _seg248 = _nom248.split("@")
-            _base248 = "@".join(_seg248[:2]) if len(_seg248) > 1 else _nom248
+            _base248 = _nom248 if _seg248[0].startswith("RD") else \
+                ("@".join(_seg248[:2]) if len(_seg248) > 1 else _nom248)
             _feat248 = _seg248[1] if len(_seg248) > 1 else ""
             _groupe248.setdefault(_base248, []).append(
                 (vue, res, _nom248, _dim_value(res), _val(res, "Type2"),
-                 _feat248 in _noms_int248, _feat248 in _noms_chamf248))
+                 _feat248 in _noms_int248, _feat248 in _noms_chamf248,
+                 _dim_text(res, 1)))
+    _sup252 = set()  # §252 : callout présent -> cotes simples du trou remplacées
+    for _copies252 in _groupe248.values():
+        for _c252 in _copies252:
+            _pfx252 = str(_c252[7] or "")
+            if not _pfx252:
+                continue
+            for _t252 in (faits or {}).get("threads") or []:
+                if not _t252.get("interne"):
+                    continue
+                _des252 = str(_t252.get("designation") or "")
+                if _des252 and _des252 in _pfx252:
+                    for _nm252 in [_t252.get("cosmetic_name"), _t252.get("source_feature"),
+                                   *(_t252.get("cosmetic_names") or [])]:
+                        if _nm252:
+                            _sup252.add(str(_nm252))
     _gardees248 = 0
     _suppr248 = 0
     for _copies248 in _groupe248.values():
@@ -5190,22 +5226,23 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         # §250 : les chanfreins importés (jambe type2 + angle
         # type3) sont écartés — la cote chanfrein est CRÉÉE
         # (type10 jambe×angle pilotée, comme avant §245).
-        if _est_chamf248 or _hors_ref251:
+        _feat252 = _copies248[0][2].split("@")[1] if "@" in _copies248[0][2] else ""
+        _remplacee252 = _feat252 in _sup252
+        if _est_chamf248 or _hors_ref251 or _remplacee252:
             _garde248 = None
-        elif _interieur248:  # §251 : coupe(s) où l'élément est visible
-            _feat251 = _copies248[0][2].split("@")[1] if "@" in _copies248[0][2] else ""
+        elif _interieur248:  # §252 : première vue où l'élément est visible
+            _feat251 = _feat252
             _info251 = (interieurs or {}).get(_feat251)
             if _info251 is None:
-                _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")]
+                _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
             else:
-                _pref248 = [_c for _c in _copies248
-                            if _c[0].get("coupe") and _visible251(_c[0], _info251)]
+                _pref248 = [_c for _c in _copies248 if _visible251(_c[0], _info251)]
             _garde248 = _pref248[0] if _pref248 else None
-        else:
-            _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")]
+        else:  # §252 : jamais perdu — rendue seulement en coupe -> gardée en coupe
+            _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")] or list(_copies248)
             _garde248 = _pref248[0] if _pref248 else None
         for _c248 in _copies248:
-            _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248 = _c248
+            _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248, _pfx248 = _c248
             if _c248 is _garde248:
                 _gardees248 += 1
                 journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
@@ -5216,10 +5253,13 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _mot248 = "chanfrein importé écarté (§250)"
             elif _hors_ref251:
                 _mot248 = "type hors référence écarté (§251)"
+            elif _remplacee252:
+                _mot248 = "remplacé par le callout (§252)"
             elif _interieur248 and _garde248 is None:
-                _mot248 = "intérieur : élément visible en aucune coupe (§251)"
+                _mot248 = "intérieur : élément visible en aucune vue (§252)"
             elif _interieur248 and not _vue248.get("coupe"):
-                _mot248 = "intérieur gardé en coupe seule"
+                _mot248 = ("intérieur gardé en coupe seule" if _garde248[0].get("coupe")
+                           else "doublon inter-vues")
             elif _interieur248:
                 _mot248 = "intérieur : élément non visible dans cette coupe (§251)"
             elif _garde248 is not None:
@@ -5371,11 +5411,16 @@ def _main_run(argv=None):
     for v in vues:
         ok, det = build_projection(v, tuple(data["bbox_min_mm"]), tuple(data["bbox_max_mm"]))
         journal.append(f"[dimxpert maison] projection « {v.get('nom')} » : {det}")
+        v["proj_ok"] = bool(ok)  # §252 : jamais exclue — l'import la couvre
         if ok:
             vues_ok.append(v)
         elif POSE_TOUT:  # §227 EXP : toutes les vues, même non projetables
             journal.append(f"[dimxpert maison] EXP §227 : vue « {v.get('nom')} » gardée "
                            f"malgré projection non vérifiée")
+            vues_ok.append(v)
+        else:  # §252 terrain pièce test 4 : plan5 non vérifiable exclu -> 10 cotes perdues
+            journal.append(f"[dimxpert maison] §252 : vue « {v.get('nom')} » gardée pour "
+                           f"l'import §247 malgré projection non vérifiée (pas de récolte RD)")
             vues_ok.append(v)
     if not vues_ok:
         journal.append("[dimxpert maison] aucune vue projetable (projection non vérifiée) : arrêt.")
@@ -5396,6 +5441,11 @@ def _main_run(argv=None):
     # via UpdateViewDisplayGeometry et journalise chaque étape.
     geoms = {}
     for v in vues:
+        if not POSE_TOUT and not v.get("proj_ok", True):  # §252
+            geoms[id(v)] = {}
+            journal.append(f"[dimxpert maison] récolte « {v.get('nom')} » : sautée "
+                           f"(projection non vérifiée) — vue gardée pour l'import §252")
+            continue
         # §194/§198 : repères streamés — si le processus meurt
         # pendant la récolte, le journal localise vue puis étape.
         def _jalon_rec(etape, _nom=v.get("nom")):
@@ -5448,7 +5498,8 @@ def _main_run(argv=None):
                         if _t251.get("interne") and \
                                 _t251.get("designation") == _s251.get("designation"):
                             for _nm251 in (str(_t251.get("cosmetic_name") or ""),
-                                           str(_t251.get("source_feature") or "")):
+                                           str(_t251.get("source_feature") or ""),
+                                           *[str(x) for x in (_t251.get("cosmetic_names") or [])]):
                                 if _nm251:
                                     _int251[_nm251] = _info251
         try:
