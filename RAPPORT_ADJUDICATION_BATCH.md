@@ -7320,3 +7320,32 @@ diagnostic journalise aussi l'objet sélectionné juste
 après le Select3 sonde (selAprèsSelect3). Test AR10
 (Select3=False mais sélection effective). Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §214 terrain — 13/13 par le segment, sélection vraiment refusée
+
+Premier 13/13 complet sur la variante M3 : profondeur posée
+par le segment cosmétique exact (rayon 1,500, 6,00 relue) et
+longueur par le segment annotation (rayon 2,446, 3,00 relue),
+capture conforme aux 13 cotes. Mais le diagnostic tranche
+l'hypothèse §214 : `selAprèsSelect3=None/None` — après le
+Select3 sonde, rien n'est sélectionné ; les retours False
+étaient véridiques. La sélection d'annotation cosmétique
+reste donc le verrou, et le picking segment reste
+non déterministe (il avait perdu les deux courses §§212-213).
+
+### §215 — sélectionner par la liste, pas par l'UI
+
+L'aide officielle `ISelectionMgr.AddSelectionListObjects`
+décrit exactement le besoin : « add objects to a selection
+list without preselecting the objects in the user
+interface ». La voie CThread tente désormais
+`AddSelectionListObject(objet, seldata)` sur les candidats
+annotation (enveloppes brute/cast/dynamique × seldata.View
+vue), conclue sur compteur >= 1 ou état vérifié
+(GetSelectedObject6, discipline §214). Le diagnostic
+journalise le compteur et l'objet sélectionné après la
+sonde (`AddList=… selAprèsAddList=…`), et le succès est
+tracé dans la ligne « posée » (`sélection
+AddSelectionListObject`). Test AR11. Suite 5/5 verte,
+non-régression 6/6 identiques.

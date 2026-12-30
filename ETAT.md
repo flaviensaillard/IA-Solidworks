@@ -301,6 +301,15 @@ test_pose82 OK
   GetSelectedObject6 (nom/description de l'objet sélectionné)
   plutôt que le retour de Select3/SelectByID2 ; diagnostic
   selAprèsSelect3 ajouté. Test AR10.
+- §214 terrain : 13/13 mais par picking segment (les deux
+  courses gagnées ce run) ; diag : selAprèsSelect3=None/None
+  → sélection d'annotation vraiment refusée, les retours
+  False ne mentaient pas. Non-déterminisme du segment non
+  résolu (perdu §§212-213).
+- §215 : sélection CThread par AddSelectionListObject
+  (aide officielle ISelectionMgr : alimente la liste de
+  sélection par l'objet sans UI), compteur >= 1 ou état
+  vérifié ; diag AddList/selAprèsAddList. Test AR11.
 
 ## Historique des références
 

@@ -2887,6 +2887,59 @@ assert any("annotation CThread CThread1" in j for j in _jAR214), _jAR214
 assert any("selAprèsSelect3=" in j and "'CThread1'" in j for j in _jAR214), _jAR214
 print("AR10 OK §214 CThread : Select3=False mais sélection vérifiée, 3,0 relue")
 
+# §215 Terrain §214 : 13/13 atteint mais par le picking
+# segment (chanceux) ; la sélection d'annotation est
+# vraiment refusée (selAprèsSelect3=None/None) —
+# AddSelectionListObject (aide officielle ISelectionMgr)
+# alimente la liste de sélection directement par l'objet.
+class _SelMgrAR215:
+    def __init__(self):
+        self.sel = None
+
+    def GetSelectedObject6(self, i, m):
+        return self.sel
+
+    def CreateSelectData(self):
+        return types.SimpleNamespace(View=None)
+
+    def AddSelectionListObject(self, obj, data):
+        self.sel = obj
+        return 1
+
+
+class _AnnoAR215(_AnnoAR205):
+    def Select3(self, append, data):
+        return False
+
+
+class _CtAR215(_CtAR205):
+    def __init__(self, nom, rayons):
+        self._a = _AnnoAR215(nom, rayons)
+
+
+class _ModelAR215(_ModelAR213):
+    def ClearSelection2(self, flag):
+        self.SelectionManager.sel = None
+        return True
+
+
+_smgr215 = _SelMgrAR215()
+_vueAR215 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR205([_CtAR215("CThread1", [3.0])])}
+_geomsAR215 = {id(_vueAR215): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR215 = []
+_mod215 = _ModelAR215(_vueAR215["obj"], [(0.003, "RD51@Vue de mise en plan1")])
+_mod215.SelectionManager = _smgr215
+_okAR215, _vueAR215r = dx.pose_thread_length(
+    _mod215, _spec193, _face193, [_vueAR215], _geomsAR215, _jAR215)
+assert _okAR215 is True and _vueAR215r is _vueAR215, _jAR215
+assert any("AddList=1" in j for j in _jAR215), _jAR215
+assert any("annotation CThread CThread1" in j
+           and "AddSelectionListObject" in j for j in _jAR215), _jAR215
+print("AR11 OK §215 CThread : AddSelectionListObject sélectionne, 3,0 relue")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
