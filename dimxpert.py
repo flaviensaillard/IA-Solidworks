@@ -2761,6 +2761,23 @@ def apply_text(res, spec, cand):
         if _m_des and (_dim_ok or POSE_TOUT):
             # §224 EXP libre : on tente le <DIM> même valeur != nominal
             # (repli foret) — aucun littéral imposé, l'utilisateur trie.
+            # §243 (terrain §242 : « pas bon pour le M6, regarde
+            # tout est la » — bloc EXP : la cote M6 naît en
+            # AddHorizontalDimension2 sur le cercle Ø6, donc en
+            # type DIAMÈTRE, d'où le <MOD-DIAM> forcé) : le levier
+            # documenté pour afficher une cote diamètre en
+            # linéaire est DisplayAsLinear=True (IDisplayDimension)
+            # — Diametric=False (§242) bascule diamètre/rayon, pas
+            # diamètre/linéaire. Posé AVANT les textes pour que le
+            # préfixe stocké soit propre dès l'écriture.
+            for _cible243 in (res, _cast_typed(res, "IDisplayDimension"),
+                              _call(res, "GetDimension2", 0),
+                              _call(res, "GetAnnotation")):
+                if _cible243 is not None:
+                    try:
+                        setattr(_cible243, "DisplayAsLinear", True)
+                    except Exception:
+                        pass
             _set_dim_text(res, 1, _m_des.group(1))
             _set_dim_text(res, 2,
                           f"x{_m_des.group(3)}" if _m_des.group(3) else "")
@@ -2773,13 +2790,8 @@ def apply_text(res, spec, cand):
             # on purge tout <MOD-DIAM>/Ø du préfixe, on REVÉRIFIE
             # préfixe+texte — MOD-DIAM restant = refus (cote
             # supprimée, candidat suivant), jamais accepté en force.
-            for _cible242 in (res, _call(res, "GetDimension2", 0),
-                              _call(res, "GetAnnotation")):
-                if _cible242 is not None:
-                    try:
-                        setattr(_cible242, "Diametric", False)
-                    except Exception:
-                        pass
+            # §243 : DisplayAsLinear=True posé ci-dessus avant les
+            # textes ; purge + revérification §242 inchangées.
             _t1_242 = _dim_text(res, 1)
             if "<MOD-DIAM>" in _t1_242 or "Ø" in _t1_242:
                 _set_dim_text(res, 1, _t1_242.replace("<MOD-DIAM>", "")

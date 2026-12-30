@@ -3648,11 +3648,23 @@ print("AR35 OK §241 : profondeur par import ciblé des marquées (coupe, hors d
 # Diametric=False forcé, purge du préfixe, revérification avec
 # refus si le token subsiste.
 _src242 = open("dimxpert.py", encoding="utf-8").read()
-assert 'setattr(_cible242, "Diametric", False)' in _src242, "Diametric=False §242 absent"
+assert 'setattr(_cible243, "DisplayAsLinear", True)' in _src242, "DisplayAsLinear §243 absent (AR36 amendé §243)"
 assert '_t1_242.replace("<MOD-DIAM>"' in _src242, "purge MOD-DIAM §242 absente"
 assert "_mont242" in _src242, "revérification MOD-DIAM §242 absente"
 assert "sans MOD-DIAM (§242)" in _src242, "détail sans MOD-DIAM §242 absent"
-print("AR36 OK §242 : désignation filetage M<DIM>x<pas> sans MOD-DIAM (Diametric=False, purge, revérification)")
+print("AR36 OK §242 : désignation filetage M<DIM>x<pas> sans MOD-DIAM (purge, revérification)")
+
+# §243 (terrain §242 : 12/12 mais « pas bon pour le M6, regarde
+# tout est la » + bloc EXP — la cote M6 naît sur le cercle Ø6
+# en type diamètre) : Diametric=False (§242) bascule
+# diamètre/rayon ; le levier documenté pour afficher une cote
+# diamètre en linéaire est DisplayAsLinear=True, posé AVANT
+# les textes dans la branche filetage d'apply_text.
+_src243 = open("dimxpert.py", encoding="utf-8").read()
+assert 'setattr(_cible243, "DisplayAsLinear", True)' in _src243, "DisplayAsLinear=True §243 absent"
+assert "_cast_typed(res, \"IDisplayDimension\")" in _src243, "cible DisplayDimension §243 absente"
+assert 'setattr(_cible243, "Diametric", False)' not in _src243, "ancien levier Diametric=False encore présent §243"
+print("AR37 OK §243 : M6 en affichage linéaire (DisplayAsLinear=True avant textes), purge/revérification §242 conservées")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

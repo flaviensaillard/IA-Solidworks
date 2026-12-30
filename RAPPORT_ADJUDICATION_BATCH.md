@@ -7900,3 +7900,17 @@ M6 forcée affichait M<MOD-DIAM><DIM>x1.0 (préfixe déjà lu
 revérifie l'ensemble avec refus si le token subsiste, pour
 rendre la désignation M<DIM>x<pas> du §221. Test AR36,
 suite 5/5, harnais 6/6.
+
+## §243 — Le M6 forcé en diamètre : DisplayAsLinear=True, le bon levier
+
+Le terrain §242 confirme 12/12 mais l'utilisateur montre,
+dans son bloc EXP, que la cote M6 naît sur le cercle Ø6 en
+type diamètre — d'où le <MOD-DIAM> persistant malgré la
+purge §242 : Diametric=False bascule diamètre/rayon selon
+l'aide API, pas l'affichage linéaire. §243 pose
+DisplayAsLinear=True (propriété documentée d'IDisplayDimension
+pour afficher une cote diamètre en linéaire) avant l'écriture
+des textes de la désignation filetage, sur la cote, son cast,
+son Dimension2 et son annotation ; la purge et la
+revérification §242 restent en garde (refus si le token
+subsiste). Test AR37, suite 5/5, harnais 6/6.

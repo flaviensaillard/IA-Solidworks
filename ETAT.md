@@ -958,6 +958,32 @@ Test **AR36** ; suite 5/5, harnais 6/6. Terrain attendu (exe
 reconstruit, copie vierge, normal) : 12/12, détail M6
 « sans MOD-DIAM (§242) » au journal.
 
+## §243 — M6 en affichage linéaire : DisplayAsLinear=True (le levier documenté, pas Diametric)
+
+Terrain §242 : **12/12** une nouvelle fois (profondeur par
+segment cthread ronde 1), M6 journalisée « sans MOD-DIAM
+(§242) » — mais retour utilisateur : « pas bon pour le M6,
+regarde tout est la!! » + bloc EXP. Relecture du bloc EXP :
+la cote M6 naît en `AddHorizontalDimension2` sur le **cercle
+Ø6** (palier cercle de `_cands_diametre`) — donc en type
+**diamètre**, d'où le `<MOD-DIAM>` dans son texte. Or
+`Diametric=False` (§242) bascule, d'après l'aide API,
+diamètre/rayon — pas diamètre/linéaire : mauvais levier,
+le token revenait malgré la purge du préfixe.
+
+**§243** : dans la branche filetage d'`apply_text`,
+`DisplayAsLinear=True` forcé **avant** l'écriture préfixe/
+suffixe, sur la cote, son cast `IDisplayDimension`, son
+Dimension2 et son annotation — propriété documentée :
+« whether this diameter dimension is displayed as a linear
+dimension ». Purge + revérification §242 conservées
+(MOD-DIAM restant = refus). La désignation redevient
+`M<DIM>x<pas>` en affichage linéaire, sans symbole Ø.
+
+Test **AR37** (AR36 amendé) ; suite 5/5, harnais 6/6.
+Terrain attendu (exe reconstruit, copie vierge, normal) :
+12/12 et, sur le plan, « M6x1.0 » sans Ø.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
