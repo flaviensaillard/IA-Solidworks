@@ -2029,4 +2029,72 @@ finally:
     dx._main_run = _orig194
 print("AI3 OK §194 main : SwMort -> arrêt propre, code 1")
 
+# ---------------------------------------------------------------------------
+# AJ) §196 Terrain §195 : run complet 13/14 — picking M4 paires=1 mais
+#     dimNone=1 (sélection muette sur la création), longueur M6 sans
+#     aucun refus « stations » journalisé, SW gelé jusqu'au passage
+#     de souris (paint en attente après save).
+# ---------------------------------------------------------------------------
+class _Ext194:
+    def SelectByID2(self, name, kind, x, y, z, append, mark, callout, opt):
+        return kind == ""
+
+
+class _SelMgr194:
+    def GetSelectedObject6(self, i):
+        return types.SimpleNamespace(Name=f"objet{i}")
+
+
+class _Model194:
+    def __init__(self):
+        self.Extension = _Ext194()
+        self.SelectionManager = _SelMgr194()
+
+    def AddVerticalDimension2(self, x, y, z):
+        return None
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return None
+
+    def AddDimension2(self, x, y, z):
+        return None
+
+
+_j194 = []
+_ok194, _vr194 = dx.pose_thread_cosmetic_pick(
+    _Model194(), _spec192, _face192, [_vue192], _geoms192, _j194)
+assert _ok194 is False and _vr194 is None, _j194
+assert any("paire sélectionnée" in j and "objet1" in j and "objet2" in j
+           for j in _j194), _j194
+assert any("dimNone=" in j for j in _j194), _j194
+print("AJ1 OK §196 picking : sélection journalisée, repli AddDimension2 tenté")
+
+
+class _Ent194:
+    def SelectEntity(self, append):
+        return False
+
+    def Select4(self, append, seldata):
+        return False
+
+
+_geoms194 = {id(_vue193): {"lignes": [
+    {"dir": (0.0, 1.0, 0.0), "point": (-0.8, 0.0, 0.0),
+     "ends": [(-0.8, 3.0, 0.0), (-0.8, -3.0, 0.0)],
+     "ent": _Ent194(), "silh": False},
+    {"dir": (0.0, 1.0, 0.0), "point": (-3.8, 0.0, 0.0),
+     "ends": [(-3.8, 3.0, 0.0), (-3.8, -3.0, 0.0)],
+     "ent": _Ent194(), "silh": False}],
+    "cercles": [], "sommets": []}}
+_j194b = []
+_ok194b, _vue194r = dx.pose_thread_length(
+    _Model194(), _spec193, _face193, [_vue193], _geoms194, _j194b)
+assert _ok194b is False and _vue194r is None, _j194b
+assert any("longueur filetage stations" in j and "candidats=" in j
+           and "sélections=0" in j for j in _j194b), _j194b
+print("AJ2 OK §196 longueur : bilan stations journalisé (candidats/sélections)")
+
+assert '_call(doc_t, "GraphicsRedraw2")' in _src
+print("AJ3 OK §196 save : GraphicsRedraw2 après enregistrement (anti-stall souris)")
+
 print("OK dimxpert164")

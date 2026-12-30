@@ -1536,6 +1536,9 @@ def _enregistrer(doc, chemin, journal):
         voies.append(detail)
         if res not in (None, False):
             journal.append(f"[dimxpert maison] plan enregistré ({detail}).")
+            # §196 Terrain §195 : SolidWorks « gelé » jusqu'au passage
+            # de souris (paint en attente) — redox immédiat après save.
+            _call(doc_t, "GraphicsRedraw2")
             return True
     journal.append("[dimxpert maison] ENREGISTREMENT DU PLAN IMPOSSIBLE par les voies API tentées.")
     for v in voies:
@@ -3018,9 +3021,27 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                     if not _pick(ext, sp1[0], sp1[1], True):
                         continue
                     nb_paires += 1
+                    # §196 : dire ce qui est réellement sélectionné
+                    # (terrain §195 : paire complète mais cote None —
+                    # lignes cosmétiques ? voisines ? sommets ?).
+                    sel_mgr = _val(model, "SelectionManager")
+                    infos_sel = []
+                    for _i in (1, 2):
+                        _obj_sel = _essai(sel_mgr, "GetSelectedObject6", _i)[0] \
+                            if sel_mgr is not None else None
+                        infos_sel.append(
+                            f"{_decrit(_obj_sel)}/{_texte(_val(_obj_sel, 'Name'))}")
+                    journal.append(
+                        f"[dimxpert maison] taraudage cosmétique paire sélectionnée "
+                        f"dans « {vue.get('nom')} » : sp0=({sp0[0] * 1000:.2f},"
+                        f"{sp0[1] * 1000:.2f}) sp1=({sp1[0] * 1000:.2f},"
+                        f"{sp1[1] * 1000:.2f}) mm sélections={infos_sel}")
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
                     res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
+                    if res is None:
+                        # §196 : même repli que create_dim (prouvé terrain).
+                        res = _flex_dim(_call(model, "AddDimension2", sp1[0], sp1[1], 0.0))
                     if res is None:
                         nb_dim_none += 1
                         continue
@@ -3118,6 +3139,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
         g = geoms.get(id(vue)) if geoms else None
         if not g:
             continue
+        nb_cand = 0
+        nb_sel = 0
         for s0, s1 in paires:
             e0s, e1s = _ents_station(g, s0), _ents_station(g, s1)
             essais = 0
@@ -3126,6 +3149,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                     if ent0 is ent1 or essais >= 8:
                         continue
                     essais += 1
+                    nb_cand += 1
                     sp0 = sheet_point_m(vue, rep0)
                     sp1 = sheet_point_m(vue, rep1)
                     if sp0 is None or sp1 is None:
@@ -3135,6 +3159,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                     if not (_select_ent(vue, ent0, False, model)
                             and _select_ent(vue, ent1, True, model)):
                         continue
+                    nb_sel += 1
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
                     res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
@@ -3157,6 +3182,12 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                                    f"[longueur filetage sur arêtes réelles aux stations "
                                    f"{s0:g}..{s1:g}, {val:.2f} mm relue ; numéro nu]")
                     return (True, vue)
+        # §196 : bilan de la voie stations par vue (terrain §195 :
+        # aucun refus journalisé — candidats absents ou sélections
+        # muettes ? le compteur tranche au prochain run).
+        journal.append(f"[dimxpert maison] longueur filetage stations "
+                       f"« {vue.get('nom')} » : candidats={nb_cand} "
+                       f"sélections={nb_sel} refus={len(refus)}")
 
     ext = _val(model, "Extension")
     for vue in ordre:
@@ -3184,6 +3215,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
                     res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
+                    if res is None:
+                        res = _flex_dim(_call(model, "AddDimension2", sp1[0], sp1[1], 0.0))
                     if res is None:
                         refus.append(f"{vue.get('nom')}[cosmétique]: {fn} a rendu None")
                         continue

@@ -126,6 +126,12 @@ test_pose82 OK
   tous les runs sains) a avorté un run vivant dès read_model.
   Signature de mort réduite au RPC seul ; <unknown> post-mortem
   reste visible au journal sans avaler le run zombie.
+- §196 (run §195 : 13/14 enregistré) : picking M4 paires opposées
+  complétée (sélections=1 paires=1) mais création de cote None —
+  journal de sélection + repli AddDimension2 ajoutés ; longueur M6
+  voie stations muette (aucun refus journalisé) — bilan
+  candidats/sélections journalisé ; stall « souris » de
+  SolidWorks après save : GraphicsRedraw2 après enregistrement.
 
 ## Historique des références
 

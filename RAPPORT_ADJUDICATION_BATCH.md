@@ -6807,3 +6807,27 @@ par les sondes de récolte sans déclencher l'arrêt ; le
 premier vrai appel RPC suivant lève _SwMort. Tests AI1-AI2
 ajustés (Type2 bénin prouvé par proxy factice). Suite 5/5,
 non-régression 6/6.
+
+### §196 — Run §195 complet 13/14 : picking M4 paire complétée mais cote None ; stations M6 muettes ; stall souris
+
+Journal : read_model repasse sans arrêt (faux positif
+§194 résolu), schéma 14, dédup OK. Picking M4 : paires
+opposées du §193 — sélections=1 paires=1 dimNone=1 : la
+paire est sélectionnée, Add*Dimension2 rend None (pas de
+repli AddDimension2 dans ce chemin, contrairement à
+create_dim — le foret vient d'ailleurs d'être posé via ce
+repli ce run-ci). Longueur M6 : aucun refus [stations]
+journalisé alors que le fallback cosmétique échoue —
+candidats absents ou sélections muettes, indiscernable.
+Stall signalé par l'utilisateur (« je dois passer la
+souris ») : paint en attente après les saves périodiques.
+
+Correctif §196 :
+- Picking : journal de la sélection réelle (objets
+  SelectionManager 1/2 + coordonnées feuille) à chaque
+  paire complétée ; repli AddDimension2 comme create_dim.
+- Longueur : bilan par vue de la voie stations
+  (candidats=/sélections=/refus=) ; repli AddDimension2
+  aussi dans le fallback cosmétique.
+- _enregistrer : GraphicsRedraw2 après chaque save réussi.
+Tests AJ1-AJ3. Suite 5/5 verte, non-régression 6/6 identiques.
