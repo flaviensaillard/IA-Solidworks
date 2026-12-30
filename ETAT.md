@@ -291,6 +291,16 @@ test_pose82 OK
   (GetNameForSelection + résultats bruts _essai de Select3
   et SelectByID2) ; sélection par nom de sélection +
   marque -1 en variantes. Test AR9.
+- §213 terrain : 11/13 (2 courses segment perdues). Diag sur
+  l'annotation nommée : IAnnotation SAINE (GetName lu,
+  castAnn OK, attachées=1 lues sans erreur, Type=1) mais
+  selName=None, Select3=False SANS erreur, SelectByID2
+  (nom) =False sans erreur.
+- §214 : foi à l'état réel de la sélection — après chaque
+  tentative de sélection CThread, vérification via
+  GetSelectedObject6 (nom/description de l'objet sélectionné)
+  plutôt que le retour de Select3/SelectByID2 ; diagnostic
+  selAprèsSelect3 ajouté. Test AR10.
 
 ## Historique des références
 

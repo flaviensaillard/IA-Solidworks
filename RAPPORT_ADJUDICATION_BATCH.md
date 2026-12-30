@@ -7294,3 +7294,29 @@ résultats bruts _essai de Select3(False, None) et de
 SelectByID2(nom). La sélection essaie en plus ce nom de
 sélection et la marque -1. Test AR9. Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §213 terrain — 11/13 : annotation saine, Select3=False sans erreur
+
+Les deux cotes cosmétiques manquent (courses segment
+perdues des deux côtés). Le diagnostic sur l'annotation
+nommée est le plus sain jamais obtenu : objet IAnnotation,
+GetName lu, cast IAnnotation OK, GetAttachedEntities lit 1
+entité sans erreur. Mais GetNameForSelection ne rend rien,
+Select3(False, None) rend False SANS erreur, et
+SelectByID2(nom, "ANNOTATION") rend False sans erreur non
+plus — toutes les voies de sélection « à retour » échouent
+silencieusement sur un objet pourtant valide.
+
+### §214 — vérifier la sélection, pas le retour
+
+Patch de terrain historique (§204 suppression, §§180/187) :
+les retours de sélection pywin32 peuvent mentir dans les
+deux sens. La voie CThread vérifie désormais l'état réel
+après chaque tentative (GetSelectedObject6(1,-1) : nom ou
+description de l'objet sélectionné) et conclut la sélection
+sur cette preuve, pas sur le booléen retourné. Le
+diagnostic journalise aussi l'objet sélectionné juste
+après le Select3 sonde (selAprèsSelect3). Test AR10
+(Select3=False mais sélection effective). Suite 5/5 verte,
+non-régression 6/6 identiques.

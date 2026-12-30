@@ -2845,6 +2845,48 @@ assert any("annotation CThread CThread1" in j for j in _jAR213), _jAR213
 assert any("selName='SEL::CThread1'" in j for j in _jAR213), _jAR213
 print("AR9 OK §213 CThread : sélection par nom de sélection (GetNameForSelection)")
 
+# §214 Terrain §213 : Select3 rend False SANS erreur sur une
+# annotation saine — le retour peut mentir ; foi à l'état réel
+# de la sélection (GetSelectedObject6) après chaque tentative.
+class _SelMgrAR214:
+    def __init__(self):
+        self.sel = None
+
+    def GetSelectedObject6(self, i, m):
+        return self.sel
+
+
+class _AnnoAR214(_AnnoAR205):
+    def __init__(self, nom, rayons, smgr):
+        super().__init__(nom, rayons)
+        self._smgr = smgr
+
+    def Select3(self, append, data):
+        self._smgr.sel = self
+        return False
+
+
+class _CtAR214(_CtAR205):
+    def __init__(self, nom, rayons, smgr):
+        self._a = _AnnoAR214(nom, rayons, smgr)
+
+
+_smgr214 = _SelMgrAR214()
+_vueAR214 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR205([_CtAR214("CThread1", [3.0], _smgr214)])}
+_geomsAR214 = {id(_vueAR214): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR214 = []
+_mod214 = _ModelAR213(_vueAR214["obj"], [(0.003, "RD50@Vue de mise en plan1")])
+_mod214.SelectionManager = _smgr214
+_okAR214, _vueAR214r = dx.pose_thread_length(
+    _mod214, _spec193, _face193, [_vueAR214], _geomsAR214, _jAR214)
+assert _okAR214 is True and _vueAR214r is _vueAR214, _jAR214
+assert any("annotation CThread CThread1" in j for j in _jAR214), _jAR214
+assert any("selAprèsSelect3=" in j and "'CThread1'" in j for j in _jAR214), _jAR214
+print("AR10 OK §214 CThread : Select3=False mais sélection vérifiée, 3,0 relue")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

@@ -3576,6 +3576,9 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             # NOMMÉE : nom de sélection + résultats bruts.
             _ns210 = _texte(_call(_a0, "GetNameForSelection"))
             _s3_210 = _essai(_a0, "Select3", False, None)
+            _sm210 = _val(model, "SelectionManager")
+            _sel210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
+                if _sm210 is not None else None
             _ext210 = _ext_typee(_val(model, "Extension"))
             _sb210 = _essai(_ext210, "SelectByID2", _ci_diag[0], "ANNOTATION",
                             0.0, 0.0, 0.0, False, 0, _callout_null(), 0) \
@@ -3587,7 +3590,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 f"castCT={_gn_a[0]!r:.30}/{_gn_a[1]!r:.40} castAnn={_gn_b[0]!r:.30}/{_gn_b[1]!r:.40} "
                 f"chaînées={len(_annos_chaine)} selName={_ns210!r:.50} "
                 f"Select3={_s3_210[0]!r:.30}/{_s3_210[1]!r:.50} "
-                f"SelectByID2={_sb210[0]!r:.30}/{_sb210[1]!r:.50}")
+                f"SelectByID2={_sb210[0]!r:.30}/{_sb210[1]!r:.50} "
+                f"selAprèsSelect3={_decrit(_sel210)}/{_texte(_call(_sel210, 'GetName'))!r:.40}")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
 
         def _pt_ct(s, _vr=_vr_ct):
@@ -3621,6 +3625,24 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             _activate_view(model, vue.get("nom"))
             _clear_sel(model)
             _ok_ct = False
+
+            def _sel_verifiee_ct():
+                # §214 Terrain §213 : Select3 rend False sans erreur
+                # sur une annotation saine (attachées lues=1) — le
+                # retour peut mentir (déjà vu en suppression §204) :
+                # foi à l'état réel de la sélection.
+                _sm_v = _val(model, "SelectionManager")
+                if _sm_v is None:
+                    return False
+                _o_sel = _essai(_sm_v, "GetSelectedObject6", 1, -1)[0]
+                if _o_sel is None:
+                    return False
+                _n_sel = _texte(_call(_o_sel, "GetName")) or _texte(
+                    _val(_o_sel, "Name"))
+                return bool(_nom_ct and _n_sel == _nom_ct) \
+                    or "CThread" in _decrit(_o_sel) \
+                    or "Annotation" in _decrit(_o_sel)
+
             if _nom_ct and ext_ct is not None:
                 # §213 Terrain §212 : nom lisible via la traversée
                 # mais SelectByID2(nom) refusé — variantes : nom de
@@ -3642,6 +3664,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                             break
                     if _ok_ct:
                         break
+            if not _ok_ct and _sel_verifiee_ct():
+                _ok_ct = True
             if not _ok_ct and _ann_ct is not None:
                 # §209/§210 Terrain §209 : Select3/4/2 refusés sur
                 # toutes enveloppes avec seldata.View = vue GetViews.
@@ -3672,13 +3696,15 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                         if _ok_ct:
                             break
                         for _data_ct in _datas_ct:
-                            if bool(_call(_cib, _meth_ct, False, _data_ct)):
+                            if bool(_call(_cib, _meth_ct, False, _data_ct)) \
+                                    or _sel_verifiee_ct():
                                 _ok_ct = True
                                 break
                     if not _ok_ct:
                         for _vobj_ct in (vue.get("obj"), _vue_sel_obj):
-                            if _vobj_ct is not None and bool(
-                                    _call(_vobj_ct, "SelectEntity", _cib, False)):
+                            if _vobj_ct is not None and (
+                                    bool(_call(_vobj_ct, "SelectEntity", _cib, False))
+                                    or _sel_verifiee_ct()):
                                 _ok_ct = True
                                 break
             if not _ok_ct:
