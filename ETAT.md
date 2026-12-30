@@ -1503,6 +1503,47 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §264 — Terrain §263 : sélectionnée=True mais 0 partout → doc officielle : DuplicateDims=True ÉLIMINE les doublons ; AllViews=False vise la vue sélectionnée → patron officiel (SelectByID2 append=False + combo False/False/False) — rejeu S12/S13 réécrits fait, terrain à refaire (2026-12-21)
+
+Retour terrain §263 (journal complet) : « §263 import marquées
+toutes vues combo EXP : **0** », « par vue (activée=True,
+**sélectionnée=True**, dup/hidden/sketch=True) : **0** » ×2,
+nouveautés « aucune », §248 23/35, 27/31. L'utilisateur : « ça ne
+fonctionne pas, ça veut dire qu'il faut trouver la méthode pour
+importer les angles, tout les angles ».
+
+**Doc officielle consultée** (`InsertModelAnnotations3`,
+IDrawingDoc, aide 2019) : `DuplicateDims` — « **True to eliminate
+duplicate dimensions, false to allow duplicate dimensions** »
+(sens inverse de l'hypothèse §§262-263 : avec dup=True après les
+imports 1-2, tout est éliminé → 0, conforme aux journaux) ;
+`AllViews` — « false to insert annotations only in the **selected
+view** » ; l'exemple officiel sélectionne la vue
+(`SelectByID2 DRAWINGVIEW`, append=False), l'active, puis appelle
+`(0, swInsertDimensionsMarkedForDrawing, …, False, False, False)`.
+
+**Correctif §264** : par vue pleine — `ClearSelection2`, puis
+`SelectByID2(nom, "DRAWINGVIEW", 0,0,0, append=False, 0, None, 0)`
+via `Extension` (`IModelDocExtension`) + activation, sélection
+maintenue pendant l'appel, puis
+`InsertModelAnnotations3(0, 32768, False, False, False, False)`
+(combo officiel). Nouveautés admises par snapshot unique ; les
+type3 sont admis au nettoyage de toute façon (§257) — la méthode
+« tous les angles » = ce patron, appliqué à chaque vue pleine.
+Rejeu : S12 (combo officiel émis) et S13 (sélection DRAWINGVIEW
+append=False enregistrée avant l'import) réécrits, S11/AR48/AR53
+intacts, suite 6 fichiers verte.
+
+**À refaire au terrain** : « §264 import marquées vue …plan5 »
+(sélectionnée=?, activée=?, combo officiel dup=False) : N>0
+attendu au moins en plan5 ; nouveautés Esquisse6/8/10 ; angle 20°
+rendu (visible ou repositionné §259) ; zéro perte au nettoyage
+§248. Si encore 0 en plan5 avec sélectionnée=True : tenter
+l'ordre inverse (imports par vue AVANT les imports toutes-vues,
+dessin vierge comme l'import UI plan9), puis `Option=2`
+(selected feature) est hors sujet (pièce, pas assemblage).
+Reste le chantier chanfreins : 8 specs, 4 posées, 4 « non posée ».
+
 ## §263 — Terrain §262 : activée=True mais toujours 0 annotation → combo EXP toutes-vues + vue SÉLECTIONNÉE (SelectByID2) — rejeu S13 fait, terrain à refaire (2026-12-21)
 
 Retour terrain §262 (journal complet) : « §262 import marquées vue

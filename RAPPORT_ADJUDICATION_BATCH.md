@@ -8160,6 +8160,27 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §264 — Doc officielle : DuplicateDims=True élimine les doublons ; patron SelectByID2 + combo officiel
+
+Terrain §263 : toutes-vues combo EXP = 0, par vue
+(activée=True, sélectionnée=True, dup/hidden/sketch=True) = 0,
+nouveautés « aucune » (§248 23/35, 27/31). L'utilisateur demande
+la méthode pour importer **tous les angles**. Doc officielle
+`InsertModelAnnotations3` (2019) : `DuplicateDims` — True =
+éliminer les doublons, False = les permettre (l'hypothèse
+inverse des §§262-263 explique les 0 après les imports 1-2) ;
+`AllViews=False` insère dans la vue **sélectionnée** ; l'exemple
+officiel : `SelectByID2("Drawing View1", "DRAWINGVIEW", …, False,
+0, null, 0)` + `ActivateView` + appel `(0, MarkedForDrawing, …,
+False, False, False)`. §264 suit ce patron par vue pleine
+(sélection append=False maintenue pendant l'appel, combo
+officiel) ; snapshot unique d'admission, angles type3 admis au
+nettoyage (§257) dès qu'ils sont rendus. Rejeu S12/S13 réécrits ;
+suite 6 fichiers verte. Terrain à refaire : N>0 en plan5,
+nouveautés Esquisse6/8/10, angle 20° en plan5 ; si encore 0,
+imports par vue avant les toutes-vues (dessin vierge, comme
+plan9 UI). Chanfreins (8 specs, 4 posées) ensuite.
+
 ## §263 — Combo EXP toutes-vues + import par vue sélectionnée
 
 Terrain §262 : « activée=True » mais toujours **0 annotation** pour

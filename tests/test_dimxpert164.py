@@ -4169,10 +4169,11 @@ dx._import_modele_247(_Doc48(), [_v11], [],
      "sketches": ["Esquisse6", "Esquisse9"], "holes": []},
     {id(_v11): {}}, {})
 assert _s11_c[0] not in _sup48 and _s11_d[0] in _sup48, _sup48
-# S12 — §262 (terrain §261 : import par vue = 0 annotation) :
-# le combo par vue reprend celui de l'EXP qui rend 349,07 en
-# plan5 (dup=True, hidden=True, sketch=True) ; l'activation est
-# journalisée pour diagnostiquer un éventuel échec d'activation.
+# S12 — §264 (terrains §261-263 : imports par vue = 0) : doc
+# officielle — DuplicateDims=True ÉLIMINE les doublons (donc
+# rien après les imports 1-2), AllViews=False vise la vue
+# SÉLECTIONNÉE ; combo officiel (0, 32768, False, False, False,
+# False) après SelectByID2 DRAWINGVIEW.
 class _Doc48rec(_Doc48):
     def __init__(self):
         self.appels = []
@@ -4187,13 +4188,13 @@ dx._import_modele_247(_doc12, [_v12], _j12,
     {"threads": [], "chamfers": [], "removals": [],
      "sketches": [], "holes": []},
     {id(_v12): {}}, {})
-assert (0, 32768, False, True, True, True) in _doc12.appels, _doc12.appels
-assert any("§263 import marquées vue" in _l for _l in _j12), _j12
-print("AR58 OK §262/§263 : import par vue combo EXP (dup/hidden/sketch=True), activation journalisée")
-# S13 — §263 (terrain §262 : activée=True mais 0 annotation) :
-# (b) import marquées toutes vues au combo EXP complet
-# (0, 32768, True, True, True, True) ; (a) import par vue après
-# sélection explicite DRAWINGVIEW (SelectByID2, patron récolte).
+assert (0, 32768, False, False, False, False) in _doc12.appels, _doc12.appels
+assert any("§264 import marquées vue" in _l for _l in _j12), _j12
+print("AR58 OK §264 : import par vue combo officiel (dup=False = doublons permis), vue sélectionnée")
+# S13 — §264 (terrain §263 : sélectionnée=True mais dup=True
+# éliminait les doublons) : la vue est sélectionnée
+# (SelectByID2 DRAWINGVIEW, append=False — patron officiel)
+# AVANT l'import par vue au combo officiel.
 class _Ext48rec:
     def __init__(self):
         self.sels = []
@@ -4212,11 +4213,12 @@ dx._import_modele_247(_doc13, [_v13], _j13,
     {"threads": [], "chamfers": [], "removals": [],
      "sketches": [], "holes": []},
     {id(_v13): {}}, {})
-assert (0, 32768, True, True, True, True) in _doc13.appels, _doc13.appels
+assert (0, 32768, False, False, False, False) in _doc13.appels, _doc13.appels
 assert _doc13.Extension.sels and _doc13.Extension.sels[0][0] == "plan5" \
-    and _doc13.Extension.sels[0][1] == "DRAWINGVIEW", _doc13.Extension.sels
-assert any("§263 import marquées toutes vues" in _l for _l in _j13), _j13
-print("AR59 OK §263 : combo EXP toutes-vues + sélection DRAWINGVIEW avant import par vue")
+    and _doc13.Extension.sels[0][1] == "DRAWINGVIEW" \
+    and _doc13.Extension.sels[0][5] is False, _doc13.Extension.sels
+assert any("§264 import marquées vue" in _l for _l in _j13), _j13
+print("AR59 OK §264 : sélection DRAWINGVIEW (append=False) avant import par vue combo officiel")
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 
