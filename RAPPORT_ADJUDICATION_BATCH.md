@@ -7604,3 +7604,17 @@ journaux distincts (`_dimxpert_journal_posetout.txt` /
 `_postanalyse_journal.txt`). Test AR17 vert, suite 5/5, harnais 6/6 identiques.
 La lecture des deux journaux terrain permettra de classer les voies qui
 fonctionnent (segments/fractions §221, chanfrein natif §220, etc.).
+
+## §223 — Terrain §222 (tout-poser) : natif créé, <DIM> confirmé, crash extend
+
+Premier run du protocole deux journaux (utilisateur, pièce test 2, POSE-TOUT) :
+14/14 posées + 3 parasites gardés EXP issus du picking taraudage (3141,59 ;
+15,0 ; 4,4). Trois validations terrain majeures : la désignation M6 est
+« pilotée <DIM> » (§221) ; les segments cosmétiques prof. M4 / longueur M6
+sont posés au milieu exact (§221, fractions 0,25/0,75 non requises) ; le
+**chanfrein natif est créé et accepté** par la variante génératrice+entrée
+(dép0, §220), valeurs système (1 mm, 45°) — acceptation via `ok_sys`, la
+relecture mm (785,398, angle en mrad) ne bloque pas. Bug de fin de run :
+`Journal.extend` absent (crash après enregistrement, plan sain) — ajouté,
+test AR18. Suite 5/5, harnais 6/6. Suite du protocole : suppression manuelle
+des 3 parasites par l'utilisateur, enregistrement, post-analyse (journal 2).

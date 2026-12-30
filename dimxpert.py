@@ -133,6 +133,10 @@ class Journal:
         self.lignes.append(texte)
         print(texte, flush=True)
 
+    def extend(self, textes):  # §223 : flush EXP (§222) — terrain : absent, crash fin de run
+        for t in textes:
+            self.append(t)
+
 
 # ---------------------------------------------------------------------------
 # Connexion / documents

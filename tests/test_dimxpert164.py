@@ -3160,6 +3160,13 @@ assert any("postanalyse" in j and "RD61@Vue de mise en plan1" in j
            and "5.0" in j for j in _j222b), _j222b
 print("AR17 OK §222 pose-tout (5,0 gardée EXP) + postanalyse second journal (2 cotes)")
 
+# §223 Terrain §222 : crash fin de run EXP — Journal.extend absent
+# (flush des gardées EXP après « terminé 14/14 »). extend = appends.
+_j223 = dx.Journal()
+_j223.extend(["[test] ligne A", "[test] ligne B"])
+assert _j223.lignes[-2:] == ["[test] ligne A", "[test] ligne B"], _j223.lignes
+print("AR18 OK §223 Journal.extend : flush EXP sans crash")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

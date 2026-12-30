@@ -406,6 +406,31 @@ Cotation DimXpert ; 3) supprimer à la main les cotes sans sens, enregistrer ;
 4) bouton Post-analyse ; 5) envoyer les deux journaux + le plan. Reste manuel :
 protection de branche `main`.
 
+## §223 — Terrain §222 EXP : 14/14 + chanfrein NATIF créé, crash Journal.extend corrigé
+
+Run utilisateur « Tout poser » sur pièce test 2 (§222) : **14/14 posées**, plus
+3 cotes parasites gardées EXP (valeurs relues 3141,59 / 4,4 / 15,0 issues des
+paires de picking taraudage cosmétique — l'utilisateur les supprime à la main).
+Faits terrain décisifs :
+
+- **§221 `<DIM>` confirmé** : « posée : M6x1.0 … désignation pilotée <DIM>
+  (nominal), pas littéral (§221) ».
+- **Segments cosmétiques** : profondeur M4 (rayon 2,000, 8,00) et longueur M6
+  (rayon 2,446, 4,00) posées au **milieu (fraction 0,5)** — les fractions
+  0,25/0,75 §221 non sollicitées ce run.
+- **Chanfrein natif CRÉÉ et accepté** : variante « génératrice+entrée dép0 »,
+  valeurs système pilotées (0,001 m, 45°) — **terrain §220 validé**. (La
+  relecture `_dim_value` vaut 785,398 = angle en milliradians ; l'acceptation
+  passe par `ok_sys`, donc valide aussi en mode normal.)
+- Taraudage par picking de paires : toujours refusé (valeurs étrangères),
+  repli foret Ø3,3 FIGÉ posé — voie picking à classer non fiable au journal 2.
+
+**Bug §222 corrigé** : `Journal` sans `extend` → crash APRÈS poses et
+enregistrements (flush EXP en fin de run). `extend` ajouté (test AR18).
+Le plan du run EXP reste valide (sauvegardes intermédiaires) : supprimer les
+3 parasites, enregistrer, puis bouton Post-analyse (le chemin postanalyse ne
+passait pas par le flush). Reste manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
