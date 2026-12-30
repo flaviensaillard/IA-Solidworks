@@ -2712,9 +2712,11 @@ def apply_text(res, spec, cand):
 
 def _axis_of(spec, face):
     if face is not None:
-        a = _unit(tuple(float(x) for x in (face.get("axis") or [])))
-        if a is not None:
-            return a
+        _ax = face.get("axis") or face.get("normal") or []  # §228 : plans
+        if len(_ax) == 3:
+            a = _unit(tuple(float(x) for x in _ax))
+            if a is not None:
+                return a
     idx = {"X": 0, "Y": 1, "Z": 2}.get(str(spec.get("axis") or "X").upper(), 0)
     v = [0.0, 0.0, 0.0]
     v[idx] = 1.0
@@ -3172,6 +3174,7 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             if _cands_lead:
                 _cands_lead.sort(key=lambda _t: _t[0])
                 _lead = _cands_lead[0][1]
+        _ctx226 = None  # §228 EXP chanfrein extras (post-natif)
         _seqs_nat = [(gen, None)] + ([(gen, _lead)] if _lead is not None else [])
         res = None
         _nat_lbl = "génératrice seule"
@@ -3194,15 +3197,8 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             pt = sheet_point_m(vue, pt_modele)
             if pt is None:
                 continue
-            if POSE_TOUT:  # §226 EXP : AddChamferDim + AddAngularRunningDim (aide 2019/2014)
-                _r_ch226 = _flex_dim(_call(_doc_dessin(model), "AddChamferDim",
-                                           pt[0], pt[1], 0.0))
-                journal.append(f"[dimxpert maison] EXP §226 AddChamferDim « {vue.get('nom')} » "
-                               f"[{_nat_lbl}] : {'créée' if _r_ch226 is not None else 'None/refusée'}")
-                _r_ar226 = _flex_dim(_call(_val(model, "Extension"), "AddAngularRunningDim",
-                                           False, True, True, pt[0], pt[1], 0.0, _byref_int()))
-                journal.append(f"[dimxpert maison] EXP §226 AddAngularRunningDim « {vue.get('nom')} » "
-                               f"[{_nat_lbl}] : {'créée' if _r_ar226 is not None else 'None/refusée'}")
+            if _l_n is not None:
+                _ctx226 = (vue, _g_n, _l_n, pt)  # §228 : extras EXP après le natif
             # §220 Terrain §219 : création None err=0 sur les deux
             # variantes (sélections acceptées) — essayer placement
             # décalé hors entité et enveloppe dynamique de l'Extension.
@@ -3253,6 +3249,22 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
                 _sys_nat = (_l_sys, _a_sys)
             _natives_ok = True
             break
+        if POSE_TOUT and _ctx226 is not None:  # §228 EXP : AddChamferDim/AngularRunning, sélection fraîche
+            _vue226, _g226, _l226, _pt226 = _ctx226
+            _activate_view(model, _vue226.get("nom"))
+            _clear_sel(model)
+            if _select_ent(_vue226, _g226["ent"], False, model) \
+                    and _select_ent(_vue226, _l226["ent"], True, model):
+                _r_ch226 = _flex_dim(_call(_doc_dessin(model), "AddChamferDim",
+                                           _pt226[0], _pt226[1], 0.0))
+                journal.append(f"[dimxpert maison] EXP §228 AddChamferDim « {_vue226.get('nom')} » : "
+                               f"{'créée' if _r_ch226 is not None else 'None/refusée'}")
+                _r_ar226 = _flex_dim(_call(_val(model, "Extension"), "AddAngularRunningDim",
+                                           False, True, True,
+                                           _pt226[0], _pt226[1], 0.0, _byref_int()))
+                journal.append(f"[dimxpert maison] EXP §228 AddAngularRunningDim « {_vue226.get('nom')} » : "
+                               f"{'créée' if _r_ar226 is not None else 'None/refusée'}")
+            _clear_sel(model)
         if not _natives_ok:
             journal.append(f"[dimxpert maison] chanfrein natif refusé : {refus[-1]}")
             continue
@@ -4484,7 +4496,17 @@ def exploration_auto(doc_plan, doc_modele, vues, journal):
     try:
         _ext_m = _val(doc_modele, "Extension")
         _cfg = _texte(_val(_call(doc_modele, "GetActiveConfiguration"), "Name")) or "Default"
-        _mgr = _call(_ext_m, "DimXpertManager", _cfg, True)
+        _mgr = None
+        for _env_lbl, _env_dx in (("ext", _ext_m), ("ext_typée", _ext_typee(_ext_m)),
+                                  ("ext_dyn", _dynamique(_ext_m))):
+            for _nom_dx in (_cfg, "Default"):
+                if _mgr is not None:
+                    break
+                _mgr = _call(_env_dx, "DimXpertManager", _nom_dx, True)
+                journal.append(f"[dimxpert maison] EXP §228 DimXpertManager({_nom_dx!r}) "
+                               f"via {_env_lbl} : {'ok' if _mgr is not None else 'None'}")
+            if _mgr is not None:
+                break
         _dxp = _val(_mgr, "DimXpertPart") if _mgr is not None else None
         _opt = _val(_dxp, "GetAutoDimSchemeOption") if _dxp is not None else None
         _ok_dx = _call(_dxp, "AutoDimensionScheme", _opt) if _dxp is not None else None

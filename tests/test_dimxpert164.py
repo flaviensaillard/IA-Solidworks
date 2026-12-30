@@ -3397,6 +3397,46 @@ assert "InsertSizeDimension" in _j227txt and "InsertSizeDimension : None" not in
 assert "GetAnnotations : 2 annotation(s)" in _j227txt, _j227txt
 print("AR22 OK §227 interdits levés EXP : DimXpert complet tenté, distances plans générées")
 
+# §228 Terrain §227 : (a) _axis_of sur face planaire sans clé axis
+# levait IndexError (_dot((),()) indexé) — repli normale ; (b) les
+# extras EXP chanfrein (AddChamferDim…) tournent APRÈS la voie
+# native, plus entrelacés dans sa sélection ; (c) DimXpertManager
+# retenté par nom de configuration et par enveloppe.
+_face228 = {"normal": [0.0, 1.0, 0.0], "origin_mm": [0.0, 0.0, 0.0]}
+assert dx._axis_of({}, _face228) == (0.0, 1.0, 0.0), dx._axis_of({}, _face228)
+_vue228 = {"nom": "V228", "coupe": False,
+           "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+           "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0)}
+_g228 = {"lignes": [{"dir": (0.0, 1.0, 0.0), "point": (-20.0, 0.0, 0.0),
+                     "ends": [(-20.0, 3.0, 0.0), (-20.0, -3.0, 0.0)],
+                     "ent": object(), "silh": False}],
+         "cercles": [], "sommets": []}
+_c228 = list(dx._cands_axial({"value_mm": 11.5}, _face228, [_vue228],
+                             {id(_vue228): _g228}, 11.5))
+assert isinstance(_c228, list)  # aucun IndexError (liste, possiblement vide)
+_src228 = open("dimxpert.py", encoding="utf-8").read()
+assert "EXP §228 AddChamferDim" in _src228 and "EXP §226 AddChamferDim" not in _src228
+
+
+class _ExtMod228:
+    def DimXpertManager(self, cfg, create):
+        return types.SimpleNamespace(DimXpertPart=_DXP227()) if cfg == "Default" else None
+
+
+class _Modele228:
+    Extension = _ExtMod228()
+
+    def GetActiveConfiguration(self):
+        return types.SimpleNamespace(Name="Defaut")
+
+
+_j228 = []
+dx.exploration_auto(_Dessin226(), _Modele228(), [{"nom": "V", "coupe": False}], _j228)
+_j228txt = "\n".join(str(x) for x in _j228)
+assert "DimXpertManager('Default') via ext : ok" in _j228txt, _j228txt
+assert "mgr=ok part=ok opt=ok" in _j228txt, _j228txt
+print("AR23 OK §228 terrain : axe planaire, extras chanfrein post-natif, DimXpertManager retenté")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

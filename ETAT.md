@@ -560,6 +560,33 @@ Test **AR22** (DimXpert complet journalisé sur fakes, distances de plans
 générées). Suite 5/5, harnais 6/6. Protocole terrain inchangé ; reste
 manuel : protection de branche `main`.
 
+## §228 — Classement terrain des appels de cote + 3 correctifs
+
+Run EXP §226/227 de l'utilisateur (14/14 schéma, 8/23 imaginées) — classement :
+
+**Fonctionnent** : `AddHorizontalDimension2`, `AddVerticalDimension2` ;
+`AddDimensionExt(0)` (R1,5 posé par cette voie ce run) ; segment
+cosmétique fraction 0,5 (profondeur M4 rayon 2,000 + longueur M6 rayon
+2,446 — mais **intermittent** : §222 ✓ / §224 ✗ / §227 ✓) ; `<DIM>` §221 ;
+`InsertModelAnnotations3(0, 32768, toutes vues)` → **25 annotations**.
+**Ne fonctionnent pas** : `AddChamferDim`, `AddAngularRunningDim` (None) ;
+`InsertModelAnnotations3` types 8 et 557064 (0) ; `InsertModelDimensions`,
+`InsertBaseDim` (None) ; `AutoDimension` absent d'`IDrawingDoc` ;
+sélection CThread et stations (inchangés) ; picking paires taraudage.
+`AddRadialDimension2` sur un cercle plein rend un diamètre (valeur relue
+= Ø), pas un rayon.
+
+**Correctifs** : (1) les extras EXP chanfrein, entrelacés dans la sélection
+native au run §227 (natif en échec pour la 1re fois), passent **après** la
+boucle native avec sélection fraîche ; (2) `DimXpertManager` retenté par
+nom de configuration (« Default » inclus) × enveloppes ext/typée/dynamique ;
+(3) `_axis_of` sans clé `axis` (faces planaires) levait `IndexError`
+(`_dot((),())`) — repli sur la normale, les `EXP-dist` ne crashent plus.
+Test **AR23**. Suite 5/5, harnais 6/6.
+
+Suite du protocole : tri manuel + post-analyse sur le plan du run §227
+pour confirmer les survivantes. Reste manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

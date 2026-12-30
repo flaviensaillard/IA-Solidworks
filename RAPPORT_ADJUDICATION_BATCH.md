@@ -7684,3 +7684,18 @@ imaginées, et surface DimXpert complète dans le bloc EXP délimité
 vérifié par la garde Z0 (bloc EXP seul excepté). Seule règle maintenue
 en EXP : pas de texte figé imposé (§224). Test AR22 vert, suite 5/5,
 harnais 6/6 identiques.
+
+## §228 — Terrain EXP §226/227 : classement des appels + correctifs
+
+Le run « tout poser » §227 (14/14 schéma, 8/23 cotes imaginées) classe les
+voies. **Prouvées** : AddHorizontal/VerticalDimension2, AddDimensionExt(0)
+(R1,5), segment cosmétique 0,5 (intermittent : succès §222/§227, échec
+§224), `<DIM>` §221, InsertModelAnnotations3 types=32768 (25 annotations).
+**Réfutées** : AddChamferDim, AddAngularRunningDim, InsertModelAnnotations3
+types 8/557064, InsertModelDimensions, InsertBaseDim, AutoDimension
+(absent), CThread, stations, picking paires. AddRadialDimension2 sur
+cercle plein rend un diamètre. Correctifs : extras chanfrein EXP déplacés
+après la voie native (sélection fraîche — leur interfaçage §227 coïncide
+avec le 1er échec natif), DimXpertManager retenté (config × enveloppes),
+_axis_of robuste aux faces planaires (IndexError _dot((),()) reproduit et
+corrigé). Test AR23, suite 5/5, harnais 6/6.
