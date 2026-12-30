@@ -1879,4 +1879,98 @@ assert any("récolte « Vue en coupe A-A »" in j and "1.65: 2" in j
 assert any("sans sélection" in j for j in _j192), _j192
 print("AG3 OK §192 picking : diagnostic récolte (rayons présents vs cible)")
 
+# ---------------------------------------------------------------------------
+# AH) §193 Terrain §192 : cosmétiques enfin lus (M6x1.0 + M4x0.7), schéma
+#     14 cotes, M6 posée — mais picking M4 en couples axiaux du même
+#     côté (8 p0, 0 paire), longueur M6 par points dans le vide, et
+#     doublon M4 externe fantôme au schéma.
+# ---------------------------------------------------------------------------
+_arbre193 = [
+    {"name": "Perçage taraudé", "type": "HoleWzd",
+     "params": {"ThreadCallout": "M4x0.7", "Diameter_mm": 3.3,
+                "ThreadDepth_mm": 8.0, "HoleDepth_mm": 11.5},
+     "subfeatures": [], "sketch_dimensions": [], "display_dimensions": []},
+    {"name": "Filetage de perçage1", "type": "CosmeticThread",
+     "params": {"ThreadCallout": "Trou taraudé M4x0.7", "BlindDepth_mm": 8.0,
+                "Diameter_mm": 4.0},
+     "owner_name": "Chanfrein1", "owner_type": "Chamfer", "owner_params": {},
+     "subfeatures": [], "sketch_dimensions": [], "display_dimensions": []},
+]
+_f193 = dx.faits_arbre(_arbre193)
+assert len(_f193["threads"]) == 1, _f193["threads"]
+_t193 = _f193["threads"][0]
+assert _t193["interne"] is True and abs(_t193["drill_diameter_mm"] - 3.3) < 1e-9, _t193
+assert abs(_t193["depth_mm"] - 8.0) < 1e-9, _t193
+print("AH1 OK §193 dédup : cosmétique M4 fusionné au fait HoleWzd")
+
+_appels193 = []
+
+
+class _Ext193:
+    def SelectByID2(self, name, kind, x, y, z, append, mark, callout, opt):
+        _appels193.append((float(x), float(y), bool(append)))
+        return kind == ""  # comme terrain §192 : le type vide accroche
+
+
+_j193 = []
+_ok193, _vr193 = dx.pose_thread_cosmetic_pick(
+    types.SimpleNamespace(Extension=_Ext193()), _spec192, _face192,
+    [_vue192], _geoms192, _j193)
+assert _ok193 is False, _j193
+_miroir193 = any(a2 and not a1 and abs(x1 - x2) < 1e-12 and abs(y1 + y2) < 1e-12
+                 for (x1, y1, a1) in _appels193 for (x2, y2, a2) in _appels193)
+assert _miroir193, _appels193
+assert any("paires=" in j for j in _j193), _j193
+print("AH2 OK §193 picking : paires opposées à même station (miroir axe)")
+
+class _Ent193:
+    def SelectEntity(self, append):
+        return True
+
+    def Select4(self, append, seldata):
+        return True
+
+
+class _Dim193:
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=0.003)
+
+
+class _Model193:
+    def __init__(self):
+        self.Extension = types.SimpleNamespace(SelectByID2=lambda *a: False)
+
+    def AddVerticalDimension2(self, x, y, z):
+        return _Dim193()
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return _Dim193()
+
+
+_vue193 = {"nom": "Vue de mise en plan1", "coupe": False,
+           "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+           "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0), "obj": object()}
+_face193 = {"axis": [-1, 0, 0], "origin_mm": [0, 0, 0],
+            "box_min_mm": [-3.8, -3.0, -3.0], "box_max_mm": [-0.8, 3.0, 3.0],
+            "diameter_mm": 6.0}
+_spec193 = {"label": "Longueur filetage M6x1.0 3", "kind": "thread_length",
+            "value_mm": 3.0, "nominal_mm": 6.0,
+            "station_a_mm": 0.8, "station_b_mm": 3.8}
+
+
+def _L193(x):
+    return {"dir": (0.0, 1.0, 0.0), "point": (x, 0.0, 0.0),
+            "ends": [(x, 3.0, 0.0), (x, -3.0, 0.0)],
+            "ent": _Ent193(), "silh": False}
+
+
+_geoms193 = {id(_vue193): {"lignes": [_L193(-0.8), _L193(-3.8)],
+                           "cercles": [], "sommets": []}}
+_j193b = []
+_ok193b, _vue193r = dx.pose_thread_length(
+    _Model193(), _spec193, _face193, [_vue193], _geoms193, _j193b)
+assert _ok193b is True and _vue193r is _vue193, _j193b
+assert any("arêtes réelles aux stations" in j for j in _j193b), _j193b
+print("AH3 OK §193 longueur filetage : arêtes réelles aux stations, valeur relue")
+
 print("OK dimxpert164")

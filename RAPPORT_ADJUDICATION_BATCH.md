@@ -6729,3 +6729,36 @@ Correctif §192 :
   face à la cible r=nominal/2 — le prochain journal dira si
   les lignes Ø4 figurent dans la récolte swSelEDGES ou non.
 Tests AG1-AG3. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §193 — Terrain §192 : cosmétiques lus, M6 posée ; picking M4 en couples du même côté (défaut de conception), longueur M6 dans le vide
+
+Journal : schéma 14 cotes ; probe cosmétique complet
+(M6x1.0 : appel/taille lus, Ø4,891 = Ø mineur externe,
+prof. 3,0, arête r=3,0 centre x=-0,8 ; M4 : « Trou taraudé
+M4x0.7 », Ø4,0 majeur, prof. 8,0) ; M6x1.0 posée en vue
+principale (6,00 relue, littéral vérifié). Diagnostic
+récolte : aucun rayon 2,0 (coupe : 1,65/2,2/3,0/5,0/7,5) —
+les lignes cosmétiques Ø4 ne sont pas dans la récolte.
+Picking : 8 sélections p0 mais aucune paire — les couples
+étaient axiaux du MÊME côté (p0/p1 sur la même génératrice,
+la 2e sélection refusée « déjà sélectionnée »). Longueur
+M6 : points au rayon cosmétique 2,4455 dans le vide entre
+les rayons 2,2 et 3,0 récoltés -> voisines accrochées,
+Add*Dimension2 rend None (et sans _flex_dim). Doublon
+schéma : le cosmétique M4 (propriétaire ≠ HoleWzd) émettait
+un fait « externe » fantôme, écarté sans cylindre au nominal.
+
+Correctif §193 :
+- Picking M4 : paires diamétrales à station fixe (bouche et
+  fond), points de part et d'autre de l'axe ; compteurs
+  paires/dimNone au bilan.
+- Longueur filetée externe : d'abord les arêtes RÉELLES aux
+  stations de début/fin (lignes radiales des faces
+  d'extrémité, sommets, cercles récoltés, sélection prouvée
+  _select_ent, valeur relue exigée) ; repli picking ensuite,
+  avec _flex_dim partout.
+- Interne cosmétique : « taraud » au callout suffit ;
+  dédup des faits threads par (désignation, nominal, pas,
+  interne, foret compatible) — un boss externe ne fusionne
+  jamais avec un trou de même désignation.
+Tests AH1-AH3. Suite 5/5 verte, non-régression 6/6 identiques.

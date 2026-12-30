@@ -28,16 +28,15 @@ Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
 
 ## Ce qui est en suspens
 
-- Lecture des paramètres cosmétiques : ThreadCallout/Size/BlindDepth/Diameter
-  toujours None au terrain §191 et sonde absente du journal (retour
-  anticipé nu quand GetDefinition rend None) — sonde toujours présente
-  et feature castée IFeature au §192, verdict au prochain run.
-- Filetage externe M6 absent du schéma (13 cotes au lieu de 14) tant que
-  la désignation du cosmétique n'est pas lue.
-- Picking cosmétique du taraudage M4 : profondeur 8 lue au §191
-  (interfaces dirigées), stations calculées, mais 0 sélection aux points
-  (SelectByID2 EDGE/VERTEX) — diagnostic récolte des rayons ajouté au
-  §192 ; repli foret Ø3,3 toujours posé, run 13/13 enregistré (§191).
+- Paramètres cosmétiques lus au terrain §192 (M6x1.0 : Ø4,891,
+  prof. 3,0 ; M4x0.7 : Ø4,0, prof. 8,0 ; sonde au journal) — schéma
+  14 cotes, M6x1.0 posée en principale. Reste à prouver au §193 :
+  picking M4 en paires opposées à même station (les lignes
+  cosmétiques Ø4 sont hors récolte — rayons présents 1,65/2,2/3,0,
+  rien à 2,0 — et le type vide accroche à 8 reprises sans paire) et
+  longueur filetée M6 sur arêtes réelles aux stations (le picking
+  au rayon cosmétique 2,4455 accroche les voisines). Repli foret
+  Ø3,3 + littéral M4x0.7 toujours posé, run 13/14 enregistré (§192).
 - Chanfrein natif (AddSpecificDimension type 10) : création refusée,
   repli jambe × angle éprouvé terrain.
 

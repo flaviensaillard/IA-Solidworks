@@ -1092,13 +1092,24 @@ def faits_arbre(arbre):
     threads, chamfers, fillets = [], [], []
 
     def ajouter_thread(entree):
-        cle = (entree.get("designation"), entree.get("source_feature"))
+        # §193 Terrain §192 : le cosmétique M4 relu par
+        # GetFeatures(False) (propriétaire ≠ le HoleWzd) doublait
+        # le fait HoleWzd. Même désignation/nominal/pas/type
+        # interne et foret compatible (None ou égal) => fusion ;
+        # un boss M6 externe ne fusionne jamais avec un trou M6.
         for t in threads:
-            if (t.get("designation"), t.get("source_feature")) == cle:
-                for k, v in entree.items():
-                    if t.get(k) is None and v is not None:
-                        t[k] = v
-                return
+            if (t.get("designation") == entree.get("designation")
+                    and t.get("nominal_mm") == entree.get("nominal_mm")
+                    and t.get("pitch_mm") == entree.get("pitch_mm")
+                    and bool(t.get("interne")) == bool(entree.get("interne"))):
+                d_t = t.get("drill_diameter_mm")
+                d_e = entree.get("drill_diameter_mm")
+                if d_t is None or d_e is None \
+                        or abs(float(d_t) - float(d_e)) <= 0.001:
+                    for k, v in entree.items():
+                        if t.get(k) is None and v is not None:
+                            t[k] = v
+                    return
         threads.append(entree)
 
     def visite(rec, parent=None):
@@ -1118,7 +1129,10 @@ def faits_arbre(arbre):
             if des:
                 parent_type = str((parent or {}).get("type") or "")
                 nom_parent = str((parent or {}).get("name") or "")
-                interne = parent_type == "HoleWzd" or "trou" in nom_parent.lower()
+                # §193 : « Trou taraudé M4x0.7 » au callout suffit
+                # (propriétaire du repli ≠ HoleWzd au terrain §192).
+                interne = (parent_type == "HoleWzd" or "trou" in nom_parent.lower()
+                           or "taraud" in txt.lower())
                 ajouter_thread({
                     "designation": des, "nominal_mm": nominal, "pitch_mm": pas,
                     "depth_mm": _nombre(params.get("BlindDepth_mm")),
@@ -2911,6 +2925,10 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
     if b_f < a_f:
         a_f, b_f = b_f, a_f
     segments = [(a_f, a_f + depth), (b_f, b_f - depth)]
+    # §193 : paires diamétrales à station fixe (bouche et fond du
+    # filetage), points de part et d'autre de l'axe — les anciens
+    # couples axiaux du même côté re-sélectionnaient la même ligne
+    # (terrain §192 : 8 sélections p0, aucune paire complétée).
     # §192 diagnostic récolte : les génératrices au rayon nominal
     # figurent-elles parmi les entités récoltées ? (terrain §191 :
     # picking par points = 0 sélection ; candidats « cosmetique »
@@ -2935,6 +2953,8 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
     ext = _val(model, "Extension")
     r = float(nominal) / 2.0
     nb_pick_ok = 0
+    nb_paires = 0
+    nb_dim_none = 0
     for vue in _view_order(vues, True, axe):
         mat = vue.get("mat")
         if mat is None:
@@ -2943,11 +2963,11 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
             v_rad = _unit(v_rad)
             if v_rad is None:
                 continue
-            for s0, s1 in segments:
-                for signe in (1.0, -1.0):
-                    p0m = tuple(_point_sur_axe(axe, orig, s0)[k] + signe * r * v_rad[k]
+            for s in (a_f, b_f):
+                for sg0, sg1 in ((1.0, -1.0),):
+                    p0m = tuple(_point_sur_axe(axe, orig, s)[k] + sg0 * r * v_rad[k]
                                 for k in range(3))
-                    p1m = tuple(_point_sur_axe(axe, orig, s1)[k] + signe * r * v_rad[k]
+                    p1m = tuple(_point_sur_axe(axe, orig, s)[k] + sg1 * r * v_rad[k]
                                 for k in range(3))
                     sp0 = sheet_point_m(vue, p0m)
                     sp1 = sheet_point_m(vue, p1m)
@@ -2958,12 +2978,16 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                     p0_ok = _pick(ext, sp0[0], sp0[1], False)
                     if p0_ok:
                         nb_pick_ok += 1
-                    if not (p0_ok and _pick(ext, sp1[0], sp1[1], True)):
+                    if not p0_ok:
                         continue
+                    if not _pick(ext, sp1[0], sp1[1], True):
+                        continue
+                    nb_paires += 1
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
                     res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
                     if res is None:
+                        nb_dim_none += 1
                         continue
                     val = _dim_value(res)
                     if val is None or abs(val - float(nominal)) > TOL_LEC + 1e-9:
@@ -3000,7 +3024,8 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                     return (True, vue)
     journal.append(f"[dimxpert maison] taraudage cosmétique picking sans sélection "
                    f"(r={r:g} mm, stations {a_f:g}..{b_f:g} prof={depth:g}, "
-                   f"sélections={nb_pick_ok}) ; repli foret")
+                   f"sélections={nb_pick_ok} paires={nb_paires} "
+                   f"dimNone={nb_dim_none}) ; repli foret")
     return (False, None)
 
 
@@ -3029,6 +3054,75 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
     if vue_pref is not None and vue_pref in ordre:
         ordre.remove(vue_pref)
         ordre.insert(0, vue_pref)
+
+    # §193 : d'abord les arêtes réelles aux stations de début/fin du
+    # filetage (lignes radiales des faces d'extrémité, sommets,
+    # cercles récoltés) — les lignes cosmétiques ne sont pas
+    # récoltées (terrain §192 : rayons 2.2/3.0 présents, rien au
+    # rayon cosmétique) et le picking par points y accroche les
+    # voisines (Add*Dimension2 rend None).
+    def _ents_station(g, s):
+        out = []
+        for L in g.get("lignes") or []:
+            if L.get("ends") and all(abs(_station(e, axe) - s) <= TOL_ENT
+                                    for e in L["ends"]):
+                mil = tuple((L["ends"][0][k] + L["ends"][1][k]) / 2.0
+                            for k in range(3))
+                out.append((L["ent"], mil))
+        for S in g.get("sommets") or []:
+            if abs(_station(S["point"], axe) - s) <= TOL_ENT:
+                out.append((S["ent"], S["point"]))
+        for C in g.get("cercles") or []:
+            if abs(_station(C["centre"], axe) - s) <= TOL_ENT:
+                out.append((C["ent"], C["centre"]))
+        return out
+
+    for vue in ordre:
+        if vue.get("coupe"):
+            continue  # §188 : filetage externe en vue principale
+        g = geoms.get(id(vue)) if geoms else None
+        if not g:
+            continue
+        for s0, s1 in paires:
+            e0s, e1s = _ents_station(g, s0), _ents_station(g, s1)
+            essais = 0
+            for ent0, rep0 in e0s:
+                for ent1, rep1 in e1s:
+                    if ent0 is ent1 or essais >= 8:
+                        continue
+                    essais += 1
+                    sp0 = sheet_point_m(vue, rep0)
+                    sp1 = sheet_point_m(vue, rep1)
+                    if sp0 is None or sp1 is None:
+                        continue
+                    _activate_view(model, vue.get("nom"))
+                    _clear_sel(model)
+                    if not (_select_ent(vue, ent0, False, model)
+                            and _select_ent(vue, ent1, True, model)):
+                        continue
+                    fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
+                        else "AddHorizontalDimension2"
+                    res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
+                    if res is None:
+                        refus.append(f"{vue.get('nom')}[stations]: {fn} a rendu None")
+                        continue
+                    val = _dim_value(res)
+                    if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                        sup, det_sup = delete_dim(model, vue, res)
+                        _clear_sel(model)
+                        refus.append(f"{vue.get('nom')}[stations via {fn}]: valeur relue {val} != {valeur} ; "
+                                     f"supprimée={sup} ; {det_sup[:1500]}")
+                        if not sup:
+                            journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                           f"{refus[-1]} — arrêt global.")
+                            raise PoseAbort
+                        continue
+                    _clear_sel(model)
+                    journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                                   f"[longueur filetage sur arêtes réelles aux stations "
+                                   f"{s0:g}..{s1:g}, {val:.2f} mm relue ; numéro nu]")
+                    return (True, vue)
+
     ext = _val(model, "Extension")
     for vue in ordre:
         if vue.get("coupe"):
@@ -3054,7 +3148,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                         continue
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
-                    res = _call(model, fn, sp1[0], sp1[1], 0.0)
+                    res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
                     if res is None:
                         refus.append(f"{vue.get('nom')}[cosmétique]: {fn} a rendu None")
                         continue
