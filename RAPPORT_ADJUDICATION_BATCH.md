@@ -8160,6 +8160,24 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §263 — Combo EXP toutes-vues + import par vue sélectionnée
+
+Terrain §262 : « activée=True » mais toujours **0 annotation** pour
+les imports par vue au combo dup/hidden/sketch (§248 23/35, 27/31) —
+ni l'activation ni les drapeaux par vue ne sont la cause. Deux
+formes prouvées ailleurs : l'EXP rend `349.07` en plan5 via un import
+toutes-vues `(dup, hidden, sketch=True)` ; la récolte sélectionne la
+vue (`SelectByID2 DRAWINGVIEW`, True au terrain) avant de la lire.
+§263 : (b) `InsertModelAnnotations3(0, 32768, True, True, True, True)`
+toutes vues ; (a) par vue pleine activée **et sélectionnée**
+(`Extension.SelectByID2(nom, "DRAWINGVIEW", …, True, 0, None, 0)`
+après `ClearSelection2`), import §262 conservé. Admission par un
+seul snapshot après les deux tentatives ; nettoyage §248 inchangé.
+Rejeu S13 ; S12 aligné ; suite 6 fichiers verte. Terrain à refaire :
+la ligne §263 qui rend >0 désigne la voie ; sinon, hypothèse
+suivante Types=8 admis restreint (type3 + noms matchés). Chanfreins
+(8 specs, 4 posées) ensuite.
+
 ## §262 — Import par vue : combo EXP prouvé (dup/hidden/sketch=True)
 
 Terrain §261 : « pas bon » — les imports par vue (§261, combo

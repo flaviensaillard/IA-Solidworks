@@ -1503,6 +1503,40 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §263 — Terrain §262 : activée=True mais toujours 0 annotation → combo EXP toutes-vues + vue SÉLECTIONNÉE (SelectByID2) — rejeu S13 fait, terrain à refaire (2026-12-21)
+
+Retour terrain §262 (journal complet) : « §262 import marquées vue
+plan5 (**activée=True**, seule, dup/hidden/sketch=True) : **0
+annotation** », idem plan7, nouveautés « aucune », §248 23/35,
+27/31 — l'activation n'est donc pas la cause, et les drapeaux par
+vue non plus. Restent deux formes prouvées ailleurs : l'EXP rend
+`349.07` en plan5 par un import **toutes-vues** au combo
+`(dup, hidden, sketch=True)` ; la récolte, elle, sélectionne la
+vue (`SelectByID2 DRAWINGVIEW` → True au terrain) avant de la lire.
+
+**Correctif §263** (`_import_modele_247`, remplace le bloc §262) :
+deux tentatives journalisées séparément, admission par **un seul
+snapshot** après les deux (S8/S11 inchangés) —
+(b) `InsertModelAnnotations3(0, 32768, True, True, True, True)`
+(toutes vues, combo EXP complet) ;
+(a) par vue pleine : activation + `ClearSelection2` +
+`SelectByID2(nom, "DRAWINGVIEW", …, True, 0, None, 0)` via
+`Extension` (`IModelDocExtension`), puis import §262
+(`AllViews=False`, dup/hidden/sketch=True) ; journal
+« sélectionnée=True/False ». Types = 32768 (marquées, §251).
+Rejeu : S13 (combo toutes-vues présent + SelectByID2 DRAWINGVIEW
+« plan5 » enregistré), S12 aligné §263, S11/AR48/AR53 intacts,
+suite 6 fichiers verte.
+
+**À refaire au terrain** : comparer les compteurs des deux lignes
+§263 (toutes-vues vs par vue sélectionnée) — celle qui rend >0
+désigne la voie ; nouveautés Esquisse6/8/10 + angle en plan5,
+zéro perte au nettoyage §248. Si les deux restent à 0, l'hypothèse
+suivante sera Types=8 (Dimensions générales, combo EXP n°2
+`(8, dup=True, hidden=True)`) admis en type3 + positions matchées
+par nom — jamais d'admission massive (règle §251). Reste le
+chantier chanfreins : 8 specs, 4 posées, 4 « non posée ».
+
 ## §262 — Terrain §261 : « pas bon », imports par vue = 0 annotation → combo EXP prouvé (dup/hidden/sketch=True) + activation journalisée — rejeu S12 fait, terrain à refaire (2026-12-21)
 
 Retour terrain §261 : « pas bon ». Journal : imports 45+13, **§261 import

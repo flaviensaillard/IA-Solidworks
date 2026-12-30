@@ -4188,8 +4188,35 @@ dx._import_modele_247(_doc12, [_v12], _j12,
      "sketches": [], "holes": []},
     {id(_v12): {}}, {})
 assert (0, 32768, False, True, True, True) in _doc12.appels, _doc12.appels
-assert any("§262" in _l for _l in _j12), _j12
-print("AR58 OK §262 : import par vue combo EXP (dup/hidden/sketch=True), activation journalisée")
+assert any("§263 import marquées vue" in _l for _l in _j12), _j12
+print("AR58 OK §262/§263 : import par vue combo EXP (dup/hidden/sketch=True), activation journalisée")
+# S13 — §263 (terrain §262 : activée=True mais 0 annotation) :
+# (b) import marquées toutes vues au combo EXP complet
+# (0, 32768, True, True, True, True) ; (a) import par vue après
+# sélection explicite DRAWINGVIEW (SelectByID2, patron récolte).
+class _Ext48rec:
+    def __init__(self):
+        self.sels = []
+    def SelectByID2(self, *a):
+        self.sels.append(a)
+        return True
+class _Doc48rec2(_Doc48rec):
+    def __init__(self):
+        super().__init__()
+        self.Extension = _Ext48rec()
+_sup48.clear()
+_doc13 = _Doc48rec2()
+_v13 = {"nom": "plan5", "obj": _Vue48bis([], [], [], []), "coupe": False}
+_j13 = []
+dx._import_modele_247(_doc13, [_v13], _j13,
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": [], "holes": []},
+    {id(_v13): {}}, {})
+assert (0, 32768, True, True, True, True) in _doc13.appels, _doc13.appels
+assert _doc13.Extension.sels and _doc13.Extension.sels[0][0] == "plan5" \
+    and _doc13.Extension.sels[0][1] == "DRAWINGVIEW", _doc13.Extension.sels
+assert any("§263 import marquées toutes vues" in _l for _l in _j13), _j13
+print("AR59 OK §263 : combo EXP toutes-vues + sélection DRAWINGVIEW avant import par vue")
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 
