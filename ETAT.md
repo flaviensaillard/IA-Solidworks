@@ -104,10 +104,15 @@ test_pose82 OK
 - Les références de `tests/golden/` ne bougent pas sans accord explicite.
 - Vue en coupe réservée au visible-uniquement-en-coupe (§188, choix
   utilisateur) : taraudage interne en coupe, tout l'externe en principale.
-- Reconnaissance d'une pièce de tournage (règle utilisateur, 21/12/2026) :
-  la première fonction de la pièce est une révolution. À appliquer quand
-  le routage par famille sera câblé (l'extraction JSON actuelle ne porte
-  pas la séquence ordonnée des fonctions ; l'arbre COM de dimxpert.py, si).
+- Reconnaissance des familles par l'arbre de création (règles
+  utilisateur, 21/12/2026) : tournage = première fonction révolution ;
+  prismatique = première fonction extrusion ; tôlerie = première
+  fonction tôlerie OU présence d'une fonction « convertir en tôlerie »
+  dans l'arbre ; mécano-soudure = première fonction construction
+  soudée. À appliquer quand le routage par famille sera câblé
+  (l'extraction JSON actuelle ne porte pas la séquence ordonnée des
+  fonctions ; l'arbre COM de dimxpert.py, si). La détection soudée
+  existe déjà côté analyse (is_weldment dans model_geometry_evidence).
 
 ## Historique des références
 

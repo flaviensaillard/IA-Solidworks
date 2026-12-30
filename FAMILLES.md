@@ -10,6 +10,17 @@ protégée** : la colonne vide doit sauter aux yeux.
 | Tôlerie | pas commencé | — | — | non |
 | Mécano-soudure | pas commencé | — | — | non |
 
+## Reconnaissance d'une pièce (arbre de création, règles utilisateur)
+
+| Famille | Critère |
+|---|---|
+| Tournage | première fonction = révolution |
+| Prismatique (fraisage) | première fonction = extrusion |
+| Tôlerie | première fonction = tôlerie, ou fonction « convertir en tôlerie » présente dans l'arbre |
+| Mécano-soudure | première fonction = construction soudée |
+
+Critères consignés le 21/12/2026, pas encore câblés dans le code.
+
 ## Règle d'ajout d'une famille
 
 1. Rassembler 2 ou 3 plans représentatifs de la famille.
