@@ -1227,6 +1227,10 @@ def faits_arbre(arbre):
                     "drill_depth_mm": _nombre((parent or {}).get("params", {}).get("HoleDepth_mm"))
                     if parent_type == "HoleWzd" else None,
                     "source_feature": nom_parent, "parent_type": parent_type,
+                    # §249 : nom du cosmétique lui-même — les cotes
+                    # importées §247 portent CE nom (D@Filetage de
+                    # perçage1@…), pas celui du parent HoleWzd.
+                    "cosmetic_name": nom,
                 })
         elif typ == "HoleWzd":
             txt = _texte(params.get("ThreadCallout"))
@@ -1247,8 +1251,10 @@ def faits_arbre(arbre):
                 forage = _nombre(params.get("Diameter_mm")) or None
                 prof_forage = _nombre(params.get("HoleDepth_mm")) or None
                 _diam_cos_hole = None
+                _nom_cos_hole = None
                 for _sous_cos in rec.get("subfeatures") or []:
                     if str(_sous_cos.get("type") or "") == "CosmeticThread":
+                        _nom_cos_hole = str(_sous_cos.get("name") or "") or None
                         _diam_cos_hole = _nombre(
                             (_sous_cos.get("params") or {}).get("Diameter_mm"))
                         if _diam_cos_hole:
@@ -1269,6 +1275,7 @@ def faits_arbre(arbre):
                     "drill_depth_mm": prof_forage,
                     "cosmetic_diameter_mm": _diam_cos_hole,
                     "source_feature": nom, "parent_type": typ,
+                    "cosmetic_name": _nom_cos_hole,
                 })
         elif typ == "Chamfer":
             dist = _nombre(params.get("Distance_mm"))
@@ -5125,9 +5132,13 @@ def _import_modele_247(doc_plan, vues, journal, faits):
     # dans plusieurs vues — extérieur gardé en principale seule,
     # intérieur (features de taraudage interne) en coupe seule,
     # tout le reste supprimé ; insupprimable -> PoseAbort (§175).
-    _noms_int248 = {str(t.get("source_feature"))
-                    for t in (faits or {}).get("threads") or []
-                    if t.get("interne") and t.get("source_feature")}
+    _noms_int248 = set()
+    for _t248 in (faits or {}).get("threads") or []:
+        if _t248.get("interne"):
+            for _k248 in ("source_feature", "cosmetic_name"):
+                _v248 = str(_t248.get(_k248) or "")
+                if _v248:
+                    _noms_int248.add(_v248)
     _groupe248 = {}
     for vue in vues or []:
         _vobj = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")

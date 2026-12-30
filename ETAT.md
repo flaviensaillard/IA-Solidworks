@@ -1112,6 +1112,25 @@ harnais 6/6. Terrain attendu (copie vierge, normal) :
 post-analyse identique à la référence (12 principale +
 2 coupe, l'intérieur en coupe seule).
 
+## §249 — Bug terrain §248 corrigé : l'intérieur est le COSMÉTIQUE, pas le parent
+
+Run normal §248 reçu : les deux cotes du taraudage interne
+(Ø4 type6 et profondeur 8, `D@Filetage de perçage1`) sont
+gardées en **principale** et supprimées en coupe (« doublon
+inter-vues ») — la coupe finit vide. Cause : la détection
+d'intérieur §248 comparait le segment feature des noms
+importés (`Filetage de perçage1` = le cosmétique) aux
+`source_feature` des faits, qui portent le nom du **parent**
+HoleWzd. **§249** : `faits_arbre` stocke `cosmetic_name`
+(both branches CosmeticThread et HoleWzd), et §248 teste
+les deux noms (`source_feature`, `cosmetic_name`) des faits
+internes. Test **AR42** (arbre factice HoleWzd+cosmétique :
+nom du cosmétique retrouvé ; externe inchangé) ; suite 5/5,
+harnais 6/6. Terrain attendu (copie vierge, normal) :
+Ø4/profondeur « gardés en coupe E-E » (« intérieur gardé en
+coupe seule » pour leurs copies en principale), 12 en
+principale + 2 en coupe, terminé 14/14.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

@@ -7988,3 +7988,14 @@ seule, les autres copies sont supprimées et journalisées,
 avec arrêt net si l'une est insupprimable. Le repli
 créations RD (§246) respectait déjà la règle par
 l'allocation §188. Test AR41, suite 5/5, harnais 6/6.
+
+## §249 — L'intérieur est le cosmétique, pas son parent HoleWzd
+
+Le run normal §248 a gardé les cotes du taraudage interne
+en vue principale et vidé la coupe : la détection
+d'intérieur comparait les noms importés (nom du cosmétique
+de filetage) aux `source_feature` des faits de filetage,
+qui portent le nom du parent (le HoleWzd). §249 stocke le
+nom du cosmétique dans le fait (`cosmetic_name`, branches
+CosmeticThread et HoleWzd de `faits_arbre`) et §248 teste
+les deux noms. Test AR42, suite 5/5, harnais 6/6.

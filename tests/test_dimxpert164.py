@@ -3716,6 +3716,32 @@ assert "extérieur : rien d'autre en coupe" in _src248, "règle coupe §248 abse
 assert "pas de doublons entre les vues" in _src248, "règle doublons §248 absente"
 print("AR41 OK §248 : import nettoyé (extérieur principale seule, intérieur coupe seule, PoseAbort si insupprimable)")
 
+# §249 (terrain §248 : les cotes du taraudage interne gardées
+# en PRINCIPALE et supprimées en coupe — la détection
+# « intérieur » comparait le nom du parent HoleWzd au lieu du
+# nom du cosmétique porté par les cotes importées) : le fait
+# de filetage stocke cosmetic_name, §248 teste les deux noms.
+_arbre249 = [{
+    "type": "HoleWzd", "name": "Perçage1",
+    "params": {"ThreadCallout": "Trou taraudé M4x0.7"},
+    "subfeatures": [{"type": "CosmeticThread", "name": "Filetage de perçage1",
+                     "params": {"ThreadCallout": "Trou taraudé M4x0.7",
+                                "Diameter_mm": 4.0}}],
+}, {
+    "type": "CosmeticThread", "name": "Représentation de filetage1",
+    "owner_name": "Boss-Extrusion1", "owner_type": "Extrude",
+    "params": {"ThreadCallout": "M6x1.0", "Size": "M6x1.0", "Diameter_mm": 4.891},
+}]
+_faits249 = {t["designation"]: t for t in dx.faits_arbre(_arbre249)["threads"]}
+assert _faits249["M4x0.7"]["interne"] is True and \
+    _faits249["M4x0.7"].get("cosmetic_name") == "Filetage de perçage1", _faits249
+assert _faits249["M6x1.0"]["interne"] is False and \
+    _faits249["M6x1.0"].get("cosmetic_name") == "Représentation de filetage1", _faits249
+_src249 = open("dimxpert.py", encoding="utf-8").read()
+assert '"cosmetic_name"' in _src249 and 'for _k248 in ("source_feature", "cosmetic_name")' in _src249, \
+    "détection intérieur §249 absente"
+print("AR42 OK §249 : fait taraudage = nom du cosmétique (D@Filetage…), intérieur détecté en coupe")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
