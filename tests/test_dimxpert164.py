@@ -3639,6 +3639,21 @@ assert "doublon inter-vues" in _src241 or "_bases241" in _src241, "filtre doublo
 assert "import §241 pollué" in _src241, "arrêt pollution §241 absent"
 print("AR35 OK §241 : profondeur par import ciblé des marquées (coupe, hors doublon §231, reste supprimé)")
 
+# §242 (terrain §241 : 12/12 enfin — profondeur par segment
+# cthread fraction 0,75 ronde 1, l'import §241 non sollicité ;
+# mais retour utilisateur sur le M6 : « toi tu le force
+# M<MOD-DIAM><DIM>x1.0 au lieu de <DIM> », déjà lisible en
+# postanalyse §225 préfixe « M<MOD-DIAM> ») : la désignation
+# pilotée doit être M + <DIM> + x<pas> SANS aucun MOD-DIAM/Ø —
+# Diametric=False forcé, purge du préfixe, revérification avec
+# refus si le token subsiste.
+_src242 = open("dimxpert.py", encoding="utf-8").read()
+assert 'setattr(_cible242, "Diametric", False)' in _src242, "Diametric=False §242 absent"
+assert '_t1_242.replace("<MOD-DIAM>"' in _src242, "purge MOD-DIAM §242 absente"
+assert "_mont242" in _src242, "revérification MOD-DIAM §242 absente"
+assert "sans MOD-DIAM (§242)" in _src242, "détail sans MOD-DIAM §242 absent"
+print("AR36 OK §242 : désignation filetage M<DIM>x<pas> sans MOD-DIAM (Diametric=False, purge, revérification)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

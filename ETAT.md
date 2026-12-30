@@ -929,6 +929,35 @@ reconstruit, copie vierge, mode normal) : « posée :
 Profondeur taraudage M4x0.7 8 [… §241 cote insérée … gardée] »
 et **12/12**.
 
+## §242 — Terrain §241 : 12/12 (profondeur par segment cthread) ; M6 purgé de MOD-DIAM
+
+Run normal §241 (exe §240+§241) : **12/12 cotes posées**,
+plan propre. La profondeur est prise dès la ronde 1 par le
+**segment cosmétique `cthread`** (fraction 0,75, rayon
+2,000 mm, 8,00 relue, coupe) — le picking au type CTHREAD
+(§240) accroche enfin la génératrice cosmétique ; la longueur
+M6 suit par le même segment (4,00 relue). L'import ciblé
+§241 n'a pas été sollicité : conservé en dernier recours.
+
+Retour utilisateur sur le M6 : « toi tu le force
+M<MOD-DIAM><DIM>x1.0 au lieu de <DIM> » — déjà lisible en
+postanalyse §225 (préfixe `M<MOD-DIAM>`) : notre vérification
+ne contrôlait que le préfixe posé, pas le symbole diamétral
+réintroduit par l'affichage diamétral de la cote.
+
+**§242** : dans `apply_text` (désignations filetage), après
+pose préfixe/suffixe : `Diametric=False` forcé sur la cote,
+son Dimension2 et son annotation ; purge de tout
+`<MOD-DIAM>`/`Ø` du préfixe relu ; revérification complète
+(préfixe == lettre, aucun MOD-DIAM dans préfixe ni texte) —
+token restant = refus (cote supprimée, candidat suivant),
+jamais accepté en force. La désignation pilotée redevient
+`M<DIM>x<pas>` (§221), sans symbole Ø.
+
+Test **AR36** ; suite 5/5, harnais 6/6. Terrain attendu (exe
+reconstruit, copie vierge, normal) : 12/12, détail M6
+« sans MOD-DIAM (§242) » au journal.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

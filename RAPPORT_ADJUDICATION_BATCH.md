@@ -7884,3 +7884,19 @@ de la seule cote insérée de coupe à la valeur attendue et sans
 doublon inter-vues (§231), suppression de toutes les autres
 cotes insérées, arrêt net si l'une d'elles est insupprimable.
 Test AR35, suite 5/5, harnais 6/6.
+
+## §242 — 12/12 confirmé au terrain ; désignation M6 sans MOD-DIAM forcé
+
+Le run normal §241 atteint 12/12 cotes posées sur la pièce
+test 2 : la profondeur du taraudage M4 est prise dès la
+première ronde par le segment cosmétique au type CTHREAD
+(fraction 0,75, 8,00 mm relue en coupe), voie §240 — l'import
+ciblé §241 n'a pas été nécessaire et reste en dernier
+recours. L'utilisateur relève en revanche que la désignation
+M6 forcée affichait M<MOD-DIAM><DIM>x1.0 (préfixe déjà lu
+« M<MOD-DIAM> » en postanalyse §225) au lieu d'un simple
+<DIM> piloté : §242 force l'affichage linéaire
+(Diametric=False), purge tout MOD-DIAM/Ø du préfixe et
+revérifie l'ensemble avec refus si le token subsiste, pour
+rendre la désignation M<DIM>x<pas> du §221. Test AR36,
+suite 5/5, harnais 6/6.

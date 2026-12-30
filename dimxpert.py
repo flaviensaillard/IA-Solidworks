@@ -2764,17 +2764,40 @@ def apply_text(res, spec, cand):
             _set_dim_text(res, 1, _m_des.group(1))
             _set_dim_text(res, 2,
                           f"x{_m_des.group(3)}" if _m_des.group(3) else "")
-            if _dim_text(res, 1).strip() == _m_des.group(1):
+            # §242 (terrain §241, retour utilisateur : « toi tu le
+            # force M<MOD-DIAM><DIM>x1.0 au lieu de <DIM> » — déjà
+            # visible en postanalyse §225 : préfixe « M<MOD-DIAM> »)
+            # : une désignation M6x1.0 pilotée ne contient AUCUN
+            # symbole Ø. On force l'affichage linéaire
+            # (Diametric=False sur cote, Dimension2, annotation),
+            # on purge tout <MOD-DIAM>/Ø du préfixe, on REVÉRIFIE
+            # préfixe+texte — MOD-DIAM restant = refus (cote
+            # supprimée, candidat suivant), jamais accepté en force.
+            for _cible242 in (res, _call(res, "GetDimension2", 0),
+                              _call(res, "GetAnnotation")):
+                if _cible242 is not None:
+                    try:
+                        setattr(_cible242, "Diametric", False)
+                    except Exception:
+                        pass
+            _t1_242 = _dim_text(res, 1)
+            if "<MOD-DIAM>" in _t1_242 or "Ø" in _t1_242:
+                _set_dim_text(res, 1, _t1_242.replace("<MOD-DIAM>", "")
+                              .replace("Ø", ""))
+                _t1_242 = _dim_text(res, 1)
+            _t0_242 = _dim_text(res, 0)
+            _mont242 = ("MOD-DIAM" in _t1_242 or "MOD-DIAM" in _t0_242)
+            if _t1_242.strip() == _m_des.group(1) and not _mont242:
                 if _dim_ok:
                     return (True, "désignation pilotée <DIM> (nominal), "
-                                  "pas littéral (§221)")
+                                  "pas littéral (§221), sans MOD-DIAM (§242)")
                 return (True, "EXP libre (§224) : <DIM> tenté autour de la "
                               f"valeur relue {_val_des!r} != nominal "
                               f"{_nom_des!r} (aucun littéral imposé)")
             if POSE_TOUT:
                 return (True, "EXP libre (§224) : préfixe <DIM> non relu, "
                               "cote numérique gardée sans texte")
-            return (False, "préfixe <DIM> non relu")
+            return (False, "préfixe <DIM> non relu ou MOD-DIAM parasite (§242)")
         if POSE_TOUT:
             return (True, "EXP libre (§224) : désignation non décomposable, "
                           "aucun texte écrit, cote numérique gardée")
