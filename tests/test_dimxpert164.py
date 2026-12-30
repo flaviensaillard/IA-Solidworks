@@ -110,7 +110,7 @@ def _data_test2():
 
 _schema = dx.build_schema(_data_test2())
 _dims = _schema["dimensions"]
-assert len(_dims) == 12, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]
+assert len(_dims) == 13, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]
 assert [d["value_mm"] for d in _dims if d["kind"] == "overall"] == [20.0]
 assert sorted(d["value_mm"] for d in _dims if d["kind"] == "turned_segment") == [2.0, 6.0, 12.0]
 assert sorted(d["value_mm"] for d in _dims if d["kind"] == "diameter_profil") == [4.4, 10.0, 15.0]
@@ -121,10 +121,13 @@ assert len(_tl) == 1 and _tl[0]["value_mm"] == 3.0 and _tl[0]["nominal_mm"] == 6
 _m4 = [d for d in _dims if d["kind"] == "thread" and d["designation"] == "M4x0.7"][0]
 assert _m4["interne"] is True and _m4["drill_diameter_mm"] == 3.3, _m4
 assert not any(d["kind"] in ("turned_segment", "overall", "thread_length") and d["value_mm"] == 8.0 for d in _dims)
+_td = [d for d in _dims if d["kind"] == "thread_depth"]
+assert len(_td) == 1 and _td[0]["value_mm"] == 8.0 and _td[0]["designation"] == "M4x0.7", _td
+assert _td[0]["cosmetic_diameter_mm"] == 4.0 and _td[0]["station_b_mm"] - _td[0]["station_a_mm"] == 8.0, _td
 _ch = [d for d in _dims if d["kind"] == "chamfer"][0]
 assert _ch["leg_mm"] == 0.8 and abs(_ch["angle_deg"] - 45.0) < 0.01 and _ch["mouth_diameter_mm"] == 4.4, _ch
 assert [d["value_mm"] for d in _dims if d["kind"] == "radius"] == [1.0]
-print("A OK schéma 12 cotes : overall 20, tronçons 2/6/12, Ø15/Ø10/Ø4,4, M6+3, M4 foret, chanfrein, R1, pas de « 8 »")
+print("A OK schéma 13 cotes : overall 20, tronçons 2/6/12, Ø15/Ø10/Ø4,4, M6+3, M4 foret+prof. 8 (§202), chanfrein, R1")
 
 
 # ---------------------------------------------------------------------------
@@ -2315,5 +2318,41 @@ _ok201, _vue201 = dx.pose_thread_length(
 assert _ok201 is True and _vue201 is _vue193, _j201
 assert any("segment cosmétique exacte en son milieu" in j for j in _j201), _j201
 print("AO1 OK §201 segment cosmétique : milieu exact, 3,0 relue, posée")
+
+# ---------------------------------------------------------------------------
+# AP) §202 Correction utilisateur : le plan de référence compte 15
+#     cotes — la profondeur du taraudage M4 (8) manquait au schéma.
+#     Pose en coupe par la voie segment (cosmétique au Ø majeur).
+# ---------------------------------------------------------------------------
+class _Dim202:
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=0.008)
+
+
+class _Model202:
+    def __init__(self):
+        self.Extension = _Ext199()
+
+    def AddVerticalDimension2(self, x, y, z):
+        return _Dim202()
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return _Dim202()
+
+    def AddDimension2(self, x, y, z):
+        return _Dim202()
+
+
+_spec202 = {"label": "Profondeur taraudage M4x0.7 8", "kind": "thread_depth",
+            "value_mm": 8.0, "nominal_mm": 4.0, "cosmetic_diameter_mm": 4.0,
+            "station_a_mm": -20.0, "station_b_mm": -12.0}
+_geoms202 = {id(_vue192): {"lignes": [], "cercles": [], "sommets": []}}
+_j202 = []
+_ok202, _vue202 = dx.pose_thread_length(
+    _Model202(), _spec202, _face192, [_vue192], _geoms202, _j202, interne=True)
+assert _ok202 is True and _vue202 is _vue192, _j202
+assert any("segment cosmétique exacte en son milieu" in j for j in _j202), _j202
+assert any("profondeur taraudage stations détail" in j for j in _j202), _j202
+print("AP1 OK §202 profondeur taraudage : coupe, segment Ø majeur, 8,0 relue")
 
 print("OK dimxpert164")

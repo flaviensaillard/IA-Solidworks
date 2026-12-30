@@ -1422,6 +1422,36 @@ def build_schema(data):
                 "station_b_mm": round(_intervalle_axial(f, axe)[1], 6),
                 "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
             }]
+            # §202 : profondeur du taraudage — cote attendue par la
+            # référence (terrain §201, correction utilisateur : le
+            # plan est à 15 cotes, pas 14). Segment bouche->fond au
+            # Ø majeur nominal (cosmétique), bouche = extrémité de
+            # la face du foret proche d'un extrême de la boîte.
+            _prof_int = _nombre(t.get("depth_mm"))
+            if _prof_int:
+                _a_i, _b_i = _intervalle_axial(f, axe)
+                _coins_bb = [(x, y, z) for x in (bbox_min[0], bbox_max[0])
+                             for y in (bbox_min[1], bbox_max[1])
+                             for z in (bbox_min[2], bbox_max[2])]
+                _sts_bb = [_station(c, axe) for c in _coins_bb]
+                _smin_bb, _smax_bb = min(_sts_bb), max(_sts_bb)
+                _bouche = _a_i if min(abs(_a_i - _smin_bb), abs(_a_i - _smax_bb)) \
+                    <= min(abs(_b_i - _smin_bb), abs(_b_i - _smax_bb)) else _b_i
+                _seg_int = (_bouche, _bouche + _prof_int) if _bouche == _a_i \
+                    else (_bouche - _prof_int, _bouche)
+                specs.append({
+                    "kind": "thread_depth", "value_mm": round(float(_prof_int), 6),
+                    "nominal_mm": _nombre(t.get("nominal_mm")),
+                    "pitch_mm": t.get("pitch_mm"),
+                    "cosmetic_diameter_mm": _nombre(t.get("nominal_mm")),
+                    "designation": des,
+                    "label": f"Profondeur taraudage {des} {_fmt(_prof_int)}",
+                    "axis": lettre, "interne": True,
+                    "depth_mm": round(float(_prof_int), 6),
+                    "station_a_mm": round(_seg_int[0], 6),
+                    "station_b_mm": round(_seg_int[1], 6),
+                    "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
+                })
             blocs.append((des, specs))
 
     iax = k_max
@@ -3199,9 +3229,13 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
     return (False, None)
 
 
-def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
-    """Longueur filetée externe : picking du trait cosmétique aux
-    stations du modèle, valeur relue exigée."""
+def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
+                       interne=False):
+    """Longueur filetée externe (vue principale, §188) ou, si
+    interne, profondeur de taraudage (§202 : coupe d'abord,
+    segment cosmétique au Ø majeur nominal) — mêmes voies
+    (stations, segment en milieu, duo), valeur relue exigée."""
+    _nom = "profondeur taraudage" if interne else "longueur filetage"
     label = _label_of(spec)
     valeur = float(spec.get("value_mm") or 0)
     nominal = float(spec.get("nominal_mm") or 0)
@@ -3212,7 +3246,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
     axe = _axe_signe_schema(_axis_of(spec, face))
     orig = _origin_of(face)
     cos = spec.get("cosmetic_diameter_mm")
-    cos_r = float(cos) / 2.0 if isinstance(cos, (int, float)) and cos else nominal * 0.41
+    cos_r = float(cos) / 2.0 if isinstance(cos, (int, float)) and cos \
+        else (nominal / 2.0 if interne else nominal * 0.41)
     a_f = spec.get("station_a_mm")
     b_f = spec.get("station_b_mm")
     if not isinstance(a_f, (int, float)):
@@ -3224,6 +3259,10 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
     if vue_pref is not None and vue_pref in ordre:
         ordre.remove(vue_pref)
         ordre.insert(0, vue_pref)
+    elif interne:
+        # §202 : profondeur de taraudage en coupe d'abord (§188 :
+        # l'interne est exclusif-coupe, le cosmétique y est lu).
+        ordre.sort(key=lambda v: 0 if v.get("coupe") else 1)
 
     # §193 : d'abord les arêtes réelles aux stations de début/fin du
     # filetage (lignes radiales des faces d'extrémité, sommets,
@@ -3248,7 +3287,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
         return out
 
     for vue in ordre:
-        if vue.get("coupe"):
+        if vue.get("coupe") and not interne:
             continue  # §188 : filetage externe en vue principale
         g = geoms.get(id(vue)) if geoms else None
         if not g:
@@ -3301,7 +3340,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
         # §196 : bilan de la voie stations par vue (terrain §195 :
         # aucun refus journalisé — candidats absents ou sélections
         # muettes ? le compteur tranche au prochain run).
-        journal.append(f"[dimxpert maison] longueur filetage stations "
+        journal.append(f"[dimxpert maison] {_nom} stations "
                        f"« {vue.get('nom')} » : candidats={nb_cand} "
                        f"(dernière paire s0:{_n0} s1:{_n1}) "
                        f"sélections={nb_sel} refus={len(refus)}")
@@ -3314,7 +3353,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
             _l_st = sorted({round(_station(_e, axe), 2)
                             for L in g.get("lignes") or [] if L.get("ends")
                             for _e in L["ends"]})
-            journal.append(f"[dimxpert maison] longueur filetage stations détail "
+            journal.append(f"[dimxpert maison] {_nom} stations détail "
                            f"« {vue.get('nom')} » : paires={[(round(a, 2), round(b, 2)) for a, b in paires]} "
                            f"cercles@{_c_st[:14]} extrémités@{_l_st[:14]}")
 
@@ -3327,7 +3366,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
     # segment) ; valeur relue exigée, suppression vérifiée sinon.
     _paires_seg = list(dict.fromkeys(paires))
     for vue in ordre:
-        if vue.get("coupe"):
+        if vue.get("coupe") and not interne:
             continue  # §188 : filetage externe en vue principale
         mat = vue.get("mat")
         if mat is None:
@@ -3383,12 +3422,12 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                                        f"[segment cosmétique {mode_seg} en son milieu, rayon {cos_r:.3f} mm, "
                                        f"{val:.2f} mm relue ; numéro nu]")
                         return (True, vue)
-        journal.append(f"[dimxpert maison] longueur filetage segment "
+        journal.append(f"[dimxpert maison] {_nom} segment "
                        f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
 
     ext = _val(model, "Extension")
     for vue in ordre:
-        if vue.get("coupe"):
+        if vue.get("coupe") and not interne:
             continue  # §188 : filetage externe en vue principale
         mat = vue.get("mat")
         if mat is None:
@@ -3603,9 +3642,11 @@ def _main_run(argv=None):
         kind = str(spec.get("kind") or "")
         face = face_of(spec)
         try:
-            if kind == "thread_length":
+            if kind in ("thread_length", "thread_depth"):
                 vp = vue_par_filetage.get(round(float(spec.get("nominal_mm") or -1), 3))
-                ok, vue_ok = pose_thread_length(doc_plan, spec, face, vues, geoms, journal, vue_pref=vp)
+                ok, vue_ok = pose_thread_length(
+                    doc_plan, spec, face, vues, geoms, journal, vue_pref=vp,
+                    interne=(kind == "thread_depth"))
             else:
                 ok, vue_ok = pose_spec(doc_plan, spec, face, vues, geoms, journal)
         except PoseAbort:

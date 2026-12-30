@@ -6975,3 +6975,30 @@ Correctif §201 :
   ligne cosmétique (2,8 mm feuille de la génératrice Ø6,
   Ø4,4 hors segment) — là où les extrémités butaient.
 Test AO1. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §202 — Correction utilisateur : la référence compte 15 cotes (« on est plutôt à 13/15 ») — profondeur de taraudage M4 ajoutée au schéma
+
+Le schéma émettait 14 cotes ; la référence DimXpert du plan
+en attend 15 : la profondeur du taraudage interne M4x0.7
+(8 mm, du fond de perçage au fond de filetage, en coupe)
+n'était jamais émise — seule la désignation partait, en
+littéral sur le foret Ø3,3. État réel : 13/15 (manquent la
+longueur M6 = 3 et la profondeur M4 = 8).
+
+Correctif §202 :
+- build_schema : spec « thread_depth » pour tout taraudage
+  interne avec profondeur lue — segment bouche->fond au
+  Ø majeur nominal (cosmetic_diameter_mm = nominal),
+  bouche = extrémité de la face du foret proche d'un
+  extrême de la boîte pièce le long de l'axe.
+- Pose : pose_thread_length(interne=True) — coupe d'abord
+  (préférence puis tri), filtre §188 inversé, mêmes voies
+  (stations / segment cosmétique en milieu au rayon
+  nominal/2 / duo), valeur relue == profondeur exigée,
+  suppression vérifiée sinon ; bilans libellés
+  « profondeur taraudage ».
+- Main : dispatch thread_depth avec vue préférée = celle
+  du filetage M4 déjà posée (coupe).
+Test A mis à jour (fixture : 13 cotes, thread_depth 8 Ø4)
++ AP1. Suite 5/5 verte, non-régression 6/6 identiques
+(analyseur inchangé). Schéma terrain attendu : 15 cotes.

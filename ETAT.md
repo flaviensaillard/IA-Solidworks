@@ -168,6 +168,14 @@ test_pose82 OK
   voie « segment en son milieu » : un picking exact au centre
   du segment cosmétique Ø4,891, entité seule dimensionnée,
   valeur relue exigée (suppression vérifiée sinon).
+- §202 (correction utilisateur : référence = 15 cotes, on est à
+  13/15) : la profondeur du taraudage M4 (8 mm) n'était jamais
+  émise au schéma — spec « thread_depth » ajoutée
+  (segment bouche->fond au Ø majeur nominal, bouche =
+  extrémité proche d'un extrême de la boîte pièce), posée par
+  pose_thread_length(interne=True) : coupe d'abord, mêmes voies
+  (stations / segment en milieu / duo). Schéma terrain attendu :
+  15 cotes.
 
 ## Historique des références
 
