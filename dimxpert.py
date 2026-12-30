@@ -2905,7 +2905,11 @@ def _coupe_autorisee(spec):
     """§188 (choix utilisateur) : la vue en coupe ne reçoit que ce
     qui n'y est visible qu'en coupe — taraudage interne (parois du
     trou) ; le rayon de congé garde l'arc de section en repli
-    après tentative en vue principale (palier rayon-arc)."""
+    après tentative en vue principale (palier rayon-arc).
+    §226 EXP libre : allocation levée — TOUTES les vues reçoivent
+    toutes les cotes (tri manuel ensuite)."""
+    if POSE_TOUT:
+        return True
     return bool(spec.get("interne")) or str(spec.get("kind") or "") == "radius"
 
 
@@ -3117,8 +3121,8 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
         return _dist_pt_axe(L["point"], orig, axe)
     s0c, s1c = _intervalle_axial(face, axe)
     for vue in _view_order(vues, bool(spec.get("interne")), axe):
-        if vue.get("coupe") and not spec.get("interne"):
-            continue  # §188 : chanfrein externe en vue principale
+        if vue.get("coupe") and not spec.get("interne") and not POSE_TOUT:
+            continue  # §188 : chanfrein externe en vue principale (§226 EXP : toutes vues)
         g = geoms.get(id(vue))
         if not g or cos_h is None:
             continue
@@ -3190,6 +3194,15 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
             pt = sheet_point_m(vue, pt_modele)
             if pt is None:
                 continue
+            if POSE_TOUT:  # §226 EXP : AddChamferDim + AddAngularRunningDim (aide 2019/2014)
+                _r_ch226 = _flex_dim(_call(_doc_dessin(model), "AddChamferDim",
+                                           pt[0], pt[1], 0.0))
+                journal.append(f"[dimxpert maison] EXP §226 AddChamferDim « {vue.get('nom')} » "
+                               f"[{_nat_lbl}] : {'créée' if _r_ch226 is not None else 'None/refusée'}")
+                _r_ar226 = _flex_dim(_call(_val(model, "Extension"), "AddAngularRunningDim",
+                                           False, True, True, pt[0], pt[1], 0.0, _byref_int()))
+                journal.append(f"[dimxpert maison] EXP §226 AddAngularRunningDim « {vue.get('nom')} » "
+                               f"[{_nat_lbl}] : {'créée' if _r_ar226 is not None else 'None/refusée'}")
             # §220 Terrain §219 : création None err=0 sur les deux
             # variantes (sélections acceptées) — essayer placement
             # décalé hors entité et enveloppe dynamique de l'Extension.
@@ -3665,7 +3678,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         return out
 
     for vue in ordre:
-        if bool(vue.get("coupe")) != bool(interne):
+        if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
             continue  # §188 : filetage externe en vue principale
         g = geoms.get(id(vue)) if geoms else None
         if not g:
@@ -3745,7 +3758,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
     # en principale, 11,5 foret en coupe). Tri par proximité du
     # rayon attaché au nominal/2, valeur relue exigée.
     for vue in ordre:
-        if bool(vue.get("coupe")) != bool(interne):
+        if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
             continue  # §188/§204 : vue allouée seule
         mat = vue.get("mat")
         vobj = vue.get("obj")
@@ -4196,7 +4209,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
     # segment) ; valeur relue exigée, suppression vérifiée sinon.
     _paires_seg = list(dict.fromkeys(paires))
     for vue in ordre:
-        if bool(vue.get("coupe")) != bool(interne):
+        if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
             continue  # §188 : filetage externe en vue principale
         mat = vue.get("mat")
         if mat is None:
@@ -4274,7 +4287,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
     # l'entité seule, valeur relue exigée, suppression vérifiée
     # sinon (les autres muettes donnent leurs vraies longueurs).
     for vue in ordre:
-        if bool(vue.get("coupe")) != bool(interne):
+        if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
             continue
         g = geoms.get(id(vue)) if geoms else None
         if not g:
@@ -4329,7 +4342,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
 
     ext = _val(model, "Extension")
     for vue in ordre:
-        if bool(vue.get("coupe")) != bool(interne):
+        if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
             continue  # §188 : filetage externe en vue principale
         mat = vue.get("mat")
         if mat is None:
@@ -4416,6 +4429,84 @@ def analyse_post_cotation(model, vues, journal):
     return total
 
 
+def _specs_exp(data):
+    """§226 EXP : cotes imaginables au-delà du schéma, depuis les
+    faces du modèle — Ø et rayon de chaque cylindre, rayon de
+    chaque tore, Ø de référence de chaque cône. Étiquettes EXP."""
+    out = []
+    for f in data.get("cylindrical_faces") or []:
+        _d = _nombre(f.get("diameter_mm"))
+        _r = _nombre(f.get("radius_mm"))
+        if _d:
+            out.append({"label": f"EXP-Ø{_fmt(_d)}", "kind": "diameter_profil",
+                        "value_mm": _d, "entities": [f.get("face_id")]})
+        if _r:
+            out.append({"label": f"EXP-R{_fmt(_r)}", "kind": "radius",
+                        "value_mm": _r, "entities": [f.get("face_id")]})
+    for f in data.get("toroidal_faces") or []:
+        _r = _nombre(f.get("minor_radius_mm"))
+        if _r:
+            out.append({"label": f"EXP-Rtor{_fmt(_r)}", "kind": "radius",
+                        "value_mm": _r, "entities": [f.get("face_id")]})
+    for f in data.get("conical_faces") or []:
+        _rr = _nombre(f.get("reference_radius_mm"))
+        if _rr:
+            out.append({"label": f"EXP-Øcone{_fmt(2 * _rr)}", "kind": "diameter_profil",
+                        "value_mm": 2 * _rr, "entities": [f.get("face_id")]})
+    return out
+
+
+def exploration_auto(doc_plan, doc_modele, vues, journal):
+    """§226 EXP : appels d'import automatique — DimXpert
+    AutoDimensionScheme (sur le modèle), InsertModelAnnotations3
+    (combos de types), InsertModelDimensions et InsertBaseDim par
+    vue, sonde AutoDimension. Chaque essai journalisé ; aucun ne
+    peut arrêter le run (appels gardés via _call/_val)."""
+    journal.append("[dimxpert maison] EXP §226 exploration automatique : appels d'import…")
+    # 1) DimXpert AutoDimensionScheme sur le modèle (aide 2023 swdimxpertapi :
+    #    Extension.DimXpertManager(config, True) -> DimXpertPart ->
+    #    GetAutoDimSchemeOption -> AutoDimensionScheme(option))
+    try:
+        _ext_m = _val(doc_modele, "Extension")
+        _cfg = _texte(_val(_call(doc_modele, "GetActiveConfiguration"), "Name")) or "Default"
+        _mgr = _call(_ext_m, "DimXpertManager", _cfg, True)
+        _dxp = _val(_mgr, "DimXpertPart") if _mgr is not None else None
+        _opt = _val(_dxp, "GetAutoDimSchemeOption") if _dxp is not None else None
+        _ok_dx = _call(_dxp, "AutoDimensionScheme", _opt) if _dxp is not None else None
+        journal.append(f"[dimxpert maison] EXP §226 DimXpert AutoDimensionScheme (modele, config {_cfg}) : "
+                       f"mgr={'ok' if _mgr is not None else 'None'} part={'ok' if _dxp is not None else 'None'} "
+                       f"opt={'ok' if _opt is not None else 'None'} résultat={_decrit(_ok_dx)}")
+        if _dxp is not None:
+            journal.append(f"[dimxpert maison] EXP §226 DimXpert features après schéma : "
+                           f"{_call(_dxp, 'GetFeatureCount')!r}")
+    except Exception as _e_dx:
+        journal.append(f"[dimxpert maison] EXP §226 DimXpert AutoDimensionScheme exception : "
+                       f"{type(_e_dx).__name__}: {_e_dx}")
+    _dd = _doc_dessin(doc_plan)
+    # 2) InsertModelAnnotations3 — Option 0 = modèle entier ; Types
+    #    bitmask swInsertAnnotation (8=Dimensions, 32768=marquées
+    #    pour le plan, 524288=non marquées ; exemple officiel 2022).
+    for _types, _dup, _hid, _sk in ((32768, False, False, False),
+                                    (8, True, True, False),
+                                    (8 | 32768 | 524288, True, True, True)):
+        _ann = _call(_dd, "InsertModelAnnotations3", 0, _types, True, _dup, _hid, _sk)
+        journal.append(f"[dimxpert maison] EXP §226 InsertModelAnnotations3 types={_types} "
+                       f"dup={_dup} hidden={_hid} sketch={_sk} : "
+                       f"{len(_seq(_ann))} annotation(s) rendue(s)")
+    # 3) par vue : InsertModelDimensions + InsertBaseDim, puis sonde.
+    for _vue in vues or []:
+        _activate_view(doc_plan, _vue.get("nom"))
+        journal.append(f"[dimxpert maison] EXP §226 InsertModelDimensions(0) "
+                       f"« {_vue.get('nom')} » : {_decrit(_call(_dd, 'InsertModelDimensions', 0))}")
+        journal.append(f"[dimxpert maison] EXP §226 InsertBaseDim "
+                       f"« {_vue.get('nom')} » : {_decrit(_call(_dd, 'InsertBaseDim'))}")
+    _sonde_ad = _val(_dd, "AutoDimension")
+    journal.append(f"[dimxpert maison] EXP §226 sonde IDrawingDoc.AutoDimension : "
+                   f"{'présent' if _sonde_ad is not None else 'absent'}")
+    journal.append(f"[dimxpert maison] EXP §226 AutoDimension(0) tenté : "
+                   f"{_decrit(_call(_dd, 'AutoDimension', 0))}")
+
+
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
@@ -4434,7 +4525,9 @@ def _main_run(argv=None):
                        "toute cote créée est gardée (tri manuel ensuite, "
                        "puis bouton Post-analyse pour le second journal). "
                        "EXP libre (§224) : aucun texte figé imposé en repli — "
-                       "toutes les voies API sont tentées, échec = aucune voie.")
+                       "toutes les voies API sont tentées, échec = aucune voie. "
+                       "§226 EXP totale : toutes les vues, cotes imaginées "
+                       "depuis les faces, imports automatiques.")
     if _postanalyse:
         journal.append("[dimxpert maison] mode POST-ANALYSE (§222) : lecture "
                        "seule, énumération des cotes présentes, plan non "
@@ -4614,7 +4707,30 @@ def _main_run(argv=None):
             if time.monotonic() - dernier_save >= 6.0:
                 _enregistrer(doc_plan, chemin_plan, journal)
                 dernier_save = time.monotonic()
+    if POSE_TOUT:  # §226 EXP : cotes imaginées au-delà du schéma, toutes vues
+        _specs_exp_list = _specs_exp(data)
+        journal.append(f"[dimxpert maison] EXP §226 : {len(_specs_exp_list)} cote(s) imaginée(s) "
+                       f"depuis les faces du modèle (toutes vues)")
+        _posees_exp = 0
+        for _spec_e in _specs_exp_list:
+            try:
+                _ok_e, _vue_e = pose_spec(doc_plan, _spec_e, face_of(_spec_e),
+                                          vues, geoms, journal)
+            except PoseAbort:
+                journal.append(f"[dimxpert maison] EXP §226 {_spec_e.get('label')} : "
+                               f"PoseAbort converti en refus EXP")
+                _ok_e = False
+            except Exception as _exc_e:  # §226 : jamais d'arrêt sur une cote imaginée
+                journal.append(f"[dimxpert maison] EXP §226 {_spec_e.get('label')} : "
+                               f"exception {_decrit(_exc_e)[:120]}")
+                _ok_e = False
+            if _ok_e:
+                _posees_exp += 1
+        journal.append(f"[dimxpert maison] EXP §226 : {_posees_exp}/{len(_specs_exp_list)} "
+                       f"cote(s) imaginée(s) posée(s)")
     journal.append(f"[dimxpert maison] terminé : {posees}/{len(schema['dimensions'])} cote(s) posée(s)")
+    if POSE_TOUT:  # §226 EXP : appels d'import automatique
+        exploration_auto(doc_plan, doc_modele, vues, journal)
     if _EXP_GARDEES:  # §222 : les gardées EXP sont explicites au journal
         journal.extend(_EXP_GARDEES)
         _EXP_GARDEES.clear()

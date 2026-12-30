@@ -14,11 +14,20 @@ sys.path.insert(0, ".")
 import dimxpert as dx
 
 _src = open("dimxpert.py", encoding="utf-8").read()
+# §226 : les appels DimXpert officiels n'existent QUE dans le bloc
+# EXP exploration_auto (déclenché uniquement en POSE_TOUT, demande
+# utilisateur « absolument tout ») — on l'exclut du scan ; le moteur
+# normal reste vérifié zéro ancien moteur / zéro API add-in.
+_deb226 = _src.find("def exploration_auto(")
+_fin226 = _src.find("\ndef _main_run", _deb226)
+assert 0 < _deb226 < _fin226, "bloc EXP §226 introuvable"
+assert _src.count("DimXpertManager") >= 1, "bloc EXP §226 vide ?"
+_src_scan = _src[:_deb226] + _src[_fin226:]
 for _interdit in ("cotation_extraction", "cotation_plan", "schema_dimxpert",
                   "arbre_modele", "solidworks_model_geometry", "cotation_pose",
                   "pose_dimxpert", "pose_zero152", "amont_zero153", "export_png",
                   "DimXpertManager", "AutoDimensionScheme"):
-    assert _interdit not in _src, f"réutilisation/voie officielle interdite : {_interdit}"
+    assert _interdit not in _src_scan, f"réutilisation/voie officielle interdite : {_interdit}"
 _mods = set()
 for _n in ast.walk(ast.parse(_src)):
     if isinstance(_n, ast.Import):
@@ -3268,6 +3277,70 @@ assert "AddSpecificDimension(15)" in _lbls225, _lbls225
 assert "AddSymmetricDimensionExt" in _lbls225, _lbls225  # EXP-only
 assert "AddSpecificDimension(1=Ordinate)" in _lbls225, _lbls225  # EXP-only
 print("AR20 OK §225 variantes création : Specific/AddDimensionExt en repli, EXP toutes gardées")
+
+# §226 (correction utilisateur : ABSOLUMENT tout, toutes les vues) :
+# allocation levée en EXP, cotes imaginées depuis les faces,
+# imports automatiques tous tentés et journalisés.
+assert dx._coupe_autorisee({"kind": "diameter_profil"}) is False
+dx.POSE_TOUT = True
+try:
+    assert dx._coupe_autorisee({"kind": "diameter_profil"}) is True, "EXP toutes vues"
+finally:
+    dx.POSE_TOUT = False
+_specs226 = dx._specs_exp({
+    "cylindrical_faces": [{"diameter_mm": 15.0, "radius_mm": 7.5, "face_id": "c1"},
+                          {"diameter_mm": 10.0, "radius_mm": 5.0, "face_id": "c2"}],
+    "toroidal_faces": [{"minor_radius_mm": 1.5, "face_id": "t1"}],
+    "conical_faces": [{"reference_radius_mm": 2.2, "face_id": "k1"}]})
+_lbls226 = [s226["label"] for s226 in _specs226]
+assert _lbls226 == ["EXP-Ø15", "EXP-R7,5", "EXP-Ø10", "EXP-R5",
+                    "EXP-Rtor1,5", "EXP-Øcone4,4"], _lbls226
+
+
+class _DXP226:
+    GetAutoDimSchemeOption = "OPT226"
+
+    def AutoDimensionScheme(self, opt):
+        return True
+
+    def GetFeatureCount(self):
+        return 3
+
+
+class _ExtMod226:
+    def DimXpertManager(self, cfg, create):
+        return types.SimpleNamespace(DimXpertPart=_DXP226())
+
+
+class _Modele226:
+    Extension = _ExtMod226()
+
+    def GetActiveConfiguration(self):
+        return types.SimpleNamespace(Name="Defaut")
+
+
+class _Dessin226:
+    AutoDimension = None
+
+    def InsertModelAnnotations3(self, *a):
+        return ["a", "b"]
+
+    def InsertModelDimensions(self, o):
+        return True
+
+    def InsertBaseDim(self):
+        return True
+
+
+_j226 = []
+dx.exploration_auto(_Dessin226(), _Modele226(),
+                    [{"nom": "Vue1", "coupe": False},
+                     {"nom": "Coupe1", "coupe": True}], _j226)
+_j226txt = "\n".join(str(x) for x in _j226)
+assert "AutoDimensionScheme" in _j226txt and "mgr=ok part=ok opt=ok" in _j226txt, _j226txt
+assert "2 annotation(s) rendue(s)" in _j226txt, _j226txt
+assert "InsertBaseDim" in _j226txt and "sonde" in _j226txt, _j226txt
+print("AR21 OK §226 EXP totale : toutes vues, cotes imaginées, imports auto tentés")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

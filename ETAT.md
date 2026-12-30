@@ -502,6 +502,38 @@ automatiques abandonnés/spikés avant §160 ; les brancher contredit
 « procédure réimplémentée, zéro API add-in ». Reste manuel : protection de
 branche `main`.
 
+## §226 — EXP TOTALE : toutes les cotes, toutes les vues, tous les appels (correction utilisateur)
+
+Reprise franche : le §225 n'ajoutait que des variantes de création aux cotes
+du schéma, sur leurs vues allouées — pas ce qui était demandé (« absolument
+tout et sur toutes les vues »).
+
+- **Toutes les vues** : en EXP, l'allocation §188 est levée partout
+  (`_coupe_autorisee` + les 6 filtres `coupe != interne` conditionnés à
+  `not POSE_TOUT`) — chaque cote est tentée dans la vue principale ET en coupe.
+- **Toutes les cotes imaginables** (`_specs_exp`, après le schéma) : Ø et
+  rayon de **chaque face cylindrique**, rayon de chaque tore, Ø de référence
+  de chaque cône — étiquettes `EXP-…`, appelées sur toutes les vues,
+  exceptions converties en refus journalisés (jamais d'arrêt du run).
+- **Tous les appels** : `exploration_auto` (une fois, après le bilan) —
+  DimXpert `AutoDimensionScheme` sur le modèle (chaîne
+  `DimXpertManager(config)→DimXpertPart→GetAutoDimSchemeOption→
+  AutoDimensionScheme`, aide 2023) ; `InsertModelAnnotations3` ×3 combos
+  (types 32768 marquées / 8 dimensions / 557064 tout, toutes vues) ;
+  `InsertModelDimensions(0)` + `InsertBaseDim` par vue ; sonde +
+  tentative `AutoDimension`. Chanfrein : `AddChamferDim` et
+  `AddAngularRunningDim` tentés sur la sélection dyade en EXP.
+- **Garde Z0 amendée** : le scan « zéro API DimXpert » exclut le bloc EXP
+  délimité `exploration_auto` (déclenché seulement si `POSE_TOUT`) — le
+  moteur normal reste vérifié propre ; l'exception est explicite et testée.
+
+Test **AR21** (allocation EXP, génération des cotes imaginées, chaîne
+DimXpert + inserts journalisés sur fakes). Suite 5/5, harnais 6/6.
+
+**Protocole terrain inchangé** : copie vierge fermée → « Tout poser » →
+suppression manuelle des cotes sans sens → enregistrement → Post-analyse →
+les deux journaux. Reste manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

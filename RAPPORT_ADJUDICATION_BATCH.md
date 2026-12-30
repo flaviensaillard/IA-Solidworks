@@ -7653,3 +7653,20 @@ replis supplémentaires après la voie prouvée ; EXP libre : toutes les
 variantes créées sont gardées et journalisées. Test AR20 vert.
 Non câblés par charte §154 : `InsertModelAnnotations2`, `IDrawingDoc.AutoDimension`,
 `AutoDimensionScheme` (à confirmer avec l'utilisateur). Suite 5/5, harnais 6/6.
+
+## §226 — Exploration totale : toutes vues, cotes imaginées, imports automatiques
+
+Correction utilisateur : « visiblement on explore pas toutes les voies et
+toutes les cotes possibles… j'ai dit absolument tout et sur toutes les
+vues » — le §225 (variantes de création par cote du schéma) était
+insuffisant. §226 lève en EXP l'allocation de vue §188 (6 filtres +
+`_coupe_autorisee`), génère des cotes imaginées depuis les faces du modèle
+(Ø/R cylindres, R tores, Ø cônes — `_specs_exp`), et tente tous les appels
+d'import automatique dans `exploration_auto` : chaîne DimXpert
+`DimXpertManager→DimXpertPart→AutoDimensionScheme` sur le modèle,
+`InsertModelAnnotations3` (3 combos de types), `InsertModelDimensions` +
+`InsertBaseDim` par vue, sonde `AutoDimension`, plus `AddChamferDim` /
+`AddAngularRunningDim` sur la sélection chanfrein. Le garde-fou Z0
+« zéro API DimXpert » est amendé pour exclure ce seul bloc EXP délimité
+(déclenché uniquement en `POSE_TOUT`) ; le moteur normal reste vérifié.
+Test AR21 vert, suite 5/5, harnais 6/6 identiques.
