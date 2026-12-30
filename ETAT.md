@@ -1131,6 +1131,29 @@ harnais 6/6. Terrain attendu (copie vierge, normal) :
 coupe seule » pour leurs copies en principale), 12 en
 principale + 2 en coupe, terminé 14/14.
 
+## §250 — Chanfreins : créés type10 jambe×angle, importés écartés
+
+Post-analyse §249 reçue (« voilà, là c'est bon » pour le
+reste) avec une correction : les deux chanfreins importés
+(jambe 1,0 type2 + angle 785,398 type3, `D@Chanfrein1`)
+sont remplacés à la main par **une cote créée type10**
+(RD1, jambe×angle pilotée). Retour utilisateur : « pour les
+chanfreins, je veux ceux qui sont cotés avec la jambe comme
+avant, pas ceux qui sont importés ». **§250** : au
+nettoyage §248, les importées de feature chanfrein
+(`source_feature` des faits chamfer) sont **toujours
+écartées** (« chanfrein importé écarté (§250) ») ; quand
+l'import réussit, la boucle de pose ne garde que le
+chanfrein de base (hors copie `double_chamfer` §245),
+posé par le chemin natif éprouvé (§246). Le compteur
+final = importées gardées + chanfreins de base. Import
+vide → repli §246 complet inchangé (double chanfrein).
+Test **AR43** (AR40 amendé) ; suite 5/5, harnais 6/6.
+Terrain attendu (copie vierge, normal) : 12 importées
+gardées + chanfrein natif type10 créé, copies importées
+du chanfrein supprimées, terminé **13/13** — post-analyse
+identique à celle reçue (11 principale + 2 coupe).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

@@ -5132,6 +5132,9 @@ def _import_modele_247(doc_plan, vues, journal, faits):
     # dans plusieurs vues — extérieur gardé en principale seule,
     # intérieur (features de taraudage interne) en coupe seule,
     # tout le reste supprimé ; insupprimable -> PoseAbort (§175).
+    _noms_chamf248 = {str(c.get("source_feature"))
+                      for c in (faits or {}).get("chamfers") or []
+                      if c.get("source_feature")}
     _noms_int248 = set()
     for _t248 in (faits or {}).get("threads") or []:
         if _t248.get("interne"):
@@ -5149,7 +5152,7 @@ def _import_modele_247(doc_plan, vues, journal, faits):
             _feat248 = _seg248[1] if len(_seg248) > 1 else ""
             _groupe248.setdefault(_base248, []).append(
                 (vue, res, _nom248, _dim_value(res), _val(res, "Type2"),
-                 _feat248 in _noms_int248))
+                 _feat248 in _noms_int248, _feat248 in _noms_chamf248))
     _gardees248 = 0
     _suppr248 = 0
     for _copies248 in _groupe248.values():
@@ -5158,16 +5161,22 @@ def _import_modele_247(doc_plan, vues, journal, faits):
             _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")]
         else:
             _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")]
-        _garde248 = _pref248[0] if _pref248 else None
+        _est_chamf248 = any(_c[6] for _c in _copies248)
+        # §250 : les chanfreins importés (jambe type2 + angle
+        # type3) sont écartés — la cote chanfrein est CRÉÉE
+        # (type10 jambe×angle pilotée, comme avant §245).
+        _garde248 = None if _est_chamf248 else (_pref248[0] if _pref248 else None)
         for _c248 in _copies248:
-            _vue248, _res248, _nom248, _val248, _typ248, _int248 = _c248
+            _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248 = _c248
             if _c248 is _garde248:
                 _gardees248 += 1
                 journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
                                f"dans « {_vue248.get('nom')} » : valeur={_val248!r} "
                                f"type={_typ248!r}")
                 continue
-            if _interieur248:
+            if _est_chamf248:
+                _mot248 = "chanfrein importé écarté (§250)"
+            elif _interieur248:
                 _mot248 = ("intérieur gardé en coupe seule" if _garde248 is not None
                            else "intérieur hors coupe")
             elif _garde248 is not None:
@@ -5376,7 +5385,8 @@ def _main_run(argv=None):
     # §247 (« applique ça à la lettre » : les seules cotes gardées
     # de la postanalyse EXP sont les importées du modèle) : en
     # normal, l'import types=32768 tel quel fait foi — les
-    # créations RD ci-dessous ne tournent que s'il rend vide.
+    # créations RD ne tournent qu'aux chanfreins (§250) ou si
+    # l'import rend vide (repli §246 complet).
     _total247 = len(schema["dimensions"])
     _import247_ok = False
     if not POSE_TOUT:
@@ -5391,47 +5401,53 @@ def _main_run(argv=None):
             posees = _nb247
             _total247 = _nb247
             journal.append("[dimxpert maison] §247 : import seul appliqué (copie de la "
-                           "référence gardée) — créations RD désactivées en normal.")
+                           "référence gardée) — créations RD désactivées en normal "
+                           "(§250 : chanfreins créés).")
     # §231 d'abord (insert blanket retiré §230 : doublons), puis
     # §247 : l'import sélectif-total de la référence gardée fait
     # foi en normal ; créations RD ci-dessous en repli si vide.
     vue_par_filetage = {}
     dernier_save = time.monotonic()
-    if not _import247_ok:  # §247 : créations RD seulement si l'import est vide
-        # §233 (terrain §232 : profondeur jamais prise en coupe) : les
-        # cotes segment (profondeur/longueur) se posent AVANT les
-        # désignations de filetage — la cote M4 déjà créée en coupe
-        # (RD1) concurrençait le picking du segment cosmétique.
-        _specs_pose = ([_s for _s in schema["dimensions"]
-                        if _s.get("kind") in ("thread_depth", "thread_length")]
-                       + [_s for _s in schema["dimensions"]
-                          if _s.get("kind") not in ("thread_depth", "thread_length")])
-        for spec in _specs_pose:
-            kind = str(spec.get("kind") or "")
-            face = face_of(spec)
-            try:
-                if kind in ("thread_length", "thread_depth"):
-                    vp = vue_par_filetage.get(round(float(spec.get("nominal_mm") or -1), 3))
-                    ok, vue_ok = pose_thread_length(
-                        doc_plan, spec, face, vues, geoms, journal, vue_pref=vp,
-                        interne=(kind == "thread_depth"))
-                else:
-                    ok, vue_ok = pose_spec(doc_plan, spec, face, vues, geoms, journal)
-            except PoseAbort:
-                journal.append("[dimxpert maison] arrêt global : une fausse cote n'a pas pu être "
-                               "supprimée et reste sur le plan — plan NON enregistré par ce run "
-                               "(hors sauvegardes périodiques déjà effectuées entre-temps) ; "
-                               "supprimez la cote restante à la main avant de relancer.")
-                return 1
-            except PoseStop:
-                ok, vue_ok = (False, None)
-            if ok and vue_ok is not None:
-                posees += 1
-                if kind == "thread":
-                    vue_par_filetage[round(float(spec.get("nominal_mm") or -1), 3)] = vue_ok
-                if time.monotonic() - dernier_save >= 6.0:
-                    _enregistrer(doc_plan, chemin_plan, journal)
-                    dernier_save = time.monotonic()
+    # §233 (terrain §232 : profondeur jamais prise en coupe) : les
+    # cotes segment (profondeur/longueur) se posent AVANT les
+    # désignations de filetage — la cote M4 déjà créée en coupe
+    # (RD1) concurrençait le picking du segment cosmétique.
+    _specs_pose = ([_s for _s in schema["dimensions"]
+                    if _s.get("kind") in ("thread_depth", "thread_length")]
+                   + [_s for _s in schema["dimensions"]
+                      if _s.get("kind") not in ("thread_depth", "thread_length")])
+    if _import247_ok:  # §250 : chanfreins créés, le reste vient de l'import
+        _specs_pose = [_s for _s in _specs_pose
+                       if _s.get("kind") == "chamfer" and not _s.get("double_chamfer")]
+        _total247 = posees + len(_specs_pose)
+        journal.append("[dimxpert maison] §250 : cotes chanfrein créées (jambe×angle "
+                       "type10 comme avant), importées écartées au §248.")
+    for spec in _specs_pose:
+        kind = str(spec.get("kind") or "")
+        face = face_of(spec)
+        try:
+            if kind in ("thread_length", "thread_depth"):
+                vp = vue_par_filetage.get(round(float(spec.get("nominal_mm") or -1), 3))
+                ok, vue_ok = pose_thread_length(
+                    doc_plan, spec, face, vues, geoms, journal, vue_pref=vp,
+                    interne=(kind == "thread_depth"))
+            else:
+                ok, vue_ok = pose_spec(doc_plan, spec, face, vues, geoms, journal)
+        except PoseAbort:
+            journal.append("[dimxpert maison] arrêt global : une fausse cote n'a pas pu être "
+                           "supprimée et reste sur le plan — plan NON enregistré par ce run "
+                           "(hors sauvegardes périodiques déjà effectuées entre-temps) ; "
+                           "supprimez la cote restante à la main avant de relancer.")
+            return 1
+        except PoseStop:
+            ok, vue_ok = (False, None)
+        if ok and vue_ok is not None:
+            posees += 1
+            if kind == "thread":
+                vue_par_filetage[round(float(spec.get("nominal_mm") or -1), 3)] = vue_ok
+            if time.monotonic() - dernier_save >= 6.0:
+                _enregistrer(doc_plan, chemin_plan, journal)
+                dernier_save = time.monotonic()
     if POSE_TOUT:  # §226 EXP : cotes imaginées au-delà du schéma, toutes vues
         _specs_exp_list = _specs_exp(data)
         journal.append(f"[dimxpert maison] EXP §226 : {len(_specs_exp_list)} cote(s) imaginée(s) "

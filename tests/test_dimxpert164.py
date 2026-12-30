@@ -3700,7 +3700,7 @@ _src247 = open("dimxpert.py", encoding="utf-8").read()
 assert "def _import_modele_247(doc_plan, vues, journal, faits):" in _src247, "fonction import §247 absente"
 assert '_call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)' in _src247, "arguments import §247 absents"
 assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits)" in _src247, "branche import §247 absente"
-assert "if not _import247_ok:" in _src247, "garde créations RD §247 absente"
+assert '_s.get("kind") == "chamfer" and not _s.get("double_chamfer")' in _src247, "filtre chanfrein §250 (AR40 amendé)"
 assert "créations RD désactivées en normal" in _src247, "journal §247 absent"
 print("AR40 OK §247 : normal = import des annotations du modèle tel quel (référence gardée), RD en repli si vide")
 
@@ -3741,6 +3741,17 @@ _src249 = open("dimxpert.py", encoding="utf-8").read()
 assert '"cosmetic_name"' in _src249 and 'for _k248 in ("source_feature", "cosmetic_name")' in _src249, \
     "détection intérieur §249 absente"
 print("AR42 OK §249 : fait taraudage = nom du cosmétique (D@Filetage…), intérieur détecté en coupe")
+
+# §250 (postanalyse utilisateur : les chanfreins importés —
+# jambe type2 + angle type3 — remplacés à la main par UNE cote
+# créée type10 jambe×angle pilotée) : les importées de
+# feature chanfrein sont écartées au nettoyage §248 et le
+# chanfrein de base est posé en création même import réussi.
+_src250 = open("dimxpert.py", encoding="utf-8").read()
+assert "_noms_chamf248" in _src250, "features chanfrein §250 absentes"
+assert "chanfrein importé écarté (§250)" in _src250, "écart chanfrein §250 absent"
+assert '_s.get("kind") == "chamfer" and not _s.get("double_chamfer")' in _src250, "filtre chanfrein créé §250 absent"
+print("AR43 OK §250 : chanfrein importé écarté, chanfrein de base créé type10 (jambe×angle)")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

@@ -7999,3 +7999,16 @@ qui portent le nom du parent (le HoleWzd). §249 stocke le
 nom du cosmétique dans le fait (`cosmetic_name`, branches
 CosmeticThread et HoleWzd de `faits_arbre`) et §248 teste
 les deux noms. Test AR42, suite 5/5, harnais 6/6.
+
+## §250 — Chanfreins créés (jambe×angle type10), importés écartés
+
+La post-analyse §249 est validée par l'utilisateur pour
+tout sauf les chanfreins : il a remplacé à la main les
+deux importées du chanfrein (jambe type2, angle type3)
+par une cote créée type10 à jambe×angle pilotée — « ceux
+qui sont cotés avec la jambe comme avant, pas ceux qui
+sont importés ». §250 écarte les importées de feature
+chanfrein au nettoyage et pose le chanfrein de base en
+création native même quand l'import réussit ; le reste
+vient de l'import comme en §248/§249. Test AR43, suite
+5/5, harnais 6/6.
