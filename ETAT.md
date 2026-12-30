@@ -1479,3 +1479,26 @@ point**. Défauts relevés par comparaison à l'image référence de l'utilisate
   journalisée en degrés (plus de 349).
 **À refaire au terrain** : D1/D2@Esquisse5 présentes ? « 6 X16 » disparus ? angle 20°
 rendu (import placement) ? callout G1/4 inchangé ? Puis chanfreins (specs doublons).
+
+## §259 — Terrain §258 : 10/6 revenus, fentes parties, G1/4 nickel ; angle D3 gardé mais invisible → repositionnement visible — rejeu AR55 fait, terrain à refaire (2026-12-21)
+
+Retours utilisateur terrain §258 (test 4, 26/30) : « Le 10 et le 6 sont-ils revenus ? oui ·
+les 6 X16 ont-ils disparu ? oui · l'angle 20° apparaît-il ? non · le callout G1/4 est-il
+inchangé ? il est nickel ». Le journal précise le non-dit : `D3@Répétition circulaire1`
+est **gardée en plan5, valeur=20.0 type=3** (rendue par l'import marquées hidden §258) —
+la cote existe mais n'est pas visible sur le plan (texte/arc importés au centre, sous le
+carré central). Aucune ligne « angles extraits » : l'extraction §258 ne lisait que les
+esquisses (D1@Esquisse8 non lue), pas les display_dimensions du motif de répétition.
+
+**Correctifs §259** (doc officielle `IAnnotation.SetPosition2` / `IView.GetOutline`) :
+- `faits_arbre` extrait aussi les angles type3 des **motifs de répétition**
+  (pattern/répétition, display_dimensions du motif) — l'angle de chanfrein reste exclu.
+- Une cote d'angle **gardée** est rendue visible (`Annotation.Visible`) et repositionnée
+  par `SetPosition2` (texte décalé coupé le temps du déplacement, restauré ensuite) :
+  centre bas de sa vue, 12 mm sous le contour (`GetOutline`) — journal `§259 angle …
+  repositionné visible (avant=… -> …)`.
+Rejeu : S9 (angle gardé + position (0,1 ; −0,012) m vérifiée sur mock), AR55 (extraction
+motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
+**À refaire au terrain** : l'angle 20° est-il visible (texte sous la vue du haut) ?
+Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
+— dédupliquer les specs par feature/position si le plan montre des doublons.

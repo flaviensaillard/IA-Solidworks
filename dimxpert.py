@@ -1477,6 +1477,18 @@ def faits_arbre(arbre):
             if rayon is None and dims:
                 rayon = _valeur_cote_mm(dims[0])
             fillets.append({"radius_mm": rayon, "source_feature": nom})
+        _hay259 = (typ + " " + nom).lower()  # §259 : angles de motif
+        if "pattern" in _hay259 or "répétition" in _hay259 or "repetition" in _hay259:
+            for _dp259 in rec.get("display_dimensions") or []:
+                if _nombre(_dp259.get("type2")) == 3:
+                    _nm259 = str(_dp259.get("full_name") or "")
+                    if "@" not in _nm259:
+                        _nm259 = f"{_dp259.get('name') or ''}@{nom}"
+                    angles.append({
+                        "name": _nm259, "sketch": nom,
+                        "value_deg": _angle_depuis_brut(
+                            _nombre(_dp259.get("system_value"))),
+                    })
         for sous in rec.get("subfeatures") or []:
             visite(sous, rec)
 
@@ -5331,6 +5343,66 @@ def _valeurs_cotes_presentes(doc_plan, vues):
     return _out
 
 
+def _bool259(v):
+    return bool(v) and v is not False
+
+
+def _repositionne_angle259(res, vue, nom, journal):
+    """§259 (terrain §258 : D3@Répétition circulaire1 gardée en
+    plan5, valeur 20° lue au journal, mais invisible sur le plan —
+    texte/arc importés au centre, sous le carré central) : une
+    cote d'angle gardée est rendue visible et repositionnée sous
+    le contour de sa vue (centre bas, 12 mm sous le contour).
+    Doc officielle : IAnnotation.SetPosition2 (origine = coin
+    haut-gauche de la zone de texte ; texte décalé coupé le temps
+    du déplacement pour entraîner la cote entière), IView.GetOutline."""
+    ann = None
+    for cand in (res, _cast_typed(res, "IDisplayDimension"), _dynamique(res)):
+        ann = _call(cand, "GetAnnotation")
+        if ann is not None:
+            break
+    if ann is None:
+        journal.append(f"[dimxpert maison] §259 angle {nom} : annotation "
+                       f"introuvable, position inchangée")
+        return
+    vo = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")
+    out = _floats(_call(vo, "GetOutline"), 4)
+    pos = _floats(_call(ann, "GetPosition"), 3)
+    if out is not None:
+        tx, ty = (out[0] + out[2]) / 2.0, out[1] - 0.012
+    elif pos is not None:
+        tx, ty = pos[0], pos[1] - 0.05
+    else:
+        journal.append(f"[dimxpert maison] §259 angle {nom} : ni contour "
+                       f"de vue ni position lus, inchangé")
+        return
+    try:
+        ann.Visible = True
+    except Exception as exc259:
+        if _est_mort(exc259):
+            raise _SwMort(str(exc259)[:160]) from exc259
+    disp = _cast_typed(res, "IDisplayDimension") or _dynamique(res) or res
+    off0 = _val(disp, "OffsetText")
+    try:
+        disp.OffsetText = False
+    except Exception as exc259:
+        if _est_mort(exc259):
+            raise _SwMort(str(exc259)[:160]) from exc259
+        off0 = None
+    ok259 = _bool259(_call(ann, "SetPosition2", tx, ty, 0.0))
+    if not ok259:
+        ok259 = _bool259(_call(ann, "SetPosition", tx, ty, 0.0))
+    if off0 is not None:
+        try:
+            disp.OffsetText = off0
+        except Exception as exc259:
+            if _est_mort(exc259):
+                raise _SwMort(str(exc259)[:160]) from exc259
+    journal.append(f"[dimxpert maison] §259 angle {nom} "
+                   f"{'repositionné visible' if ok259 else 'NON repositionné'} "
+                   f"(avant={pos!r} -> ({tx:.4f}, {ty:.4f}, 0) m)")
+
+
 def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
@@ -5700,6 +5772,8 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
                                f"dans « {_vue248.get('nom')} » : valeur={_aff248!r} "
                                f"type={_typ248!r}{_suf253}{_suf255}")
+                if _typ248 == 3:  # §259 : angle gardé rendu visible
+                    _repositionne_angle259(_res248, _vue248, _nom248, journal)
                 continue
             if _est_chamf248:
                 _mot248 = "chanfrein importé écarté (§250)"

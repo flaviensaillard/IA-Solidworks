@@ -3847,6 +3847,16 @@ print("AR47 OK §254 : intérieur gardé en coupe visible d'abord, repli toute-v
 # esquisses pièce test 4 (Q1 profil vraie grandeur, Q2 une
 # esquisse = une vue d'attache), G1 en vue non récoltée (Q4),
 # remplacement par callout (§252).
+class _Ann48:
+    def __init__(self):
+        self.Visible = False
+        self.positions = []
+    def GetPosition(self):
+        return (0.1, 0.1, 0.0)
+    def SetPosition2(self, x, y, z):
+        self.positions.append((x, y, z))
+        return True
+
 class _Cote48:
     def __init__(self, nom, valeur_mm, type2, prefixe="", callout=False):
         self._nom = nom
@@ -3854,6 +3864,8 @@ class _Cote48:
         self._type2 = type2
         self._pfx = prefixe
         self._callout = callout
+        self.OffsetText = True
+        self._ann48 = _Ann48()
     def GetNameForSelection(self):
         return self._nom
     def GetDimension2(self, i):
@@ -3868,12 +3880,16 @@ class _Cote48:
         return self._pfx if i == 1 else ""
     def IsHoleCallout(self):
         return self._callout
+    def GetAnnotation(self):
+        return self._ann48
 
 class _Vue48:
     def __init__(self, cotes):
         self._cotes = cotes
     def GetDisplayDimensions(self):
         return list(self._cotes)
+    def GetOutline(self):
+        return (0.0, 0.0, 0.2, 0.16)
 
 class _Doc48:
     def InsertModelAnnotations3(self, *args):
@@ -4107,6 +4123,17 @@ _gardees8 = [_c8.GetNameForSelection() for _c8 in _s8_a + _s8_b + _s8_c
 assert _gardees8 == ["D1@Esquisse1@modele@p5",
                      "D1@Esquisse5@modele@p5",
                      "D1@Esquisse8@modele@p5"], _gardees8
+# S9 — §259 : l'angle de répétition circulaire importé est gardé
+# en vue pleine et repositionné (visible) sous le contour de la vue.
+_s9_p5 = [_c48("D3@Répétition circulaire1", "p5", 20.0, 3)]
+_r48 = _rejeu48([("plan5", False, _s9_p5, {})],
+                {"threads": [], "chamfers": [], "removals": [],
+                 "sketches": [], "holes": []}, {})
+assert _r48 == {"D3@Répétition circulaire1": "plan5"}, _r48
+_ann9 = _s9_p5[0]._ann48
+assert _ann9.Visible is True and len(_ann9.positions) == 1 \
+    and abs(_ann9.positions[0][0] - 0.1) <= 1e-9 \
+    and abs(_ann9.positions[0][1] - (-0.012)) <= 1e-9, _ann9.positions
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 
@@ -4201,6 +4228,28 @@ assert len(_faits54.get("angles") or []) == 1 \
     and abs(_faits54["angles"][0]["value_deg"] - 20.0) <= 0.01 \
     and _faits54["angles"][0]["name"] == "D1@Esquisse8", _faits54.get("angles")
 print("AR54 OK §258 : signature tuyauterie G (foret 11,8) + angle esquisse extrait (20°)")
+
+# §259 AR55 : angle de répétition circulaire lu dans les
+# display_dimensions du motif (D3@Répétition circulaire1) ;
+# l'angle de chanfrein (type3 aussi) n'entre pas dans les angles.
+_arbre55 = [{"name": "Répétition circulaire1", "type": "CircularPattern",
+             "params": {}, "display_dimensions": [
+                 {"name": "D3", "full_name": "D3@Répétition circulaire1",
+                  "system_value": 0.3490658503988659, "type2": 3,
+                  "driven_state": 0}],
+             "sketch_dimensions": [], "subfeatures": []},
+            {"name": "Chanfrein1", "type": "Chamfer",
+             "params": {"Distance_mm": 1.0, "Angle": 0.7853981633974483},
+             "display_dimensions": [
+                 {"name": "D2", "full_name": "D2@Chanfrein1",
+                  "system_value": 0.7853981633974483, "type2": 3,
+                  "driven_state": 0}],
+             "sketch_dimensions": [], "subfeatures": []}]
+_faits55 = dx.faits_arbre(_arbre55)
+assert [a["name"] for a in _faits55.get("angles") or []] == \
+    ["D3@Répétition circulaire1"], _faits55.get("angles")
+assert abs(_faits55["angles"][0]["value_deg"] - 20.0) <= 0.01, _faits55["angles"]
+print("AR55 OK §259 : angle de répétition extrait de l'arbre, chanfrein exclu")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

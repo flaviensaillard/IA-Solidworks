@@ -8149,3 +8149,13 @@ restent D1/D2@Esquisse5 supprimées par la garde snapshot, 4 callouts de fentes
 (valeur ou désignation) ; signature tuyauterie G/R ; angles type3 extraits de
 l'arbre (`faits` + journal, degrés) et tentative d'import placement en vue pleine.
 Rejeu AR54 + S7/S8 révisés (AR48 test 2 intact) ; terrain test 4 à refaire.
+
+## §259 — Angle de répétition gardé mais invisible : extraction motif + SetPosition2
+
+Terrain §258 : D1/D2@Esquisse5 revenues, callouts de fentes écartés, G1/4 validé ;
+`D3@Répétition circulaire1` (20°, type3) gardée en plan5 mais invisible (placement
+centré importé). §259 : les angles type3 des motifs de répétition sont extraits de
+l'arbre (display_dimensions) ; toute cote d'angle gardée est rendue visible et
+repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
+officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
+(8 specs, 4 posées) : chantier suivant.
