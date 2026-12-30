@@ -3607,6 +3607,24 @@ assert "for fn_h0 in (_fn_dom," in _src239, "deux sens hybride §239 absents"
 assert "ent={_kind_b} rep_r=" in _src239, "diag bouche §239 absent"
 print("AR33 OK §239 : genres d'entités aux stations, hybride deux sens, seg-diag seltype/cnt + bouche")
 
+# §240 (terrain §239 : hybride 5,85 sur bouche ligne r4,57 dans les
+# deux sens ; seg-diag seltype=12 = la VUE (index 1), pas l'entité) :
+# le type de sélection CTHREAD (swSelCTHREADS=39) n'avait jamais
+# été essayé — ni en nom (voie CThread), ni en picking au point
+# (segment/hybride). §240 l'ajoute partout, filtre les directions
+# radiales parallèles à l'axe (points sur l'axe, voisins accrochés),
+# et lit le type de l'entité réelle (index 2, t2=) dans le diag.
+_src240 = open("dimxpert.py", encoding="utf-8").read()
+assert 'for _type_ct in ("CTHREAD", "ANNOTATION")' in _src240, "SelectByID2 CTHREAD §240 absent"
+assert 'kind="CTHREAD"' in _src240, "pick CTHREAD §240 absent"
+assert '"CTHREAD", "", "VERTEX"' in _src240, "mode hybride CTHREAD §240 absent"
+assert "abs(_dot(v_rad, axe)) > 0.9" in _src240, "filtre radial segment §240 absent"
+assert "abs(_dot(v_rad_h, axe)) > 0.9" in _src240, "filtre radial hybride §240 absent"
+assert "t2={_seltype2_seg}" in _src240, "diag t2 segment §240 absent"
+assert "t2={_seltype2_h}" in _src240, "diag t2 hybride §240 absent"
+assert '"GetSelectedObjectType3", _idx_v, -1) == 39' in _src240, "vérif type 39 §240 absente"
+print("AR34 OK §240 : type CTHREAD (39) essayé CThread/segment/hybride, radial ⟂ axe, diag t2 index entité")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

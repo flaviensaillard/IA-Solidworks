@@ -7856,3 +7856,17 @@ cote à l'hybride avec re-sélection, et enrichit le diagnostic
 seg-diag (genre et rayon de bouche, fonction réelle, type et
 nombre d'entités sélectionnées au pick). Test AR33, suite 5/5,
 harnais 6/6.
+
+## §240 — Le type CTHREAD (39) enfin essayé ; diagnostic sur l'entité réelle
+
+Le terrain §239 désigne la bouche hybride (ligne radiale de
+face, r=4,57, qui donne 5,85 quel que soit le sens de cote) et
+révèle que le `seltype=12` journalisé est celui de la vue
+(index 1), l'entité pickée se lisant à l'index 2. Surtout,
+aucune voie n'avait jamais essayé le type de sélection
+`CTHREAD` (swSelCTHREADS=39) des représentations cosmétiques
+de filetage. §240 l'ajoute à la sélection par nom (voie
+CThread), au picking du segment et à celui du fond hybride,
+filtre les directions radiales parallèles à l'axe, et fait
+lire au diagnostic le type de l'entité réellement sélectionnée
+(t2, index 2). Test AR34, suite 5/5, harnais 6/6.

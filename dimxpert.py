@@ -4213,6 +4213,9 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 _sm_v = _val(model, "SelectionManager")
                 if _sm_v is None:
                     return False
+                for _idx_v in (1, 2):  # §240 : type 39 = swSelCTHREADS
+                    if _call(_sm_v, "GetSelectedObjectType3", _idx_v, -1) == 39:
+                        return True
                 _o_sel = _essai(_sm_v, "GetSelectedObject6", 1, -1)[0]
                 if _o_sel is None:
                     return False
@@ -4232,13 +4235,16 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 if _ns_ct and _ns_ct not in _noms_sel_ct:
                     _noms_sel_ct.append(_ns_ct)
                 for _nom_sel in _noms_sel_ct:
-                    for _mark_ct in (0, -1):
-                        try:
-                            _ok_ct = bool(ext_ct.SelectByID2(
-                                _nom_sel, "ANNOTATION", 0.0, 0.0, 0.0,
-                                False, _mark_ct, _callout_null(), 0))
-                        except Exception:
-                            _ok_ct = False
+                    for _type_ct in ("CTHREAD", "ANNOTATION"):  # §240 swSelCTHREADS jamais essayé
+                        for _mark_ct in (0, -1):
+                            try:
+                                _ok_ct = bool(ext_ct.SelectByID2(
+                                    _nom_sel, _type_ct, 0.0, 0.0, 0.0,
+                                    False, _mark_ct, _callout_null(), 0))
+                            except Exception:
+                                _ok_ct = False
+                            if _ok_ct:
+                                break
                         if _ok_ct:
                             break
                     if _ok_ct:
@@ -4376,6 +4382,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 v_rad = _unit(v_rad)
                 if v_rad is None:
                     continue
+                if abs(_dot(v_rad, axe)) > 0.9:  # §240 radial ⟂ axe (l'autre ligne = axiale)
+                    continue
                 for s0, s1 in _paires_seg[:2]:
                     for signe in (1.0, -1.0):
                         def _pt_seg(s, _signe=signe, _vr=v_rad):
@@ -4396,7 +4404,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                                 vue, _pt_seg(s0 + _frac_seg * (s1 - s0)))
                             if spm is None:
                                 continue
-                            for mode_seg in ("annotation", "exacte", "repli"):
+                            for mode_seg in ("annotation", "cthread", "exacte", "repli"):  # §240
                                 _activate_view(model, vue.get("nom"))
                                 _clear_sel(model)
                                 if mode_seg == "annotation":
@@ -4405,6 +4413,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                                     # vide prenait la génératrice réelle).
                                     okp = _pick_exact(_ext_seg, spm[0], spm[1], False,
                                                       kind="ANNOTATION")
+                                elif mode_seg == "cthread":  # §240 : type swSelCTHREADS au point exact
+                                    okp = _pick_exact(_ext_seg, spm[0], spm[1], False, kind="CTHREAD")
                                 elif mode_seg == "exacte":
                                     okp = _pick_exact(_ext_seg, spm[0], spm[1], False)
                                 else:
@@ -4419,20 +4429,25 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                                     if _selobj_seg is not None else None
                                 _sm_seg = _val(model, "SelectionManager")  # §239
                                 _seltype_seg = _call(_sm_seg, "GetSelectedObjectType3", 1, -1)
-                                _selcnt_seg = _call(_sm_seg, "GetSelectedObjectCount")
+                                _selcnt_seg = _call(_sm_seg, "GetSelectedObjectCount2", -1)
+                                _selobj2_seg = _call(_sm_seg, "GetSelectedObject6", 2, -1)  # §240 entité (index 1 = vue)
+                                _selnom2_seg = (_call(_selobj2_seg, "GetName")
+                                                  or _dim_name(_selobj2_seg)) \
+                                    if _selobj2_seg is not None else None
+                                _seltype2_seg = _call(_sm_seg, "GetSelectedObjectType3", 2, -1)  # 39 = CTHREAD
                                 fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
                                     else "AddHorizontalDimension2"
                                 res, fn = _essais_creation(model, spb[0], spb[1], fn)  # §225
                                 if res is None:
                                     _seg_det.append(f"{mode_seg} frac={_frac_seg:g} signe={signe:g} "
-                                                    f"vrad={_ivrad} sel={_selnom_seg!r} seltype={_seltype_seg} "
+                                                    f"vrad={_ivrad} sel2={_selnom2_seg!r} t2={_seltype2_seg} "
                                                     f"cnt={_selcnt_seg} val=None")
                                     refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
                                     continue
                                 val = _dim_value(res)
                                 if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
                                     _seg_det.append(f"{mode_seg} frac={_frac_seg:g} signe={signe:g} "
-                                                    f"vrad={_ivrad} sel={_selnom_seg!r} seltype={_seltype_seg} "
+                                                    f"vrad={_ivrad} sel2={_selnom2_seg!r} t2={_seltype2_seg} "
                                                     f"cnt={_selcnt_seg} val={val!r}")
                                     sup, det_sup = delete_dim(model, vue, res)
                                     _clear_sel(model)
@@ -4487,13 +4502,15 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 v_rad_h = _unit(v_rad_h)
                 if v_rad_h is None:
                     continue
+                if abs(_dot(v_rad_h, axe)) > 0.9:  # §240 radial ⟂ axe
+                    continue
                 for signe_h in (1.0, -1.0):
                     p_f = tuple(_point_sur_axe(axe, orig, _s_fond)[k]
                                 + signe_h * cos_r * v_rad_h[k] for k in range(3))
                     sp_f = sheet_point_m(vue, p_f)
                     if sp_f is None:
                         continue
-                    for mode_h in ("ANNOTATION", "", "VERTEX"):
+                    for mode_h in ("ANNOTATION", "CTHREAD", "", "VERTEX"):  # §240
                         _fn_dom = "AddVerticalDimension2" if abs(sp_f[1] - sp_b[1]) >= abs(sp_f[0] - sp_b[0]) \
                             else "AddHorizontalDimension2"
                         for fn_h0 in (_fn_dom, "AddHorizontalDimension2"
@@ -4506,6 +4523,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                             if not _pick_exact(_ext_hyb, sp_f[0], sp_f[1], True, kind=mode_h):
                                 continue
                             nb_hyb += 1
+                            _seltype2_h = _call(_val(model, "SelectionManager"), "GetSelectedObjectType3", 2, -1)  # §240
                             res, fn_h = _essais_creation(model, sp_f[0], sp_f[1], fn_h0)
                             if res is None:
                                 refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h}]: {fn_h} a rendu None")
@@ -4513,7 +4531,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                             val = _dim_value(res)
                             if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
                                 _seg_det.append(f"hybride {mode_h!r} ent={_kind_b} rep_r={_ray_b:.2f} "
-                                                f"vrad={_ivrad_h} signe={signe_h:g} fn={fn_h} val={val!r}")
+                                                f"vrad={_ivrad_h} signe={signe_h:g} t2={_seltype2_h} fn={fn_h} val={val!r}")
                                 sup, det_sup = delete_dim(model, vue, res)
                                 _clear_sel(model)
                                 refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h} via {fn_h}]: valeur relue "

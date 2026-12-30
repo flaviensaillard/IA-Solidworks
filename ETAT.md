@@ -866,6 +866,39 @@ Test **AR33** ; suite 5/5, harnais 6/6. Terrain attendu : les
 seg-diag hybrides désignent la bouche et le sens qui donnent
 8 — ou l'entité parasite exacte (seltype).
 
+## §240 — Terrain §239 : seltype=12 était la vue ; le type CTHREAD (39) n'avait jamais été essayé
+
+Runs normal + EXP §239 : toujours **11/12**, profondeur M4 absente.
+Le diag §239 tranche trois points :
+
+- **Bouche hybride = ligne radiale de la face**, milieu à
+  r=4,57 (`ent=ligne rep_r=4.57`) : elle donne 5,85 en
+  ANNOTATION/`""` (AddDimensionExt comme AddVertical — le sens
+  ne change rien) et 11,5/10,0 en VERTEX.
+- **`seltype=12` = `swSelDRAWINGVIEWS`** : l'index 1 de la
+  sélection est la vue, pas l'entité pickée (l'entité est à
+  l'index 2, jamais lue). `cnt` rendait None (`GetSelectedObjectCount`
+  inadapté ; `GetSelectedObjectCount2(-1)` est la forme API).
+- Le `8,0` de la liste « valeurs présentes » en coupe (EXP) est
+  la valeur insérée du tronçon (§231 déjà identifié : l'insert
+  met le tronçon 8 en coupe) — rien dans le journal ne le
+  rattache au taraudage, et aucune voie ne lit une cote de
+  profondeur existante.
+
+**§240** : le type de sélection **`CTHREAD`**
+(`swSelCTHREADS=39`) — jamais essayé — est ajouté : sélection
+par nom dans la voie CThread (avant ANNOTATION), picking au
+point exact du segment (`kind="CTHREAD"`) et du fond hybride.
+Vérification d'état acceptant le type 39 aux index 1/2. Les
+directions radiales parallèles à l'axe (points sur l'axe qui
+accrochaient les voisines) sont filtrées dans segment et
+hybride. Le seg-diag lit désormais l'entité réelle : `sel2/t2`
+(index 2) au lieu du type de la vue.
+
+Test **AR34** ; suite 5/5, harnais 6/6. Terrain attendu : run
+normal — soit « posée : Profondeur taraudage » par CThread/
+segment/hybride (t2=39 au diag), soit seg-diag avec t2 réel.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
