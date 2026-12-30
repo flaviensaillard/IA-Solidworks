@@ -3443,7 +3443,9 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         def _rayons_attach(anno):
             _out = []
             for _ent in _seq(_call(anno, "GetAttachedEntities")):
-                for _src in (_call(_ent, "GetCurve"), _call(_ent, "GetSurface")):
+                _cur = _call(_ent, "GetCurve")
+                for _src in ((_cast_typed(_cur, "ICurve") or _cur),
+                             _call(_ent, "GetSurface")):
                     if _src is None:
                         continue
                     _lu = None
@@ -3460,8 +3462,26 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         _ct_infos = []
         for _ct in cts:
             _ann = _call(_ct, "GetAnnotation")
-            _nom_ct = _texte(_call(_ann, "GetName")) if _ann is not None else None
-            _rays = _rayons_attach(_ann) if _ann is not None else []
+            # §207 terrain §206 : annotations énumérées (2/vue)
+            # mais GetName vide et attachées illisibles sur
+            # l'enveloppe brute — résolution multi-enveloppes
+            # (cast IAnnotation, dynamique) et multi-sources.
+            _nom_ct = None
+            _ann_ok = _ann
+            if _ann is not None:
+                for _cand in (_ann,
+                              _cast_typed(_ann, "IAnnotation"),
+                              _dynamique(_ann)):
+                    if _cand is None:
+                        continue
+                    for _meth in ("GetName", "GetNameForSelection"):
+                        _nom_ct = _texte(_call(_cand, _meth))
+                        if _nom_ct:
+                            _ann_ok = _cand
+                            break
+                    if _nom_ct:
+                        break
+            _rays = _rayons_attach(_ann_ok) if _ann_ok is not None else []
             _ct_infos.append((_nom_ct, _rays))
         _ct_infos.sort(key=lambda _ci: min(
             (abs(r - nominal / 2.0) for r in _ci[1]), default=1e9))

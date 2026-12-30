@@ -2590,4 +2590,46 @@ assert _okAR206 is True and _vueAR206r is _vueAR206, _jAR206
 assert any("annotation CThread CThread1" in j for j in _jAR206), _jAR206
 print("AR3 OK §206 CThread : énumération après activation de la vue, 3,0 relue")
 
+# §207 Terrain §206 : annotations énumérées mais GetName vide /
+# attachées illisibles sur l'enveloppe brute — résolution
+# multi-enveloppes/multi-sources du nom.
+class _AnnoAR207:
+    def __init__(self, nom, rayons):
+        self._nom = nom
+        self._ents = [_EntAttAR205(r) for r in rayons]
+
+    def GetName(self):
+        return ""
+
+    def GetNameForSelection(self):
+        return self._nom
+
+    def GetAttachedEntities(self):
+        return tuple(self._ents)
+
+    def GetAttachedEntityTypes(self):
+        return tuple(1 for _ in self._ents)
+
+
+class _CtAR207:
+    def __init__(self, nom, rayons):
+        self._a = _AnnoAR207(nom, rayons)
+
+    def GetAnnotation(self):
+        return self._a
+
+
+_vueAR207 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR205([_CtAR207("CThread9", [3.0])])}
+_geomsAR207 = {id(_vueAR207): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR207 = []
+_okAR207, _vueAR207r = dx.pose_thread_length(
+    _ModelAR205(_vueAR207["obj"], [(0.003, "RD44@Vue de mise en plan1")]),
+    _spec193, _face193, [_vueAR207], _geomsAR207, _jAR207)
+assert _okAR207 is True and _vueAR207r is _vueAR207, _jAR207
+assert any("annotation CThread CThread9" in j for j in _jAR207), _jAR207
+print("AR4 OK §207 CThread : nom résolu par source repli, 3,0 relue, posée")
+
 print("OK dimxpert164")

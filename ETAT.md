@@ -218,6 +218,17 @@ test_pose82 OK
 - §206 : énumération CThread après activation de la vue +
   candidat cast IView ; journal explicite si énumération
   vide. Test AR3.
+- §206 terrain (partie modifiée par l'utilisateur : taraudage
+  M3x0.5 prof. 6, foret Ø2,5) : 15/15 À NOUVEAU — procédure
+  pilotée par le modèle, généralisation confirmée sur
+  variante. L'activation de vue a débloqué l'énumération
+  CThread (2 annotations/vue) mais noms/rayons illisibles
+  sur l'enveloppe brute (?/[]) : voie sautée, segment
+  annotation a gagné les 2 cotes (6,00 et 3,00 relues).
+- §207 : résolution nom CThread multi-enveloppes
+  (IAnnotation castée, dynamique) et multi-sources
+  (GetName/GetNameForSelection), rayons via cast ICurve.
+  Test AR4.
 
 ## Historique des références
 
