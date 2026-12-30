@@ -3793,6 +3793,35 @@ assert "remplacé par le callout (§252)" in _src252, "callout §252 absent"
 assert 'for _C251 in _g251.get("cercles") or []:' in _src252, "visibilité cercle §252 absente"
 print("AR45 OK §252 : plan5 gardée pour l'import, intérieur visible toute vue, callout remplace, cosmétiques fusionnés nommés")
 
+# §253 (règle utilisateur terrain pièce test 4 : « un
+# enlèvement de matière est forcément dans une coupe pour la
+# profondeur ; systématiquement la partie enlevée dans une
+# coupe ») : faits_arbre détecte l'enlèvement par type API
+# (« cut ») OU par nom (FR Enlèv. mat.-…, EN Cut-Extrude…),
+# jamais un boss ; l'esquisse profil suit (sous-feature
+# directe sinon esquisse consommée juste avant dans l'arbre) ;
+# le nettoyage §248 garde ces cotes en coupe seule.
+_arbre253 = [
+    {"type": "ProfileFeature", "name": "Esquisse1", "params": {}, "subfeatures": []},
+    {"type": "Extrusion", "name": "Boss-Extrusion1", "params": {}, "subfeatures": []},
+    {"type": "ProfileFeature", "name": "Esquisse2", "params": {}, "subfeatures": []},
+    {"type": "ExtrudeCut", "name": "Enlèv. mat.-Extru.3", "params": {}, "subfeatures": []},
+    {"type": "Extrusion", "name": "Enlèv. mat.-Extru.7", "params": {},
+     "subfeatures": [{"type": "ProfileFeature", "name": "Esquisse9",
+                      "params": {}, "subfeatures": []}]},
+    {"type": "Extrusion", "name": "Cut-Extrude2", "params": {}, "subfeatures": []},
+]
+_rem253 = dx.faits_arbre(_arbre253)["removals"]
+assert [r["source_feature"] for r in _rem253] == \
+    ["Enlèv. mat.-Extru.3", "Enlèv. mat.-Extru.7", "Cut-Extrude2"], _rem253
+assert _rem253[0]["profile_sketch"] == "Esquisse2", _rem253
+assert _rem253[1]["profile_sketch"] == "Esquisse9", _rem253
+_src253 = open("dimxpert.py", encoding="utf-8").read()
+assert "§253 enlèvements de matière détectés" in _src253, "détection journalisée §253 absente"
+assert "enlèvement gardé en coupe seule (§253)" in _src253, "motif coupe §253 absent"
+assert "elif _enlev253:" in _src253, "branche enlèvement §253 absente"
+print("AR46 OK §253 : enlèvement détecté (type/nom), esquisse profil liée, coupe systématique au nettoyage")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

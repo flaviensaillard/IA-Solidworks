@@ -1217,6 +1217,33 @@ demandée à l'utilisateur. Terrain attendu pièce test 4 :
 plan5 couverte (ØG1 gardé, callouts gardés, simples M6
 supprimés), chanfreins type10 en coupe.
 
+## §253 — Enlèvement de matière : coupe systématique
+
+Règle utilisateur (pièce test 4, réponse à l'écart
+Esquisse2/Enlèv. mat.) : « un enlèvement de matière est
+forcément dans une coupe pour la profondeur… on mettra
+systématiquement la partie enlevée dans une coupe ».
+
+- `faits_arbre` extrait `removals` = {fonction, type,
+  esquisse profil} : détection par type API (« cut » dans
+  GetTypeName2 : ExtrudeCut, CutExtrusion…) OU par nom
+  (FR « Enlèv. mat.-… », EN « Cut-Extrude… », Pocket) ;
+  esquisse profil = sous-feature esquisse directe, sinon
+  esquisse top-level consommée juste avant dans l'arbre ;
+- nettoyage §248 : `_noms_coupe253` (fonction + profil) —
+  branche avant l'intérieur : première copie en coupe
+  gardée (« §253 enlèvement gardé en coupe »), les autres
+  supprimées (motifs §253) ; repli nom seul si l'arbre
+  n'a pas livré le type ; la détection est journalisée en
+  tête du nettoyage pour confirmation terrain ;
+- pièce test 4 : `D1@Enlèv. mat.-Extru.3` 4,0 (profondeur)
+  et les cotes de son esquisse profil basculent en coupe
+  A-A, comme la référence 28 cotes.
+
+Test **AR46** ; suite 5/5, harnais 6/6. Limite connue :
+le repli RD (import vide) ne crée toujours pas de cote de
+profondeur d'enlèvement (schéma §245 inchangé).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

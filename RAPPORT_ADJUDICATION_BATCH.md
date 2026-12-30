@@ -8047,3 +8047,16 @@ coupe, où vivent ses génératrices. Reste un écart de
 placement (Esquisse2 en coupe dans la référence, en
 vue principale chez nous) soumis à l'utilisateur.
 Test AR45, suite 5/5, harnais 6/6.
+
+## §253 — Enlèvement de matière en coupe, systématiquement
+
+Réponse de l'utilisateur à l'écart de placement relevé
+sur la pièce test 4 : la profondeur d'un enlèvement de
+matière vit dans le profil coupé, donc la partie enlevée
+se cote en coupe — toujours. Les faits d'arbre portent
+désormais les enlèvements (détectés par type API ou par
+nom FR/EN) avec leur esquisse profil, et le nettoyage de
+l'import garde ces cotes dans la première vue en coupe
+où elles sont rendues, avant même la règle intérieur.
+La détection est journalisée pour que le terrain confirme
+les noms réellement lus. Test AR46, suite 5/5, harnais 6/6.

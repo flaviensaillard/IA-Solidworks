@@ -1161,6 +1161,36 @@ def _valeur_cote_mm(rec_dim):
     return round(v * 1000.0, 6) if v is not None else None
 
 
+def _est_nom_enlevement(nom):
+    """§253 : nom de fonction d'enlèvement de matière (FR
+    « Enlèv. mat.-Extru. », EN « Cut-Extrude »), indépendant
+    du type API renvoyé par GetTypeName2."""
+    n = str(nom or "").lower()
+    if n.startswith("enlèv") or "enlèvement" in n or "enlevement" in n \
+            or n.startswith("pocket"):
+        return True
+    return "cut" in n and any(m in n for m in ("extru", "revol", "rév", "rev"))
+
+
+def _est_type_enlevement(typ):
+    """§253 : type API d'enlèvement (ExtrudeCut, CutExtrusion,
+    RevolutionCut… — « cut » dans GetTypeName2)."""
+    return "cut" in str(typ or "").lower()
+
+
+def _est_esquisse(rec):
+    """§253 : enregistrement d'esquisse profil (ProfileFeature,
+    jamais l'origine OriginProfile)."""
+    if not rec:
+        return False
+    t = str(rec.get("type") or "").lower()
+    if t == "originprofile":
+        return False
+    n = str(rec.get("name") or "").lower()
+    return "profile" in t or t == "sketch" \
+        or n.startswith("esquisse") or n.startswith("sketch")
+
+
 def faits_arbre(arbre):
     """Filetages / chanfreins / congés déduits de l'arbre de création.
 
@@ -1306,7 +1336,32 @@ def faits_arbre(arbre):
 
     for rec in arbre or []:
         visite(rec)
-    return {"threads": threads, "chamfers": chamfers, "fillets": fillets}
+    # §253 (règle utilisateur terrain pièce test 4) : un
+    # enlèvement de matière se cote en coupe, systématiquement
+    # (sa profondeur et la partie enlevée vivent dans le profil
+    # coupé) — les faits gardent la fonction et son esquisse
+    # profil : sous-feature directe de l'enregistrement, sinon
+    # esquisse top-level consommée juste avant dans l'arbre.
+    removals = []
+    _esc_attente253 = None
+    for rec in arbre or []:
+        if _est_esquisse(rec):
+            if rec.get("name"):
+                _esc_attente253 = str(rec.get("name"))
+            continue
+        _nom253 = str(rec.get("name") or "")
+        if _est_type_enlevement(rec.get("type")) or _est_nom_enlevement(_nom253):
+            _profil253 = _esc_attente253
+            for _sous253 in rec.get("subfeatures") or []:
+                if _est_esquisse(_sous253) and _sous253.get("name"):
+                    _profil253 = str(_sous253.get("name"))
+                    break
+            removals.append({"source_feature": _nom253,
+                             "type": str(rec.get("type") or ""),
+                             "profile_sketch": _profil253})
+        _esc_attente253 = None
+    return {"threads": threads, "chamfers": chamfers, "fillets": fillets,
+            "removals": removals}
 
 
 # ---------------------------------------------------------------------------
@@ -5134,7 +5189,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     dites sont gardées (types 2/5/6 de la référence) ; en coupe,
     l'intérieur n'est gardé que là où l'élément est VISIBLE
     dans la géométrie récoltée de la vue (plusieurs coupes
-    possibles), jamais en vue non-coupe."""
+    possibles), jamais en vue non-coupe.
+    §253 (règle utilisateur) : un enlèvement de matière (et
+    son esquisse profil) est systématiquement gardé en coupe
+    — sa profondeur et la partie enlevée vivent dans le
+    profil coupé."""
     _dd = _doc_dessin(doc_plan)
     _ann = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)
     _nb_ann = len(_seq(_ann))
@@ -5161,6 +5220,20 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             for _nm248 in _t248.get("cosmetic_names") or []:
                 if str(_nm248):
                     _noms_int248.add(str(_nm248))
+    # §253 (règle utilisateur : « pour un enlèvement de
+    # matière, on mettra systématiquement la partie enlevée
+    # dans une coupe ») : la fonction d'enlèvement ET son
+    # esquisse profil ; repli sur le nom seul si l'arbre n'a
+    # pas livré le type — détection journalisée (confirmation
+    # terrain du type/nom réellement lus sur le modèle).
+    _noms_coupe253 = set()
+    for _r253 in (faits or {}).get("removals") or []:
+        for _k253 in ("source_feature", "profile_sketch"):
+            _v253 = str(_r253.get(_k253) or "")
+            if _v253:
+                _noms_coupe253.add(_v253)
+    journal.append(f"[dimxpert maison] §253 enlèvements de matière détectés : "
+                   f"{sorted(_noms_coupe253) if _noms_coupe253 else 'aucun'}")
     def _visible251(_vue251, _info251):
         """Élément intérieur visible dans cette coupe : ses
         génératrices axiales (rayon foret/cosmétique, stations
@@ -5228,8 +5301,12 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         # (type10 jambe×angle pilotée, comme avant §245).
         _feat252 = _copies248[0][2].split("@")[1] if "@" in _copies248[0][2] else ""
         _remplacee252 = _feat252 in _sup252
+        _enlev253 = _feat252 in _noms_coupe253 or _est_nom_enlevement(_feat252)
         if _est_chamf248 or _hors_ref251 or _remplacee252:
             _garde248 = None
+        elif _enlev253:  # §253 : enlèvement de matière — coupe systématique
+            _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
+            _garde248 = _pref248[0] if _pref248 else None
         elif _interieur248:  # §252 : première vue où l'élément est visible
             _feat251 = _feat252
             _info251 = (interieurs or {}).get(_feat251)
@@ -5245,9 +5322,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248, _pfx248 = _c248
             if _c248 is _garde248:
                 _gardees248 += 1
+                _suf253 = " (§253 enlèvement gardé en coupe)" \
+                    if _enlev253 and _vue248.get("coupe") else ""
                 journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
                                f"dans « {_vue248.get('nom')} » : valeur={_val248!r} "
-                               f"type={_typ248!r}")
+                               f"type={_typ248!r}{_suf253}")
                 continue
             if _est_chamf248:
                 _mot248 = "chanfrein importé écarté (§250)"
@@ -5255,6 +5334,13 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _mot248 = "type hors référence écarté (§251)"
             elif _remplacee252:
                 _mot248 = "remplacé par le callout (§252)"
+            elif _enlev253 and _garde248 is None:
+                _mot248 = "enlèvement : aucune coupe parmi les vues (§253)"
+            elif _enlev253 and not _vue248.get("coupe"):
+                _mot248 = ("enlèvement gardé en coupe seule (§253)"
+                           if _garde248[0].get("coupe") else "doublon inter-vues")
+            elif _enlev253:
+                _mot248 = "enlèvement : autre coupe (§253)"
             elif _interieur248 and _garde248 is None:
                 _mot248 = "intérieur : élément visible en aucune vue (§252)"
             elif _interieur248 and not _vue248.get("coupe"):
@@ -5274,7 +5360,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 raise PoseAbort
     journal.append(f"[dimxpert maison] §248 : {_gardees248} cote(s) gardée(s), "
                    f"{_suppr248} supprimée(s) (règle : pas de doublons entre les vues ; "
-                   f"en coupe uniquement l'intérieur)")
+                   f"en coupe uniquement l'intérieur ; enlèvements de matière en coupe (§253))")
     return (_gardees248 > 0, _gardees248)
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
