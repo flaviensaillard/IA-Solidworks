@@ -5103,16 +5103,15 @@ def _valeurs_cotes_presentes(doc_plan, vues):
     return _out
 
 
-def _import_modele_247(doc_plan, vues, journal):
+def _import_modele_247(doc_plan, vues, journal, faits):
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
     D@Esquisse1/Chanfrein/Filetage/Congé, Ø en type6, angle du
     chanfrein en type3, jambe/longueurs/profondeur en type2, R
     en type5 ; zéro cote créée RD gardée) : le mode normal
     applique ça à la lettre — InsertModelAnnotations3
-    types=32768 (arguments du journal EXP §226), rien supprimé,
-    rien créé. Retour (rendues > 0, cotes présentes énumérées) ;
-    import vide -> les créations RD (§246) restent le repli."""
+    types=32768 (arguments du journal EXP §226), puis §248.
+    Import vide -> les créations RD (§246) restent le repli."""
     _dd = _doc_dessin(doc_plan)
     _ann = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)
     _nb_ann = len(_seq(_ann))
@@ -5120,20 +5119,60 @@ def _import_modele_247(doc_plan, vues, journal):
                    f"{_nb_ann} annotation(s) rendue(s)")
     if not _nb_ann:
         return (False, 0)
-    _total = 0
+    # §248 (règle rappelée par l'utilisateur : pas de doublons
+    # entre les vues ; sur les coupes uniquement ce qui est à
+    # l'intérieur, rien d'autre) : l'import rend les annotations
+    # dans plusieurs vues — extérieur gardé en principale seule,
+    # intérieur (features de taraudage interne) en coupe seule,
+    # tout le reste supprimé ; insupprimable -> PoseAbort (§175).
+    _noms_int248 = {str(t.get("source_feature"))
+                    for t in (faits or {}).get("threads") or []
+                    if t.get("interne") and t.get("source_feature")}
+    _groupe248 = {}
     for vue in vues or []:
         _vobj = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")
         for res in _seq(_call(_vobj, "GetDisplayDimensions")):
-            _total += 1
-            journal.append(f"[dimxpert maison] §247 import gardé {_dim_name(res) or '?'} "
-                           f"dans « {vue.get('nom')} » : valeur={_dim_value(res)!r} "
-                           f"type={_val(res, 'Type2')!r}")
-    journal.append(f"[dimxpert maison] §247 : {_total} cote(s) importée(s) gardée(s) "
-                   f"(référence postanalyse utilisateur)")
-    return (_total > 0, _total)
-
-
-
+            _nom248 = _dim_name(res) or "?"
+            _seg248 = _nom248.split("@")
+            _base248 = "@".join(_seg248[:2]) if len(_seg248) > 1 else _nom248
+            _feat248 = _seg248[1] if len(_seg248) > 1 else ""
+            _groupe248.setdefault(_base248, []).append(
+                (vue, res, _nom248, _dim_value(res), _val(res, "Type2"),
+                 _feat248 in _noms_int248))
+    _gardees248 = 0
+    _suppr248 = 0
+    for _copies248 in _groupe248.values():
+        _interieur248 = any(_c[5] for _c in _copies248)
+        if _interieur248:
+            _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")]
+        else:
+            _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")]
+        _garde248 = _pref248[0] if _pref248 else None
+        for _c248 in _copies248:
+            _vue248, _res248, _nom248, _val248, _typ248, _int248 = _c248
+            if _c248 is _garde248:
+                _gardees248 += 1
+                journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
+                               f"dans « {_vue248.get('nom')} » : valeur={_val248!r} "
+                               f"type={_typ248!r}")
+                continue
+            if _interieur248:
+                _mot248 = ("intérieur gardé en coupe seule" if _garde248 is not None
+                           else "intérieur hors coupe")
+            elif _garde248 is not None:
+                _mot248 = "doublon inter-vues"
+            else:
+                _mot248 = "extérieur : rien d'autre en coupe"
+            _sup248, _det248 = delete_dim(doc_plan, _vue248, _res248)
+            _suppr248 += 1
+            journal.append(f"[dimxpert maison] §248 supprimée {_nom248} dans "
+                           f"« {_vue248.get('nom')} » ({_mot248}) : supprimée={_sup248}")
+            if not _sup248:
+                raise PoseAbort
+    journal.append(f"[dimxpert maison] §248 : {_gardees248} cote(s) gardée(s), "
+                   f"{_suppr248} supprimée(s) (règle : pas de doublons entre les vues ; "
+                   f"en coupe uniquement l'intérieur)")
+    return (_gardees248 > 0, _gardees248)
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
@@ -5330,7 +5369,13 @@ def _main_run(argv=None):
     _total247 = len(schema["dimensions"])
     _import247_ok = False
     if not POSE_TOUT:
-        _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal)
+        try:
+            _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits)
+        except PoseAbort:
+            journal.append("[dimxpert maison] arrêt §248 : une cote importée en doublon ou "
+                           "hors de sa vue n'a pas pu être supprimée — plan NON enregistré "
+                           "par ce run ; supprimez la cote restante à la main avant de relancer.")
+            return 1
         if _import247_ok:
             posees = _nb247
             _total247 = _nb247

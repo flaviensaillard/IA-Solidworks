@@ -3697,12 +3697,24 @@ print("AR39 OK §245 : slots de la référence recopiés (Ø token, M6 nu, M4 pr
 # le normal applique ça à la lettre — import types=32768 tel
 # quel, créations RD seulement si l'import rend vide.
 _src247 = open("dimxpert.py", encoding="utf-8").read()
-assert "def _import_modele_247(doc_plan, vues, journal):" in _src247, "fonction import §247 absente"
+assert "def _import_modele_247(doc_plan, vues, journal, faits):" in _src247, "fonction import §247 absente"
 assert '_call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, False, False)' in _src247, "arguments import §247 absents"
-assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal)" in _src247, "branche import §247 absente"
+assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits)" in _src247, "branche import §247 absente"
 assert "if not _import247_ok:" in _src247, "garde créations RD §247 absente"
 assert "créations RD désactivées en normal" in _src247, "journal §247 absent"
 print("AR40 OK §247 : normal = import des annotations du modèle tel quel (référence gardée), RD en repli si vide")
+
+# §248 (règle rappelée par l'utilisateur) : pas de doublons
+# entre les vues ; sur les coupes uniquement ce qui est à
+# l'intérieur, rien d'autre — l'import §247 est nettoyé en
+# conséquence (extérieur en principale seule, taraudage
+# interne en coupe seule, PoseAbort si insupprimable).
+_src248 = open("dimxpert.py", encoding="utf-8").read()
+assert "_noms_int248" in _src248, "features internes §248 absentes"
+assert "intérieur gardé en coupe seule" in _src248, "règle intérieur §248 absente"
+assert "extérieur : rien d'autre en coupe" in _src248, "règle coupe §248 absente"
+assert "pas de doublons entre les vues" in _src248, "règle doublons §248 absente"
+print("AR41 OK §248 : import nettoyé (extérieur principale seule, intérieur coupe seule, PoseAbort si insupprimable)")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

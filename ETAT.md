@@ -1088,6 +1088,30 @@ normal) : « §247 : 14 cote(s) importée(s) gardée(s) »,
 terminé 14/14, post-analyse identique à la référence
 (12 principale + 2 coupe).
 
+## §248 — Règle rappelée appliquée à l'import : ni doublon inter-vues, ni extérieur en coupe
+
+Retour utilisateur : « je rappelle la règle qu'il faut
+appliquer : pas de doublons entre les vues, sur les coupes,
+uniquement ce qui est à l'intérieur, rien d'autre ». Elle
+s'applique au chemin §247 (l'import rend les annotations
+dans plusieurs vues : 28 rendues pour 14 uniques dans la
+post-analyse de référence). **§248** : `_import_modele_247`
+groupe les importées par définition (D@feature) —
+extérieur gardé en **principale seule**, intérieur
+(features de taraudage interne, `source_feature` des faits)
+gardé en **coupe seule**, toutes les autres copies
+supprimées, journalisées (« doublon inter-vues » /
+« intérieur gardé en coupe seule » / « extérieur : rien
+d'autre en coupe ») ; insupprimable → `PoseAbort`, arrêt
+net sans enregistrement (§175). Import entièrement
+nettoyé à vide → repli créations RD (§246, déjà conformes
+à la règle par l'allocation §188). EXP inchangé (POSE-TOUT
+garde tout, tri manuel). Test **AR41** ; suite 5/5,
+harnais 6/6. Terrain attendu (copie vierge, normal) :
+« §248 : 14 gardée(s), 14 supprimée(s) », terminé 14/14 —
+post-analyse identique à la référence (12 principale +
+2 coupe, l'intérieur en coupe seule).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

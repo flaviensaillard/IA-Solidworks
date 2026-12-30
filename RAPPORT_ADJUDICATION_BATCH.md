@@ -7974,3 +7974,17 @@ arguments du journal EXP) et ne crée rien quand l'import
 rend ; les créations RD validées en §246 ne servent plus
 qu'en repli à import vide. EXP inchangé. Test AR40, suite
 5/5, harnais 6/6.
+
+## §248 — Ni doublon inter-vues, ni extérieur en coupe (import §247 nettoyé)
+
+L'utilisateur rappelle la règle de placement : pas de
+doublons entre les vues, et sur les coupes uniquement ce
+qui est à l'intérieur. Le chemin d'import §247 la viole
+avant nettoyage (l'insertion rend chaque annotation dans
+plusieurs vues). §248 groupe les cotes importées par
+définition D@feature : l'extérieur est gardé en vue
+principale seule, l'intérieur (taraudage interne) en coupe
+seule, les autres copies sont supprimées et journalisées,
+avec arrêt net si l'une est insupprimable. Le repli
+créations RD (§246) respectait déjà la règle par
+l'allocation §188. Test AR41, suite 5/5, harnais 6/6.
