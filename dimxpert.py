@@ -1533,6 +1533,31 @@ def build_schema(data):
 
     for _cle, specs in blocs:
         dimensions.extend(specs)
+    # §208 Terrain §206 (retour utilisateur : pièce sur-cotée,
+    # Ø4,4 émis deux fois) : aucune cote redondante au schéma —
+    # (a) overall écarté quand les tronçons couvrent
+    # [s_min, s_max] sans trou (overall = somme des tronçons,
+    # chaîne fermée) ; (b) diameter_profil dédupliqué par
+    # valeur+axe (Ø4,4 du col vs embouchure de chanfrein).
+    _couvre = False
+    if troncons:
+        _tr = sorted(troncons, key=lambda t: t[2])
+        _couvre = abs(_tr[0][2] - s_min) <= 0.02 and abs(_tr[-1][3] - s_max) <= 0.02
+        if _couvre:
+            _couvre = all(abs(_tr[i + 1][2] - _tr[i][3]) <= 0.02
+                          for i in range(len(_tr) - 1))
+    _vus_dia = set()
+    _gardees = []
+    for _d in dimensions:
+        if _d.get("kind") == "overall" and _couvre:
+            continue
+        if _d.get("kind") == "diameter_profil":
+            _cle_d = (round(float(_d.get("value_mm") or -1.0), 3), _d.get("axis"))
+            if _cle_d in _vus_dia:
+                continue
+            _vus_dia.add(_cle_d)
+        _gardees.append(_d)
+    dimensions = _gardees
     return {"dimensions": dimensions, "notes": notes, "faits": faits,
             "troncons": len(troncons)}
 

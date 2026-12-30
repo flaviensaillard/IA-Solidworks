@@ -7143,3 +7143,22 @@ Pour chaque annotation énumérée : candidats enveloppe
 attachées ; rayons des attachées via cast ICurve en plus de
 l'enveloppe brute. Toujours no-op sûr si rien ne répond.
 Test AR4. Suite 5/5 verte, non-régression 6/6 identiques.
+
+
+### §208 — anti-sur-cotation au schéma (retour utilisateur)
+
+Constat utilisateur sur captures §205/§206 : Ø4,4 émis deux
+fois et pièce sur-cotée. Causes dans build_schema :
+l'embouchure du chanfrein (Ø6 - 2x0,8 = 4,4) émettait son
+diameter_profil en plus du Ø4,4 du col ; l'overall (20) était
+émis inconditionnellement en plus des tronçons couvrant
+toute la portée (chaîne fermée). Correctif à la source —
+pas de nettoyage en fin de run (risque d'effacer une cote
+légitime, non fidèle à DimXpert qui ne redonde pas) :
+dédup des diameter_profil par (valeur, axe) à l'assemblage
+(première occurrence gardée : le col avant l'embouchure) et
+overall écarté si la chaîne des tronçons est couvrante sans
+trou (conservé sinon, p. ex. tronçon sans cylindre d'appui).
+Référence terrain : 15 cotes dont 2 redondantes -> 13 utiles.
+Test A ajusté (fixture 12), AS1. Suite 5/5 verte,
+non-régression 6/6 identiques.

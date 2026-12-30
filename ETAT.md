@@ -229,6 +229,13 @@ test_pose82 OK
   (IAnnotation castée, dynamique) et multi-sources
   (GetName/GetNameForSelection), rayons via cast ICurve.
   Test AR4.
+- §208 (retour utilisateur : pièce sur-cotée, Ø4,4 doublé) :
+  le schéma n'émet plus de redondance — diameter_profil
+  dédupliqué par valeur+axe (col Ø4,4 garde, embouchure de
+  chanfrein Ø4,4 écartée), overall écarté quand les tronçons
+  couvrent la portée sans trou (terrain : 20 = 8+2+5+5).
+  Référence terrain : 15 -> 13 cotes utiles. Test A ajusté
+  (12 fixture), AS1 (chaîne trouée -> overall conservé).
 
 ## Historique des références
 

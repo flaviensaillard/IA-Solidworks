@@ -110,8 +110,8 @@ def _data_test2():
 
 _schema = dx.build_schema(_data_test2())
 _dims = _schema["dimensions"]
-assert len(_dims) == 13, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]
-assert [d["value_mm"] for d in _dims if d["kind"] == "overall"] == [20.0]
+assert len(_dims) == 12, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]
+assert [d["value_mm"] for d in _dims if d["kind"] == "overall"] == []  # §208
 assert sorted(d["value_mm"] for d in _dims if d["kind"] == "turned_segment") == [2.0, 6.0, 12.0]
 assert sorted(d["value_mm"] for d in _dims if d["kind"] == "diameter_profil") == [4.4, 10.0, 15.0]
 _m6 = [d for d in _dims if d["kind"] == "thread" and d["designation"] == "M6x1.0"][0]
@@ -127,7 +127,7 @@ assert _td[0]["cosmetic_diameter_mm"] == 4.0 and _td[0]["station_b_mm"] - _td[0]
 _ch = [d for d in _dims if d["kind"] == "chamfer"][0]
 assert _ch["leg_mm"] == 0.8 and abs(_ch["angle_deg"] - 45.0) < 0.01 and _ch["mouth_diameter_mm"] == 4.4, _ch
 assert [d["value_mm"] for d in _dims if d["kind"] == "radius"] == [1.0]
-print("A OK schéma 13 cotes : overall 20, tronçons 2/6/12, Ø15/Ø10/Ø4,4, M6+3, M4 foret+prof. 8 (§202), chanfrein, R1")
+print("A OK schéma 12 cotes : tronçons 2/6/12 (overall écarté §208), Ø15/Ø10/Ø4,4, M6+3, M4 foret+prof. 8 (§202), chanfrein, R1")
 
 
 # ---------------------------------------------------------------------------
@@ -2631,5 +2631,22 @@ _okAR207, _vueAR207r = dx.pose_thread_length(
 assert _okAR207 is True and _vueAR207r is _vueAR207, _jAR207
 assert any("annotation CThread CThread9" in j for j in _jAR207), _jAR207
 print("AR4 OK §207 CThread : nom résolu par source repli, 3,0 relue, posée")
+
+# §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
+# doublé col/embouchure, overall = somme des tronçons) : le
+# schéma n'émet ni doublon de diamètre ni overall redondant ;
+# overall conservé seulement si la chaîne des tronçons a un trou.
+import copy as _copy208
+_dias208 = [round(d["value_mm"], 3) for d in _dims if d["kind"] == "diameter_profil"]
+assert len(_dias208) == len(set(_dias208)), _dias208
+assert abs(sum(d["value_mm"] for d in _dims if d["kind"] == "turned_segment") - 20.0) < 0.01
+_data_gap208 = _copy208.deepcopy(_data_test2())
+for _f208 in _data_gap208["cylindrical_faces"]:
+    if _f208["face_id"] == "cyl_0002":
+        _f208["box_min_mm"] = [-4.0, -5.0, -5.0]
+        _f208["face_box_size_mm"] = [2.0, 10.0, 10.0]
+_dims_gap208 = dx.build_schema(_data_gap208)["dimensions"]
+assert [d["value_mm"] for d in _dims_gap208 if d["kind"] == "overall"] == [20.0], _dims_gap208
+print("AS1 OK §208 anti-sur-cotation : Ø jamais doublé, overall seulement si chaîne trouée")
 
 print("OK dimxpert164")
