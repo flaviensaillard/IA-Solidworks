@@ -7057,3 +7057,38 @@ Correctif §204 :
   muettes, duo) exigent bool(coupe) == bool(interne) —
   plus jamais de création hors vue allouée.
 Test AQ3. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §204 terrain — run propre de bout en bout, durcissement prouvé
+
+Plan fermé au lancement (enveloppe nominale) : récolte OK,
+13/15 posées et enregistrées, plan fermé. ZÉRO PoseAbort :
+les 9 fausses cotes créées par les essais (RD1/RD2/RD9/RD10…)
+ont toutes été supprimées via « SelectByID2 DIMENSION …
+via extension typée -> True ; DeleteSelection2 -> True » avec
+re-scan confirmant (supprimée=True). Restreinte à la principale
+pour la longueur M6, la voie muettes confirme : essais=6,
+aucune valeur 3,0 — et le comptage tranche : 12 silhouettes =
+Ø15/Ø10/Ø6/Ø4,4/chanfrein/filetage R1 réels, les traits
+cosmétiques ne sont PAS dans GetVisibleEntities2. Segment :
+4,4 en principale (col Ø4,4), 11,5 en coupe (foret) — les
+pickings par points accrochent les voisines, jamais le trait
+cosmétique (annotation, pas une arête).
+
+### §205 — voie annotation CThread par nom (aide officielle)
+
+L'aide SOLIDWORKS 2013/2021 (« Get Cosmetic Threads
+Annotations », « Get Entities Attached to Cosmetic Thread »)
+donne la voie propre : IView.GetCThreads() (repli
+GetFirstCThread/GetNext), ICThread.GetAnnotation(),
+GetAttachedEntities/GetAttachedEntityTypes avec rayons
+CircleParams/CylinderParams[6] ; sélection par nom via
+SelectByID2(nom, "ANNOTATION", ...) — recommandée pour les
+IAnnotation. Nouvelle voie dans pose_thread_length après les
+stations : énumération des CThread de la vue allouée, tri par
+proximité du rayon attaché au nominal/2, sélection par nom
+(nom nu puis nom@vue), dimension, valeur relue exigée,
+suppression vérifiée sinon. En parallèle : le Ø cosmétique
+exact (ICosmeticThreadFeatureData.Diameter, terrain 4,891)
+est propagé params -> dict filetage -> schéma (thread_length
+avait None ; thread_depth le nominal) — cos_r devient exact.
+Tests AR1-AR2. Suite 5/5 verte, non-régression 6/6 identiques.

@@ -1171,6 +1171,7 @@ def faits_arbre(arbre):
                 ajouter_thread({
                     "designation": des, "nominal_mm": nominal, "pitch_mm": pas,
                     "depth_mm": _nombre(params.get("BlindDepth_mm")),
+                    "cosmetic_diameter_mm": _nombre(params.get("Diameter_mm")),
                     "interne": interne,
                     "drill_diameter_mm": (_nombre((parent or {}).get("params", {}).get("Diameter_mm")) or None)
                     if parent_type == "HoleWzd" else None,
@@ -1196,6 +1197,13 @@ def faits_arbre(arbre):
                 # sketch ne jouait jamais car 0.0 n'est pas None).
                 forage = _nombre(params.get("Diameter_mm")) or None
                 prof_forage = _nombre(params.get("HoleDepth_mm")) or None
+                _diam_cos_hole = None
+                for _sous_cos in rec.get("subfeatures") or []:
+                    if str(_sous_cos.get("type") or "") == "CosmeticThread":
+                        _diam_cos_hole = _nombre(
+                            (_sous_cos.get("params") or {}).get("Diameter_mm"))
+                        if _diam_cos_hole:
+                            break
                 for sous in rec.get("subfeatures") or []:
                     for d in sous.get("sketch_dimensions") or []:
                         label = str(d.get("name") or "").lower()
@@ -1210,6 +1218,7 @@ def faits_arbre(arbre):
                     "depth_mm": _nombre(params.get("ThreadDepth_mm")),
                     "interne": True, "drill_diameter_mm": forage,
                     "drill_depth_mm": prof_forage,
+                    "cosmetic_diameter_mm": _diam_cos_hole,
                     "source_feature": nom, "parent_type": typ,
                 })
         elif typ == "Chamfer":
@@ -1387,7 +1396,8 @@ def build_schema(data):
                 specs.append({
                     "kind": "thread_length", "value_mm": round(prof, 6),
                     "nominal_mm": round(float(t["nominal_mm"]), 6),
-                    "pitch_mm": t.get("pitch_mm"), "cosmetic_diameter_mm": None,
+                    "pitch_mm": t.get("pitch_mm"),
+                    "cosmetic_diameter_mm": _nombre(t.get("cosmetic_diameter_mm")),
                     "label": f"Longueur filetage {des} {_fmt(prof)}", "axis": lettre,
                     "station_a_mm": round(a_f, 6), "station_b_mm": round(b_f, 6),
                     "entities": [str(f.get("face_id"))] if f.get("face_id") else [],
@@ -1443,7 +1453,7 @@ def build_schema(data):
                     "kind": "thread_depth", "value_mm": round(float(_prof_int), 6),
                     "nominal_mm": _nombre(t.get("nominal_mm")),
                     "pitch_mm": t.get("pitch_mm"),
-                    "cosmetic_diameter_mm": _nombre(t.get("nominal_mm")),
+                    "cosmetic_diameter_mm": _nombre(t.get("cosmetic_diameter_mm")) or _nombre(t.get("nominal_mm")),
                     "designation": des,
                     "label": f"Profondeur taraudage {des} {_fmt(_prof_int)}",
                     "axis": lettre, "interne": True,
@@ -3391,6 +3401,121 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             journal.append(f"[dimxpert maison] {_nom} stations détail "
                            f"« {vue.get('nom')} » : paires={[(round(a, 2), round(b, 2)) for a, b in paires]} "
                            f"cercles@{_c_st[:14]} extrémités@{_l_st[:14]}")
+
+    # §205 : annotation CThread de la vue allouée, sélectionnée PAR
+    # NOM (aide officielle 2013/2021 : IView.GetCThreads(),
+    # ICThread.GetAnnotation(), entités attachées + rayons ;
+    # SelectByID2(nom, "ANNOTATION", ...) recommandé pour les
+    # IAnnotation). Terrain §204 : les traits cosmétiques ne sont
+    # ni dans GetVisibleEntities2 (12 silhouettes = réelles) ni
+    # accrochés par les pickings par points (voisines lues : 4,4
+    # en principale, 11,5 foret en coupe). Tri par proximité du
+    # rayon attaché au nominal/2, valeur relue exigée.
+    for vue in ordre:
+        if bool(vue.get("coupe")) != bool(interne):
+            continue  # §188/§204 : vue allouée seule
+        mat = vue.get("mat")
+        vobj = vue.get("obj")
+        if mat is None or vobj is None:
+            continue
+        cts = _seq(_call(vobj, "GetCThreads"))
+        if not cts:
+            cts = _seq(_call(_dynamique(vobj), "GetCThreads"))
+        if not cts:
+            _ct0 = _call(vobj, "GetFirstCThread")
+            _nct = 0
+            while _ct0 is not None and _nct < 16:
+                cts.append(_ct0)
+                _ct0 = _call(_ct0, "GetNext")
+                _nct += 1
+        if not cts:
+            continue
+
+        def _rayons_attach(anno):
+            _out = []
+            for _ent in _seq(_call(anno, "GetAttachedEntities")):
+                for _src in (_call(_ent, "GetCurve"), _call(_ent, "GetSurface")):
+                    if _src is None:
+                        continue
+                    _lu = None
+                    for _cle in ("CircleParams", "CylinderParams"):
+                        _fl = _floats(_val(_src, _cle), 7)
+                        if _fl is not None:
+                            _lu = round(_fl[6] * 1000.0, 3)
+                            break
+                    if _lu is not None:
+                        _out.append(_lu)
+                        break
+            return _out
+
+        _ct_infos = []
+        for _ct in cts:
+            _ann = _call(_ct, "GetAnnotation")
+            _nom_ct = _texte(_call(_ann, "GetName")) if _ann is not None else None
+            _rays = _rayons_attach(_ann) if _ann is not None else []
+            _ct_infos.append((_nom_ct, _rays))
+        _ct_infos.sort(key=lambda _ci: min(
+            (abs(r - nominal / 2.0) for r in _ci[1]), default=1e9))
+        journal.append(f"[dimxpert maison] {_nom} CThread « {vue.get('nom')} » : "
+                       f"{len(_ct_infos)} annotation(s) — "
+                       + "; ".join(f"{_n or '?'} rayons={_r}" for _n, _r in _ct_infos))
+        _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
+
+        def _pt_ct(s, _vr=_vr_ct):
+            return tuple(_point_sur_axe(axe, orig, s)[k]
+                         + (cos_r * _vr[k] if _vr else 0.0) for k in range(3))
+
+        spa_c = sheet_point_m(vue, _pt_ct(paires[0][0]))
+        spb_c = sheet_point_m(vue, _pt_ct(paires[0][1]))
+        if spa_c is None or spb_c is None:
+            continue
+        fn_c = "AddVerticalDimension2" if abs(spb_c[1] - spa_c[1]) >= abs(spb_c[0] - spa_c[0]) \
+            else "AddHorizontalDimension2"
+        fn_c2 = "AddHorizontalDimension2" if fn_c == "AddVerticalDimension2" \
+            else "AddVerticalDimension2"
+        ext_ct = _ext_typee(_val(model, "Extension"))
+        for _nom_ct, _rays_ct in _ct_infos:
+            if not _nom_ct or ext_ct is None:
+                continue
+            _activate_view(model, vue.get("nom"))
+            _clear_sel(model)
+            _ok_ct = False
+            for _nom_sel in (_nom_ct, f"{_nom_ct}@{vue.get('nom')}"):
+                try:
+                    _ok_ct = bool(ext_ct.SelectByID2(
+                        _nom_sel, "ANNOTATION", 0.0, 0.0, 0.0,
+                        False, 0, _callout_null(), 0))
+                except Exception:
+                    _ok_ct = False
+                if _ok_ct:
+                    break
+            if not _ok_ct:
+                refus.append(f"{vue.get('nom')}[CThread {_nom_ct}]: sélection par nom refusée")
+                continue
+            res = _flex_dim(_call(model, fn_c, spb_c[0], spb_c[1], 0.0))
+            if res is None:
+                res = _flex_dim(_call(model, fn_c2, spb_c[0], spb_c[1], 0.0))
+            if res is None:
+                res = _flex_dim(_call(model, "AddDimension2", spb_c[0], spb_c[1], 0.0))
+            if res is None:
+                refus.append(f"{vue.get('nom')}[CThread {_nom_ct}]: {fn_c} a rendu None")
+                continue
+            val = _dim_value(res)
+            if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                sup, det_sup = delete_dim(model, vue, res)
+                _clear_sel(model)
+                refus.append(f"{vue.get('nom')}[CThread {_nom_ct} via {fn_c}]: valeur relue "
+                             f"{val} != {valeur} ; supprimée={sup} ; {det_sup[:1500]}")
+                if not sup:
+                    journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                   f"{refus[-1]} — arrêt global.")
+                    raise PoseAbort
+                continue
+            _clear_sel(model)
+            journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                           f"[annotation CThread {_nom_ct} par nom, rayons attachés {_rays_ct}, "
+                           f"{val:.2f} mm relue ; numéro nu]")
+            return (True, vue)
 
     # §201 : segment cosmétique pris en son MILIEU (un seul picking,
     # dimension sur l'entité seule) — les pickings aux extrémités du

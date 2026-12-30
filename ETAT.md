@@ -193,6 +193,22 @@ test_pose82 OK
   picking/suppression (forme récolte) ; les 4 boucles de
   pose_thread_length restreintes à la vue allouée
   (bool(coupe) != bool(interne)).
+- §204 terrain (run §204, plan fermé au lancement) : 13/15
+  enregistré proprement, ZÉRO PoseAbort — les 9 fausses cotes
+  des essais supprimées via extension typée (re-scans OK).
+  Restent longueur M6 (segment lit 4,4 Ø col ; les 6 muettes
+  sont des silhouettes réelles — le comptage 12/12 de la
+  principale s'explique sans les traits cosmétiques, absents
+  de GetVisibleEntities2) et profondeur M4 (segment lit 11,5,
+  le foret).
+- §205 : voie annotation CThread par nom (aide officielle
+  2013/2021 : IView.GetCThreads, ICThread.GetAnnotation,
+  entités attachées + rayons Circle/CylinderParams[6], tri par
+  proximité au nominal/2, SelectByID2(nom, ANNOTATION)) dans
+  pose_thread_length après les stations ; Ø cosmétique exact
+  (params Diameter_mm) propagé au dict filetage puis au schéma
+  (thread_length/thread_depth), cos_r exact au lieu de
+  0,41 x nominal. Tests AR1-AR2.
 
 ## Historique des références
 

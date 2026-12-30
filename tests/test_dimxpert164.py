@@ -2423,4 +2423,136 @@ assert not any("segment muet de la récolte" in j for j in _j204), _j204
 assert any("non posée" in j for j in _j204), _j204
 print("AQ3 OK §204 vues allouées : interne ne tente jamais la principale")
 
+# ---------------------------------------------------------------------------
+# AR) §205 Terrain §204 : les traits cosmétiques ne sont ni dans
+#     GetVisibleEntities2 ni accrochés par points (voisines lues
+#     4,4/11,5). Voie officielle : énumérer les annotations
+#     CThread de la vue (GetCThreads/GetAnnotation/entités
+#     attachées), sélectionner PAR NOM (SelectByID2 ANNOTATION),
+#     valeur relue exigée.
+# ---------------------------------------------------------------------------
+class _EntAttAR205:
+    def __init__(self, r_mm):
+        self._r = r_mm / 1000.0
+
+    def GetCurve(self):
+        return types.SimpleNamespace(CircleParams=(0, 0, 0, 0, 0, 1, self._r))
+
+    def GetSurface(self):
+        return None
+
+
+class _AnnoAR205:
+    def __init__(self, nom, rayons):
+        self._nom = nom
+        self._ents = [_EntAttAR205(r) for r in rayons]
+
+    def GetName(self):
+        return self._nom
+
+    def GetAttachedEntities(self):
+        return tuple(self._ents)
+
+    def GetAttachedEntityTypes(self):
+        return tuple(1 for _ in self._ents)
+
+
+class _CtAR205:
+    def __init__(self, nom, rayons):
+        self._a = _AnnoAR205(nom, rayons)
+
+    def GetAnnotation(self):
+        return self._a
+
+
+class _VueObjAR205:
+    def __init__(self, cts):
+        self._cts = cts
+        self.dims = []
+
+    def GetCThreads(self):
+        return tuple(self._cts)
+
+    def GetDisplayDimensions(self):
+        return tuple(self.dims)
+
+
+class _ExtAR205:
+    def __init__(self, vobj):
+        self._vobj = vobj
+
+    def SelectByID2(self, name, kind, x, y, z, append, mark, callout, opt):
+        if kind == "DIMENSION":
+            return True
+        return bool(name) and "CThread" in str(name)
+
+    def DeleteSelection2(self, i):
+        if self._vobj.dims:
+            self._vobj.dims.pop()
+            return True
+        return False
+
+
+class _DimAR205:
+    def __init__(self, val_m, nom):
+        self._v = val_m
+        self._n = nom
+
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=self._v)
+
+    def GetNameForSelection(self):
+        return self._n
+
+
+class _ModelAR205:
+    def __init__(self, vobj, valeurs):
+        self._vobj = vobj
+        self._vals = list(valeurs)
+        self.Extension = _ExtAR205(vobj)
+
+    def _cree(self):
+        v, n = self._vals.pop(0)
+        d = _DimAR205(v, n)
+        self._vobj.dims.append(d)
+        return d
+
+    def AddVerticalDimension2(self, x, y, z):
+        return self._cree()
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return self._cree()
+
+    def AddDimension2(self, x, y, z):
+        return self._cree()
+
+
+_vueAR = {"nom": "Vue de mise en plan1", "coupe": False,
+          "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+          "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+          "obj": _VueObjAR205([_CtAR205("CThread1", [3.0])])}
+_geomsAR = {id(_vueAR): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR = []
+_okAR, _vueARr = dx.pose_thread_length(
+    _ModelAR205(_vueAR["obj"], [(0.003, "RD41@Vue de mise en plan1")]),
+    _spec193, _face193, [_vueAR], _geomsAR, _jAR)
+assert _okAR is True and _vueARr is _vueAR, _jAR
+assert any("annotation CThread CThread1" in j for j in _jAR), _jAR
+print("AR1 OK §205 CThread par nom : annotation sélectionnée, 3,0 relue, posée")
+
+_vueAR2 = {"nom": "Vue de mise en plan1", "coupe": False,
+           "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+           "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+           "obj": _VueObjAR205([_CtAR205("CThreadA", [3.0]),
+                                _CtAR205("CThreadB", [2.2])])}
+_geomsAR2 = {id(_vueAR2): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR2 = []
+_okAR2, _vueAR2r = dx.pose_thread_length(
+    _ModelAR205(_vueAR2["obj"], [(0.005, "RD41a"), (0.003, "RD42a")]),
+    _spec193, _face193, [_vueAR2], _geomsAR2, _jAR2)
+assert _okAR2 is True and _vueAR2r is _vueAR2, _jAR2
+assert any("annotation CThread CThreadB" in j for j in _jAR2), _jAR2
+assert [d.GetNameForSelection() for d in _vueAR2["obj"].dims] == ["RD42a"], _jAR2
+print("AR2 OK §205 CThread refusé (5,0) supprimé prouvé, suivant accepté (3,0)")
+
 print("OK dimxpert164")
