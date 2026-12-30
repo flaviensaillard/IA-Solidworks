@@ -104,6 +104,10 @@ test_pose82 OK
 - Les références de `tests/golden/` ne bougent pas sans accord explicite.
 - Vue en coupe réservée au visible-uniquement-en-coupe (§188, choix
   utilisateur) : taraudage interne en coupe, tout l'externe en principale.
+- Reconnaissance d'une pièce de tournage (règle utilisateur, 21/12/2026) :
+  la première fonction de la pièce est une révolution. À appliquer quand
+  le routage par famille sera câblé (l'extraction JSON actuelle ne porte
+  pas la séquence ordonnée des fonctions ; l'arbre COM de dimxpert.py, si).
 
 ## Historique des références
 
