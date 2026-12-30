@@ -724,6 +724,29 @@ Test **AR28** ; suite 5/5, harnais 6/6. Terrain attendu : 12/12
 si l'hypothèse RD1 est la bonne ; sinon les seg-diag désignent
 l'entité parasite. Reste manuel : protection de branche `main`.
 
+## §234 — Terrain §233 : seg-diag désigne le blocage (création None en coupe) — voie hybride
+
+Run §233 : 11/12 (mêmes cotes qu'au §232 — pas de régression de
+comptage ; Ø retirés comme demandé). Longueur posée ronde 1
+(repli, 0,75). Profondeur toujours absente, mais le seg-diag
+tranche : aux points du segment en coupe,
+- **annotation/exacte : création `None`** (le cosmétique est bien
+  pris au pick, mais `Add*Dimension2` sur l'entité seule refuse
+  en vue de coupe) ;
+- **repli (offsets EDGE) : 11,5 relue** — la génératrice du foret.
+
+L'ordre (profondeur avant RD1) n'a donc pas débloqué : la coupe
+elle-même refuse la cote sur le seul segment cosmétique.
+**§234 — voie hybride bouche réelle + fond cosmétique** : l'entité
+de bouche (station extrême récoltée, sélection par objet
+`_select_ent` déterministe) + un seul pick au point de fond
+(extrémité du segment, modes ANNOTATION/vide/VERTEX) ; cote
+entre les deux, valeur relue exigée. Diag seg-diag désormais
+trié (valeurs créées d'abord) et étendu à l'hybride.
+
+Test **AR29** ; suite 5/5, harnais 6/6. Terrain attendu : 12/12
+via l'hybride, ou seg-diag hybride désignant le point de fond.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

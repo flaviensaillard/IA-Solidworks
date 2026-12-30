@@ -4326,10 +4326,81 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             journal.append(f"[dimxpert maison] {_nom} segment "
                            f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
 
-    for _det_seg in _seg_det[:8]:
+    _det_triees = ([_d for _d in _seg_det if "val=None" not in _d]
+                   + [_d for _d in _seg_det if "val=None" in _d])
+    for _det_seg in _det_triees[:12]:
         journal.append(f"[dimxpert maison] {_nom} seg-diag : {_det_seg}")
-    if len(_seg_det) > 8:
-        journal.append(f"[dimxpert maison] {_nom} seg-diag : (+{len(_seg_det) - 8} autres essais)")
+    if len(_seg_det) > 12:
+        journal.append(f"[dimxpert maison] {_nom} seg-diag : (+{len(_seg_det) - 12} autres essais)")
+
+    # §234 : bouche réelle + fond cosmétique — l'entité de bouche
+    # (station extrême récoltée) est sélectionnée par OBJET
+    # (_select_ent, déterministe) ; seul le point de fond (extrémité
+    # du segment cosmétique) est pické. Terrain §233 : en coupe le
+    # pick au milieu prend bien le cosmétique (annotation/exacte)
+    # mais la création sur l'entité seule y rend None, et le repli
+    # prend la génératrice du foret (11,5 relue).
+    _s_bouche, _s_fond = paires[0]
+    for vue in ordre:
+        if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
+            continue
+        g = geoms.get(id(vue)) if geoms else None
+        mat = vue.get("mat")
+        if not g or mat is None:
+            continue
+        _bouches = _ents_station(g, _s_bouche)
+        if not _bouches:
+            continue
+        _ext_hyb = _val(model, "Extension")
+        nb_hyb = 0
+        for ent_b, rep_b in _bouches:
+            sp_b = sheet_point_m(vue, rep_b)
+            if sp_b is None:
+                continue
+            for _ivrad_h, v_rad_h in enumerate((tuple(mat[1]), tuple(mat[0]))):
+                v_rad_h = _unit(v_rad_h)
+                if v_rad_h is None:
+                    continue
+                for signe_h in (1.0, -1.0):
+                    p_f = tuple(_point_sur_axe(axe, orig, _s_fond)[k]
+                                + signe_h * cos_r * v_rad_h[k] for k in range(3))
+                    sp_f = sheet_point_m(vue, p_f)
+                    if sp_f is None:
+                        continue
+                    for mode_h in ("ANNOTATION", "", "VERTEX"):
+                        _activate_view(model, vue.get("nom"))
+                        _clear_sel(model)
+                        if not _select_ent(vue, ent_b, False, model):
+                            continue
+                        if not _pick_exact(_ext_hyb, sp_f[0], sp_f[1], True, kind=mode_h):
+                            continue
+                        nb_hyb += 1
+                        fn_h = "AddVerticalDimension2" if abs(sp_f[1] - sp_b[1]) >= abs(sp_f[0] - sp_b[0]) \
+                            else "AddHorizontalDimension2"
+                        res, fn_h = _essais_creation(model, sp_f[0], sp_f[1], fn_h)
+                        if res is None:
+                            refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h}]: {fn_h} a rendu None")
+                            continue
+                        val = _dim_value(res)
+                        if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                            _seg_det.append(f"hybride {mode_h!r} vrad={_ivrad_h} signe={signe_h:g} val={val!r}")
+                            sup, det_sup = delete_dim(model, vue, res)
+                            _clear_sel(model)
+                            refus.append(f"{vue.get('nom')}[hybride bouche+fond {mode_h} via {fn_h}]: valeur relue "
+                                         f"{val} != {valeur} ; supprimée={sup} ; {det_sup[:1500]}")
+                            if not sup:
+                                journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                                 f"{refus[-1]} — arrêt global.")
+                                raise PoseAbort
+                            continue
+                        _clear_sel(model)
+                        journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                                       f"[hybride bouche réelle + fond cosmétique (pick {mode_h or 'exact'}), "
+                                       f"{val:.2f} mm relue ; numéro nu]")
+                        return (True, vue)
+        journal.append(f"[dimxpert maison] {_nom} hybride « {vue.get('nom')} » : essais={nb_hyb}")
+    for _det_h in [_d for _d in _seg_det if _d.startswith("hybride")][:8]:
+        journal.append(f"[dimxpert maison] {_nom} seg-diag : {_det_h}")
 
     # §203 : silhouettes muettes de la récolte (non décodées) — les
     # lignes cosmétiques y figurent probablement (principale :

@@ -3529,6 +3529,16 @@ assert "_seg_det" in _src233 and "seg-diag" in _src233, "diagnostic segment §23
 assert "GetSelectedObject6" in _src233, "lecture sélection §233 absente"
 print("AR28 OK §233 : cotes segment avant filetages, seg-diag (mode/frac/signe/sel/valeur)")
 
+# §234 (terrain §233 : seg-diag — en coupe le pick prend le
+# cosmétique mais la création sur l'entité seule rend None, le
+# repli prend le foret 11,5) : voie hybride bouche réelle
+# (sélection par objet) + fond cosmétique (pick d'extrémité).
+_src234 = open("dimxpert.py", encoding="utf-8").read()
+assert "hybride bouche+fond" in _src234, "voie hybride §234 absente"
+assert "_det_triees" in _src234, "diag trié §234 absent"
+assert "_ents_station(g, _s_bouche)" in _src234, "bouche réelle §234 absente"
+print("AR29 OK §234 hybride bouche réelle + fond cosmétique, seg-diag trié (valeurs créées d'abord)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

@@ -7773,3 +7773,18 @@ le mode, la fraction, le signe, l'axe radial, le nom de l'entité
 sélectionnée et la valeur relue (`seg-diag`), pour désigner
 l'entité parasite si le blocage persiste. Test AR28, suite 5/5,
 harnais 6/6.
+
+## §234 — Diagnostic du picking en coupe : création refusée sur le segment seul ; voie hybride
+
+Le terrain §233 (11/12, sans régression par rapport au §232)
+apporte avec `seg-diag` la preuve du blocage de la profondeur :
+en coupe, le picking au point du segment cosmétique sélectionne
+bien le cosmétique (modes annotation/exacte) mais la création de
+cote sur l'entité seule y rend None, tandis que le repli EDGE
+prend la génératrice du foret (11,5). §234 ajoute une voie
+hybride : entité réelle de bouche sélectionnée par objet
+(déterministe) cotée contre le seul point de fond du segment
+cosmétique pické à son extrémité — la cote ne repose plus sur la
+création refusée en coupe. Le diagnostic est trié (valeurs
+créées d'abord) et couvre l'hybride. Test AR29, suite 5/5,
+harnais 6/6.
