@@ -697,10 +697,24 @@ def _params_cosmetique(feat, doc):
     d'autres interfaces sur l'objet brut via des wrappers sans
     QueryInterface). Candidats : cast ICosmeticThreadFeatureData,
     enveloppe dynamique (noms), objet brut ; AccessSelections
-    tolérant (None puis callout null), Edge après accès."""
-    raw = _call(feat, "GetDefinition")
+    tolérant (None puis callout null), Edge après accès.
+
+    §192 Terrain §191 : aucun probe au journal alors que les
+    cosmétiques sont trouvés — le retour anticipé nu quand
+    GetDefinition rend None avalait la sonde. La feature est
+    d'abord castée IFeature (les cosmétiques du repli
+    GetFeatures(False) §189 arrivent en dispatch brut) et la
+    sonde est TOUJOURS produite, erreur comprise."""
+    typed = _cast_typed(feat, "IFeature") or feat
+    raw, err_def = None, None
+    for obj_def in (typed, feat):
+        raw, err_def = _essai(obj_def, "GetDefinition")
+        if raw is not None:
+            break
     if raw is None:
-        return {}
+        return {"_probe": (f"getdef=None err={err_def!r:.80} "
+                           f"feat={type(feat).__name__}/{_decrit(feat)} "
+                           f"typed={_decrit(typed)}")}
     candidats = []
     casted = _cast_typed(raw, "ICosmeticThreadFeatureData")
     if casted is not None:
@@ -2860,7 +2874,9 @@ def _pick(ext, x_m, y_m, append):
     pts = [(float(x_m), float(y_m))]
     for dx, dy in ((0.0008, 0.0), (-0.0008, 0.0), (0.0, 0.0008), (0.0, 0.0008), (0.0, -0.0008)):
         pts.append((float(x_m) + dx, float(y_m) + dy))
-    for kind in ("EDGE", "VERTEX"):
+    # §192 : type vide en dernier recours (les lignes cosmétiques
+    # ne sont pas des arêtes de modèle — terrain §191 : 0 sélection).
+    for kind in ("EDGE", "VERTEX", ""):
         for px, py in pts:
             try:
                 if bool(ext.SelectByID2("", kind, px, py, 0.0, bool(append), 0, _callout_null(), 0)):
@@ -2895,6 +2911,27 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
     if b_f < a_f:
         a_f, b_f = b_f, a_f
     segments = [(a_f, a_f + depth), (b_f, b_f - depth)]
+    # §192 diagnostic récolte : les génératrices au rayon nominal
+    # figurent-elles parmi les entités récoltées ? (terrain §191 :
+    # picking par points = 0 sélection ; candidats « cosmetique »
+    # vides dès §188 — les lignes cosmétiques sont-elles hors
+    # récolte swSelEDGES, ou le picking par points les manque ?)
+    for vue in _view_order(vues, True, axe):
+        g = geoms.get(id(vue)) if geoms else None
+        if not g:
+            continue
+        la = _lignes_axiales(g, axe)
+        rayons: dict = {}
+        for L in la:
+            if not L.get("point"):
+                continue
+            rr = round(_dist_pt_axe(L["point"], orig, axe), 2)
+            rayons[rr] = rayons.get(rr, 0) + 1
+        journal.append(
+            f"[dimxpert maison] taraudage cosmétique récolte "
+            f"« {vue.get('nom')} » : {len(la)} génératrice(s) axiale(s), "
+            f"rayons(mm)={dict(sorted(rayons.items()))} "
+            f"(cible r={float(nominal) / 2.0:g})")
     ext = _val(model, "Extension")
     r = float(nominal) / 2.0
     nb_pick_ok = 0

@@ -6704,3 +6704,28 @@ Correctif §191 :
   BlindDepth/Diameter/Edge par candidat — le prochain
   journal dira exactement ce qui refuse côté COM.
 Tests AF1-AF3. Suite 4/4 verte.
+
+### §192 — Terrain §191 : profondeur M4 lue (8), picking 0 sélection, sonde avalée par le retour anticipé
+
+Journal : 13/13 posées et plan enregistré (inchangé) ;
+le picking cosmétique est enfin tenté avec prof=8 (la lecture
+dirigée HoleWzd du §191 fonctionne) mais sélections=0 sur
+toutes les stations/rayons/vues. Les cosmétiques restent à
+None SANS la sonde probe= : `_params_cosmetique` retournait
+{} nu dès que GetDefinition rend None — la sonde n'existait
+que sur le chemin heureux. Les cosmétiques trouvés par le
+repli GetFeatures(False) arrivent en dispatch brut, sans
+cast IFeature.
+
+Correctif §192 :
+- Sonde toujours présente : tentative GetDefinition sur la
+  feature castée IFeature puis brute, erreur consignée
+  (_essai) ; retour {"_probe": ...} même en échec total.
+- Picking : type de sélection vide ("") tenté après EDGE/
+  VERTEX dans _pick — les lignes cosmétiques ne sont pas des
+  arêtes de modèle.
+- Diagnostic récolte journalisé avant le picking : par vue,
+  génératrices axiales récoltées et leurs rayons (comptés),
+  face à la cible r=nominal/2 — le prochain journal dira si
+  les lignes Ø4 figurent dans la récolte swSelEDGES ou non.
+Tests AG1-AG3. Suite 5/5 verte, non-régression 6/6 identiques.

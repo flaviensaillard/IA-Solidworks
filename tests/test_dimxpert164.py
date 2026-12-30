@@ -1816,4 +1816,67 @@ _diag191 = dx._diag_threads([{"type": "CosmeticThread", "name": "C1",
 assert len(_diag191) == 1 and "probe=sondeAF" in _diag191[0], _diag191
 print("AF3 OK §191 diagnostic : la sonde du cosmétique est journalisée")
 
+# ---------------------------------------------------------------------------
+# AG) §192 Terrain §191 : prof=8 atteint le picking (lecture dirigée OK)
+#     mais 0 sélection, et aucun probe cosmétique au journal (retour
+#     anticipé nu quand GetDefinition rend None). Sonde toujours
+#     présente, type vide au picking, diagnostic récolte des rayons.
+# ---------------------------------------------------------------------------
+def _boom192(*_a):
+    raise RuntimeError("boomdef")
+
+_prm192 = dx._params_cosmetique(
+    types.SimpleNamespace(GetDefinition=_boom192), None)
+assert "getdef=None" in _prm192.get("_probe", "") \
+    and "boomdef" in _prm192["_probe"], _prm192
+print("AG1 OK §192 sonde : GetDefinition en échec -> probe toujours présent")
+
+_kinds192 = []
+
+
+class _Ext192:
+    def SelectByID2(self, name, kind, x, y, z, append, mark, callout, opt):
+        _kinds192.append(kind)
+        return kind == ""
+
+
+assert dx._pick(_Ext192(), 0.001, 0.002, False) is True
+assert "EDGE" in _kinds192 and "VERTEX" in _kinds192 and "" in _kinds192, _kinds192
+print("AG2 OK §192 picking : type vide tenté après EDGE/VERTEX")
+
+_vue192 = {"nom": "Vue en coupe A-A", "coupe": True,
+           "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+           "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0), "obj": object()}
+_face192 = {"axis": [-1, 0, 0], "origin_mm": [0, 0, 0],
+            "box_min_mm": [-20.0, -1.65, -1.65],
+            "box_max_mm": [-8.5, 1.65, 1.65], "diameter_mm": 3.3}
+_spec192 = {"label": "M4x0.7", "kind": "thread", "interne": True,
+            "nominal_mm": 4.0, "depth_mm": 8.0, "value_mm": 4.0}
+
+
+def _L192(y):
+    return {"dir": (-1.0, 0.0, 0.0), "point": (-12.0, y, 0.0),
+            "ends": [(-20.0, y, 0.0), (-8.5, y, 0.0)],
+            "ent": object(), "silh": False}
+
+
+_geoms192 = {id(_vue192): {"lignes": [_L192(1.65), _L192(-1.65)],
+                           "cercles": [], "sommets": []}}
+
+
+class _Ext192b:
+    def SelectByID2(self, *a):
+        return False
+
+
+_j192 = []
+_ok192, _vr192 = dx.pose_thread_cosmetic_pick(
+    types.SimpleNamespace(Extension=_Ext192b()), _spec192, _face192,
+    [_vue192], _geoms192, _j192)
+assert _ok192 is False and _vr192 is None, (_ok192, _j192)
+assert any("récolte « Vue en coupe A-A »" in j and "1.65: 2" in j
+           and "cible r=2" in j for j in _j192), _j192
+assert any("sans sélection" in j for j in _j192), _j192
+print("AG3 OK §192 picking : diagnostic récolte (rayons présents vs cible)")
+
 print("OK dimxpert164")
