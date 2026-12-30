@@ -7929,3 +7929,19 @@ journal EXP), le cercle — type diamètre porteur du
 <MOD-DIAM> — ne restant qu'en repli couvert par
 DisplayAsLinear (§243) et la purge/revérification (§242).
 Test AR38, suite 5/5, harnais 6/6.
+
+## §245 — Copie bête de la référence : 13 cotes, slots recopiés
+
+L'utilisateur fournit la post-analyse de son plan de
+référence (« c'est ça qui fonctionne ») : 13 cotes aux
+signatures valeur/type/préfixe exactes. §245 les recopie une
+pour une sans mécanisme nouveau : longueurs et profondeurs
+nues ; Ø15/Ø10 en linéaire type2 avec préfixe token
+<MOD-DIAM> ; M6 en valeur nue pilotée <DIM> seule (slots
+vides — la demande « au lieu de <DIM> » du §241 lue telle
+quelle) ; M4 en désignation complète en préfixe piloté sur
+le foret ; R toujours en préfixe ; et deux cotes chanfrein
+type10 (natif + AddChamferDim du patron EXP §228), le schéma
+passant de 12 à 13 cotes. DisplayAsLinear (§243) et la
+purge/revérification (§242) ne servent plus qu'au repli
+cercle. Test AR39, suite 5/5, harnais 6/6, golden inchangée.

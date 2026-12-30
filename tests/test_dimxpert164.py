@@ -119,7 +119,7 @@ def _data_test2():
 
 _schema = dx.build_schema(_data_test2())
 _dims = _schema["dimensions"]
-assert len(_dims) == 11, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]  # §232 : embouchure Ø retirée
+assert len(_dims) == 12, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]  # §232 embouchure retirée ; §245 double chanfrein (référence RD10+RD30)
 assert [d["value_mm"] for d in _dims if d["kind"] == "overall"] == []  # §208
 assert sorted(d["value_mm"] for d in _dims if d["kind"] == "turned_segment") == [2.0, 6.0, 12.0]
 assert sorted(d["value_mm"] for d in _dims if d["kind"] == "diameter_profil") == [10.0, 15.0]  # §232 : jamais d'Ø en bout de chanfrein
@@ -137,7 +137,7 @@ assert _td[0]["cosmetic_diameter_mm"] == 4.0 and _td[0]["station_b_mm"] - _td[0]
 _ch = [d for d in _dims if d["kind"] == "chamfer"][0]
 assert _ch["leg_mm"] == 0.8 and abs(_ch["angle_deg"] - 45.0) < 0.01 and _ch["mouth_diameter_mm"] == 4.4, _ch
 assert [d["value_mm"] for d in _dims if d["kind"] == "radius"] == [1.0]
-print("A OK schéma 11 cotes : tronçons 2/6/12 (overall écarté §208), Ø15/Ø10 (embouchure supprimée §232), M6+3, M4 foret+prof. 8 (§202), chanfrein, R1")
+print("A OK schéma 12 cotes : tronçons 2/6/12 (overall écarté §208), Ø15/Ø10 (embouchure supprimée §232), M6+3, M4 foret+prof. 8 (§202), double chanfrein (§245), R1")
 
 
 # ---------------------------------------------------------------------------
@@ -365,10 +365,10 @@ assert _ok and _vo is _vue, _j.lignes
 assert len(_m.created) == 1 and _m.created[0] in ("AddHorizontalDimension2",
                                                   "AddVerticalDimension2"), _m.created
 assert _vue["obj"].sel == [(_e1, False), (_e2, True)], _vue["obj"].sel
-assert _vue["obj"].dims[-1].textes.get(1) == "Ø", _vue["obj"].dims[-1].textes
+assert _vue["obj"].dims[-1].textes.get(1) == "<MOD-DIAM>", _vue["obj"].dims[-1].textes  # §245 référence RD4/RD6
 print("B OK diamètre : SelectEntity x2 -> AddDiameter, Ø relu :", _j.lignes[-1][:80])
 
-# C) Taraudage interne : linéaire radial + littéral direct vérifié.
+# C) Taraudage interne : linéaire radial, désignation en préfixe piloté (§245 référence M4).
 _m = FakeModel()
 _m.val_m = 0.0033
 _e3, _e4 = object(), object()
@@ -382,9 +382,9 @@ _spec = {"kind": "thread", "value_mm": 3.3, "nominal_mm": 4.0, "drill_diameter_m
 _j = JournalCap()
 _ok, _vo = dx.pose_spec(_m, _spec, _FACE6, [_vue], _geoms, _j)
 assert _ok, _j.lignes
-assert _m.current.dims[-1].textes.get(0) == "M4x0.7", _m.current.dims[-1].textes
-assert any("littéral direct vérifié" in l for l in _j.lignes), _j.lignes
-print("C OK taraudage : radial + littéral direct relu :", _j.lignes[-1][:80])
+assert _m.current.dims[-1].textes.get(1) == "M4x0.7" and _m.current.dims[-1].textes.get(0) is None, _m.current.dims[-1].textes
+assert any("§245 référence M4" in l for l in _j.lignes), _j.lignes
+print("C OK taraudage : radial + préfixe piloté relu (§245) :", _j.lignes[-1][:80])
 
 # D) Valeur fausse (7,2) : suppression revérifiée, rien ne reste.
 _m = FakeModel()
@@ -1267,8 +1267,8 @@ _ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.
                         dict(_FACE6, diameter_mm=3.3, face_id="cyl_drill"),
                         [_vue], _geoms, _j)
 assert _ok, _j.lignes
-assert _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
-print("U1 OK §180 filetage : foret relu sur la face cylindrique du trou")
+assert _vue["obj"].dims[-1].textes.get(1) == "M4x0.7", _vue["obj"].dims[-1].textes  # §245 préfixe piloté (référence M4)
+print("U1 OK §180/§245 filetage : foret relu sur la face cylindrique du trou, préfixe piloté")
 
 # ---------------------------------------------------------------------------
 # V) §181 Terrain : littéral « NON vérifié ('') » — GetText(0) TextAll
@@ -1416,9 +1416,8 @@ _ok, _vo = dx.pose_spec(_m, {"kind": "thread", "value_mm": 4.0, "nominal_mm": 4.
                         [_vue], _geoms, _j)
 assert _ok, _j.lignes
 assert _vue["obj"].sel == [(_e_drill_h, False), (_e_drill_b, True)], _vue["obj"].sel
-assert _vue["obj"].dims[-1].textes.get(1) == "M4x0.7" or \
-    _vue["obj"].dims[-1].textes.get(0) == "M4x0.7", _vue["obj"].dims[-1].textes
-print("Y2 OK §184 pose M4 : sélection des deux parois du foret, littéral posé")
+assert _vue["obj"].dims[-1].textes.get(1) == "M4x0.7", _vue["obj"].dims[-1].textes  # §245 préfixe piloté
+print("Y2 OK §184/§245 pose M4 : sélection des deux parois du foret, préfixe piloté posé")
 
 _ea, _eb, _ec = object(), object(), object()
 _gy3 = {"cercles": [], "sommets": [],
@@ -1687,11 +1686,11 @@ assert len(_csc188) == 1 and _csc188[0]["ents"] == [_ec1, _ec2] \
 _ok, _vo = dx.pose_spec(_m, _spec188, _face188, [_vue], _geoms, _j)
 assert _ok and _vo is _vue, _j.lignes
 assert _vue["obj"].sel == [(_ec1, False), (_ec2, True)], _vue["obj"].sel
-# §221 : valeur mesurée = nominal (4,0) -> désignation pilotée
-# <DIM> (préfixe « M » + suffixe « x0.7 »), plus de littéral complet.
-assert _vue["obj"].dims[-1].textes.get(1) == "M" and \
-    _vue["obj"].dims[-1].textes.get(2) == "x0.7", _vue["obj"].dims[-1].textes
-print("AC3 OK §188 taraudage : lignes cosmétiques Ø nominal retenues avant le foret")
+# §245 (référence RD9/RD2) : valeur = nominal -> valeur nue
+# pilotée <DIM> seule, slots vides (fini « M » + « x0.7 » §221).
+assert _vue["obj"].dims[-1].textes.get(1) == "" and \
+    _vue["obj"].dims[-1].textes.get(2) == "", _vue["obj"].dims[-1].textes
+print("AC3 OK §188/§245 taraudage : lignes cosmétiques Ø nominal, slots vides")
 
 # ---------------------------------------------------------------------------
 # AD) §189 Terrain §188 : arbre toujours tronqué malgré l'appel
@@ -1742,10 +1741,10 @@ _ok189, _vo189 = dx.pose_thread_cosmetic_pick(
     dict(_FACE6, diameter_mm=3.3, face_id="cyl_drill"), [_vue], {}, _j)
 assert _ok189 and _vo189 is _vue, _j.lignes
 assert any("cosmétique picking" in l and "4.00 mm relue" in l for l in _j.lignes), _j.lignes
-# §221 : picking au nominal -> désignation pilotée <DIM>.
-assert _vue["obj"].dims[-1].textes.get(1) == "M" and \
-    _vue["obj"].dims[-1].textes.get(2) == "x0.7", _vue["obj"].dims[-1].textes
-print("AD2 OK §189/§221 taraudage : picking cosmétique Ø nominal, désignation <DIM> pilotée")
+# §245 : picking au nominal -> valeur nue pilotée <DIM> seule.
+assert _vue["obj"].dims[-1].textes.get(1) == "" and \
+    _vue["obj"].dims[-1].textes.get(2) == "", _vue["obj"].dims[-1].textes
+print("AD2 OK §189/§245 taraudage : picking cosmétique Ø nominal, valeur nue <DIM>")
 
 # ---------------------------------------------------------------------------
 # AE) §190 Terrain §189 : cosmétiques trouvés mais paramètres None
@@ -3119,9 +3118,8 @@ assert _m220.n_asd == 3, _m220.n_asd
 assert any("natif posé" in l and "dép0" in l for l in _j220.lignes), _j220.lignes
 print("AR15 OK §220 chanfrein natif : 3e enveloppe (doc) crée, cote pilotée acceptée")
 
-# §221 (conseil utilisateur) : <DIM> reste dans le texte de
-# cotation — préfixe/suffixe autour de la valeur pilotée quand
-# la valeur mesurée égale le nominal (boss Ø6 -> M6x1.0 suivi).
+# §221 puis §245 (référence RD9) : valeur = nominal -> valeur
+# nue pilotée <DIM> seule, slots vides (fini préfixe/suffixe).
 _m221 = FakeModel()
 _m221.val_m = 0.006
 _e221a, _e221b = object(), object()
@@ -3135,10 +3133,10 @@ _spec221 = {"kind": "thread", "value_mm": 6.0, "nominal_mm": 6.0, "pitch_mm": 1.
 _j221 = JournalCap()
 _ok221, _vo221 = dx.pose_spec(_m221, _spec221, _FACE6, [_vue221], _geoms221, _j221)
 assert _ok221, _j221.lignes
-assert _m221.current.dims[-1].textes.get(1) == "M", _m221.current.dims[-1].textes
-assert _m221.current.dims[-1].textes.get(2) == "x1.0", _m221.current.dims[-1].textes
+assert _m221.current.dims[-1].textes.get(1) == "", _m221.current.dims[-1].textes
+assert _m221.current.dims[-1].textes.get(2) == "", _m221.current.dims[-1].textes
 assert any("<DIM>" in l for l in _j221.lignes), _j221.lignes
-print("AR16 OK §221 désignation pilotée <DIM> : préfixe M + suffixe x1.0 autour de la valeur")
+print("AR16 OK §221/§245 désignation pilotée <DIM> : valeur nue seule, slots vides (référence RD9)")
 
 # §222 (proposition utilisateur) : mode expérimental POSE-TOUT
 # (aucune cote créée n'est supprimée, tri manuel ensuite) puis
@@ -3203,7 +3201,8 @@ try:
     _d224 = _DimAR224(0.0033)  # foret Ø3,3 : valeur != nominal
     _ok224, _det224 = dx.apply_text(_d224, _spec224, {"tag": "paire"})
     assert _ok224 is True, _det224
-    assert (1, "M") in _d224.set_calls and (2, "x0.7") in _d224.set_calls, _d224.set_calls
+    # §245 : EXP hors nominal = préfixe complet (référence M4), pas M/x<pas>
+    assert (1, "M4x0.7") in _d224.set_calls and (2, "") in _d224.set_calls, _d224.set_calls
     assert all(i != 0 for i, _t in _d224.set_calls), _d224.set_calls  # zéro littéral
     assert "EXP libre" in _det224, _det224
     _d224b = _DimAR224(0.001)
@@ -3218,11 +3217,11 @@ try:
     assert _ok224c is True and _d224c.set_calls == [], (_det224c, _d224c.set_calls)
 finally:
     dx.POSE_TOUT = False
-# hors EXP : comportement historique inchangé (littéral foret relu)
+# hors EXP §245 : foret = préfixe piloté « M4x0.7 » (référence), plus de littéral figé slot0
 _d224d = _DimAR224(0.0033)
 _ok224d, _det224d = dx.apply_text(_d224d, _spec224, {"tag": "paire"})
-assert _ok224d is True and (0, "M4x0.7") in _d224d.set_calls, (_det224d, _d224d.set_calls)
-print("AR19 OK §224 EXP libre : <DIM> tenté foret, zéro littéral chanfrein ; normal inchangé")
+assert _ok224d is True and (1, "M4x0.7") in _d224d.set_calls and all(i != 0 for i, _t in _d224d.set_calls), (_det224d, _d224d.set_calls)
+print("AR19 OK §224/§245 EXP libre : foret en préfixe piloté, zéro littéral chanfrein ; normal aligné")
 
 # §225 (demande utilisateur : TOUTES les possibilités d'appel de
 # cote) : _creation_variantes essaie aussi AddSpecificDimension
@@ -3652,7 +3651,7 @@ assert 'setattr(_cible243, "DisplayAsLinear", True)' in _src242, "DisplayAsLinea
 assert '_t1_242.replace("<MOD-DIAM>"' in _src242, "purge MOD-DIAM §242 absente"
 assert "_mont242" in _src242, "revérification MOD-DIAM §242 absente"
 assert "sans MOD-DIAM (§242)" in _src242, "détail sans MOD-DIAM §242 absent"
-print("AR36 OK §242 : désignation filetage M<DIM>x<pas> sans MOD-DIAM (purge, revérification)")
+print("AR36 OK §242/§245 : désignation filetage valeur nue <DIM> sans MOD-DIAM (purge, revérification)")
 
 # §243 (terrain §242 : 12/12 mais « pas bon pour le M6, regarde
 # tout est la » + bloc EXP — la cote M6 naît sur le cercle Ø6
@@ -3676,6 +3675,21 @@ _src244 = open("dimxpert.py", encoding="utf-8").read()
 assert '_cands_dia244.sort(key=lambda _c244: 0 if _c244.get("tag") == "paire" else 1)' in _src244, "paire d'abord §244 absent"
 assert "_cands_dia244 = list(_cands_diametre" in _src244, "collecte candidats §244 absente"
 print("AR38 OK §244 : désignations filetage créées linéaires sur la paire d'abord (patron EXP bêtement appliqué)")
+
+# §245 (postanalyse de référence utilisateur : « c'est ça qui
+# fonctionne » — 13 cotes : longueurs nues, Ø15/Ø10 préfixe
+# <MOD-DIAM> type2, M6 6.0 slots vides, M4x0.7 préfixe sur
+# foret piloté, DEUX chanfreins type10 45°, R préfixe) :
+# copie bête des slots de la référence dans apply_text +
+# double chanfrein du schéma (natif + AddChamferDim §228).
+_src245 = open("dimxpert.py", encoding="utf-8").read()
+assert '_set_dim_text(res, 1, "<MOD-DIAM>")' in _src245, "token <MOD-DIAM> §245 absent"
+assert "valeur nue pilotée <DIM> seule, sans MOD-DIAM (§242)" in _src245, "valeur nue §245 absente"
+assert "valeur foret pilot" in _src245, "foret préfixe §245 absent"
+assert 't1.strip() != "R"' in _src245, "R toujours §245 absent"
+assert "double_chamfer" in _src245 and "def try_addchamferdim" in _src245, "double chanfrein §245 absent"
+assert "dict(_spec_ch245, double_chamfer=True)" in _src245, "copie schéma chanfrein §245 absente"
+print("AR39 OK §245 : slots de la référence recopiés (Ø token, M6 nu, M4 préfixe, R, double chanfrein)")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

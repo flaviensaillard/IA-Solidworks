@@ -1579,13 +1579,20 @@ def build_schema(data):
                 break
         embouchure = round(2.0 * rmin, 6)
         entites = [str(x) for x in (cone.get("face_id"), (adj or {}).get("face_id")) if x]
-        specs = [{
+        _spec_ch245 = {
             "kind": "chamfer", "value_mm": embouchure, "mouth_diameter_mm": embouchure,
             "leg_mm": round(jambe, 6), "axial_mm": round(jambe, 6),
             "angle_deg": round(angle, 6) if angle else None,
             "label": f"{_fmt(jambe)} × {_fmt(angle)}°" if angle else _fmt(jambe),
             "axis": lettre, "entities": entites,
-        }]
+        }
+        # §245 (postanalyse de référence utilisateur : DEUX cotes
+        # type10 à 45° en vue principale, RD10 + RD30 — « c'est ça
+        # qui fonctionne ») : la seconde copie est posée par
+        # AddChamferDim (patron EXP §228 prouvé, try_addchamferdim),
+        # jamais par les replis jambe/embouchure absents de la
+        # référence.
+        specs = [_spec_ch245, dict(_spec_ch245, double_chamfer=True)]
         # §232 (règle utilisateur, terrain §231) : « on ne cote
         # jamais le diamètre en bout de chanfrein » — l'embouchure
         # Ø4 n'est plus émise ; le chanfrein se cote jambe × angle
@@ -2746,12 +2753,13 @@ def apply_text(res, spec, cand):
         des = str(spec.get("designation") or "").strip()
         if not des:
             return (False, "désignation absente")
-        # §221 (conseil utilisateur, terrain §220) : <DIM> doit
-        # rester dans le texte pour que la valeur reste pilotée —
-        # préfixe « M » + <DIM> + suffixe « x<pas> » quand la
-        # valeur mesurée égale le nominal (boss Ø6 -> « M6x1.0 »
-        # suit un changement de Ø). Le pas reste littéral en
-        # suffixe ; repli foret (valeur Ø3,3) -> littéral FIGÉ.
+        # §245 (postanalyse de référence utilisateur — « c'est ça
+        # qui fonctionne ») : désignation au nominal = valeur NUE
+        # pilotée <DIM> seule, préfixe/suffixe vides (RD9 M6 :
+        # 6.0 relue, slots vides) ; hors nominal (foret Ø3,3) =
+        # désignation complète en préfixe (« M4x0.7 », RD2 coupe).
+        # Fini les préfixe « M »/suffixe « x<pas> » forcés (§§221-
+        # 243) qui produisaient « M<MOD-DIAM><DIM>x1.0 ».
         _m_des = re.match(r"^([A-Z]+)([0-9]+(?:[.,][0-9]+)?)"
                           r"(?:x([0-9]+(?:[.,][0-9]+)?))?$", des)
         _nom_des = _nombre(spec.get("nominal_mm"))
@@ -2778,9 +2786,12 @@ def apply_text(res, spec, cand):
                         setattr(_cible243, "DisplayAsLinear", True)
                     except Exception:
                         pass
-            _set_dim_text(res, 1, _m_des.group(1))
-            _set_dim_text(res, 2,
-                          f"x{_m_des.group(3)}" if _m_des.group(3) else "")
+            if _dim_ok:
+                _set_dim_text(res, 1, "")
+                _set_dim_text(res, 2, "")
+            else:  # POSE_TOUT hors nominal (§224 EXP libre)
+                _set_dim_text(res, 1, des)
+                _set_dim_text(res, 2, "")
             # §242 (terrain §241, retour utilisateur : « toi tu le
             # force M<MOD-DIAM><DIM>x1.0 au lieu de <DIM> » — déjà
             # visible en postanalyse §225 : préfixe « M<MOD-DIAM> »)
@@ -2799,13 +2810,13 @@ def apply_text(res, spec, cand):
                 _t1_242 = _dim_text(res, 1)
             _t0_242 = _dim_text(res, 0)
             _mont242 = ("MOD-DIAM" in _t1_242 or "MOD-DIAM" in _t0_242)
-            if _t1_242.strip() == _m_des.group(1) and not _mont242:
-                if _dim_ok:
-                    return (True, "désignation pilotée <DIM> (nominal), "
-                                  "pas littéral (§221), sans MOD-DIAM (§242)")
-                return (True, "EXP libre (§224) : <DIM> tenté autour de la "
-                              f"valeur relue {_val_des!r} != nominal "
-                              f"{_nom_des!r} (aucun littéral imposé)")
+            if _dim_ok:
+                if _t1_242.strip() == "" and not _mont242:
+                    return (True, "valeur nue pilotée <DIM> seule, sans MOD-DIAM (§242) (§245 référence RD9 : slots vides)")
+            elif _t1_242.strip() == des and not _mont242:
+                return (True, "EXP libre (§224/§245 référence M4) : désignation "
+                              "en préfixe piloté autour de la valeur relue "
+                              f"{_val_des!r} != nominal {_nom_des!r}")
             if POSE_TOUT:
                 return (True, "EXP libre (§224) : préfixe <DIM> non relu, "
                               "cote numérique gardée sans texte")
@@ -2813,14 +2824,14 @@ def apply_text(res, spec, cand):
         if POSE_TOUT:
             return (True, "EXP libre (§224) : désignation non décomposable, "
                           "aucun texte écrit, cote numérique gardée")
-        ok, det = set_literal_verified(res, des)
-        if ok:
-            det += " ; désignation FIGÉE non liée au modèle (§218)"
-            t1 = _dim_text(res, 1)
-            if "Ø" in t1 or "<MOD" in t1:
-                _set_dim_text(res, 1, "")
-                det += ", préfixe Ø retiré"
-        return (ok, det)
+        # §245 (référence M4 : préfixe « M4x0.7 », valeur foret
+        # pilotée relue) — fini le littéral figé en override (§218).
+        _set_dim_text(res, 1, des)
+        _set_dim_text(res, 2, "")
+        ok = _dim_text(res, 1) == des
+        return (ok, "désignation en préfixe piloté, valeur foret pilotée "
+                    "(§245 référence M4)" if ok
+                else "préfixe désignation non relu (§245)")
     if tag == "chanfrein-emb":
         leg = spec.get("leg_mm") or spec.get("axial_mm")
         ang = spec.get("angle_deg")
@@ -2838,9 +2849,10 @@ def apply_text(res, spec, cand):
         t1 = _dim_text(res, 1)
         if "Ø" in t1 or "<MOD-DIAM>" in t1:
             return (True, "Ø présent")
-        _set_dim_text(res, 1, "Ø")
+        # §245 (référence RD4/RD6 : préfixe « <MOD-DIAM> », token)
+        _set_dim_text(res, 1, "<MOD-DIAM>")
         ok = "Ø" in _dim_text(res, 1) or "<MOD-DIAM>" in _dim_text(res, 1)
-        _det_dia = "Ø forcé et relu" if ok else "Ø NON obtenu"
+        _det_dia = "Ø forcé et relu (§245 token <MOD-DIAM>)" if ok else "Ø NON obtenu"
         if POSE_TOUT:  # §225 EXP : bascule d'affichage diamètre/rayon
             try:
                 setattr(res, "Diametric", True)
@@ -2865,10 +2877,11 @@ def apply_text(res, spec, cand):
                 if ok else "angle/Ø parasite NON conforme")
     if cand.get("mode") == "rayon":
         t1 = _dim_text(res, 1)
-        if "Ø" in t1:
+        # §245 (référence RD11 : préfixe « R » toujours écrit)
+        if "Ø" in t1 or t1.strip() != "R":
             _set_dim_text(res, 1, "R")
-        ok = "Ø" not in _dim_text(res, 1)
-        return (ok, "R sans Ø" if ok else "Ø parasite non retiré")
+        ok = "Ø" not in _dim_text(res, 1) and "R" in _dim_text(res, 1)
+        return (ok, "R sans Ø (§245)" if ok else "Ø parasite non retiré")
     t1 = _dim_text(res, 1)
     if "Ø" in t1 or "<MOD-DIAM>" in t1:
         _set_dim_text(res, 1, "")
@@ -3465,6 +3478,100 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
     return (False, None, refus)
 
 
+def try_addchamferdim(model, spec, face, vues, geoms, journal, label):
+    """§245 : seconde cote chanfrein de la référence (deux type10
+    45° en principale) — bêtement le patron EXP §228 qui a créé
+    RD30 : sélection fraîche génératrice + arête d'entrée,
+    AddChamferDim, vérification type10 + valeur d'angle relue
+    (rad×1000 : postanalyse 785.398… pour 45°). Aucun texte écrit
+    (slots vides dans la référence), aucun repli jambe/embouchure."""
+    if face is None:
+        return (False, None, [])
+    axe = _axis_of(spec, face)
+    orig = _origin_of(face)
+    rmin, rmax, leg_ax = _cone_band(spec, face, axe)
+    if rmin is None or not leg_ax:
+        return (False, None, [])
+    ang = spec.get("angle_deg")
+    if not isinstance(ang, (int, float)) and isinstance(face.get("half_angle_rad"), (int, float)):
+        ang = math.degrees(float(face["half_angle_rad"]))
+    if not isinstance(ang, (int, float)):
+        return (False, None, [])
+    cos_h = math.cos(math.radians(float(ang)))
+    attendu = math.radians(float(ang)) * 1000.0
+    tolval = max(TOL_LEC, abs(attendu) * 1e-4)
+    refus = []
+
+    def _radio245(L):
+        if L.get("ends"):
+            return sum(_dist_pt_axe(e, orig, axe) for e in L["ends"]) / len(L["ends"])
+        return _dist_pt_axe(L["point"], orig, axe)
+
+    for vue in _view_order(vues, bool(spec.get("interne")), axe):
+        if vue.get("coupe") and not spec.get("interne"):
+            continue  # §188/§245 : référence en vue principale
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        gen = None
+        for L in g["lignes"]:
+            if L.get("dir") is None:
+                continue
+            if abs(abs(_dot(L["dir"], axe)) - cos_h) > 0.08:
+                continue
+            if rmin - 0.12 <= _radio245(L) <= rmax + 0.12:
+                gen = L
+                break
+        if gen is None or not gen.get("ends"):
+            continue
+        lead = None
+        _cands_lead = []
+        for _L in g["lignes"]:
+            if _L is gen or _L.get("dir") is None or not _L.get("ends"):
+                continue
+            _dmin_lead = min(
+                (sum((_e[k] - _g0[k]) ** 2 for k in range(3)) ** 0.5
+                 for _e in _L["ends"] for _g0 in gen["ends"]),
+                default=1e9)
+            if _dmin_lead < 0.05:
+                _axial_lead = abs(abs(_dot(_L["dir"], axe)) - 1.0) < 0.1
+                _cands_lead.append((0 if _axial_lead else 1, _L))
+        if _cands_lead:
+            _cands_lead.sort(key=lambda _t: _t[0])
+            lead = _cands_lead[0][1]
+        if lead is None:
+            refus.append(f"{vue.get('nom')}[AddChamferDim §245]: arête d'entrée introuvable")
+            continue
+        pt_modele = tuple((gen["ends"][0][k] + gen["ends"][1][k]) / 2.0 for k in range(3))
+        pt = sheet_point_m(vue, pt_modele)
+        if pt is None:
+            continue
+        _activate_view(model, vue.get("nom"))
+        _clear_sel(model)
+        if not _select_ent(vue, gen["ent"], False, model) \
+                or not _select_ent(vue, lead["ent"], True, model):
+            refus.append(f"{vue.get('nom')}[AddChamferDim §245]: sélection refusée")
+            continue
+        res = _flex_dim(_call(_doc_dessin(model), "AddChamferDim", pt[0], pt[1], 0.0))
+        _clear_sel(model)
+        if res is None:
+            refus.append(f"{vue.get('nom')}[AddChamferDim §245]: créée None/refusée")
+            continue
+        val = _dim_value(res)
+        typ = _val(res, "Type2")
+        if typ == 10 and val is not None and abs(val - attendu) <= tolval:
+            journal.append(f"[dimxpert maison] chanfrein AddChamferDim §245 posé dans "
+                           f"« {vue.get('nom')} » [{label}, type={typ}, {val!r} relue "
+                           f"(angle {ang}°)]")
+            return (True, vue, refus)
+        sup, det_sup = delete_dim(model, vue, res)
+        refus.append(f"{vue.get('nom')}[AddChamferDim §245]: type={typ} valeur {val!r} "
+                     f"!= angle {ang}° ({attendu:.3f}) ; supprimée={sup}")
+        if not sup:
+            raise PoseAbort
+    return (False, None, refus)
+
+
 # ---------------------------------------------------------------------------
 # Pose d'une cote (boucle DimXpert : sélection -> création -> relecture)
 # ---------------------------------------------------------------------------
@@ -3476,6 +3583,20 @@ def pose_spec(model, spec, face, vues, geoms, journal):
     refus = []
     _diag_c = []
     if kind == "chamfer":
+        if spec.get("double_chamfer"):  # §245 : 2e type10 de la référence
+            try:
+                ok_dc, vue_dc, refus_dc = try_addchamferdim(
+                    model, spec, face, vues, geoms, journal, label)
+            except PoseStop:
+                return (False, None)
+            refus.extend(refus_dc)
+            if ok_dc:
+                if refus:
+                    journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:3])})")
+                return (True, vue_dc)
+            journal.append(f"[dimxpert maison] non posée : {label} (seconde cote "
+                           f"chanfrein §245 AddChamferDim sans création conforme)")
+            return (False, None)
         try:
             ok_nat, vue_nat, refus_nat = try_native_chamfer(model, spec, face, vues, geoms, journal, label)
         except PoseStop:

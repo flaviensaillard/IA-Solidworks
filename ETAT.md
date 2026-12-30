@@ -1009,6 +1009,35 @@ Test **AR38** ; suite 5/5, harnais 6/6. Terrain attendu
 (exe reconstruit §243+§244, copie vierge, normal) : 12/12,
 M6 « sans MOD-DIAM (§242) » au journal et sans Ø sur le plan.
 
+## §245 — Copie bête de la postanalyse de référence : 13 cotes, slots recopiés
+
+Retour utilisateur : « arrête de te prendre la tête, c'est ça
+qui fonctionne » + post-analyse de son plan de référence
+(13 cotes). §245 recopie ses signatures une pour une, sans
+rien inventer autour :
+
+- longueurs 4/5/2/8 et profondeurs : valeur nue, slots vides ;
+- Ø15/Ø10 : type2 linéaire, préfixe **`<MOD-DIAM>`** (token,
+  plus le « Ø » littéral) ;
+- M6 (nominal) : **valeur nue pilotée `<DIM>` seule**, slots
+  vides (RD9 : 6.0) — fini « M »/« x1.0 » forcés (§§221-243) ;
+  `DisplayAsLinear` (§243) + purge/revérification (§242)
+  conservés pour le repli cercle ;
+- M4 (foret Ø3,3) : désignation complète **en préfixe piloté**
+  (« M4x0.7 »), valeur foret pilotée — fini le littéral figé
+  en override (§218) ;
+- R1,5 : préfixe **« R »** toujours écrit ;
+- chanfrein : **deux** cotes type10 45° en principale (RD10
+  natif + RD30) — le schéma émet la seconde copie, posée par
+  `AddChamferDim` (patron EXP §228 prouvé,
+  `try_addchamferdim`), jamais par les replis jambe/embouchure
+  absents de la référence. Schéma : 12 → **13 cotes**.
+
+Test **AR39** (+ B/C/U1/Y2/AC3/AD2/AR16/AR19 alignés) ; suite
+5/5, harnais 6/6, golden inchangée. Terrain attendu (exe
+reconstruit, copie vierge, normal) : **13/13**, puis
+post-analyse à comparer slot pour slot avec la référence.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
