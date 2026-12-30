@@ -819,6 +819,30 @@ Test **AR32** ; suite 5/5, harnais 6/6. Terrain attendu : ligne
 « proj re-choisie » au diag de récolte si la coupe change de
 projection, stations lisant 8, profondeur posée (12/12).
 
+## §238 — Terrain §237 : le repère brut des sommets est à l'échelle 1 — t_raw estimé par moindres carrés
+
+Run §237 (11/12) : aucun « proj re-choisie » — le re-choix §237
+comparait la projection feuille (échelle de la vue, ex. 5:1 pour
+la coupe) aux extrémités brutes, qui ne sont **pas** en
+coordonnées feuille. Le détail des stations converties donne la
+loi exacte : valeurs lues = **0,2 × réel − 10** sur toute la
+plage (sommets@ de -14 à -10 pour des stations réelles -20..0).
+Donc : les points bruts `IVertex.GetPoint` vivent dans un repère
+**rotation + translation, échelle 1** (`raw = R*m + t_raw`), quand
+la projection feuille applique en plus l'échelle de la vue.
+
+**§238** : la translation `t_raw` du repère brut est estimée par
+moindres carrés sur les lignes récoltées (le point modèle
+`LineParams` projeté par R seul doit tomber sur le segment des
+extrémités brutes), puis les sommets/extrémités bruts sont
+convertis avec R seul et ce t_raw (repli : inverse §236 si
+indécidable). La projection feuille §193+ (picks) est inchangée.
+
+Test **AR32** réécrit (§238) ; suite 5/5, harnais 6/6. Terrain
+attendu : diag « repère brut (§238) : t_raw=… », sommets@ aux
+vraies stations (-20,-15,-10,-8,-1,0), stations lisant 8,
+profondeur posée (12/12).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

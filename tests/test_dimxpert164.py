@@ -3570,25 +3570,29 @@ _src236 = open("dimxpert.py", encoding="utf-8").read()
 assert '"proj_params"' in _src236 and "_modele_depuis_feuille(vue" in _src236
 print("AR31 OK §236 récolte : sommets/extrémités feuille convertis en modèle (inverse proj), silhouettes inchangées")
 
-# §237 (terrain §236 : candidats aux stations enfin présents mais
-# lectures 10,0 pour 8 — projection choisie au centre seul,
-# échelle/rotation ambiguës) : re-choix de la projection après
-# récolte sur les lignes (point modèle vs segment feuille brut).
-_I237 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-assert dx._proj_point(_I237, (0.0, 0.0), 1.0, False, (10.0, 20.0, 30.0)) == (0.01, 0.02)
-_vue237 = {"proj_params": (_I237, (0.01, 0.0), 2.0, False),
-           "proj_candidats": [("faux-echelle", _I237, (0.01, 0.0), 2.0, False),
-                              ("juste", _I237, (0.0, 0.0), 1.0, False)]}
-_lignes237 = [{"point": (10.0, 0.0, 0.0), "ends": ((10.0, 0.0, 0.0), (20.0, 0.0, 0.0)),
-               "_ends_feuille": True}]
-_diag237 = []
-assert dx._choisir_proj_harvest(_vue237, _lignes237, _diag237) == "juste", _diag237
-assert _vue237["proj_params"][2] == 1.0, _vue237["proj_params"]
-assert any("proj re-choisie" in d for d in _diag237), _diag237
-assert dx._choisir_proj_harvest({}, _lignes237) is None  # sans candidats : inchangé
-_src237 = open("dimxpert.py", encoding="utf-8").read()
-assert '"proj_candidats"' in _src237 and "_choisir_proj_harvest(vue, lignes, diag)" in _src237
-print("AR32 OK §237 projection re-choisie sur lignes récoltées (écart médian), conversion différée")
+# §238 (terrain §237 : stations converties = 0,2*réel-10 — les
+# sommets bruts sont dans un repère à l'ÉCHELLE 1 (R*m + t_raw),
+# pas en coordonnées feuille de la vue) : t_raw estimé par moindres
+# carrés sur les lignes récoltées, conversion via R seul.
+_I238 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+assert dx._proj_point(_I238, (0.0, 0.0), 1.0, False, (10.0, 20.0, 30.0)) == (0.01, 0.02)
+_vue238 = {"proj_params": (_I238, (0.1, 0.02), 5.0, False)}
+_lignes238 = [
+    {"point": (10.0, 0.0, 0.0), "ends": ((110.0, 20.0, 0.0), (120.0, 20.0, 0.0)),
+     "_ends_feuille": True},
+    {"point": (10.0, 20.0, 0.0), "ends": ((110.0, 10.0, 0.0), (110.0, 30.0, 0.0)),
+     "_ends_feuille": True},
+]
+_t238 = dx._estime_t_raw(_vue238, _lignes238)
+assert _t238 is not None and abs(_t238[0] - 0.1) < 1e-9 and abs(_t238[1] - 0.02) < 1e-9, _t238
+_pt238 = dx._modele_depuis_raw(_vue238, (110.0, 20.0, 0.0), _t238)
+assert abs(_pt238[0] - 10.0) < 1e-6 and abs(_pt238[1]) < 1e-6, _pt238
+assert dx._estime_t_raw({}, _lignes238) is None  # sans projection : indécidable
+assert dx._estime_t_raw(_vue238, []) is None
+_src238 = open("dimxpert.py", encoding="utf-8").read()
+assert "_estime_t_raw(vue, lignes)" in _src238 and "_conv_brut" in _src238
+assert "_choisir_proj_harvest" not in _src238, "ancien re-choix §237 encore présent"
+print("AR32 OK §238 repère brut échelle 1 : t_raw moindres carrés, conversion R seul")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

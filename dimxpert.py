@@ -1811,61 +1811,60 @@ def _proj_point(mat, t, scl, swap, p_mm):
     return (sy, sx) if swap else (sx, sy)
 
 
-def _choisir_proj_harvest(vue, lignes, diag=None):
-    """§237 : re-choix de la projection parmi les candidats de la
-    vérification — au centre seul, rotation/échelle sont ambiguës
-    (terrain §236 : stations décalées, lectures 10,0 pour 8).
-    Critère : proj(point modèle LineParams) doit tomber sur le
-    segment des extrémités FEUILLE brutes des lignes récoltées
-    (écart médian minimal). Met à jour proj/proj_params si mieux."""
-    cands = vue.get("proj_candidats") or []
-    if not cands:
+def _lignes_rotation(vue):
+    """§238 : les 2 lignes de rotation modèle->repère brut d'un
+    sommet de dessin (lignes de la matrice de projection, permutées
+    si swap) — le repère brut est à l'échelle 1 : raw = R*m + t_raw
+    (terrain §237 : stations converties = 0,2*réel-10 quand on
+    inversait avec l'échelle feuille de la vue)."""
+    params = vue.get("proj_params") if isinstance(vue, dict) else None
+    if params is None:
         return None
+    mat, _t, _scl, swap = params
+    return [mat[1], mat[0]] if swap else [mat[0], mat[1]]
 
-    def _score(params):
-        _lbl, mat, t, scl, swap = params
-        errs = []
-        for L in lignes or []:
-            if not L.get("_ends_feuille") or not L.get("ends") or not L.get("point"):
-                continue
-            ps = _proj_point(mat, t, scl, swap, L["point"])
-            x1, y1 = L["ends"][0][0] / 1000.0, L["ends"][0][1] / 1000.0
-            x2, y2 = L["ends"][1][0] / 1000.0, L["ends"][1][1] / 1000.0
-            vx, vy = x2 - x1, y2 - y1
-            wx, wy = ps[0] - x1, ps[1] - y1
-            den = vx * vx + vy * vy
-            tt = 0.0 if den == 0 else max(0.0, min(1.0, (wx * vx + wy * vy) / den))
-            errs.append(((wx - tt * vx) ** 2 + (wy - tt * vy) ** 2) ** 0.5 * 1000.0)
-        if not errs:
-            return None
-        errs.sort()
-        return errs[len(errs) // 2]
 
-    scores = []
-    for _c in cands:
-        _sc = _score(_c)
-        if _sc is not None:
-            scores.append((_sc, _c))
-    if not scores:
+def _estime_t_raw(vue, lignes):
+    """§238 : translation (m) du repère brut des sommets, par moindres
+    carrés : pour chaque ligne récoltée, R*point_modèle + t_raw doit
+    tomber sur le segment des extrémités brutes. None si indécidable."""
+    rows = _lignes_rotation(vue)
+    if rows is None:
         return None
-    scores.sort(key=lambda sc: sc[0])
-    best_s, best = scores[0]
-    cur = vue.get("proj_params")
-    cur_s = None
-    for _sc2, _c2 in scores:
-        if cur is not None and (_c2[1], _c2[2], _c2[3], _c2[4]) == tuple(cur):
-            cur_s = _sc2
-            break
-    if cur_s is None or best_s < cur_s - 0.01:
-        _lbl, mat, t, scl, swap = best
-        vue["proj_params"] = (mat, t, scl, swap)
-        vue["proj"] = lambda p, _m=mat, _t=t, _s=scl, _w=swap: _proj_point(_m, _t, _s, _w, p)
-        if diag is not None:
-            diag.append(f"proj re-choisie (§237) : {_lbl} écart médian {best_s:.2f} mm "
-                        f"(avant {cur_s if cur_s is None else round(cur_s, 2)})")
-        return _lbl
-    return None
+    _a11 = _a12 = _a22 = _b1 = _b2 = 0.0
+    _n = 0
+    for L in lignes or []:
+        if not L.get("_ends_feuille") or not L.get("ends") or not L.get("point"):
+            continue
+        pm = tuple(L["point"][k] / 1000.0 for k in range(3))
+        rp = (_dot(rows[0], pm), _dot(rows[1], pm))
+        e1 = (L["ends"][0][0] / 1000.0, L["ends"][0][1] / 1000.0)
+        e2 = (L["ends"][1][0] / 1000.0, L["ends"][1][1] / 1000.0)
+        dx, dy = e2[0] - e1[0], e2[1] - e1[1]
+        norme = (dx * dx + dy * dy) ** 0.5
+        if norme <= 0:
+            continue
+        nx, ny = -dy / norme, dx / norme
+        b = nx * (e1[0] - rp[0]) + ny * (e1[1] - rp[1])
+        _a11 += nx * nx; _a12 += nx * ny; _a22 += ny * ny
+        _b1 += nx * b; _b2 += ny * b; _n += 1
+    if _n < 2:
+        return None
+    det = _a11 * _a22 - _a12 * _a12
+    if abs(det) < 1e-12:
+        return None
+    return ((_b1 * _a22 - _b2 * _a12) / det, (_a11 * _b2 - _a12 * _b1) / det)
 
+
+def _modele_depuis_raw(vue, p_mm, t_raw):
+    """§238 : point brut (mm, échelle 1) -> modèle (mm) via R et
+    t_raw estimé ; composante normale perdue (vues de côté)."""
+    rows = _lignes_rotation(vue)
+    if rows is None or t_raw is None or p_mm is None:
+        return p_mm
+    u0 = p_mm[0] / 1000.0 - t_raw[0]
+    u1 = p_mm[1] / 1000.0 - t_raw[1]
+    return tuple((u0 * rows[0][k] + u1 * rows[1][k]) * 1000.0 for k in range(3))
 
 def sheet_point_m(vue, p_mm):
     proj = vue.get("proj")
@@ -2237,20 +2236,27 @@ def harvest(vue, model=None, jalon=None):
         pt = _vertex_point(ent)
         if pt is not None:
             sommets.append({"ent": ent, "point": pt})
-    # §237 : projection re-choisie sur les lignes récoltées, puis
-    # conversion feuille -> modèle des seuls points bruts (§236).
-    _choisir_proj_harvest(vue, lignes, diag)
+    # §238 : translation du repère brut estimée sur les lignes
+    # récoltées, puis conversion des seuls points bruts (§236/237).
+    _t_raw = _estime_t_raw(vue, lignes)
+    if _t_raw is not None:
+        diag.append(f"repère brut (§238) : t_raw=({_t_raw[0] * 1000:.2f},{_t_raw[1] * 1000:.2f}) mm")
+
+    def _conv_brut(p):
+        if _t_raw is not None:
+            return _modele_depuis_raw(vue, p, _t_raw)
+        return _modele_depuis_feuille(vue, p)  # repli §236
+
     for L in lignes:
         if L.get("_ends_feuille") and L.get("ends"):
-            L["ends"] = (_modele_depuis_feuille(vue, L["ends"][0]),
-                         _modele_depuis_feuille(vue, L["ends"][1]))
+            L["ends"] = (_conv_brut(L["ends"][0]), _conv_brut(L["ends"][1]))
         L.pop("_ends_feuille", None)
         if L.get("_pt_feuille") and L.get("point") is not None:
-            L["point"] = _modele_depuis_feuille(vue, L["point"])
+            L["point"] = _conv_brut(L["point"])
         L.pop("_pt_feuille", None)
     for S in sommets:
         if S.get("point") is not None:
-            S["point"] = _modele_depuis_feuille(vue, S["point"])
+            S["point"] = _conv_brut(S["point"])
     return {"cercles": cercles, "lignes": lignes, "sommets": sommets,
             "_brut": brut, "_silh_sans": silh_sans, "_refs": refs, "_diag": diag,
             "_silh_muets": silh_muets}

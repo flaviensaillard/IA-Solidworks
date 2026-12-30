@@ -7830,3 +7830,16 @@ récolte, retient celui dont la projection des points modèle des
 lignes épouse les extrémités feuille brutes récoltées (écart
 médian minimal) ; la conversion des points est différée après
 ce choix. Test AR32, suite 5/5, harnais 6/6.
+
+## §238 — Repère brut des sommets à l'échelle 1 : translation estimée sur les lignes
+
+Le terrain §237 prouve que les points bruts des sommets de dessin
+ne sont pas en coordonnées feuille : les stations converties
+suivaient exactement 0,2 x réel - 10, soit l'inverse d'une
+échelle de vue 5:1 appliquée à tort. Le repère brut est en fait
+une rotation plus une translation, à l'échelle 1. §238 estime
+cette translation par moindres carrés sur les lignes récoltées
+(point modèle projeté par la rotation seule sur le segment des
+extrémités brutes) et convertit les sommets/extrémités avec la
+rotation seule ; la projection feuille des pickings est
+inchangée. Test AR32, suite 5/5, harnais 6/6.
