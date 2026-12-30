@@ -81,6 +81,16 @@ _ok, _pb, _sus = ag.validate_llm_reply(
 assert _ok, (_pb, _sus)
 print("G4 OK normalisation : virgule décimale, zéros finaux, espaces insécables")
 
+# N1) Normalisation unitaire directe (indépendante de la couverture) :
+#     « 3,5 » et « 3.50 » produisent la même valeur que « 3.5 ».
+assert ag._norm_nombre("3,5") == ag._norm_nombre("3.5") == "3.5"
+assert ag._norm_nombre("3.50") == ag._norm_nombre("3.5")
+assert ag._norm_nombre("10.00") == ag._norm_nombre("10,0") == "10"
+assert ag._norm_nombre("0,8") == ag._norm_nombre("0.80") == "0.8"
+assert ag._norm_filetage("M6 × 1,0") == ag._norm_filetage("M6x1.0") == "m6x1"
+assert ag._norm_filetage("M4X0,70") == ag._norm_filetage("m4x0.7")
+print("N1 OK normalisation unitaire : 3,5 == 3.50 == 3.5")
+
 # 5) « Tout va bien » alors que le rapport contient des erreurs -> rejeté.
 _ok, _pb, _sus = ag.validate_llm_reply(
     "Tout va bien, aucune erreur détectée sur ce plan, impeccable.",
@@ -169,7 +179,17 @@ _aff = ag.rediger_avis(
 assert _aff.startswith("La relecture automatique a été écartée"), _aff
 print("H3 OK omission (1 erreur sur 5 citée) : rejeté, non-couverts listés")
 
-# H4) Intégration sur le vrai rapport de la pièce test 2 (entrée golden
+# H4) « Sans » devant problème/erreur ne compte pas comme marqueur de
+#     manque : « est bien coté sans problème » sur un finding de manque
+#     -> rejeté. (« sans déclaration » reste un marqueur : cf. G9.)
+_ok, _pb, _sus = ag.validate_llm_reply(
+    _TEXTE_FIDELE.replace("Le chanfrein C0.8 est absent.",
+                          "Le chanfrein C0.8 est bien coté sans problème."),
+    RAPPORT)
+assert not _ok and any("CHAMFER_DIMENSION_MISSING" in p for p in _pb), (_pb, _sus)
+print("H4 OK « coté sans problème » sur finding de manque : rejeté")
+
+# H5) Intégration sur le vrai rapport de la pièce test 2 (entrée golden
 #     rejouée par analyze_drawing) : la liste déterministe est acceptée,
 #     une seule ligne citée est rejetée pour omission.
 import json as _json
@@ -187,6 +207,6 @@ _ok, _pb, _sus = ag.validate_llm_reply("\n".join(_lignes_reelles), _rapport_reel
 assert _ok, (_pb, _sus)
 _ok, _pb, _sus = ag.validate_llm_reply(_lignes_reelles[0], _rapport_reel)
 assert not _ok and any("finding non couvert" in p for p in _pb), (_pb, _sus)
-print("H4 OK rapport réel pièce test 2 : lignes acceptées, omission rejetée")
+print("H5 OK rapport réel pièce test 2 : lignes acceptées, omission rejetée")
 
 print("OK alice_guard")

@@ -18,6 +18,10 @@ Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
   moins un élément distinctif) et de polarité (manque signalé près de
   l'élément quand le finding l'exprime ; affirmation de manque/fausseté
   rejetée sinon) : omission et contradiction rejetées comme l'invention.
+- Vérification automatique installée : workflow GitHub Actions
+  `non-regression` (`.github/workflows/non-regression.yml`) — rejoue la
+  référence pièce test 2 puis les 5 scripts `tests/test_*.py`, sans
+  SolidWorks, sans pytest ni dépendance Windows.
 - Terrain §188 : 13/13 cotes posées et plan enregistré sur pièce test 2,
   Ø6 et R1 en vue principale, chanfrein natif refusé dégradé vers le
   repli jambe (aucune cote parasite : re-scans stables).
@@ -54,6 +58,7 @@ G1 OK texte fidèle au rapport : accepté
 G2 OK cote absente : rejeté, liste déterministe affichée
 G3 OK datum inexistant : rejeté
 G4 OK normalisation : virgule décimale, zéros finaux, espaces insécables
+N1 OK normalisation unitaire : 3,5 == 3.50 == 3.5
 G5 OK tout-va-bien sur rapport en erreur : rejeté
 G6 OK Ollama injoignable : liste déterministe, aucune exception
 G7 OK sans IA : liste déterministe triée par sévérité
@@ -63,7 +68,8 @@ G10 OK rapport sans erreur : message déterministe, modèle non appelé
 H1 OK polarité inversée (manque nié près de l'élément) : rejeté
 H2 OK affirmation fausse sur valeur réelle : rejeté
 H3 OK omission (1 erreur sur 5 citée) : rejeté, non-couverts listés
-H4 OK rapport réel pièce test 2 : lignes acceptées, omission rejetée
+H4 OK « coté sans problème » sur finding de manque : rejeté
+H5 OK rapport réel pièce test 2 : lignes acceptées, omission rejetée
 OK alice_guard
 ```
 

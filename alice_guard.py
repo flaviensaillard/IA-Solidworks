@@ -60,7 +60,12 @@ _RE_NOMBRE = re.compile(r"\d+(?:[.,]\d+)?")
 # côté finding comme côté texte. _RE_FAUX : affirmations de fausseté.
 _RE_MANQUE = re.compile(
     r"manque|absent|non[-\s]?cot|pas cot|n['’]est pas|n['’]a pas|"
-    r"ne figure pas|n['’]appara[iî]t pas|aucun|aucune|\bsans\b|omis|oubli",
+    r"ne figure pas|n['’]appara[iî]t pas|aucun|aucune|"
+    # « sans » seul compte (sans déclaration...), mais pas devant
+    # problème/défaut/difficulté/souci/erreur (« coté sans problème »).
+    r"\bsans\b(?!\s+(?:problèmes?|problemes?|défauts?|defauts?|"
+    r"difficultés?|difficultes?|soucis?|erreurs?)\b)|"
+    r"omis|oubli",
     re.IGNORECASE,
 )
 _RE_FAUX = re.compile(r"\bfaux\b|\bfausse\b|incorrect|erroné|errone", re.IGNORECASE)
