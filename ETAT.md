@@ -1540,10 +1540,27 @@ de `pose_spec` (aucun repli linéaire : mauvais type vs référence).
 Le filtre §250 compte le spec plan dans le total (cible 18/18).
 Rejeu : AR61 (helper : émis si non couvert, jamais si couvert/
 sans distance) ; AR48/S14 intacts ; suite 6 fichiers verte.
-**Terrain à refaire (test 3, normal)** : lignes « chanfrein plan
-10 × 45° : sauvegarde… » puis « chanfrein plan natif posé dans
-« Vue de mise en plan1 » […] » et terminé **18/18** ; en cas de
-refus, le diag (longueur,angle°) par vue dit quel segment viser.
+**Terrain §271 (test 3, normal) — VALIDÉ par l'utilisateur**
+(« c est bon pour moi ») : schéma passé à **7 cotes** (spec plan
+émis), imports/nettoyage inchangés (17 gardées/26 supprimées),
+« chanfrein plan 10 × 45° : sauvegarde du plan avant essai
+natif », variante arête seule refusée proprement
+(`AddSpecificDimension sans cote`, err=0), puis **« chanfrein
+plan natif posé dans « Vue de mise en plan1 » [arête+entrée
+dép0, valeurs système pilotées=(0.010000000000000037,
+44.999999999999844), …] »**, terminé **18/18**, plan enregistré.
+Test 3 = 3e plan validé terrain (test 2 : 13/13 §265 ; test 3 :
+18/18 §271 ; test 4 : standby 27/31 §269). L'écart post-analyse
+(17 sans type10) est clos en pratique : la type10 créée recoupe
+le « 10 x 45° » de la référence visuelle de l'utilisateur.
+
+**§272 ouvert — pièce de tôlerie** (décision utilisateur) : 1re
+fonction attendue « Tôle de base pliée » (BaseFlange) ou fonction
+« Convertir en tôlerie » dans l'arbre. À observer au 1er run :
+détection du type de 1re fonction dans `faits_arbre`, schéma
+émis (faces planes pliées, cylindres de plis), imports par vue
+des cotes marquées (épaisseur, plis), comportement des tronçons
+sans axe de révolution. Journal terrain à recevoir.
 
 ## §270 — Pièce test 3 (prismatique, 1re fonction extrusion) : 17/17 affiché mais chanfrein jamais créé (specs = faces coniques seules) — référence attendue (2026-12-21)
 

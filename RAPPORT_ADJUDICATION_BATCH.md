@@ -8177,6 +8177,14 @@ suppression revérifiée). AR61 vert ; suite 6 fichiers verte.
 Terrain test 3 normal : attendu « chanfrein plan natif posé »
 en plan1, **18/18**.
 
+**Terrain §271 — VALIDÉ** (« c est bon pour moi ») : schéma 7
+cotes, arête seule refusée proprement, arête+entrée pose la
+type10 en plan1 (système 10,000000000000037 mm / 45,0°),
+**18/18**, plan enregistré. Test 3 = 3e plan validé (test 2
+13/13, test 4 standby). **§272 ouvert : pièce de tôlerie**
+(1re fonction « Tôle de base pliée » ou « Convertir en
+tôlerie ») — journal terrain à recevoir.
+
 ## §270 — Test 3 prismatique : 17/17 d'import, chanfrein créé absent (specs coniques seuls)
 
 Premier run normal sur la pièce prismatique (1re fonction
