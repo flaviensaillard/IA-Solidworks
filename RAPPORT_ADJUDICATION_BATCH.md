@@ -7914,3 +7914,18 @@ des textes de la désignation filetage, sur la cote, son cast,
 son Dimension2 et son annotation ; la purge et la
 revérification §242 restent en garde (refus si le token
 subsiste). Test AR37, suite 5/5, harnais 6/6.
+
+## §244 — Application bête du journal EXP : filetages en linéaire sur la paire
+
+L'utilisateur renvoie au journal EXP comme source complète :
+pour chaque type de forme et d'usinage, l'appel de cote
+prouvé y figure déjà (tronçons et diamètres en
+AddHorizontal/VerticalDimension2 sur entités sélectionnées,
+désignation M6 en <DIM> pilotée, chanfrein natif, rayons en
+AddRadialDimension2). §244 cesse d'inventer autour des
+désignations filetage : dans pose_spec, les candidats passent
+en paire de génératrices d'abord (cotation linéaire du
+journal EXP), le cercle — type diamètre porteur du
+<MOD-DIAM> — ne restant qu'en repli couvert par
+DisplayAsLinear (§243) et la purge/revérification (§242).
+Test AR38, suite 5/5, harnais 6/6.

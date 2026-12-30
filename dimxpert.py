@@ -3504,8 +3504,18 @@ def pose_spec(model, spec, face, vues, geoms, journal):
         # (Ø majeur nominal), repli ensuite sur le foret Ø3,3.
         cands = _cands_thread_cosmetic(spec, face, vues, geoms) \
             if spec.get("interne") else []
-        cands += list(_cands_diametre(spec, face, vues, geoms, valeur,
+        _cands_dia244 = list(_cands_diametre(spec, face, vues, geoms, valeur,
                                       "lineaire_radial", diag=_diag_c))
+        # §244 (retour utilisateur : « tout est déjà donné » dans
+        # le journal EXP, « tu ne peux pas bêtement appliquer
+        # ça ») : les cotes Ø15/Ø10/M6 gardées du journal EXP
+        # naissent en Add{H,V}Dimension2 LINÉAIRE sur la paire
+        # de génératrices — jamais en diamètre sur le cercle,
+        # qui impose le <MOD-DIAM> dans le texte. Pour une
+        # désignation filetage : paire d'abord (bêtement, comme
+        # le journal), cercle en repli seulement.
+        _cands_dia244.sort(key=lambda _c244: 0 if _c244.get("tag") == "paire" else 1)
+        cands += _cands_dia244
         attendu_defaut = float(valeur)
     elif kind == "diameter_profil" or (kind == "overall" and "Ø" in str(spec.get("label") or "")):
         cands = _cands_diametre(spec, face, vues, geoms, valeur, "diametre",

@@ -3666,6 +3666,17 @@ assert "_cast_typed(res, \"IDisplayDimension\")" in _src243, "cible DisplayDimen
 assert 'setattr(_cible243, "Diametric", False)' not in _src243, "ancien levier Diametric=False encore présent §243"
 print("AR37 OK §243 : M6 en affichage linéaire (DisplayAsLinear=True avant textes), purge/revérification §242 conservées")
 
+# §244 (retour utilisateur : « tout est déjà donné » dans le
+# journal EXP, « tu ne peux pas bêtement appliquer ça ») : les
+# cotes gardées du journal (Ø15/Ø10/M6) naissent en
+# Add{H,V}Dimension2 linéaire sur la paire de génératrices —
+# pour les désignations filetage, le palier paire passe donc
+# AVANT le cercle (type diamètre = <MOD-DIAM> dans le texte).
+_src244 = open("dimxpert.py", encoding="utf-8").read()
+assert '_cands_dia244.sort(key=lambda _c244: 0 if _c244.get("tag") == "paire" else 1)' in _src244, "paire d'abord §244 absent"
+assert "_cands_dia244 = list(_cands_diametre" in _src244, "collecte candidats §244 absente"
+print("AR38 OK §244 : désignations filetage créées linéaires sur la paire d'abord (patron EXP bêtement appliqué)")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

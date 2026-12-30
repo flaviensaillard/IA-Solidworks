@@ -984,6 +984,31 @@ Test **AR37** (AR36 amendé) ; suite 5/5, harnais 6/6.
 Terrain attendu (exe reconstruit, copie vierge, normal) :
 12/12 et, sur le plan, « M6x1.0 » sans Ø.
 
+## §244 — Bêtement le journal EXP : désignations filetage créées linéaires sur la paire d'abord
+
+Retour utilisateur pendant le run §243 : « Je comprends pas
+pourquoi tu essaye d inventer des trucs alors qu'en fait tout
+est déjà donné ici pour les différents type de forme et
+d'usinage : [journal EXP] tu ne peux pas bêtement appliquer
+ça??? » Relecture du journal EXP fourni : pour chaque type,
+l'appel prouvé y est déjà écrit — tronçons et Ø en
+`Add{H,V}Dimension2` sur entités sélectionnées, M6 en
+`AddHorizontalDimension2` + `<DIM>` pilotée, chanfrein en
+natif, R en `AddRadialDimension2`, tore en `AddDimensionExt`.
+
+**§244** : application bête de ce patron pour les
+désignations filetage — dans `pose_spec(kind="thread")`, les
+candidats `_cands_diametre` sont réordonnés **paire de
+génératrices d'abord** (cotation linéaire, comme les cotes
+Ø15/Ø10/M6 gardées du journal EXP), le cercle (type
+diamètre, `<MOD-DIAM>` dans le texte) ne restant qu'en
+repli. `DisplayAsLinear` (§243) conservé en garde pour ce
+repli ; purge/revérification §242 inchangées.
+
+Test **AR38** ; suite 5/5, harnais 6/6. Terrain attendu
+(exe reconstruit §243+§244, copie vierge, normal) : 12/12,
+M6 « sans MOD-DIAM (§242) » au journal et sans Ø sur le plan.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
