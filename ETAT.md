@@ -256,6 +256,16 @@ test_pose82 OK
   vue sélectionnée (patron récolte) + IView.SelectEntity ;
   journal de diagnostic du 1er objet CThread (GetName/Type/
   attachées en _essai). Test AR6.
+- §210 terrain : 12/13, cote manquante inversée — profondeur
+  M3 posée (segment exacte 6,00, le picking a gagné) mais
+  longueur M6 NON posée (segment None x2, CThread refusé).
+  Les 2 cotes cosmétiques sont aléatoires d'un run à
+  l'autre. Fait décisif : AUCUNE ligne « CThread diag » —
+  l'objet résolu est None car GetAnnotation() rend None sur
+  ces enveloppes terrain.
+- §211 : l'objet CThread énuméré devient candidat annotation
+  direct (ICThread hérite IAnnotation) quand GetAnnotation
+  est None ; le diagnostic s'affichera sur cet objet. Test AR7.
 
 ## Historique des références
 

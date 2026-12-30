@@ -2733,6 +2733,48 @@ assert any("annotation CThread" in j for j in _jAR210), _jAR210
 assert any("CThread diag" in j for j in _jAR210), _jAR210
 print("AR6 OK §210 CThread : Select3 refusé, SelectEntity via vue, 3,0 relue")
 
+# §211 Terrain §210 : GetAnnotation() rend None sur les
+# enveloppes terrain (diag absent, objet résolu None) — l'objet
+# CThread énuméré est l'annotation en propre (ICThread :
+# IAnnotation), candidat direct de sélection.
+class _CtAR211:
+    def __init__(self, rayons):
+        self._ents = [_EntAttAR205(r) for r in rayons]
+
+    def GetAnnotation(self):
+        return None
+
+    def GetName(self):
+        return ""
+
+    def GetNameForSelection(self):
+        return ""
+
+    def GetAttachedEntities(self):
+        return tuple(self._ents)
+
+    def GetAttachedEntityTypes(self):
+        return tuple(1 for _ in self._ents)
+
+    def Select3(self, append, data):
+        return True
+
+
+_vueAR211 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR205([_CtAR211([3.0])])}
+_geomsAR211 = {id(_vueAR211): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR211 = []
+_okAR211, _vueAR211r = dx.pose_thread_length(
+    _ModelAR205(_vueAR211["obj"], [(0.003, "RD47@Vue de mise en plan1")]),
+    _spec193, _face193, [_vueAR211], _geomsAR211, _jAR211)
+assert _okAR211 is True and _vueAR211r is _vueAR211, _jAR211
+assert any("annotation CThread" in j for j in _jAR211), _jAR211
+assert any("CThread diag" in j for j in _jAR211), _jAR211
+assert any("rayons=[3.0]" in j for j in _jAR211), _jAR211
+print("AR7 OK §211 CThread : objet énuméré direct (GetAnnotation None), 3,0 relue")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

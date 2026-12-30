@@ -3496,25 +3496,28 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
         _ct_infos = []
         for _ct in cts:
             _ann = _call(_ct, "GetAnnotation")
-            # §207 terrain §206 : annotations énumérées (2/vue)
-            # mais GetName vide et attachées illisibles sur
-            # l'enveloppe brute — résolution multi-enveloppes
-            # (cast IAnnotation, dynamique) et multi-sources.
+            # §207/§211 Terrain §210 : GetAnnotation() rend None
+            # sur ces enveloppes (diag absent : objet résolu None,
+            # ? rayons=[]) alors que l'énumération rend 2 objets/vue
+            # — l'objet CThread lui-même est l'annotation en propre
+            # (ICThread hérite IAnnotation) : candidat direct.
             _nom_ct = None
-            _ann_ok = _ann
-            if _ann is not None:
-                for _cand in (_ann,
-                              _cast_typed(_ann, "IAnnotation"),
-                              _dynamique(_ann)):
-                    if _cand is None:
-                        continue
-                    for _meth in ("GetName", "GetNameForSelection"):
-                        _nom_ct = _texte(_call(_cand, _meth))
-                        if _nom_ct:
-                            _ann_ok = _cand
-                            break
+            _ann_ok = _ann if _ann is not None else _ct
+            _cands_ct = []
+            for _cand in (_ann_ok, _cast_typed(_ann_ok, "IAnnotation"),
+                          _dynamique(_ann_ok), _ct,
+                          _cast_typed(_ct, "IAnnotation")):
+                if _cand is not None and all(
+                        _cand is not _cc for _cc in _cands_ct):
+                    _cands_ct.append(_cand)
+            for _cand in _cands_ct:
+                for _meth in ("GetName", "GetNameForSelection"):
+                    _nom_ct = _texte(_call(_cand, _meth))
                     if _nom_ct:
+                        _ann_ok = _cand
                         break
+                if _nom_ct:
+                    break
             _rays = _rayons_attach(_ann_ok) if _ann_ok is not None else []
             _ct_infos.append((_nom_ct, _rays, _ann_ok))
         _ct_infos.sort(key=lambda _ci: min(

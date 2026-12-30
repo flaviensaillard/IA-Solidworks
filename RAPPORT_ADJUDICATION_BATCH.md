@@ -7214,3 +7214,29 @@ objet énuméré (description, GetName/Type/attachées via
 _essai avec erreurs) : le prochain run dira précisément ce
 que l'API expose sur ces objets. Test AR6. Suite 5/5 verte,
 non-régression 6/6 identiques.
+
+
+### §210 terrain — 12/13 : la cote manquante s'inverse ; GetAnnotation() rend None
+
+Même pièce, même code (§209) : cette fois la profondeur M3
+est posée par le segment exacte (6,00 relue — le picking a
+gagné sa course contre le foret), mais la longueur M6
+échoue (segment : créations None ; CThread : sélection
+refusée). Les deux cotes cosmétiques sont donc chacune
+aléatoires d'un run à l'autre — les voies par points ne
+seront jamais fiables. Le fait décisif du run : la ligne de
+diagnostic §210 est ABSENTE des deux vues, ce qui prouve
+que l'objet annotation résolu vaut None — GetAnnotation()
+rend None sur les enveloppes retournées par GetCThreads
+terrain, si bien que noms, rayons et sélections portaient
+tous sur None.
+
+### §211 — l'objet CThread énuméré, candidat direct
+
+ICThread hérite d'IAnnotation en SWAPI : l'objet retourné
+par GetCThreads EST l'annotation. Quand GetAnnotation()
+rend None, l'objet énuméré devient le candidat principal
+(+ ses casts), pour la résolution de nom, les rayons
+attachés, le diagnostic et la sélection. Test AR7 (fake
+GetAnnotation=None, objet sélectionnable). Suite 5/5 verte,
+non-régression 6/6 identiques.
