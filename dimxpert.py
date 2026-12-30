@@ -3353,7 +3353,7 @@ def pose_spec(model, spec, face, vues, geoms, journal):
         # (les candidats coupe sont sautés sans consommer d'essai).
         if cand["vue"].get("coupe") and not _coupe_autorisee(spec):
             continue
-        if essais >= 8:
+        if essais >= 8 and not POSE_TOUT:  # §227 EXP : plafond levé
             break
         essais += 1
         vue = cand["vue"]
@@ -3692,7 +3692,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             essais = 0
             for ent0, rep0 in e0s:
                 for ent1, rep1 in e1s:
-                    if ent0 is ent1 or essais >= 8:
+                    if ent0 is ent1 or (essais >= 8 and not POSE_TOUT):
                         continue
                     essais += 1
                     nb_cand += 1
@@ -4453,6 +4453,21 @@ def _specs_exp(data):
         if _rr:
             out.append({"label": f"EXP-Øcone{_fmt(2 * _rr)}", "kind": "diameter_profil",
                         "value_mm": 2 * _rr, "entities": [f.get("face_id")]})
+    # §227 EXP : distances entre plans parallèles (offsets signés)
+    _pln = [f for f in (data.get("planar_faces") or [])
+            if f.get("normal") and f.get("signed_offset_mm") is not None]
+    _vus227 = set()
+    for _i in range(len(_pln)):
+        for _j in range(_i + 1, len(_pln)):
+            _na, _nb = _pln[_i], _pln[_j]
+            _va, _vb = tuple(_na["normal"]), tuple(_nb["normal"])
+            if _va == _vb or _va == tuple(-_x for _x in _vb):
+                _v = abs(float(_na["signed_offset_mm"]) - float(_nb["signed_offset_mm"]))
+                _k227 = (round(_v, 3), str(_na.get("face_id")))
+                if _v > 0.01 and _k227 not in _vus227:
+                    _vus227.add(_k227)
+                    out.append({"label": f"EXP-dist{_fmt(_v)}", "kind": "turned_segment",
+                                "value_mm": _v, "entities": [_na.get("face_id")]})
     return out
 
 
@@ -4479,6 +4494,16 @@ def exploration_auto(doc_plan, doc_modele, vues, journal):
         if _dxp is not None:
             journal.append(f"[dimxpert maison] EXP §226 DimXpert features après schéma : "
                            f"{_call(_dxp, 'GetFeatureCount')!r}")
+            # §227 EXP : reste de la surface DimXpert (interdits levés en EXP)
+            _dopt = _call(_dxp, "GetDimOption")
+            journal.append(f"[dimxpert maison] EXP §227 DimXpert GetDimOption : "
+                           f"{'ok' if _dopt is not None else 'None'}")
+            journal.append(f"[dimxpert maison] EXP §227 DimXpert InsertLocationDimension : "
+                           f"{_decrit(_call(_dxp, 'InsertLocationDimension', _dopt))}")
+            journal.append(f"[dimxpert maison] EXP §227 DimXpert InsertSizeDimension : "
+                           f"{_decrit(_call(_dxp, 'InsertSizeDimension', _dopt))}")
+            journal.append(f"[dimxpert maison] EXP §227 DimXpert GetAnnotations : "
+                           f"{len(_seq(_call(_dxp, 'GetAnnotations')))} annotation(s)")
     except Exception as _e_dx:
         journal.append(f"[dimxpert maison] EXP §226 DimXpert AutoDimensionScheme exception : "
                        f"{type(_e_dx).__name__}: {_e_dx}")
@@ -4575,8 +4600,12 @@ def _main_run(argv=None):
         return 1
     journal.append(f"[dimxpert maison] modèle référencé : {chemin_modele}")
     if chemin_modele.lower().endswith(".sldasm"):
-        journal.append("[dimxpert maison] assemblage : fonctions tournées de pièce seule pour l'instant, arrêt.")
-        return 1
+        if POSE_TOUT:  # §227 EXP : interdit levé — assemblage tenté tel quel
+            journal.append("[dimxpert maison] EXP §227 : assemblage référencé — "
+                           "interdit levé en EXP, lecture tentée telle quelle.")
+        else:
+            journal.append("[dimxpert maison] assemblage : fonctions tournées de pièce seule pour l'instant, arrêt.")
+            return 1
     doc_modele = ref_doc if ref_doc is not None else _trouver_doc(sw, chemin_modele)
     if doc_modele is None:
         doc_modele = _ouvrir_doc(sw, chemin_modele, 1, journal)
@@ -4608,9 +4637,11 @@ def _main_run(argv=None):
                    + (", ".join(t.get("designation") or "?" for t in faits.get("threads") or []) or "(aucun)"))
     for _dt in _diag_threads(data.get("feature_tree")):
         journal.append(f"[dimxpert maison] arbre filetage : {_dt}")
-    if not schema["dimensions"]:
+    if not schema["dimensions"] and not POSE_TOUT:
         journal.append("[dimxpert maison] schéma vide : arrêt, rien n'est inventé.")
         return 1
+    if not schema["dimensions"]:  # §227 EXP : cotes imaginées seules
+        journal.append("[dimxpert maison] EXP §227 : schéma vide — cotes imaginées seules tentées.")
 
     faces = {}
     for lst in (data["cylindrical_faces"], data["conical_faces"],
@@ -4631,6 +4662,10 @@ def _main_run(argv=None):
         ok, det = build_projection(v, tuple(data["bbox_min_mm"]), tuple(data["bbox_max_mm"]))
         journal.append(f"[dimxpert maison] projection « {v.get('nom')} » : {det}")
         if ok:
+            vues_ok.append(v)
+        elif POSE_TOUT:  # §227 EXP : toutes les vues, même non projetables
+            journal.append(f"[dimxpert maison] EXP §227 : vue « {v.get('nom')} » gardée "
+                           f"malgré projection non vérifiée")
             vues_ok.append(v)
     if not vues_ok:
         journal.append("[dimxpert maison] aucune vue projetable (projection non vérifiée) : arrêt.")
@@ -4679,6 +4714,7 @@ def _main_run(argv=None):
             journal.append(f"[dimxpert maison] récolte « {v.get('nom')} » : {d}")
 
     posees = 0
+    _posees_exp = 0  # §227 : retour EXP sur cotes imaginées aussi
     vue_par_filetage = {}
     dernier_save = time.monotonic()
     for spec in schema["dimensions"]:
@@ -4742,7 +4778,7 @@ def _main_run(argv=None):
             journal.append("[dimxpert maison] plan fermé après enregistrement.")
         except Exception:
             pass
-    return 0 if posees else 1
+    return 0 if (posees or _posees_exp) else 1
 
 
 def main(argv=None):

@@ -7670,3 +7670,17 @@ d'import automatique dans `exploration_auto` : chaîne DimXpert
 « zéro API DimXpert » est amendé pour exclure ce seul bloc EXP délimité
 (déclenché uniquement en `POSE_TOUT`) ; le moteur normal reste vérifié.
 Test AR21 vert, suite 5/5, harnais 6/6 identiques.
+
+## §227 — Tous les verrous levés en EXP, mode normal intact
+
+Directive utilisateur : « tu peux lever tout les interdit uniquement en
+mode experimental ». En `POSE_TOUT` : assemblage tenté au lieu de l'arrêt,
+schéma vide contourné (cotes imaginées seules), vues non projetables
+gardées, plafonds d'essais levés, retour de run comptant les cotes
+imaginées, et surface DimXpert complète dans le bloc EXP délimité
+(`GetDimOption`, `InsertLocationDimension`, `InsertSizeDimension`,
+`GetAnnotations` en plus d'`AutoDimensionScheme`). Cotes imaginées
+étendues aux distances entre plans parallèles. Le mode normal reste
+vérifié par la garde Z0 (bloc EXP seul excepté). Seule règle maintenue
+en EXP : pas de texte figé imposé (§224). Test AR22 vert, suite 5/5,
+harnais 6/6 identiques.

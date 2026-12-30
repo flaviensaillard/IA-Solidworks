@@ -3342,6 +3342,61 @@ assert "2 annotation(s) rendue(s)" in _j226txt, _j226txt
 assert "InsertBaseDim" in _j226txt and "sonde" in _j226txt, _j226txt
 print("AR21 OK §226 EXP totale : toutes vues, cotes imaginées, imports auto tentés")
 
+# §227 (utilisateur : lever TOUS les interdits, uniquement en EXP) :
+# surface DimXpert complète tentée dans le bloc EXP, distances
+# entre plans parallèles générées ; mode normal inchangé (Z0).
+_specs227 = dx._specs_exp({
+    "cylindrical_faces": [], "toroidal_faces": [], "conical_faces": [],
+    "planar_faces": [
+        {"face_id": "p1", "normal": [1.0, 0.0, 0.0], "signed_offset_mm": -20.0},
+        {"face_id": "p2", "normal": [1.0, 0.0, 0.0], "signed_offset_mm": -8.5},
+        {"face_id": "p3", "normal": [-1.0, 0.0, 0.0], "signed_offset_mm": 0.0},
+        {"face_id": "p4", "normal": [0.0, 1.0, 0.0], "signed_offset_mm": 3.0}]})
+assert [s227["label"] for s227 in _specs227] == ["EXP-dist11,5", "EXP-dist20", "EXP-dist8,5"], _specs227
+
+
+class _DXP227:
+    GetAutoDimSchemeOption = "OPT227"
+
+    def AutoDimensionScheme(self, opt):
+        return True
+
+    def GetFeatureCount(self):
+        return 4
+
+    def GetDimOption(self):
+        return "DOPT227"
+
+    def InsertLocationDimension(self, opt):
+        return "loc-ok"
+
+    def InsertSizeDimension(self, opt):
+        return "size-ok"
+
+    def GetAnnotations(self):
+        return ["x", "y"]
+
+
+class _ExtMod227:
+    def DimXpertManager(self, cfg, create):
+        return types.SimpleNamespace(DimXpertPart=_DXP227())
+
+
+class _Modele227:
+    Extension = _ExtMod227()
+
+    def GetActiveConfiguration(self):
+        return types.SimpleNamespace(Name="Defaut")
+
+
+_j227 = []
+dx.exploration_auto(_Dessin226(), _Modele227(), [{"nom": "V", "coupe": False}], _j227)
+_j227txt = "\n".join(str(x) for x in _j227)
+assert "InsertLocationDimension" in _j227txt and "InsertLocationDimension : None" not in _j227txt, _j227txt
+assert "InsertSizeDimension" in _j227txt and "InsertSizeDimension : None" not in _j227txt, _j227txt
+assert "GetAnnotations : 2 annotation(s)" in _j227txt, _j227txt
+print("AR22 OK §227 interdits levés EXP : DimXpert complet tenté, distances plans générées")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

@@ -534,6 +534,32 @@ DimXpert + inserts journalisés sur fakes). Suite 5/5, harnais 6/6.
 suppression manuelle des cotes sans sens → enregistrement → Post-analyse →
 les deux journaux. Reste manuel : protection de branche `main`.
 
+## §227 — TOUS les interdits levés en EXP uniquement (directive utilisateur)
+
+Directive : « tu peux lever tout les interdit uniquement en mode
+experimental ». Appliqué à la lettre — en `POSE_TOUT` uniquement, le mode
+normal reste intégralement verrouillé (garde Z0 inchangée, bloc EXP
+délimité seul excepté) :
+
+- **Assemblage** `.sldasm` référencé : lu/tenté au lieu de l'arrêt.
+- **Schéma vide** : plus d'arrêt — les cotes imaginées seules sont tentées.
+- **Vues non projetables** : gardées (journalisées) au lieu d'être écartées.
+- **Plafonds d'essais** (boucle `pose_spec` et paires aux stations) levés.
+- **Code retour** du run EXP : les cotes imaginées comptent comme succès.
+- **Surface DimXpert complète** dans `exploration_auto` : en plus
+  d'`AutoDimensionScheme` (§226), `GetDimOption`,
+  `InsertLocationDimension`, `InsertSizeDimension`, `GetAnnotations`.
+- **Cotes imaginées** : distances entre plans parallèles ajoutées
+  (`EXP-dist…`, offsets signés des faces planaires).
+
+**Seule règle maintenue en EXP** : aucun texte figé imposé en repli
+(§224, correction antérieure de l'utilisateur) — les désignations restent
+pilotées `<DIM>` ; si tu veux aussi lever celui-là, dis-le.
+
+Test **AR22** (DimXpert complet journalisé sur fakes, distances de plans
+générées). Suite 5/5, harnais 6/6. Protocole terrain inchangé ; reste
+manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
