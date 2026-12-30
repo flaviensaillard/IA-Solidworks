@@ -7376,3 +7376,37 @@ candidats (compteur ≥ 1 ou état vérifié), et le succès
 pluriel est tracé (`sélection AddSelectionListObjects`).
 Test AR12 (singulier en mismatch, pluriel concluant).
 Suite 5/5 verte, non-régression 6/6 identiques.
+
+
+### §216 terrain — 12/13 inversé : le seldata était `None` partout
+
+La longueur M6 est posée par le segment annotation
+(3,00 relue, rayon 2,446), la profondeur M3 est perdue
+(segment : 7 essais / 11 refus) — énième inversion du
+picking. Mais la matrice de sondes lève le mystère des
+mismatch §215 :
+
+```
+sd=None/"com_error: (-2147352573, 'Membre introu…
+ALdyn/ALplur=None/"com_error: (-2147352571, 'Le type ne co…
+```
+
+`CreateSelectData` **n'existe pas** sur le wrapper typé
+du SelectionManager (membre introuvable) : le seldata
+était `None` dans toutes les tentatives « avec seldata »
+depuis §209 — elles n'ont jamais réellement tourné. Et
+`AddSelectionListObject` exige un `ISelectData` non nul :
+les trois mismatch portaient sur ce `None`, pas sur
+l'objet annotation.
+
+### §217 — un vrai `ISelectData` par l'enveloppe dynamique
+
+Helper `_seldata_vue` : `CreateSelectData` sur le wrapper
+typé, repli sur l'enveloppe dynamique (patron déjà prouvé
+ailleurs dans le code), `View` posée. Il alimente les
+deux voies CThread (objet `Select3/4/2` et liste
+`AddSelectionListObject(s)`) — la voie objet n'a donc
+jamais été essayée avec un vrai seldata. Le diag journalise
+`sdDyn=…` et sonde `Select3` avec le seldata réel (`S3sd=`).
+Test AR13 (premier appel typé en échec simulé, dynamique
+concluant). Suite 5/5 verte, non-régression 6/6 identiques.

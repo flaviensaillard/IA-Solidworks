@@ -316,6 +316,15 @@ test_pose82 OK
 - §216 : diagnostic matriciel (objet dynamique / seldata
   None / pluriel tableau) et voie réelle plurielle
   AddSelectionListObjects. Test AR12.
+- §216 terrain : 12/13 inversé (longueur segment gagnée,
+  profondeur perdue). Matrice : sd=None membre introuvable
+  (CreateSelectData absent du wrapper typé SelectionManager)
+  -> seldata None partout, ALdyn/ALplur en mismatch sur ce
+  None, pas sur l'objet.
+- §217 : vrai ISelectData via enveloppe dynamique
+  (_seldata_vue) pour les voies CThread objet/liste ;
+  diag sdDyn + sonde Select3 avec seldata réel (S3sd).
+  Test AR13.
 
 ## Historique des références
 

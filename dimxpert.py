@@ -2105,6 +2105,24 @@ def _clear_sel(model):
     _call(model, "ClearSelection2", True)
 
 
+def _seldata_vue(smgr, vobj):
+    """ISelectData réel (terrain §216 : le wrapper typé du
+    SelectionManager n'expose pas CreateSelectData — membre
+    introuvable — le seldata était None partout). Repli
+    enveloppe dynamique ; View posée si vobj fourni."""
+    if smgr is None:
+        return None
+    sd = _call(smgr, "CreateSelectData")
+    if sd is None:
+        sd = _essai(_dynamique(smgr), "CreateSelectData")[0]
+    if sd is not None and vobj is not None:
+        try:
+            sd.View = vobj
+        except Exception:
+            pass
+    return sd
+
+
 def _activate_view(model, nom):
     """ActivateView sur le document, enveloppes typée puis dynamique.
     Le wrapper typé IModelDoc2 (TLB 2023) ne l'expose pas (terrain
@@ -3587,7 +3605,18 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     _sd210.View = vue.get("obj")
                 except Exception:
                     pass
-            _add210 = _essai(_sm210, "AddSelectionListObject", _a0, _sd210) \
+            # §217 Terrain §216 : seldata None partout (wrapper
+            # typé sans CreateSelectData) — vrai ISelectData via
+            # l'enveloppe dynamique, puis sondes avec ce seldata.
+            _sdd210 = _essai(_dynamique(_sm210), "CreateSelectData") \
+                if _sm210 is not None else (None, "skip")
+            _sdv210 = _sdd210[0]
+            if _sdv210 is not None:
+                try:
+                    _sdv210.View = vue.get("obj")
+                except Exception:
+                    pass
+            _add210 = _essai(_sm210, "AddSelectionListObject", _a0, _sdv210) \
                 if _sm210 is not None else (None, "skip")
             _seladd210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
                 if _sm210 is not None else None
@@ -3595,11 +3624,11 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
             # (0x80020005) — isoler l'argument fautif : objet
             # dynamique, seldata None, forme plurielle tableau.
             _ald210 = _essai(_sm210, "AddSelectionListObject",
-                             _dynamique(_a0), _sd210) \
+                             _dynamique(_a0), _sdv210) \
                 if _sm210 is not None else (None, "skip")
-            _aln210 = _essai(_sm210, "AddSelectionListObject", _a0, None) \
+            _s3sd210 = _essai(_a0, "Select3", False, _sdv210) \
                 if _sm210 is not None else (None, "skip")
-            _alp210 = _essai(_sm210, "AddSelectionListObjects", (_a0,), _sd210) \
+            _alp210 = _essai(_sm210, "AddSelectionListObjects", (_a0,), _sdv210) \
                 if _sm210 is not None else (None, "skip")
             _selal210 = _essai(_sm210, "GetSelectedObject6", 1, -1)[0] \
                 if _sm210 is not None else None
@@ -3620,7 +3649,8 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 f"selAprèsAddList={_decrit(_seladd210)}/{_texte(_call(_seladd210, 'GetName'))!r:.40} "
                 f"sd={_decrit(_sd210)}/{_sde210[1]!r:.40} "
                 f"ALdyn={_ald210[0]!r:.20}/{_ald210[1]!r:.40} "
-                f"ALnone={_aln210[0]!r:.20}/{_aln210[1]!r:.40} "
+                f"sdDyn={_decrit(_sdv210)}/{_sdd210[1]!r:.40} "
+                f"S3sd={_s3sd210[0]!r:.20}/{_s3sd210[1]!r:.40} "
                 f"ALplur={_alp210[0]!r:.20}/{_alp210[1]!r:.40} "
                 f"selAprèsAL={_decrit(_selal210)}/{_texte(_call(_selal210, 'GetName'))!r:.40}")
         _vr_ct = _unit(tuple(mat[1])) or _unit(tuple(mat[0]))
@@ -3708,14 +3738,10 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                 for _vobj_ct in (vue.get("obj"), _vue_sel_obj):
                     if _vobj_ct is None:
                         continue
-                    _sd_v = _call(_sm_ct, "CreateSelectData")
-                    if _sd_v is not None:
-                        try:
-                            _sd_v.View = _vobj_ct
-                        except Exception:
-                            pass
-                        if all(_sd_v is not _d for _d in _datas_ct):
-                            _datas_ct.append(_sd_v)
+                    _sd_v = _seldata_vue(_sm_ct, _vobj_ct)
+                    if _sd_v is not None and \
+                            all(_sd_v is not _d for _d in _datas_ct):
+                        _datas_ct.append(_sd_v)
                 _cibs_ct = []
                 for _cib in (_ann_ct, _cast_typed(_ann_ct, "IAnnotation"),
                              _dynamique(_ann_ct)):
@@ -3753,14 +3779,10 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     for _vobj_al in (vue.get("obj"), _vue_sel_obj):
                         if _vobj_al is None:
                             continue
-                        _sd_al = _call(_sm_al, "CreateSelectData")
-                        if _sd_al is not None:
-                            try:
-                                _sd_al.View = _vobj_al
-                            except Exception:
-                                pass
-                            if all(_sd_al is not _d for _d in _datas_al):
-                                _datas_al.append(_sd_al)
+                        _sd_al = _seldata_vue(_sm_al, _vobj_al)
+                        if _sd_al is not None and \
+                                all(_sd_al is not _d for _d in _datas_al):
+                            _datas_al.append(_sd_al)
                     _datas_al.append(None)
                     _cibs_al = []
                     for _cib in (_ann_ct, _cast_typed(_ann_ct, "IAnnotation"),

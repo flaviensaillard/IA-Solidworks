@@ -2983,6 +2983,54 @@ assert any("annotation CThread CThread1" in j
            and "sélection AddSelectionListObjects" in j for j in _jAR216), _jAR216
 print("AR12 OK §216 CThread : singulier en mismatch, pluriel tableau sélectionne")
 
+# §217 Terrain §216 : CreateSelectData absent du wrapper
+# typé (membre introuvable) -> seldata None partout et
+# mismatch AddList ; vrai ISelectData via l'enveloppe
+# dynamique (premier appel typé en échec, second OK ici).
+class _SelMgrAR217:
+    def __init__(self):
+        self.sel = None
+        self.n_sd = 0
+
+    def GetSelectedObject6(self, i, m):
+        return self.sel
+
+    def CreateSelectData(self):
+        self.n_sd += 1
+        if self.n_sd == 1:
+            raise AttributeError("membre introuvable simule (wrapper type)")
+        return types.SimpleNamespace(View=None)
+
+    def AddSelectionListObject(self, obj, data):
+        if data is None:
+            raise Exception("(-2147352571, 'type mismatch sur None')")
+        self.sel = obj
+        return 1
+
+    def AddSelectionListObjects(self, objs, data):
+        if data is None:
+            raise Exception("(-2147352571, 'type mismatch sur None')")
+        self.sel = objs[0]
+        return len(objs)
+
+
+_smgr217 = _SelMgrAR217()
+_vueAR217 = {"nom": "Vue de mise en plan1", "coupe": False,
+             "mat": ((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)),
+             "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0),
+             "obj": _VueObjAR205([_CtAR216("CThread1", [3.0])])}
+_geomsAR217 = {id(_vueAR217): {"lignes": [], "cercles": [], "sommets": []}}
+_jAR217 = []
+_mod217 = _ModelAR215(_vueAR217["obj"], [(0.003, "RD53@Vue de mise en plan1")])
+_mod217.SelectionManager = _smgr217
+_okAR217, _vueAR217r = dx.pose_thread_length(
+    _mod217, _spec193, _face193, [_vueAR217], _geomsAR217, _jAR217)
+assert _okAR217 is True and _vueAR217r is _vueAR217, _jAR217
+assert any("sdDyn=" in j and "S3sd=" in j for j in _jAR217), _jAR217
+assert any("annotation CThread CThread1" in j
+           and "sélection AddSelectionListObject," in j for j in _jAR217), _jAR217
+print("AR13 OK §217 CThread : vrai seldata (dynamique) -> AddSelectionListObject sélectionne")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
