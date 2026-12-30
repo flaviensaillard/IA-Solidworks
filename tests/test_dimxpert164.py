@@ -4100,22 +4100,27 @@ assert _r48 == {"D1@Perçage1": "plan5",
 # cachées au 2e (admises), général au 3e (seuls les type3 nouveaux
 # entrent). Conduit le vrai _import_modele_247.
 class _Vue48bis(_Vue48):
-    def __init__(self, cotes1, cotes2, cotes3, cotes4):
-        self._etapes48 = [list(cotes1), list(cotes1) + list(cotes2),
-                          list(cotes1) + list(cotes2) + list(cotes3),
-                          list(cotes1) + list(cotes2) + list(cotes3)
-                          + list(cotes4)]
+    def __init__(self, *listes48):
+        self._etapes48 = []
+        _cum48 = []
+        for _l48 in listes48:
+            _cum48 = _cum48 + list(_l48)
+            self._etapes48.append(list(_cum48))
+        if not self._etapes48:
+            self._etapes48 = [[]]
         self._n48 = 0
     def GetDisplayDimensions(self):
         self._n48 += 1
-        return list(self._etapes48[min(self._n48 - 1, 3)])
+        return list(self._etapes48[min(self._n48 - 1,
+                                        len(self._etapes48) - 1)])
 
 _sup48.clear()
 _s8_a = [_c48("D1@Esquisse1", "p5", 10.0, 2)]
 _s8_b = [_c48("D1@Esquisse5", "p5", 10.0, 2)]
 _s8_c = [_c48("D1@Esquisse8", "p5", 20.0, 3),
          _c48("D9@Esquisse9", "p5", 7.0, 2)]
-_v8 = {"nom": "plan5", "obj": _Vue48bis(_s8_a, _s8_b, [], _s8_c), "coupe": False}
+_v8 = {"nom": "plan5", "obj": _Vue48bis([], [], _s8_a, _s8_b, _s8_c),
+        "coupe": False}
 dx._import_modele_247(_Doc48(), [_v8], [],
     {"threads": [], "chamfers": [], "removals": [],
      "sketches": ["Esquisse1", "Esquisse5", "Esquisse8", "Esquisse9"], "holes": []},
@@ -4162,7 +4167,7 @@ _sup48.clear()
 _s11_a = []
 _s11_c = [_c48("D1@Esquisse6", "p5", 40.0, 2)]
 _s11_d = [_c48("D9@Esquisse9", "p5", 7.0, 2)]
-_v11 = {"nom": "plan5", "obj": _Vue48bis(_s11_a, [], _s11_c, _s11_d),
+_v11 = {"nom": "plan5", "obj": _Vue48bis(_s11_a, _s11_c, [], [], _s11_d),
         "coupe": False}
 dx._import_modele_247(_Doc48(), [_v11], [],
     {"threads": [], "chamfers": [], "removals": [],
@@ -4189,8 +4194,9 @@ dx._import_modele_247(_doc12, [_v12], _j12,
      "sketches": [], "holes": []},
     {id(_v12): {}}, {})
 assert (0, 32768, False, False, False, False) in _doc12.appels, _doc12.appels
-assert any("§264 import marquées vue" in _l for _l in _j12), _j12
-print("AR58 OK §264 : import par vue combo officiel (dup=False = doublons permis), vue sélectionnée")
+assert (0, 32768, False, False, False, True) in _doc12.appels, _doc12.appels
+assert any("§265A import marquées vue" in _l for _l in _j12), _j12
+print("AR58 OK §265 : imports par vue AVANT toutes-vues (variantes sk=False/sk=True), vue sélectionnée")
 # S13 — §264 (terrain §263 : sélectionnée=True mais dup=True
 # éliminait les doublons) : la vue est sélectionnée
 # (SelectByID2 DRAWINGVIEW, append=False — patron officiel)
@@ -4214,11 +4220,12 @@ dx._import_modele_247(_doc13, [_v13], _j13,
      "sketches": [], "holes": []},
     {id(_v13): {}}, {})
 assert (0, 32768, False, False, False, False) in _doc13.appels, _doc13.appels
+assert (0, 32768, False, False, False, True) in _doc13.appels, _doc13.appels
 assert _doc13.Extension.sels and _doc13.Extension.sels[0][0] == "plan5" \
     and _doc13.Extension.sels[0][1] == "DRAWINGVIEW" \
     and _doc13.Extension.sels[0][5] is False, _doc13.Extension.sels
-assert any("§264 import marquées vue" in _l for _l in _j13), _j13
-print("AR59 OK §264 : sélection DRAWINGVIEW (append=False) avant import par vue combo officiel")
+assert any("§265A import marquées vue" in _l for _l in _j13), _j13
+print("AR59 OK §265 : sélection DRAWINGVIEW (append=False) avant imports par vue (dessin vierge)")
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 

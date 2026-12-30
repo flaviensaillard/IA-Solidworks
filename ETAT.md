@@ -1503,6 +1503,39 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §265 — Terrain §264 : patron officiel après les toutes-vues = 0 → imports par vue AVANT les toutes-vues (dessin vierge, comme plan9 UI), variantes sk=False/sk=True — rejeu S8/S11 réaccordés + S12/S13 faits, terrain à refaire (2026-12-21)
+
+Retour terrain §264 (journal complet) : « §264 import marquées
+vue plan5 (sélectionnée=True, activée=True, combo officiel
+dup=False) : **0 annotation** », idem plan7, nouveautés « aucune »,
+§248 23/35, 27/31. L'utilisateur demande si le plan test 2
+fonctionne toujours : le rejeu AR48 (scénario test 2 §254
+verrouillé, 13/13) est vert avant et après §265 — confirmation
+terrain par un run test 2 toujours bienvenue.
+
+**Correctif §265** : les imports par vue (§264, patron officiel)
+passent **avant** les imports 1-2, sur dessin vierge — les
+conditions de l'import UI plan9 (vue ciblée, aucun import
+préalable dans la session). Deux variantes journalisées A
+(sk=False) puis B (sk=True) ; snapshot avant/après → nouveautés
+admises comme marquées ; imports 1-2 complètent ensuite
+(`_marquees258 |=`), nettoyage §248 inchangé ; retour anticipé
+inclut les rendus par vue. Rejeu : mock `_Vue48bis` généralisé
+(N listes cumulées), S8/S11 réaccordés sur le nouvel ordre des
+snapshots (S0, après-par-vue, import1, import2, nettoyage),
+S12/S13 §265 — AR48 (test 2) vert ; suite 6 fichiers verte.
+
+**À refaire au terrain** : comparer « §265A » vs « §265B » en
+plan5 (la variante qui rend > 0 désigne le drapeau sketch) ;
+nouveautés Esquisse6/8/10 ; angle 20° en plan5 ; zéro perte au
+nettoyage. + un run **test 2** pour confirmer 13/13 au terrain.
+Si A=B=0 en plan5 : l'hypothèse restante est la vue NEUVE elle-même
+(le patron UI crée une vue puis importe) — alors : créer une vue
+temporaire, importer dedans, recopier les cotes dans plan5
+(inspection du mécanisme UI : `CreateDrawViewFromModelView3` +
+mêmes appels), ou `AttachAnnotation` des cotes rendues en vue
+temporaire vers plan5. Reste le chantier chanfreins.
+
 ## §264 — Terrain §263 : sélectionnée=True mais 0 partout → doc officielle : DuplicateDims=True ÉLIMINE les doublons ; AllViews=False vise la vue sélectionnée → patron officiel (SelectByID2 append=False + combo False/False/False) — rejeu S12/S13 réécrits fait, terrain à refaire (2026-12-21)
 
 Retour terrain §263 (journal complet) : « §263 import marquées

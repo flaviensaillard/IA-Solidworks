@@ -8160,6 +8160,23 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §265 — Imports par vue avant les toutes-vues (dessin vierge)
+
+Terrain §264 : patron officiel (sélectionnée=True, activée=True,
+dup=False) **après** les imports 1-2 = toujours 0 annotation
+(§248 23/35, 27/31). Seule différence restante avec l'import UI
+plan9 de l'utilisateur : l'ordre — chez lui, l'import par vue se
+fait sans import toutes-vues préalable dans la session. §265 :
+les imports par vue passent avant les imports 1-2 (variantes A
+sk=False / B sk=True, journalisées séparément, même patron
+sélection+activation), nouveautés admises par snapshot ;
+imports 1-2 complètent, nettoyage §248 inchangé. Rejeu : mock
+`_Vue48bis` généralisé, S8/S11 réaccordés, S12/S13 §265, **AR48
+(test 2 §254 verrouillé) vert** ; suite 6 fichiers verte. Terrain
+à refaire : compteur A vs B en plan5, nouveautés Esquisse6/8/10,
+angle 20°, + run test 2 de confirmation. Si A=B=0 : vue neuve
+temporaire + `AttachAnnotation` vers la vue cible (mécanisme UI).
+
 ## §264 — Doc officielle : DuplicateDims=True élimine les doublons ; patron SelectByID2 + combo officiel
 
 Terrain §263 : toutes-vues combo EXP = 0, par vue

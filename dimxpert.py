@@ -5464,11 +5464,12 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     étendus par SolidWorks), la création manuelle §256 est
     abandonnée ; un 2e import hidden rattrape les angles
     cotés/marques (type3 admis hors chanfrein), garde snapshot
-    anti-flood hors type3. §264 : import des marquées par vue
-    SÉLECTIONNÉE au combo officiel (doc 2019 : DuplicateDims=True
-    élimine les doublons, False les permet ; AllViews=False vise
-    la vue sélectionnée) — les positions de perçages
-    (Esquisse6/8/10) et
+    anti-flood hors type3. §265 : imports des marquées par vue
+    SÉLECTIONNÉE au combo officiel AVANT les imports toutes-vues
+    (doc 2019 : DuplicateDims=True élimine les doublons, False
+    les permet ; AllViews=False vise la vue sélectionnée ;
+    §§261-264 après les toutes-vues = 0 au terrain) — les
+    positions de perçages (Esquisse6/8/10) et
     l'angle d'esquisse ne sont rendus que dans une vue ciblée
     (preuve : import UI de l'utilisateur dans une vue neuve).
     §258 (terrain §257 test 4) : imports en 3 temps — les marquées
@@ -5479,6 +5480,58 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     matchée par désignation est gardée ; angles d'esquisse
     extraits de l'arbre + tentative d'import placement."""
     _dd = _doc_dessin(doc_plan)
+    def _bases258():
+        """§258 : bases de cotes présentes (D@feat / RD…) — clefs
+        d'admission des imports suivants."""
+        _bases = set()
+        for _vue258 in vues or []:
+            _vo258 = _cast_typed(_vue258.get("obj"), "IView") or _vue258.get("obj")
+            for _res258 in _seq(_call(_vo258, "GetDisplayDimensions")):
+                _nm258 = _dim_name(_res258) or ""
+                _sg258 = _nm258.split("@")
+                _bases.add(_nm258 if _sg258[0].startswith("RD")
+                           else ("@".join(_sg258[:2]) if len(_sg258) > 1 else _nm258))
+        return _bases
+
+    # §265 (terrain §264 : patron officiel APRÈS les imports 1-2
+    # = toujours 0 annotation) : les imports par vue passent
+    # AVANT les imports toutes-vues, sur dessin vierge — les
+    # conditions de l'import UI de l'utilisateur dans sa vue
+    # neuve (plan9 : positions Esquisse6/8/10 + angle rendus).
+    # Même patron §264 (sélection DRAWINGVIEW append=False +
+    # activation, sélection maintenue, dup=False = doublons
+    # permis), deux variantes journalisées : A sk=False
+    # (officiel), B sk=True (placement d'esquisse). Nouveautés
+    # admises comme marquées (snapshot après les deux variantes) ;
+    # les imports 1-2 complètent ensuite, le nettoyage §248
+    # élimine les copies hors vue d'attache.
+    _avant265 = _bases258()
+    _ext265_obj = _val(doc_plan, "Extension")
+    _ext265 = (_cast_typed(_ext265_obj, "IModelDocExtension") or _ext265_obj
+               or _dynamique(_ext265_obj)) if _ext265_obj is not None else None
+    _call(doc_plan, "ClearSelection2", True)
+    _nb_pv265 = 0
+    for _sk265, _tag265 in ((False, "A"), (True, "B")):
+        for _vue265 in vues or []:
+            if _vue265.get("coupe"):
+                continue
+            _sel265 = _call(_ext265, "SelectByID2", _vue265.get("nom"),
+                            "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0, None, 0) \
+                if _ext265 is not None else None
+            _activ265 = _activate_view(doc_plan, _vue265.get("nom"))
+            _ann265 = _call(_dd, "InsertModelAnnotations3", 0, 32768, False,
+                            False, False, _sk265)
+            _nb265 = len(_seq(_ann265))
+            _nb_pv265 += _nb265
+            journal.append(f"[dimxpert maison] §265{_tag265} import marquées vue "
+                           f"« {_vue265.get('nom')} » (sketch={_sk265}, "
+                           f"sélectionnée={bool(_sel265)}, activée={_activ265}) : "
+                           f"{_nb265} annotation(s)")
+    _marquees258 = _bases258()
+    _nouv265 = sorted(_marquees258 - _avant265)
+    journal.append(f"[dimxpert maison] §265 nouveautés des imports par vue "
+                   f"(avant toutes-vues) : {_nouv265 if _nouv265 else 'aucune'}")
+
     # §257 (doc officielle swInsertAnnotation_e + méthode) :
     # 32768 = cotes marquées pour le plan ; 1048576 = hole
     # callouts (outil « symbole pour le perçage » côté import :
@@ -5494,68 +5547,16 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     journal.append(f"[dimxpert maison] §247 InsertModelAnnotations3 types={_types257} "
                    f"(marquées + hole callouts §257) : {_nb_ann} annotation(s) rendue(s)")
 
-    def _bases258():
-        """§258 : bases de cotes présentes (D@feat / RD…) — clefs
-        d'admission des imports suivants."""
-        _bases = set()
-        for _vue258 in vues or []:
-            _vo258 = _cast_typed(_vue258.get("obj"), "IView") or _vue258.get("obj")
-            for _res258 in _seq(_call(_vo258, "GetDisplayDimensions")):
-                _nm258 = _dim_name(_res258) or ""
-                _sg258 = _nm258.split("@")
-                _bases.add(_nm258 if _sg258[0].startswith("RD")
-                           else ("@".join(_sg258[:2]) if len(_sg258) > 1 else _nm258))
-        return _bases
-
     # §258 (terrain §257 : D1/D2@Esquisse5, marquées, rendues par le
     # seul 2e import — supprimées à tort par la garde snapshot) :
     # l'import des marquées en hidden admet ses nouveautés ; seul
     # l'import général (8) reste filtré aux type3 nouveaux.
-    _marquees258 = _bases258()
+    _marquees258 |= _bases258()
     _ann2 = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, True, False)
     _nb_ann2 = len(_seq(_ann2))
     _marquees258 |= _bases258()
     journal.append(f"[dimxpert maison] §258 2e import types=32768 hidden : "
                    f"{_nb_ann2} annotation(s) (marquées §258)")
-    # §261 (terrain §260 + postanalyse plan9 de l'utilisateur) :
-    # l'import « toutes vues » ne rend pas en plan5 les positions
-    # des perçages (Esquisse6/8/10, angle D1@Esquisse8) que l'import
-    # UI des marquées réussit dans une vue seule (plan9 : 40/40/35/10
-    # + 20°). §§261-263 au terrain = 0 annotation (activation,
-    # sélection, drapeaux essayés). §264 (doc officielle
-    # InsertModelAnnotations3, 2019) : DuplicateDims=True ÉLIMINE
-    # les doublons (False les permet — sens inverse de l'hypothèse
-    # §§262-263, qui explique les 0 après les imports 1-2) ;
-    # AllViews=False insère dans la vue SÉLECTIONNÉE ; l'exemple
-    # officiel fait SelectByID2(DRAWINGVIEW, append=False) +
-    # ActivateView puis (0, marquées, …, False, False, False).
-    # On suit ce patron à la lettre, par vue pleine : sélection
-    # (append=False) + activation, puis import officiel ; la
-    # sélection reste en place pendant l'appel. Nouveautés
-    # admises comme marquées (snapshot unique) ; les angles
-    # type3 sont de toute façon admis au nettoyage (§257).
-    _avant_pv261 = set(_marquees258)
-    _ext263_obj = _val(doc_plan, "Extension")
-    _ext263 = (_cast_typed(_ext263_obj, "IModelDocExtension") or _ext263_obj
-               or _dynamique(_ext263_obj)) if _ext263_obj is not None else None
-    _call(doc_plan, "ClearSelection2", True)
-    for _vue261 in vues or []:
-        if _vue261.get("coupe"):
-            continue
-        _sel261 = _call(_ext263, "SelectByID2", _vue261.get("nom"), "DRAWINGVIEW",
-                        0.0, 0.0, 0.0, False, 0, None, 0) \
-            if _ext263 is not None else None
-        _activ261 = _activate_view(doc_plan, _vue261.get("nom"))
-        _annv261 = _call(_dd, "InsertModelAnnotations3", 0, 32768, False, False, False, False)
-        journal.append(f"[dimxpert maison] §264 import marquées vue "
-                       f"« {_vue261.get('nom')} » (sélectionnée={bool(_sel261)}, "
-                       f"activée={_activ261}, seule, combo officiel dup=False) : "
-                       f"{len(_seq(_annv261))} annotation(s)")
-    _apres_pv261 = _bases258()
-    _nouv261 = sorted(_apres_pv261 - _avant_pv261)
-    _marquees258 |= _apres_pv261
-    journal.append(f"[dimxpert maison] §264 nouveautés des imports par vue : "
-                   f"{_nouv261 if _nouv261 else 'aucune'}")
     _ann3 = _call(_dd, "InsertModelAnnotations3", 0, 8, True, False, True, False)
     _nb_ann3 = len(_seq(_ann3))
     journal.append(f"[dimxpert maison] §258 3e import types=8 hidden : "
@@ -5587,7 +5588,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                            f"« {_vue_cible258.get('nom') if _vue_cible258 else '?'} » : "
                            f"{_nb_annp} annotation(s) (angles "
                            f"{[str(_a.get('name')) for _a in _manquants258]} §258)")
-    if not _nb_ann and not _nb_ann2 and not _nb_ann3:
+    if not _nb_pv265 and not _nb_ann and not _nb_ann2 and not _nb_ann3:
         return (False, 0)
     # §248 (règle rappelée par l'utilisateur : pas de doublons
     # entre les vues ; sur les coupes uniquement ce qui est à
