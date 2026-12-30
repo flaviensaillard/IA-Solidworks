@@ -1,0 +1,64 @@
+=== pièce test 1.SLDDRW ===
+Cote hors-tout 65.00 mm absente en cote directe ; somme numérique indicative trouvée (30.00 + 35.00 mm). À vérifier manuellement.
+
+Cote en double Ø (« Ø<MOD-DIAM> ») sur 30.00 mm dans « Vue en coupe A-A » : préfixe Ø superflu.
+
+Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan1 » : doublons à supprimer.
+
+Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan4 » : doublons à supprimer.
+
+Note « UPE 140 » répétée 5 fois dans « Vue en coupe A-A » : doublons à supprimer.
+
+Pour l'usinage de la forme "Enlèv. mat.-Extru.1" il manque la profondeur Z et la position en X et en Y.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 2.SLDDRW ===
+Il y a plusieurs erreurs à corriger :
+
+1. Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : supprimez le préfixe Ø.
+2. Cote en double Ø (« Ø<MOD-DIAM> ») sur 10.00 mm dans « Vue en coupe A-A » : supprimez le préfixe Ø.
+3. La longueur du filetage M6 n'est pas cotée sur le plan : ajoutez la cote de longueur.
+4. Il manque la cote du chanfrein C0.8 sur le plan : ajoutez la cote du chanfrein.
+5. Pour le taraudage M4x0.7 il manque la profondeur Z : ajoutez la cote de profondeur.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 3.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== pièce test 4.SLDDRW ===
+Il manque la cote hors-tout de 100.00 mm sur X et Y. Ajoute-les sur le plan.
+
+Le diamètre Ø30.00 mm est absent, ajoutez-le.
+
+Le chanfrein C2 et C1 sont manquants, complétez-les.
+
+Le rayon R3 pour le fillet est absent, ajoutez-le.
+
+La position en Y pour le perçage Ø4.5 est manquante, complétez-la.
+
+Les positions en X et Y pour le taraudage sont absentes, ajoutez-les.
+
+La position en X pour l'usinage de la forme "Répétition linéaire1" est manquante, complétez-la.
+
+La pièce est sous-cotée sur Z, ajoutez les cotes manquantes pour les segments 10;40.
+
+La longueur de l'usinage (10.00 mm entraxe ou 18.00 mm hors-tout) est manquante, ajoutez-la.
+
+La position de l'épaulement en Z : 10.00 mm est absente, complétez-la.
+
+Il y a deux notes « M7x1.0, prof. 10 » répétées, supprimez le doublon.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 5.SLDDRW ===
+Il manque la cote du diamètre Ø12.00 mm sur le plan.
+
+Pour l'usinage de la forme "Enlèv. mat.-Extru.1", il manque la position en X.
+
+Pour l'usinage de la forme "Coin-brisé1", il manque la profondeur Z.
+
+Des cotes hors-tout de 128.74 mm sur X et 127.83 mm sur Y sont absentes et doivent être ajoutées (vérifie si la pièce est inclinée, congé ou chanfreinée).
+
+Sinon, je ne détecte pas d'autres erreurs.

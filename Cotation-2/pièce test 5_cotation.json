@@ -1,0 +1,407 @@
+{
+  "schema": "alice_cotation_plan/1",
+  "type_piece": "tôlerie",
+  "source_drawing": "pièce test 5.SLDDRW",
+  "model_file_name": "pièce test 5",
+  "frame": {
+    "sizes_local_mm": {
+      "X": 128.7356,
+      "Y": 127.8267,
+      "Z": 50.0
+    },
+    "model_axes_for_local": {
+      "X": 0,
+      "Y": 1,
+      "Z": 2
+    }
+  },
+  "dimensions": [
+    {
+      "kind": "overall",
+      "axis": "X",
+      "value_mm": 128.7356,
+      "view": null,
+      "entities": [],
+      "label": "128.736"
+    },
+    {
+      "kind": "overall",
+      "axis": "Y",
+      "value_mm": 127.8267,
+      "view": null,
+      "entities": [],
+      "label": "127.827"
+    },
+    {
+      "kind": "overall",
+      "axis": "Z",
+      "value_mm": 50.0,
+      "view": null,
+      "entities": [],
+      "label": "50"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 10.0,
+      "designation": "Ø10",
+      "view": null,
+      "entities": [
+        "cyl_0007"
+      ],
+      "label": "Ø10"
+    },
+    {
+      "kind": "diameter",
+      "axis": "X",
+      "value_mm": 10.0,
+      "designation": "Ø10",
+      "view": null,
+      "entities": [
+        "cyl_0008"
+      ],
+      "label": "Ø10"
+    },
+    {
+      "kind": "radius",
+      "axis": "X",
+      "value_mm": 1.0,
+      "count": 2,
+      "designation": "R1",
+      "view": null,
+      "entities": [
+        "cyl_0015",
+        "cyl_0016"
+      ],
+      "label": "R1 (×2)"
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 7.0,
+      "from": "centre à 3 de Y",
+      "to": "centre(s) cyl_0008",
+      "view": null,
+      "entities": [
+        "cyl_0008"
+      ],
+      "label": "7",
+      "count": 1
+    },
+    {
+      "kind": "spacing",
+      "axis": "Y",
+      "value_mm": 3.736,
+      "from": "centre à 48 de Y",
+      "to": "centre(s) cyl_0007",
+      "view": null,
+      "entities": [
+        "cyl_0007"
+      ],
+      "label": "3.736",
+      "count": 1
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 22.0,
+      "from": "centre à 3 de Z",
+      "to": "centre(s) cyl_0008",
+      "view": null,
+      "entities": [
+        "cyl_0008"
+      ],
+      "label": "22",
+      "count": 1
+    },
+    {
+      "kind": "spacing",
+      "axis": "Z",
+      "value_mm": 15.152,
+      "from": "centre à 25 de Z",
+      "to": "centre(s) cyl_0007",
+      "view": null,
+      "entities": [
+        "cyl_0007"
+      ],
+      "label": "15.152",
+      "count": 1
+    },
+    {
+      "kind": "radius",
+      "axis": "X",
+      "value_mm": 3.0,
+      "count": 6,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0009",
+        "cyl_0010",
+        "cyl_0011",
+        "cyl_0012",
+        "cyl_0013",
+        "cyl_0014"
+      ],
+      "label": "R3 (×6)"
+    },
+    {
+      "kind": "radius",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "count": 1,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0006"
+      ],
+      "label": "R3"
+    },
+    {
+      "kind": "radius",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "count": 1,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0001"
+      ],
+      "label": "R3"
+    },
+    {
+      "kind": "radius",
+      "axis": "Z",
+      "value_mm": 3.0,
+      "count": 1,
+      "designation": "R3",
+      "view": null,
+      "entities": [
+        "cyl_0003"
+      ],
+      "label": "R3"
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "X",
+      "value_mm": 77.176,
+      "label": "Longueur de bride 77.176",
+      "entities": [
+        "cyl_0006"
+      ],
+      "points_mm": [
+        [
+          113.21191816578116,
+          124.12487532502783,
+          50.0
+        ],
+        [
+          54.091641481237936,
+          74.51707316826365,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            113.21191816578116,
+            124.12487532502783,
+            50.0
+          ],
+          [
+            54.091641481237936,
+            74.51707316826365,
+            50.0
+          ]
+        ],
+        [
+          [
+            54.091641481237936,
+            74.51707316826365,
+            50.0
+          ],
+          [
+            113.21191816578116,
+            124.12487532502783,
+            50.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        -0.7660444444226889,
+        -0.6427876081328373,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "Y",
+      "value_mm": 13.74,
+      "label": "Longueur de bride 13.74",
+      "entities": [
+        "cyl_0006"
+      ],
+      "points_mm": [
+        [
+          117.43841432502782,
+          123.75510483421884,
+          0.0
+        ],
+        [
+          126.27031626678331,
+          113.22965434071428,
+          0.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            117.43841432502782,
+            123.75510483421884,
+            0.0
+          ],
+          [
+            126.27031626678331,
+            113.22965434071428,
+            0.0
+          ]
+        ],
+        [
+          [
+            126.27031626678331,
+            113.22965434071428,
+            0.0
+          ],
+          [
+            117.43841432502782,
+            123.75510483421884,
+            0.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.6427876231263098,
+        -0.7660444318416714,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "X",
+      "value_mm": 42.9081,
+      "label": "Longueur de bride 42.908",
+      "entities": [
+        "cyl_0001"
+      ],
+      "points_mm": [
+        [
+          48.908089,
+          75.0,
+          50.0
+        ],
+        [
+          6.000008999999999,
+          75.0,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            48.908089,
+            75.0,
+            50.0
+          ],
+          [
+            6.000008999999999,
+            75.0,
+            50.0
+          ]
+        ],
+        [
+          [
+            6.000008999999999,
+            75.0,
+            50.0
+          ],
+          [
+            48.908089,
+            75.0,
+            50.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        -1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_flange",
+      "axis": "Y",
+      "value_mm": 63.4151,
+      "label": "Longueur de bride 63.415",
+      "entities": [
+        "cyl_0003"
+      ],
+      "points_mm": [
+        [
+          3.0,
+          69.0,
+          50.0
+        ],
+        [
+          3.0,
+          5.584939999999996,
+          50.0
+        ]
+      ],
+      "points_variantes_mm": [
+        [
+          [
+            3.0,
+            69.0,
+            50.0
+          ],
+          [
+            3.0,
+            5.584939999999996,
+            50.0
+          ]
+        ],
+        [
+          [
+            3.0,
+            5.584939999999996,
+            50.0
+          ],
+          [
+            3.0,
+            69.0,
+            50.0
+          ]
+        ]
+      ],
+      "measure_dir_mm": [
+        0.0,
+        -1.0,
+        0.0
+      ]
+    },
+    {
+      "kind": "sheet_note",
+      "axis": "X",
+      "value_mm": 0.0,
+      "view": null,
+      "entities": [],
+      "label": "Tôlerie ép. 3 — plis R3 à 90°/140°",
+      "profile_note_text": "Tôlerie ép. 3 — plis R3 à 90°/140°"
+    }
+  ],
+  "notes": [
+    "Tôlerie détectée (§72) : cotes de « poche » non générées sur les plis (positions de plis au relevé manuel) ; encombrements, perçages et découpes cotés normalement.",
+    "Tôlerie (§72) : les faces de pli ne sont pas des alésages — leurs « Ø » sont convertis en rayons intérieurs (R) par pli.",
+    "Tôlerie (§77, conventions fabricant) : épaisseur + rayons/angles de pli en note sur le plan, longueurs de bride jusqu'à la tangente du pli ; positions sur axes de plis et épaulements retirés (références inutilisables en atelier).",
+    "Vue de pose de chaque cote : à déterminer en session SolidWorks (matrices modèle→vue absentes des JSON d'extraction)."
+  ]
+}

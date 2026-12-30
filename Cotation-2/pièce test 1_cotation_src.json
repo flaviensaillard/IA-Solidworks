@@ -1,0 +1,561 @@
+{
+  "drawing_file_name": "pièce test 1.SLDDRW",
+  "model_file_name": "pièce test 1",
+  "extraction_cotation": true,
+  "source": "Plan ouvert lu en lecture légère ; modèle réutilisé tel quel s'il était déjà ouvert, sinon copie silencieuse ouverte par Alice puis refermée (rien n'a été enregistré).",
+  "model_geometry_evidence": {
+    "schema_version": "1.5.0",
+    "model_file_name": "pièce test 1",
+    "active_configuration": "De base<Brut d'usinage>",
+    "configuration_names": [
+      "De base<Brut d'usinage>",
+      "De base<Brut de soudage>"
+    ],
+    "read_only": true,
+    "is_weldment": true,
+    "weldment_features": [
+      "CutListFolder:UPE 140<1>",
+      "WeldmentFeature:Construction soudée",
+      "WeldMemberFeat:Poutrelle upe 140(1)"
+    ],
+    "profile_names": [
+      "Poutrelle upe 140(1)"
+    ],
+    "bounding_box": {
+      "status": "returned",
+      "source": "IBody2.GetBodyBox",
+      "solid_body_count": 1,
+      "unit": "mm",
+      "min_mm": [
+        -105.0,
+        0.0,
+        -70.0
+      ],
+      "max_mm": [
+        105.0,
+        65.0,
+        70.0
+      ],
+      "size_xyz_mm": [
+        210.0,
+        65.0,
+        140.0
+      ],
+      "size_sorted_desc_mm": [
+        210.0,
+        140.0,
+        65.0
+      ]
+    },
+    "cylindrical_face_count": 5,
+    "cylindrical_faces": [
+      {
+        "face_id": "cyl_0001",
+        "origin_mm": [
+          105.0,
+          17.0,
+          -49.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius_mm": 12.0,
+        "diameter_mm": 24.0,
+        "area_m2": 0.003958407,
+        "source_feature_type": "WeldMemberFeat",
+        "source_feature_name": "Poutrelle upe 140(1)",
+        "is_from_profile_feature": true,
+        "face_box_size_mm": [
+          210.0,
+          12.0,
+          12.0
+        ]
+      },
+      {
+        "face_id": "cyl_0002",
+        "origin_mm": [
+          105.0,
+          17.0,
+          49.0
+        ],
+        "axis": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius_mm": 12.0,
+        "diameter_mm": 24.0,
+        "area_m2": 0.003958407,
+        "source_feature_type": "WeldMemberFeat",
+        "source_feature_name": "Poutrelle upe 140(1)",
+        "is_from_profile_feature": true,
+        "face_box_size_mm": [
+          210.0,
+          12.0,
+          12.0
+        ]
+      },
+      {
+        "face_id": "cyl_0003",
+        "origin_mm": [
+          -75.0,
+          4.0,
+          -20.0
+        ],
+        "axis": [
+          -0.0,
+          1.0,
+          -0.0
+        ],
+        "radius_mm": 15.0,
+        "diameter_mm": 30.0,
+        "area_m2": 9.4248e-05,
+        "source_feature_type": "ICE",
+        "source_feature_name": "Enlèv. mat.-Extru.1",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          30.0,
+          1.0,
+          30.0
+        ]
+      },
+      {
+        "face_id": "cyl_0004",
+        "origin_mm": [
+          35.0,
+          35.0,
+          -31.87956
+        ],
+        "axis": [
+          -0.0,
+          -0.0,
+          -1.0
+        ],
+        "radius_mm": 4.0,
+        "diameter_mm": 8.0,
+        "area_m2": 0.000113097,
+        "source_feature_type": "ICE",
+        "source_feature_name": "Enlèv. mat.-Extru.2",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          8.0,
+          4.0,
+          9.0
+        ]
+      },
+      {
+        "face_id": "cyl_0005",
+        "origin_mm": [
+          35.0,
+          55.0,
+          -31.87956
+        ],
+        "axis": [
+          -0.0,
+          -0.0,
+          -1.0
+        ],
+        "radius_mm": 4.0,
+        "diameter_mm": 8.0,
+        "area_m2": 0.000113097,
+        "source_feature_type": "ICE",
+        "source_feature_name": "Enlèv. mat.-Extru.2",
+        "is_from_profile_feature": false,
+        "face_box_size_mm": [
+          8.0,
+          4.0,
+          9.0
+        ]
+      }
+    ],
+    "planar_face_count": 13,
+    "planar_faces": [
+      {
+        "face_id": "pln_0001",
+        "normal": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "origin_mm": [
+          105.0,
+          65.0,
+          70.0
+        ],
+        "signed_offset_mm": -70.0,
+        "area_m2": 0.01365
+      },
+      {
+        "face_id": "pln_0002",
+        "normal": [
+          -0.0,
+          1.0,
+          0.0
+        ],
+        "origin_mm": [
+          105.0,
+          0.0,
+          70.0
+        ],
+        "signed_offset_mm": 0.0,
+        "area_m2": 0.0294
+      },
+      {
+        "face_id": "pln_0003",
+        "normal": [
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "origin_mm": [
+          105.0,
+          0.0,
+          -70.0
+        ],
+        "signed_offset_mm": -70.0,
+        "area_m2": 0.013439735
+      },
+      {
+        "face_id": "pln_0004",
+        "normal": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "origin_mm": [
+          105.0,
+          65.0,
+          -70.0
+        ],
+        "signed_offset_mm": -65.0,
+        "area_m2": 0.00189
+      },
+      {
+        "face_id": "pln_0005",
+        "normal": [
+          0.0,
+          0.0,
+          -1.0
+        ],
+        "origin_mm": [
+          105.0,
+          65.0,
+          -61.0
+        ],
+        "signed_offset_mm": 61.0,
+        "area_m2": 0.009869735
+      },
+      {
+        "face_id": "pln_0006",
+        "normal": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "origin_mm": [
+          105.0,
+          5.0,
+          -49.0
+        ],
+        "signed_offset_mm": -5.0,
+        "area_m2": 0.019873142
+      },
+      {
+        "face_id": "pln_0007",
+        "normal": [
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "origin_mm": [
+          105.0,
+          17.0,
+          61.0
+        ],
+        "signed_offset_mm": 61.0,
+        "area_m2": 0.01008
+      },
+      {
+        "face_id": "pln_0008",
+        "normal": [
+          0.0,
+          -1.0,
+          0.0
+        ],
+        "origin_mm": [
+          105.0,
+          65.0,
+          61.0
+        ],
+        "signed_offset_mm": -65.0,
+        "area_m2": 0.00189
+      },
+      {
+        "face_id": "pln_0009",
+        "normal": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "origin_mm": [
+          105.0,
+          17.0,
+          -49.0
+        ],
+        "signed_offset_mm": -105.0,
+        "area_m2": 0.001841805
+      },
+      {
+        "face_id": "pln_0010",
+        "normal": [
+          -1.0,
+          -0.0,
+          -0.0
+        ],
+        "origin_mm": [
+          -105.0,
+          17.0,
+          -49.0
+        ],
+        "signed_offset_mm": 105.0,
+        "area_m2": 0.001841805
+      },
+      {
+        "face_id": "pln_0011",
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin_mm": [
+          -75.0,
+          4.0,
+          -20.0
+        ],
+        "signed_offset_mm": 4.0,
+        "area_m2": 0.000706858
+      },
+      {
+        "face_id": "pln_0012",
+        "normal": [
+          1.0,
+          -0.0,
+          0.0
+        ],
+        "origin_mm": [
+          39.0,
+          35.0,
+          -31.87956
+        ],
+        "signed_offset_mm": 39.0,
+        "area_m2": 0.00018
+      },
+      {
+        "face_id": "pln_0013",
+        "normal": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "origin_mm": [
+          31.0,
+          35.0,
+          -31.87956
+        ],
+        "signed_offset_mm": -31.0,
+        "area_m2": 0.00018
+      }
+    ],
+    "conical_face_count": 0,
+    "conical_faces": [],
+    "toroidal_face_count": 0,
+    "toroidal_faces": [],
+    "model_cosmetic_thread_count": 0,
+    "model_cosmetic_threads": [],
+    "sketch_relation_count": 12,
+    "sketch_relation_summary": {
+      "sgCONCENTRIC": 1,
+      "sgPERPENDICULAR": 1,
+      "sgDIAMETER": 1,
+      "sgDISTANCE": 7,
+      "sgSYMMETRIC": 1,
+      "sgOFFSET": 1
+    },
+    "sketch_relations": [
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 12,
+        "relation_type_name": "sgCONCENTRIC"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 9,
+        "relation_type_name": "sgPERPENDICULAR"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 4,
+        "relation_type_name": "sgDIAMETER"
+      },
+      {
+        "sketch_name": "Esquisse1",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse13",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse13",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse13",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 15,
+        "relation_type_name": "sgSYMMETRIC"
+      },
+      {
+        "sketch_name": "Esquisse14",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 5,
+        "relation_type_name": "sgOFFSET"
+      },
+      {
+        "sketch_name": "Esquisse14",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse14",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse14",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      },
+      {
+        "sketch_name": "Esquisse14",
+        "sketch_type": "ProfileFeature",
+        "relation_type_code": 1,
+        "relation_type_name": "sgDISTANCE"
+      }
+    ],
+    "custom_properties": {
+      "config_name": "",
+      "property_count": 13,
+      "properties": {
+        "Client": {
+          "raw": "LBSX",
+          "resolved": "LBSX"
+        },
+        "Titre affaire": {
+          "raw": "M26-028",
+          "resolved": "M26-028"
+        },
+        "Sous ensemble": {
+          "raw": "test",
+          "resolved": "test"
+        },
+        "Révision": {
+          "raw": "A",
+          "resolved": "A"
+        },
+        "Dessiné par": {
+          "raw": "FSD",
+          "resolved": "FSD"
+        },
+        "Fabricant": {
+          "raw": "Alp Conception",
+          "resolved": "Alp Conception"
+        },
+        "DateCréation": {
+          "raw": "$PRP:\"SW-Short Date\"",
+          "resolved": "28/12/2026"
+        },
+        "Masse": {
+          "raw": "\"SW-Masse@pièce test 1.SLDPRT\"",
+          "resolved": "2.96"
+        },
+        "Description": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Finition": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Traitement": {
+          "raw": "",
+          "resolved": ""
+        },
+        "Matériau": {
+          "raw": "\"SW-Matériau@@De base<Brut d'usinage>@pièce test 1.SLDPRT\"",
+          "resolved": "Matériau <non spécifié>"
+        },
+        "Profil": {
+          "raw": "upe 140",
+          "resolved": "upe 140"
+        }
+      }
+    },
+    "materials_by_config": {
+      "De base<Brut d'usinage>": "('', '')",
+      "De base<Brut de soudage>": "('', '')"
+    },
+    "config_custom_properties": {
+      "De base<Brut d'usinage>": {
+        "config_name": "De base<Brut d'usinage>",
+        "property_count": 4,
+        "properties": {
+          "Matériau": {
+            "raw": "\"SW-Material@@De base<Brut d'usinage>@pièce test 1.SLDPRT\"",
+            "resolved": "Matériau <non spécifié>"
+          },
+          "Description": {
+            "raw": "test",
+            "resolved": "test"
+          },
+          "Finition": {
+            "raw": "",
+            "resolved": ""
+          },
+          "Traitement": {
+            "raw": "",
+            "resolved": ""
+          }
+        }
+      },
+      "De base<Brut de soudage>": {
+        "config_name": "De base<Brut de soudage>",
+        "property_count": 1,
+        "properties": {
+          "Matériau": {
+            "raw": "\"SW-Matériau@@De base<Brut de soudage>@pièce test 1.SLDPRT\"",
+            "resolved": "Matériau <non spécifié>"
+          }
+        }
+      }
+    },
+    "through_machining_features": [
+      "Enlèv. mat.-Extru.2"
+    ],
+    "warnings": []
+  }
+}
