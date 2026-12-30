@@ -712,13 +712,16 @@ _DEFS_PAR_INTERFACE = {
     "ICosmeticThreadFeatureData": ("ThreadCallout", "Size", "Diameter",
                                     "BlindDepth", "EndCondition", "DiameterType"),
     "IWizardHoleFeatureData2": ("ThreadDepth", "HoleDepth", "Diameter",
-                                  "EndCondition", "ThreadCallout", "DiameterType"),
+                                  "EndCondition", "ThreadCallout", "DiameterType",
+                                  "CounterBoreDiameter", "CounterBoreDepth",
+                                  "CounterSinkDiameter", "CounterSinkAngle"),  # §256
     "IFilletFeatureData": ("Radius", "FilletType"),
     "IRevolveFeatureData": ("Angle", "ReversedDirection"),
     "IExtrudeFeatureData": ("Depth", "EndCondition", "Type"),
 }
 _CLES_MM = {"Distance", "Distance2", "Diameter", "BlindDepth", "ThreadDepth",
-            "HoleDepth", "Radius", "Depth"}
+            "HoleDepth", "Radius", "Depth",
+            "CounterBoreDiameter", "CounterBoreDepth", "CounterSinkDiameter"}  # §256
 _DEFS_PAR_INTERFACE["IChamferFeatureData2"] = _DEFS_PAR_INTERFACE["IChamferFeatureData"]
 _DEFS_PAR_INTERFACE["ISimpleFilletFeatureData2"] = _DEFS_PAR_INTERFACE["IFilletFeatureData"]
 _DEFS_PAR_INTERFACE["IExtrudeFeatureData2"] = _DEFS_PAR_INTERFACE["IExtrudeFeatureData"]
@@ -1197,6 +1200,58 @@ def _est_nom_esquisse(nom):
     return n.startswith("esquisse") or n.startswith("sketch")
 
 
+_TPL_CALLOUT256 = {  # §256 Q3 : patrons utilisateur verbatim (trous)
+    "fraise": "<NUM_INST> x <MOD-DIAM> <hw-thruholedia> <hw-thru>\n"
+              "<HOLE-SINK><MOD-DIAM> <hw-csdia> X <hw-csang>",
+    "taraudage": "<NUM_INST> x <MOD-DIAM> <hw-thrutapdrldia> <hw-thru>\n"
+                 "<hw-threaddesc> <hw-thru>",
+    "lamage": "<NUM_INST> x <MOD-DIAM> <hw-thruholedia> <hw-thru>\n"
+              "<HOLE-SPOT><MOD-DIAM> <hw-cbdia> <HOLE-DEPTH> <hw-cbdepth>",
+}
+
+
+def _callouts_depuis_trous(holes):
+    """§256 (Q3) : signatures de callouts déduites des faits trous.
+    Une signature = (kind, Ø cible, désignation, Ø fraisage,
+    Ø lamage) ; <NUM_INST> porte la multiplicité (un seul callout
+    pour les trous identiques). Taraudage : désignation métrique
+    M cohérente avec le diamètre cosmétique (exclut le filetage
+    tuyauterie G et le faux « M41 » lu sur un G1/4)."""
+    sigs, ordre = {}, []
+    for h in holes or []:
+        kind = cible = None
+        des = str(h.get("designation") or "")
+        if _nombre(h.get("cbore_diameter_mm")):
+            kind, cible = "lamage", float(h["cbore_diameter_mm"])
+        elif _nombre(h.get("csink_diameter_mm")):
+            kind, cible = "fraise", float(h["csink_diameter_mm"])
+        else:
+            m = re.match(r"^M([0-9]+(?:[.,][0-9]+)?)(?:x[0-9]+(?:[.,][0-9]+)?)?$", des)
+            nom_thr = _nombre(h.get("nominal_mm"))
+            cos_thr = _nombre(h.get("cosmetic_diameter_mm"))
+            dia_thr = _nombre(h.get("diameter_mm"))
+            if m and nom_thr and dia_thr \
+                    and abs(float(m.group(1).replace(",", ".")) - float(nom_thr)) <= 0.01 \
+                    and (cos_thr is None or abs(float(cos_thr) - float(nom_thr)) <= 0.05):
+                kind, cible = "taraudage", float(dia_thr)
+        if kind is None or not cible:
+            continue
+        cle = (kind, round(cible, 3), des if kind == "taraudage" else "",
+               round(float(h.get("csink_diameter_mm") or 0), 3),
+               round(float(h.get("cbore_diameter_mm") or 0), 3))
+        if cle not in sigs:
+            sigs[cle] = {"kind": kind, "cible_mm": cible,
+                         "prefixe": _TPL_CALLOUT256[kind],
+                         "noms_simples": set(), "sources": []}
+            ordre.append(cle)
+        ent = sigs[cle]
+        ent["sources"].append(str(h.get("source_feature") or ""))
+        for _nm in (h.get("cosmetic_name"), h.get("source_feature")):
+            if _nm:
+                ent["noms_simples"].add(str(_nm))
+    return [sigs[c] for c in ordre]
+
+
 def faits_arbre(arbre):
     """Filetages / chanfreins / congés déduits de l'arbre de création.
 
@@ -1205,7 +1260,7 @@ def faits_arbre(arbre):
     trou vient du ThreadCallout du cosmétique fils, jamais du seul nom
     de feature (compteur « …M4x0.71 » collé au pas).
     """
-    threads, chamfers, fillets, sketches = [], [], [], []
+    threads, chamfers, fillets, sketches, holes = [], [], [], [], []  # §256 holes
 
     def ajouter_thread(entree):
         # §193 Terrain §192 : le cosmétique M4 relu par
@@ -1279,7 +1334,52 @@ def faits_arbre(arbre):
                     # perçage1@…), pas celui du parent HoleWzd.
                     "cosmetic_name": nom,
                 })
+            # §256 : trou HoleWzd relu par GetFeatures (§189) sans
+            # enregistrement complet dans l'arbre — fait trou de
+            # repli (dédupliqué par source_feature au retour).
+            _pnom256 = str((parent or {}).get("name") or "")
+            if str((parent or {}).get("type") or "") == "HoleWzd" and _pnom256 and \
+                    not any(_h256.get("source_feature") == _pnom256 for _h256 in holes):
+                _pp256 = (parent or {}).get("params") or {}
+                holes.append({
+                    "source_feature": _pnom256,
+                    "diameter_mm": _nombre(_pp256.get("Diameter_mm")) or None,
+                    "depth_mm": _nombre(_pp256.get("HoleDepth_mm")) or None,
+                    "designation": des, "nominal_mm": nominal, "pitch_mm": pas,
+                    "cosmetic_name": nom,
+                    "cosmetic_diameter_mm": _nombre(params.get("Diameter_mm")),
+                    "csink_diameter_mm": _nombre(_pp256.get("CounterSinkDiameter_mm")),
+                    "csink_angle_deg": _angle_depuis_brut(_pp256.get("CounterSinkAngle")),
+                    "cbore_diameter_mm": _nombre(_pp256.get("CounterBoreDiameter_mm")),
+                    "cbore_depth_mm": _nombre(_pp256.get("CounterBoreDepth_mm")),
+                })
         elif typ == "HoleWzd":
+            # §256 : fait trou complet (callouts Q3) — trous simples
+            # inclus, indépendant du fait filetage ci-dessous.
+            _cos_nom256 = None
+            _cos_dia256 = None
+            _txt256 = _texte(params.get("ThreadCallout"))
+            for _sous256 in rec.get("subfeatures") or []:
+                if str(_sous256.get("type") or "") == "CosmeticThread":
+                    if _cos_nom256 is None:
+                        _cos_nom256 = str(_sous256.get("name") or "") or None
+                        _cos_dia256 = _nombre((_sous256.get("params") or {}).get("Diameter_mm"))
+                    if not _txt256:
+                        _txt256 = _texte((_sous256.get("params") or {}).get("ThreadCallout")) \
+                            or _texte((_sous256.get("params") or {}).get("Size"))
+            _des256, _nom256, _pas256 = _designation(_txt256 or nom)
+            holes.append({
+                "source_feature": nom,
+                "diameter_mm": _nombre(params.get("Diameter_mm")) or None,
+                "depth_mm": _nombre(params.get("HoleDepth_mm")) or None,
+                "designation": _des256, "nominal_mm": _nom256, "pitch_mm": _pas256,
+                "cosmetic_name": _cos_nom256,
+                "cosmetic_diameter_mm": _cos_dia256,
+                "csink_diameter_mm": _nombre(params.get("CounterSinkDiameter_mm")),
+                "csink_angle_deg": _angle_depuis_brut(params.get("CounterSinkAngle")),
+                "cbore_diameter_mm": _nombre(params.get("CounterBoreDiameter_mm")),
+                "cbore_depth_mm": _nombre(params.get("CounterBoreDepth_mm")),
+            })
             txt = _texte(params.get("ThreadCallout"))
             if not txt:
                 for sous in rec.get("subfeatures") or []:
@@ -1368,9 +1468,16 @@ def faits_arbre(arbre):
                              "type": str(rec.get("type") or ""),
                              "profile_sketch": _profil253})
         _esc_attente253 = None
+    _holes256, _vus256 = [], set()
+    for _h256 in holes:
+        _k256 = _h256.get("source_feature") or ""
+        if _k256 and _k256 not in _vus256:
+            _vus256.add(_k256)
+            _holes256.append(_h256)
     return {"threads": threads, "chamfers": chamfers, "fillets": fillets,
             "removals": removals,
-            "sketches": list(dict.fromkeys(sketches))}
+            "sketches": list(dict.fromkeys(sketches)),
+            "holes": _holes256}  # §256
 
 
 # ---------------------------------------------------------------------------
@@ -5436,6 +5543,101 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                    f"{_suppr248} supprimée(s) (règle : pas de doublons entre les vues ; "
                    f"en coupe uniquement l'intérieur ; enlèvements de matière en coupe (§253))")
     return (_gardees248 > 0, _gardees248)
+def _supprime_simples_callout(doc_plan, vues, journal, noms):
+    """§256 : après création réussie d'un callout, les cotes
+    simples du même trou sont supprimées (référence : callout
+    seul). Jamais appelé si la création a échoué — les simples
+    restent alors en place."""
+    supprimees = 0
+    for vue in vues or []:
+        _vobj = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")
+        for res in _seq(_call(_vobj, "GetDisplayDimensions")):
+            _nom256 = _dim_name(res) or ""
+            _feat256 = _nom256.split("@")[1] if "@" in _nom256 else ""
+            if _feat256 not in noms:
+                continue
+            _sup256, _det256 = delete_dim(doc_plan, vue, res)
+            journal.append(f"[dimxpert maison] §256 supprimée {_nom256} dans "
+                           f"« {vue.get('nom')} » (remplacée par le callout créé)")
+            if not _sup256:
+                raise PoseAbort
+            supprimees += 1
+    return supprimees
+
+
+def _cree_callouts_256(doc_plan, vues, geoms, journal, faits):
+    """§256 (Q3 utilisateur « oui fabriquez ») : fabrique les
+    callouts de trous en mode normal, comme les chanfreins (§250)
+    — cote diamètre sur le cercle cible (foret / fraisage /
+    lamage) récolté dans une vue pleine, préfixe = patron
+    utilisateur verbatim (jetons <hw-…> étendus par SolidWorks à
+    l'affichage), valeur relue vérifiée. Retourne (créés,
+    attendus, noms des simples à supprimer par l'appelant)."""
+    sigs = _callouts_depuis_trous((faits or {}).get("holes") or [])
+    journal.append(f"[dimxpert maison] §256 callouts : {len(sigs)} signature(s) "
+                   f"({', '.join(s['kind'] + ' Ø' + _fmt(s['cible_mm']) for s in sigs) or 'aucune'})")
+    if not sigs:
+        return (0, 0, set())
+    for vue in vues or []:  # déjà importé ? (§252 a déjà remplacé)
+        _vobj = _cast_typed(vue.get("obj"), "IView") or vue.get("obj")
+        for res in _seq(_call(_vobj, "GetDisplayDimensions")):
+            _t256 = _dim_text(res, 1)
+            if "<hw-" in _t256 or "<HOLE-" in _t256:
+                journal.append("[dimxpert maison] §256 callout(s) déjà présent(s) "
+                               "à l'import — création sautée")
+                return (0, 0, set())
+    crees, noms_sup = 0, set()
+    for sig in sigs:
+        cible = float(sig["cible_mm"])
+        fait = False
+        for vue in list(vues or []):
+            if fait or vue.get("coupe"):
+                continue  # référence : callouts en vues pleines
+            g = (geoms or {}).get(id(vue))
+            if not g:
+                g = harvest(vue, doc_plan)  # attache locale seulement
+                journal.append(f"[dimxpert maison] §256 récolte locale « {vue.get('nom')} » "
+                               f"(attache callout) : {len(g.get('cercles') or [])} cercle(s)")
+            for C in g.get("cercles") or []:
+                if abs(2.0 * float(C.get("rayon") or -1) - cible) > 0.08:
+                    continue
+                ok, det, val, res = create_dim(doc_plan, vue, [C["ent"]],
+                                               [C["centre"]], "diametre")
+                if not ok or res is None:
+                    journal.append(f"[dimxpert maison] §256 callout {sig['kind']} Ø{_fmt(cible)} "
+                                   f"refusé dans « {vue.get('nom')} » [{det}]")
+                    continue
+                if val is None or abs(val - cible) > TOL_LEC + 1e-9:
+                    sup, _det_sup = delete_dim(doc_plan, vue, res)
+                    journal.append(f"[dimxpert maison] §256 callout {sig['kind']} : valeur relue "
+                                   f"{val} != {_fmt(cible)} dans « {vue.get('nom')} » ; supprimée={sup}")
+                    if not sup:
+                        raise PoseAbort
+                    continue
+                ok_t, det_t = set_literal_verified(res, sig["prefixe"])
+                _relu256 = _dim_text(res, 1)
+                if not ok_t:
+                    sup, _det_sup = delete_dim(doc_plan, vue, res)
+                    journal.append(f"[dimxpert maison] §256 callout {sig['kind']} : texte non relu "
+                                   f"({_relu256!r}) dans « {vue.get('nom')} » ; supprimée={sup}")
+                    if not sup:
+                        raise PoseAbort
+                    continue
+                journal.append(f"[dimxpert maison] §256 callout créé {sig['kind']} Ø{_fmt(cible)} "
+                               f"dans « {vue.get('nom')} » : valeur relue {val!r}, préfixe relu "
+                               f"{_relu256!r} ({det_t} ; jetons <hw-…> étendus par SolidWorks "
+                               f"à l'affichage si reconnus)")
+                crees += 1
+                noms_sup |= set(sig["noms_simples"])
+                fait = True
+                break
+        if not fait:
+            journal.append(f"[dimxpert maison] §256 callout non créé : {sig['kind']} "
+                           f"Ø{_fmt(cible)} (aucun cercle cible en vue pleine ; "
+                           f"simples conservées)")
+    return (crees, len(sigs), noms_sup)
+
+
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
@@ -5720,6 +5922,31 @@ def _main_run(argv=None):
             if time.monotonic() - dernier_save >= 6.0:
                 _enregistrer(doc_plan, chemin_plan, journal)
                 dernier_save = time.monotonic()
+    if _import247_ok and not POSE_TOUT:  # §256 : callouts fabriqués (Q3 oui)
+        try:
+            _cre256, _att256, _sup256n = _cree_callouts_256(doc_plan, vues, geoms, journal, faits)
+        except PoseAbort:
+            journal.append("[dimxpert maison] arrêt §256 : un callout non conforme non "
+                           "supprimable — plan NON enregistré par ce run ; supprimez la "
+                           "cote restante à la main avant de relancer.")
+            return 1
+        except PoseStop:
+            journal.append("[dimxpert maison] §256 : arrêt propre pendant les callouts "
+                           "(voir journal) — simples conservées.")
+            _cre256, _att256, _sup256n = 0, 0, set()
+        _total247 += _att256
+        if _cre256:
+            posees += _cre256
+            try:
+                _n_supp256 = _supprime_simples_callout(doc_plan, vues, journal, _sup256n)
+            except PoseAbort:
+                journal.append("[dimxpert maison] arrêt §256 : une cote simple remplacée "
+                               "non supprimable — plan NON enregistré par ce run.")
+                return 1
+            posees -= _n_supp256
+            _total247 -= _n_supp256
+            journal.append(f"[dimxpert maison] §256 : {_cre256} callout(s) créé(s), "
+                           f"{_n_supp256} cote(s) simple(s) remplacée(s)")
     if POSE_TOUT:  # §226 EXP : cotes imaginées au-delà du schéma, toutes vues
         _specs_exp_list = _specs_exp(data)
         journal.append(f"[dimxpert maison] EXP §226 : {len(_specs_exp_list)} cote(s) imaginée(s) "

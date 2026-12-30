@@ -1363,6 +1363,45 @@ Tests **AR48** (rejeu 4 scénarios) + **AR49** ; suite 5/5,
 harnais 6/6. Restent ouverts : callouts (Q3), 349°
 répétition (Q5), jeu de chanfreins créés faux sur test 4.
 
+## §256 — Callouts de trous fabriqués en normal (Q3 oui) ; Q5 retirée
+
+Q3 : **oui** — l'utilisateur fournit les patrons verbatim
+lus dans les trous (tête fraisée / taraudage / lamage).
+Q5 : **retirée** — pas de 349° sur le plan de référence
+(image-1) ; c'était une erreur de transcription EXP de
+ma part, le type3 reste exclu (§251) sans conséquence.
+
+- `IWizardHoleFeatureData2` lit en plus CounterBore/
+  CounterSink (diamètres/profondeur en mm, angle via
+  `_angle_depuis_brut`) ;
+- `faits_arbre` exporte `holes` : un fait par HoleWzd
+  (Ø, profondeur, désignation, cosmétique, fraisage,
+  lamage), trous simples inclus, dédupliqué par fonction ;
+- `_callouts_depuis_trous` : une signature par
+  (kind, Ø cible, désignation, fraisage, lamage) —
+  `<NUM_INST>` porte la multiplicité ; taraudage =
+  désignation métrique M cohérente avec le Ø cosmétique
+  (G1 tuyauterie et faux « M41 » du G1/4 exclus) ;
+- `_cree_callouts_256` (après les chanfreins, import OK) :
+  cote diamètre sur le cercle cible récolté en vue pleine
+  (récolte locale si la vue n'a pas été récoltée), valeur
+  relue vérifiée, préfixe = patron utilisateur
+  (`<NUM_INST>…<hw-…>`, écrit via `set_literal_verified`,
+  relu au journal — l'extension des jetons par SW ne se
+  prouve qu'au terrain) ; échec = callout supprimé
+  vérifié, simples conservées ;
+- `_supprime_simples_callout` : seulement si le callout
+  est créé, les simples du même trou sont supprimées
+  (discipline §175) ; compteurs « terminé » ajustés.
+
+Tests **AR50** (suppression des simples, vrai code) +
+**AR51** (3 signatures, exclusions) — écrits avant le
+code, rouges puis verts ; AR48 toujours vert. Suite 5/5,
+harnais 6/6. Terrain attendu test 4 : 3 callouts créés
+(taraudage M6 Ø5 en plan5, fraise Ø9,4 en plan5, lamage
+Ø8 en plan7), Ø6 simples des M6 supprimés, G1 Ø13,157
+toujours en plan5. Reste le jeu de chanfreins (§257).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

@@ -8109,3 +8109,19 @@ nettoyage (AR48) a d'abord verrouillé la pièce test 2 et
 reproduit les écarts de la pièce test 4, avant que le
 code ne change ; les questions callouts et 349° restent
 en attente de réponses simplifiées.
+
+## §256 — Callouts de trous fabriqués (Q3), 349° retiré (Q5)
+
+L'utilisateur a répondu oui à la fabrication des callouts
+en mode normal et fourni les patrons exacts lus dans les
+trous (fraise, taraudage, lamage, jetons `<hw-…>`). Les
+faits d'arbre portent désormais chaque trou HoleWzd avec
+fraisage et lamage ; une signature par type de trou donne
+un callout, créé sur le cercle cible d'une vue pleine
+avec le patron verbatim, valeur vérifiée — et les cotes
+simples ne sont supprimées qu'après création réussie,
+jamais à l'aveugle. La question du 349° est retirée : il
+n'y a pas d'angle de répétition au plan de référence.
+Rejeu fonctionnel d'abord (AR50/AR51), suite 5/5, harnais
+6/6 ; l'extension des jetons par SolidWorks reste à
+prouver au terrain, journal à l'appui.

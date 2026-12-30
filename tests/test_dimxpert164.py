@@ -4013,6 +4013,77 @@ assert 'for _k253 in ("source_feature", "profile_sketch"):' not in _src255, \
     "§253 force encore le profil en coupe"
 print("AR49 OK §255 : esquisses exportées, vue d'attache Q1/Q2, repli Q4, §253 recentré")
 
+# §256 REJEU (méthode post-§254) : callouts fabriqués (Q3 oui,
+# templates utilisateur verbatim). AR50 : la suppression des
+# cotes simples APRÈS création réussie conduit le vrai code ;
+# AR51 : les signatures de trous (une par kind/Ø/désignation,
+# <NUM_INST> porte la multiplicité ; G1 et le faux « M41 » du
+# G1/4 exclus).
+_sup50 = []
+def _delete50(model, vue, res):
+    _sup50.append(res)
+    return (True, "fake")
+_ancien_delete50 = dx.delete_dim
+dx.delete_dim = _delete50
+_v50_pr = {"nom": "principale", "obj": _Vue48(
+    [_c48("D2@Filetage de perçage1", "pr", 6.0, 6),
+     _c48("D1@Esquisse1", "pr", 2.0, 2)]), "coupe": False}
+_v50_cp = {"nom": "coupe", "obj": _Vue48(
+    [_c48("D2@Filetage de perçage1", "cp", 6.0, 6)]), "coupe": True}
+_j50 = []
+_n50 = dx._supprime_simples_callout(_Doc48(), [_v50_pr, _v50_cp], _j50,
+                                   {"Filetage de perçage1"})
+assert _n50 == 2 and len(_sup50) == 2, (_n50, _sup50)
+assert any("(remplacée par le callout créé)" in _l for _l in _j50), _j50
+dx.delete_dim = _ancien_delete50
+print("AR50 OK rejeu §256 : simples supprimés après callout créé, rien d'autre touché")
+
+_trous51 = [
+    {"source_feature": "Perçage1", "diameter_mm": 5.0, "designation": "M6x1.0",
+     "nominal_mm": 6.0, "cosmetic_name": "Filetage de perçage1",
+     "cosmetic_diameter_mm": 6.0, "csink_diameter_mm": None,
+     "csink_angle_deg": None, "cbore_diameter_mm": None, "cbore_depth_mm": None},
+    {"source_feature": "Perçage2", "diameter_mm": 5.0, "designation": "M6x1.0",
+     "nominal_mm": 6.0, "cosmetic_name": "Filetage de perçage2",
+     "cosmetic_diameter_mm": 6.0, "csink_diameter_mm": None,
+     "csink_angle_deg": None, "cbore_diameter_mm": None, "cbore_depth_mm": None},
+    {"source_feature": "Perçage3", "diameter_mm": 11.0, "designation": "G1/4",
+     "nominal_mm": 13.157, "cosmetic_name": "Filetage de perçage3",
+     "cosmetic_diameter_mm": 13.157, "csink_diameter_mm": None,
+     "csink_angle_deg": None, "cbore_diameter_mm": None, "cbore_depth_mm": None},
+    {"source_feature": "Perçage3", "diameter_mm": 11.0, "designation": "M41",
+     "nominal_mm": 41.0, "cosmetic_name": "Filetage de perçage3",
+     "cosmetic_diameter_mm": 13.157, "csink_diameter_mm": None,
+     "csink_angle_deg": None, "cbore_diameter_mm": None, "cbore_depth_mm": None},
+    {"source_feature": "Perçage5", "diameter_mm": 4.5, "designation": None,
+     "nominal_mm": None, "cosmetic_name": None, "cosmetic_diameter_mm": None,
+     "csink_diameter_mm": 9.4, "csink_angle_deg": 90.0,
+     "cbore_diameter_mm": None, "cbore_depth_mm": None},
+    {"source_feature": "Perçage6", "diameter_mm": 4.5, "designation": None,
+     "nominal_mm": None, "cosmetic_name": None, "cosmetic_diameter_mm": None,
+     "csink_diameter_mm": 9.4, "csink_angle_deg": 90.0,
+     "cbore_diameter_mm": None, "cbore_depth_mm": None},
+    {"source_feature": "Perçage7", "diameter_mm": 4.5, "designation": None,
+     "nominal_mm": None, "cosmetic_name": None, "cosmetic_diameter_mm": None,
+     "csink_diameter_mm": None, "csink_angle_deg": None,
+     "cbore_diameter_mm": 8.0, "cbore_depth_mm": 4.0},
+    {"source_feature": "Perçage8", "diameter_mm": 6.0, "designation": None,
+     "nominal_mm": None, "cosmetic_name": None, "cosmetic_diameter_mm": None,
+     "csink_diameter_mm": None, "csink_angle_deg": None,
+     "cbore_diameter_mm": None, "cbore_depth_mm": None},
+]
+_sigs51 = dx._callouts_depuis_trous(_trous51)
+assert [s2["kind"] for s2 in _sigs51] == ["taraudage", "fraise", "lamage"], _sigs51
+assert _sigs51[0]["cible_mm"] == 5.0 and _sigs51[1]["cible_mm"] == 9.4 \
+    and _sigs51[2]["cible_mm"] == 8.0, _sigs51
+assert _sigs51[0]["noms_simples"] == {"Filetage de perçage1", "Filetage de perçage2",
+                                      "Perçage1", "Perçage2"}, _sigs51[0]
+assert _sigs51[1]["prefixe"] == dx._TPL_CALLOUT256["fraise"] \
+    and _sigs51[0]["prefixe"] == dx._TPL_CALLOUT256["taraudage"] \
+    and _sigs51[2]["prefixe"] == dx._TPL_CALLOUT256["lamage"], _sigs51
+assert _sigs51[1]["prefixe"].startswith("<NUM_INST> x <MOD-DIAM>"), _sigs51[1]
+print("AR51 OK rejeu §256 : 3 signatures (taraudage/fraise/lamage), G1 et faux M41 exclus")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;
