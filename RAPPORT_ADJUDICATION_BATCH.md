@@ -8160,6 +8160,23 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §271 — Chanfrein plan : spec depuis les faits + pose native sur arête diagonale
+
+Référence test 3 reçue (images + post-analyse) : le plan
+utilisateur porte « **10 x 45°** » (leader sur l'arête
+chanfreinée, plan1) — la type10 jambe×angle §250, absente du
+plan Alice ; ses 17 importées recoupent exactement les 17
+gardées d'Alice (post-analyse sans type10 listé : note à leader
+ou énumération qui saute le type10 — le terrain tranchera).
+Correctif : `_specs_chanfrein_plan` émet le spec `planar` pour
+toute feature Chamfer non couverte par un cône ; `try_planar_chamfer`
+pose la type10 sur l'arête diagonale de profil (même patron que
+le natif conique : sauvegarde, sélections arête±entrée,
+`AddSpecificDimension(10)`, vérif système/valeur+textes,
+suppression revérifiée). AR61 vert ; suite 6 fichiers verte.
+Terrain test 3 normal : attendu « chanfrein plan natif posé »
+en plan1, **18/18**.
+
 ## §270 — Test 3 prismatique : 17/17 d'import, chanfrein créé absent (specs coniques seuls)
 
 Premier run normal sur la pièce prismatique (1re fonction

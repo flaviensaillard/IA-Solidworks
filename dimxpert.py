@@ -1563,6 +1563,32 @@ def faits_arbre(arbre):
 # Schéma : fonctions manufacturières -> cotes à poser (procédure DimXpert)
 # ---------------------------------------------------------------------------
 
+def _specs_chanfrein_plan(faits, sources_couvertes):
+    """§271 (terrain test 3 §270 : référence utilisateur « 10 x 45° »
+    en plan1 absente du plan Alice) : specs chanfrein pour les
+    features Chamfer NON couvertes par un cône — chanfrein
+    prismatique = faces planes, jamais émis par la boucle conique.
+    Retourne (specs, notes)."""
+    specs_pl, notes_pl = [], []
+    for ch in (faits or {}).get("chamfers") or []:
+        src = ch.get("source_feature")
+        if src and src in (sources_couvertes or set()):
+            continue
+        jambe = _nombre(ch.get("distance_mm"))
+        if jambe is None or jambe <= 0:
+            notes_pl.append(f"chanfrein plan {src} sans distance exploitable : ignoré (§271)")
+            continue
+        ang = _nombre(ch.get("angle_deg"))
+        specs_pl.append({
+            "kind": "chamfer", "planar": True,
+            "value_mm": round(jambe, 6), "leg_mm": round(jambe, 6),
+            "angle_deg": round(ang, 6) if ang else None,
+            "label": f"{_fmt(jambe)} × {_fmt(ang)}°" if ang else _fmt(jambe),
+            "entities": [], "source_feature": src,
+        })
+    return specs_pl, notes_pl
+
+
 def build_schema(data):
     """Reconstruit les fonctions tournées et leurs cotes associées.
 
@@ -1802,6 +1828,7 @@ def build_schema(data):
             blocs.append((des, specs))
 
     iax = k_max
+    _srcs_cones271 = set()  # §271 : features Chamfer couvertes par un spec conique
     for cone in cones:
         if str(cone.get("source_feature_type") or "") == "HoleWzd":
             continue  # pointe de foret, pas un chanfrein
@@ -1826,6 +1853,8 @@ def build_schema(data):
                 break
         if fait is None and faits["chamfers"]:
             fait = faits["chamfers"][0]
+        if fait is not None:
+            _srcs_cones271.add(fait.get("source_feature"))
         jambe = _nombre((fait or {}).get("distance_mm")) or ax_len
         angle = _nombre((fait or {}).get("angle_deg"))
         if angle is None and demi is not None:
@@ -1864,6 +1893,15 @@ def build_schema(data):
         # Ø4 n'est plus émise ; le chanfrein se cote jambe × angle
         # (natif §220), son Ø nominal est celui du tronçon adjacent.
         blocs.append((f"chanfrein {cone.get('face_id')}", specs))
+        _srcs_cones271.add(cone.get("source_feature_name"))
+
+    # §271 : chanfreins prismatiques (faces planes) non couverts
+    # par la boucle conique — spec émis depuis la feature Chamfer
+    # (distance/angle lus en faits), posé en natif plan (§271).
+    _specs_pl271, _notes271 = _specs_chanfrein_plan(faits, _srcs_cones271)
+    notes.extend(_notes271)
+    for _sp271 in _specs_pl271:
+        blocs.append((f"chanfrein plan {_sp271.get('source_feature')}", [_sp271]))
 
     for tor in tores:
         r = _nombre(tor.get("minor_radius_mm"))
@@ -3746,6 +3784,163 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
     return (False, None, refus)
 
 
+def try_planar_chamfer(model, spec, vues, geoms, journal, label):
+    # §271 : vraie cote chanfrein (type10) pour un chanfrein
+    # prismatique (faces planes) : l'arête diagonale de la face
+    # de chanfrein, vue de profil, sélectionnée puis
+    # AddSpecificDimension(10) — même patron/vérification que le
+    # natif conique (§218/§220), garde stricte sinon suppression.
+    leg = _nombre(spec.get("leg_mm")) or _nombre(spec.get("value_mm"))
+    ang = _nombre(spec.get("angle_deg"))
+    if leg is None or leg <= 0:
+        return (False, None, [f"{label} : jambe absente"])
+    refus = []
+    _call(model, "Save3", 1, _byref_int(), _byref_int())
+    journal.append(f"[dimxpert maison] chanfrein plan {label} : sauvegarde du plan avant essai natif")
+    _largeurs = []
+    if ang:
+        _ar = math.radians(float(ang))
+        if math.sin(_ar) > 0.05:
+            _largeurs.append(float(leg) / math.sin(_ar))
+        if math.cos(_ar) > 0.05:
+            _largeurs.append(float(leg) / math.cos(_ar))
+    else:
+        _largeurs.append(float(leg) * math.sqrt(2.0))
+    _vues271 = sorted(vues or [], key=lambda v: 1 if v.get("coupe") else 0)
+    for vue in _vues271:
+        g = geoms.get(id(vue))
+        if not g:
+            continue
+        _cands271 = []
+        _diag271 = []
+        for L in g["lignes"]:
+            if L.get("dir") is None or not L.get("ends"):
+                continue
+            _p0 = sheet_point_m(vue, tuple(L["ends"][0]))
+            _p1 = sheet_point_m(vue, tuple(L["ends"][1]))
+            if _p0 is None or _p1 is None:
+                continue
+            _dx271 = (_p1[0] - _p0[0]) * 1000.0
+            _dy271 = (_p1[1] - _p0[1]) * 1000.0
+            _lg271 = math.hypot(_dx271, _dy271)
+            if _lg271 <= 0.01:
+                continue
+            _angl271 = math.degrees(math.atan2(abs(_dy271), abs(_dx271)))
+            _diag271.append((round(_lg271, 2), round(_angl271, 1)))
+            if _angl271 < 8.0 or _angl271 > 82.0:
+                continue  # alignée axe : pas l'arête de chanfrein
+            if ang and min(abs(_angl271 - float(ang)),
+                           abs(_angl271 - (90.0 - float(ang)))) > 5.0:
+                continue
+            if not any(abs(_lg271 - _w271) <= max(0.6, 0.08 * _w271)
+                       for _w271 in _largeurs):
+                continue
+            _cands271.append((L, (_p0, _p1)))
+        if not _cands271:
+            journal.append(f"[dimxpert maison] chanfrein plan natif refusé : aucun segment diagonal "
+                           f"(jambe {leg}, angle {ang}) en « {vue.get('nom')} » "
+                           f"(lignes={len(g['lignes'])}, (longueur,angle°)={_diag271[:12]})")
+            continue
+        for _diag_l271, (_sp0, _sp1) in _cands271:
+            _adj271 = []
+            for _bout271 in _diag_l271["ends"]:
+                _adj_b271 = None
+                for _L2 in g["lignes"]:
+                    if _L2 is _diag_l271 or not _L2.get("ends"):
+                        continue
+                    if min(sum((_e[k] - _bout271[k]) ** 2
+                               for k in range(3)) ** 0.5
+                           for _e in _L2["ends"]) < 0.05:
+                        _adj_b271 = _L2
+                        break
+                _adj271.append(_adj_b271)
+            _seqs271 = [(_diag_l271, None, "arête seule")]
+            if _adj271[0] is not None:
+                _seqs271.append((_diag_l271, _adj271[0], "arête+entrée"))
+            if _adj271[1] is not None:
+                _seqs271.append((_diag_l271, _adj271[1], "arête+entrée"))
+            _pt271 = ((_sp0[0] + _sp1[0]) / 2.0, (_sp0[1] + _sp1[1]) / 2.0)
+            for _g271, _l271, _lbl271 in _seqs271:
+                _activate_view(model, vue.get("nom"))
+                _clear_sel(model)
+                if not _select_ent(vue, _g271["ent"], False, model):
+                    refus.append(f"{vue.get('nom')}[plan {_lbl271}]: sélection arête chanfrein refusée")
+                    continue
+                if _l271 is not None and not _select_ent(vue, _l271["ent"], True, model):
+                    refus.append(f"{vue.get('nom')}[plan {_lbl271}]: sélection arête d'entrée refusée")
+                    continue
+                res = None
+                _err271 = _byref_int()
+                _brut_ext271 = _brut_doc271 = None
+                _lbl_done271 = _lbl271
+                for _off271 in (0.0, 0.01):
+                    if res is not None:
+                        break
+                    for _env271 in (_ext_typee(_val(model, "Extension")),
+                                    _dynamique(_val(model, "Extension")), model):
+                        _err271 = _byref_int()
+                        _brut271 = _call(_env271, "AddSpecificDimension",
+                                         _pt271[0] + _off271, _pt271[1] + _off271,
+                                         0.0, 10, _err271)
+                        res = _flex_dim(_brut271)
+                        if _env271 is model:
+                            _brut_doc271 = _brut271
+                        else:
+                            _brut_ext271 = _brut271
+                        if res is not None:
+                            _lbl_done271 += f" dép{_off271:g}"
+                            break
+                if res is None:
+                    refus.append(f"{vue.get('nom')}[plan {_lbl_done271}]: AddSpecificDimension sans cote "
+                                 f"(brut ext={_decrit(_brut_ext271)} doc={_decrit(_brut_doc271)} "
+                                 f"err={_byref_val(_err271, 'int')!r} ; création refusée, variante suivante)")
+                    continue
+                _dim271 = _call(res, "GetDimension2", 0)
+                if _dim271 is None:
+                    _dim271 = _call(res, "GetDimension")
+                _l_sys271 = _a_sys271 = None
+                if _dim271 is not None:
+                    _lv271 = _byref_double()
+                    _av271 = _byref_double()
+                    _raw271 = _call(_dim271, "GetSystemChamferValues", _lv271, _av271)
+                    _l_sys271 = _byref_val(_lv271, "double")
+                    _a_sys271 = _byref_val(_av271, "double")
+                    if isinstance(_raw271, (list, tuple)) and _raw271:
+                        _fl271 = [v for v in _raw271[1:] if isinstance(v, (int, float))]
+                        if len(_fl271) >= 2:
+                            _l_sys271, _a_sys271 = _fl271[0], _fl271[1]
+                        elif len(_fl271) == 1 and _a_sys271 is None:
+                            _l_sys271 = _fl271[0]
+                    if isinstance(_a_sys271, (int, float)):
+                        _a_sys271 = math.degrees(float(_a_sys271))
+                val = _dim_value(res)
+                nums = _numbers_in_text(res)
+                ok_val = val is not None and abs(val - float(leg)) <= TOL_LEC
+                ok_txt = any(abs(n - float(leg)) <= 0.05 for n in nums) and (
+                    not ang or any(abs(n - float(ang)) <= 0.1 for n in nums))
+                ok_sys = isinstance(_l_sys271, (int, float)) \
+                    and abs(float(_l_sys271) * 1000.0 - float(leg)) <= TOL_LEC \
+                    and (not ang or (isinstance(_a_sys271, (int, float))
+                                     and abs(float(_a_sys271) - float(ang)) <= 0.1))
+                if ok_sys or (ok_val and ok_txt):
+                    journal.append(f"[dimxpert maison] chanfrein plan natif posé dans « {vue.get('nom')} » "
+                                   f"[{_lbl_done271}, valeurs système pilotées={(_l_sys271, _a_sys271)}, "
+                                   f"{val} relue fraction, textes={nums}]")
+                    _clear_sel(model)
+                    return (True, vue, refus)
+                sup, det_sup = delete_dim(model, vue, res)
+                _clear_sel(model)
+                refus.append(f"{vue.get('nom')}[plan {_lbl_done271}]: valeur relue {val}, textes {nums}, "
+                             f"système={(_l_sys271, _a_sys271)} (jambe {leg}, angle {ang}) ; "
+                             f"supprimée={sup} ; {det_sup[:1500]}")
+                journal.append(f"[dimxpert maison] chanfrein plan natif refusé : {refus[-1]}")
+                if not sup:
+                    journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
+                                   f"NON supprimable — {refus[-1]} — arrêt global.")
+                    raise PoseAbort
+    return (False, None, refus)
+
+
 def try_addchamferdim(model, spec, face, vues, geoms, journal, label):
     """§245 : seconde cote chanfrein de la référence (deux type10
     45° en principale) — bêtement le patron EXP §228 qui a créé
@@ -3851,6 +4046,20 @@ def pose_spec(model, spec, face, vues, geoms, journal):
     refus = []
     _diag_c = []
     if kind == "chamfer":
+        if spec.get("planar"):  # §271 : chanfrein prismatique, faces planes
+            try:
+                ok_pl, vue_pl, refus_pl = try_planar_chamfer(
+                    model, spec, vues, geoms, journal, label)
+            except PoseStop:
+                return (False, None)
+            refus.extend(refus_pl)
+            if ok_pl:
+                if refus:
+                    journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:3])})")
+                return (True, vue_pl)
+            journal.append(f"[dimxpert maison] non posée : {label} — (chanfrein plan §271 sans création conforme"
+                           + (f" : {'; '.join(refus[:4])}" if refus else "") + ")")
+            return (False, None)
         if spec.get("double_chamfer"):  # §245 : 2e type10 de la référence
             try:
                 ok_dc, vue_dc, refus_dc = try_addchamferdim(

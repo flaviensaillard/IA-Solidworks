@@ -4485,4 +4485,24 @@ assert _t219["designation"] == "M3.5x0.6" and _t219["interne"] is True, _t219
 assert _t219.get("drill_diameter_mm") == 2.9, _t219
 print("AS2 OK §219 désignation M3.5x0.6 recalée, thread interne unique, foret Ø2,9")
 
+# §271 (terrain test 3 prismatique §270 : référence utilisateur
+# « 10 x 45° » absente du plan Alice) : spec chanfrein plan émis
+# depuis les faits quand aucun cône ne couvre la feature ;
+# couvert ou sans distance = rien (+ note).
+_s271, _n271 = dx._specs_chanfrein_plan(
+    {"chamfers": [{"distance_mm": 10.0, "angle_deg": 45.0,
+                   "source_feature": "Chanfrein1"}]}, set())
+assert len(_s271) == 1 and _s271[0].get("planar") is True, _s271
+assert _s271[0].get("leg_mm") == 10.0 and _s271[0].get("angle_deg") == 45.0, _s271
+assert _s271[0].get("label") == "10 × 45°", _s271
+_s271b, _ = dx._specs_chanfrein_plan(
+    {"chamfers": [{"distance_mm": 10.0, "angle_deg": 45.0,
+                   "source_feature": "Chanfrein1"}]}, {"Chanfrein1"})
+assert _s271b == [], _s271b
+_s271c, _n271c = dx._specs_chanfrein_plan(
+    {"chamfers": [{"distance_mm": None, "angle_deg": 45.0,
+                   "source_feature": "ChanfreinX"}]}, set())
+assert _s271c == [] and _n271c, (_s271c, _n271c)
+print("AR61 OK §271 : spec chanfrein plan si non couvert, jamais si couvert/sans distance")
+
 print("OK dimxpert164")

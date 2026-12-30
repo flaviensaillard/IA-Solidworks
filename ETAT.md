@@ -1503,6 +1503,48 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §271 — Test 3 : référence reçue — « 10 x 45° » confirmé en plan1, spec+pose chanfrein plan (§271) — terrain à refaire (2026-12-21)
+
+**Adjudication test 3** (images + post-analyse + EXP utilisateur) :
+le plan de référence de l'utilisateur porte « **10 x 45°** » avec
+leader sur l'arête chanfreinée (haut-gauche du profil en L,
+plan1) — exactement la cote type10 jambe×angle que §250 attend
+de la création, et que le plan Alice (image-2) n'a pas. Sa
+post-analyse énumère les **17 importées** (identiques aux 17
+gardées d'Alice : Esquisse1 D1-D4 100/50/100/50, Esquisse5
+16/30/69/10, Congé1 R2, RD1 callout `G1/8 - 6H <HOLE-DEPTH> 19.46`
+Ø8,8 ; plan3 : Boss.Extru 50, Esquisse6 3/3/44/44, Congé2 R5 ;
+coupe : Enlèv.2 5) **sans type10** — écart consigné : soit le
+« 10 x 45° » utilisateur est une note à leader (pas une display
+dimension), soit `GetDisplayDimensions` de la post-analyse saute
+le type10. Le terrain §271 tranchera visuellement : si la type10
+créée recoupe le « 10 x 45° » de la référence, cible test 3 = 18.
+
+**Correctif §271** : (1) `_specs_chanfrein_plan(faits,
+sources_couvertes)` — émet `kind="chamfer", planar=True` (jambe,
+angle, label « 10 × 45° ») pour chaque feature Chamfer des faits
+non couverte par un spec conique (noms de features des cônes
+ayant émis + fait apparié au cône) ; sans distance = note au
+schéma, rien émis. (2) `try_planar_chamfer` — même patron que le
+natif conique §218/§220 (sauvegarde avant essai, sélection
+arête diagonale de profil [longueur ≈ jambe/sin ou cos, angle ≈
+40-50° modèle attendu angle/90−angle en feuille, jamais alignée
+axe] + arête d'entrée adjacente aux 2 bouts, variants
+arête seule/arête+entrée × dép 0/0.01, enveloppes Extension
+typée/dynamique/doc, `AddSpecificDimension(10)`), vérification
+valeurs système `GetSystemChamferValues` ou valeur+textes lus,
+suppression revérifiée sinon (`PoseAbort` si insupprimable) ;
+diag (longueur,angle) de toutes les lignes journalisé quand
+aucun candidat. Dispatch `planar` en tête de la branche chamfer
+de `pose_spec` (aucun repli linéaire : mauvais type vs référence).
+Le filtre §250 compte le spec plan dans le total (cible 18/18).
+Rejeu : AR61 (helper : émis si non couvert, jamais si couvert/
+sans distance) ; AR48/S14 intacts ; suite 6 fichiers verte.
+**Terrain à refaire (test 3, normal)** : lignes « chanfrein plan
+10 × 45° : sauvegarde… » puis « chanfrein plan natif posé dans
+« Vue de mise en plan1 » […] » et terminé **18/18** ; en cas de
+refus, le diag (longueur,angle°) par vue dit quel segment viser.
+
 ## §270 — Pièce test 3 (prismatique, 1re fonction extrusion) : 17/17 affiché mais chanfrein jamais créé (specs = faces coniques seules) — référence attendue (2026-12-21)
 
 **Terrain test 3, 1er run normal complet** : pièce prismatique
