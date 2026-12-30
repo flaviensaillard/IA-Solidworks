@@ -1973,4 +1973,46 @@ assert _ok193b is True and _vue193r is _vue193, _j193b
 assert any("arêtes réelles aux stations" in j for j in _j193b), _j193b
 print("AH3 OK §193 longueur filetage : arêtes réelles aux stations, valeur relue")
 
+# ---------------------------------------------------------------------------
+# AI) §194 Terrain §193 : SolidWorks crashé deux fois de suite pendant
+#     la récolte de la coupe (RPC indisponible) puis run zombie 0/14.
+#     Détection de mort COM dans _call/_val/_essai, arrêt net propre.
+# ---------------------------------------------------------------------------
+_RPC194 = "(-2147023174, 'Le serveur RPC n'est pas disponible.', None, None)"
+assert dx._est_mort(RuntimeError(_RPC194)) is True
+assert dx._est_mort(AttributeError("<unknown>.ActivateView")) is True
+assert dx._est_mort(
+    RuntimeError("(-2147352573, 'Membre introuvable.', None, None)")) is False
+assert dx._est_mort(ValueError("boom")) is False
+print("AI1 OK §194 mort COM : RPC/<unknown> détectés, erreurs ordinaires épargnées")
+
+
+def _mort194(*_a):
+    raise RuntimeError(_RPC194)
+
+
+_obj194 = types.SimpleNamespace(Foo=_mort194)
+for _fn194 in (lambda: dx._call(_obj194, "Foo"),
+               lambda: dx._val(_obj194, "Foo"),
+               lambda: dx._essai(_obj194, "Foo")):
+    try:
+        _fn194()
+    except dx._SwMort:
+        pass
+    else:
+        raise AssertionError("SwMort non levée")
+assert dx._call(types.SimpleNamespace(
+    Bar=lambda: (_ for _ in ()).throw(ValueError("x"))), "Bar", defaut="d") == "d"
+assert issubclass(dx._SwMort, BaseException) \
+    and not issubclass(dx._SwMort, Exception)
+print("AI2 OK §194 _call/_val/_essai : SwMort sur RPC, erreurs avalées sinon")
+
+_orig194 = dx._main_run
+dx._main_run = lambda argv=None: (_ for _ in ()).throw(dx._SwMort("rpc mort"))
+try:
+    assert dx.main(["x.sldrw"]) == 1
+finally:
+    dx._main_run = _orig194
+print("AI3 OK §194 main : SwMort -> arrêt propre, code 1")
+
 print("OK dimxpert164")

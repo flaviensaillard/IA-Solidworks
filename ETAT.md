@@ -37,6 +37,12 @@ Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
   longueur filetée M6 sur arêtes réelles aux stations (le picking
   au rayon cosmétique 2,4455 accroche les voisines). Repli foret
   Ø3,3 + littéral M4x0.7 toujours posé, run 13/14 enregistré (§192).
+- Crash SolidWorks pendant la récolte de la coupe au terrain §193
+  (2 fois de suite, RPC indisponible, run 0/14 non enregistré) :
+  cause non déterminée (récolte inchangée depuis §188 ; le fichier
+  relancé était peut-être celui enregistré au §192, récolte
+  anormale « 1 silhouette sans courbe ») — détection de mort COM
+  et arrêt net au §194, repère « début… » avant chaque récolte.
 - Chanfrein natif (AddSpecificDimension type 10) : création refusée,
   repli jambe × angle éprouvé terrain.
 

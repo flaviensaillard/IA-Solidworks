@@ -6762,3 +6762,29 @@ Correctif §193 :
   interne, foret compatible) — un boss externe ne fusionne
   jamais avec un trou de même désignation.
 Tests AH1-AH3. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §194 — Terrain §193 : SolidWorks crashé deux fois pendant la récolte de la coupe ; détection de mort COM, arrêt net
+
+Journal : schéma 14 cotes, dédup OK (plus de fantôme M4
+externe) — puis le processus SolidWorks meurt pendant la
+récolte de « Vue en coupe A-A » (RPC -2147023174,
+<unknown>.ActivateView). Le run continue en zombie sur
+serveur mort : 0/14, enregistrement impossible, plan non
+enregistré par ce run. La récolte est inchangée depuis
+§188 (les runs §188-§192 passaient) ; anomalie de récolte
+principale ce run (« 1 silhouette sans courbe », absent des
+runs précédents) — piste : relance sur le fichier déjà
+enregistré au §192 plutôt qu'une copie vierge.
+
+Correctif §194 (robustesse, aucun changement sur run sain) :
+- _est_mort() reconnaît la signature du crash (RPC
+  -2147023173/74, « serveur RPC », AttributeError
+  <unknown>.) ; _call/_val/_essai lèvent _SwMort
+  (BaseException, inavalable par les except Exception des
+  sondes) au lieu d'avaler en None.
+- main() devient un wrapper : _SwMort -> message d'arrêt
+  brutal + code 1, sans boucle zombie ni save impossible.
+- Repère « récolte « vue » : début… » journalisé avant
+  chaque récolte : en cas de crash, la dernière ligne
+  localise la vue fautive.
+Tests AI1-AI3. Suite 5/5 verte, non-régression 6/6 identiques.

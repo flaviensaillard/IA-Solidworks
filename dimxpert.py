@@ -29,20 +29,41 @@ from pathlib import Path
 # Lecture COM défensive (liaison tardive)
 # ---------------------------------------------------------------------------
 
+def _est_mort(exc):
+    """Vrai si l'exception signe la mort du processus SolidWorks
+    (RPC indisponible / objet COM libéré) — terrain §193 : crash
+    pendant la récolte de la coupe, puis run zombie jusqu'au bout
+    (0/14, enregistrement impossible) faute de détection."""
+    txt = f"{type(exc).__name__}: {exc}"
+    return ("2147023174" in txt or "2147023173" in txt
+            or "serveur RPC" in txt
+            or txt.startswith("AttributeError: <unknown>."))
+
+
+class _SwMort(BaseException):
+    """SolidWorks est mort (crash) : arrêt net du run. BaseException
+    pour qu'aucun except Exception des sondes ne l'avale en douceur
+    et ne transforme l'arrêt en boucle zombie sur serveur mort."""
+
+
 def _val(obj, nom, defaut=None):
     """Propriété ou méthode sans argument, en une seule lecture sûre."""
     if obj is None:
         return defaut
     try:
         v = getattr(obj, nom)
-    except Exception:
+    except Exception as exc:
+        if _est_mort(exc):
+            raise _SwMort(str(exc)[:160]) from exc
         return defaut
     if hasattr(v, "_oleobj_"):
         return v
     if callable(v):
         try:
             return v()
-        except Exception:
+        except Exception as exc:
+            if _est_mort(exc):
+                raise _SwMort(str(exc)[:160]) from exc
             return defaut
     return v
 
@@ -52,11 +73,15 @@ def _call(obj, nom, *args, defaut=None):
         return defaut
     try:
         m = getattr(obj, nom)
-    except Exception:
+    except Exception as exc:
+        if _est_mort(exc):
+            raise _SwMort(str(exc)[:160]) from exc
         return defaut
     try:
         return m(*args)
-    except Exception:
+    except Exception as exc:
+        if _est_mort(exc):
+            raise _SwMort(str(exc)[:160]) from exc
         return defaut
 
 
@@ -339,10 +364,14 @@ def _essai(obj, nom, *args):
     try:
         m = getattr(obj, nom)
     except Exception as exc:
+        if _est_mort(exc):
+            raise _SwMort(str(exc)[:160]) from exc
         return None, f"{type(exc).__name__}: {exc}"
     try:
         return m(*args), None
     except Exception as exc:
+        if _est_mort(exc):
+            raise _SwMort(str(exc)[:160]) from exc
         return None, f"{type(exc).__name__}: {exc}"
 
 
@@ -3176,7 +3205,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
 # Main : ouvrir le plan, lire les fonctions du modèle, les coter une à une
 # ---------------------------------------------------------------------------
 
-def main(argv=None):
+def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
         print("Usage : dimxpert.py <plan.sldrw>", flush=True)
@@ -3290,6 +3319,9 @@ def main(argv=None):
                            f"{type(_exc_actdoc).__name__}: {str(_exc_actdoc)[:80]}")
     geoms = {}
     for v in vues:
+        # §194 : repère de crash — si le processus meurt pendant la
+        # récolte, la dernière ligne du journal localise la vue.
+        journal.append(f"[dimxpert maison] récolte « {v.get('nom')} » : début…")
         g = harvest(v, doc_plan)
         geoms[id(v)] = g
         journal.append(f"[dimxpert maison] entités « {v.get('nom')} » : {len(g['cercles'])} cercles, "
@@ -3338,6 +3370,20 @@ def main(argv=None):
         except Exception:
             pass
     return 0 if posees else 1
+
+
+def main(argv=None):
+    # §194 : SolidWorks mort en cours de run (crash terrain §193,
+    # deux fois de suite) — arrêt net avec message clair au lieu
+    # d'un run zombie bouclant sur des appels RPC morts.
+    try:
+        return _main_run(argv)
+    except _SwMort as exc:
+        print(f"[dimxpert maison] arrêt brutal : SolidWorks est mort pendant le run "
+              f"({exc}) — enregistrement par ce run non garanti, vérifiez l'état du "
+              f"fichier plan ; relancez SolidWorks puis le run (plan vierge/copie).",
+              flush=True)
+        return 1
 
 
 if __name__ == "__main__":
