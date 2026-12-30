@@ -1248,13 +1248,27 @@ def _callouts_depuis_trous(holes, threads=None):
                     kind, cible = "taraudage", float(cible)
                     valeurs = [cible] if abs(cible - float(nom_thr)) <= 0.01 \
                         else [cible, float(nom_thr)]
+            if kind is None and re.match(r"^(?:G|R|Rp|Rc|BSPT|BSP)[0-9]", des):
+                # §258 (terrain §257 : le callout G1/4 importé est
+                # gardé, son Ø simple remplacé — image référence) :
+                # signature tuyauterie — foret du fait filetage si
+                # lu (Ø11,8), sinon Ø HoleWzd, sinon nominal.
+                nom_thr = _nombre(h.get("nominal_mm"))
+                if nom_thr:
+                    cible = _par_foret.get(str(h.get("cosmetic_name") or "")) \
+                        or _par_foret.get(str(h.get("source_feature") or "")) \
+                        or dia_h or float(nom_thr)
+                    kind, cible = "tuyauterie", float(cible)
+                    valeurs = sorted({float(cible), float(nom_thr)})
         if kind is None or not cible:
             continue
-        cle = (kind, round(cible, 3), des if kind == "taraudage" else "",
+        cle = (kind, round(cible, 3),
+               des if kind in ("taraudage", "tuyauterie") else "",
                round(float(h.get("csink_diameter_mm") or 0), 3),
                round(float(h.get("cbore_diameter_mm") or 0), 3))
         if cle not in sigs:
             sigs[cle] = {"kind": kind, "cible_mm": cible, "valeurs": valeurs,
+                         "designation": des if kind in ("taraudage", "tuyauterie") else "",
                          "noms_simples": set(), "sources": []}
             ordre.append(cle)
         ent = sigs[cle]
@@ -1274,6 +1288,7 @@ def faits_arbre(arbre):
     de feature (compteur « …M4x0.71 » collé au pas).
     """
     threads, chamfers, fillets, sketches, holes = [], [], [], [], []  # §256 holes
+    angles = []  # §258 : angles cotés en esquisse (répétitions, D1@Esquisse8)
 
     def ajouter_thread(entree):
         # §193 Terrain §192 : le cosmétique M4 relu par
@@ -1314,6 +1329,16 @@ def faits_arbre(arbre):
         nom = str(rec.get("name") or "")
         if _est_esquisse(rec) and nom:  # §255 : vue d'attache (Q1/Q2)
             sketches.append(nom)
+            for _d258 in rec.get("sketch_dimensions") or []:  # §258
+                if _nombre(_d258.get("type2")) == 3:
+                    _nm258 = str(_d258.get("full_name") or "")
+                    if "@" not in _nm258:
+                        _nm258 = f"{_d258.get('name') or ''}@{nom}"
+                    angles.append({
+                        "name": _nm258, "sketch": nom,
+                        "value_deg": _angle_depuis_brut(
+                            _nombre(_d258.get("system_value"))),
+                    })
         params = rec.get("params") or {}
         if typ == "CosmeticThread":
             if parent is None and rec.get("owner_name"):
@@ -1490,6 +1515,7 @@ def faits_arbre(arbre):
     return {"threads": threads, "chamfers": chamfers, "fillets": fillets,
             "removals": removals,
             "sketches": list(dict.fromkeys(sketches)),
+            "angles": angles,  # §258
             "holes": _holes256}  # §256
 
 
@@ -5338,7 +5364,14 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     étendus par SolidWorks), la création manuelle §256 est
     abandonnée ; un 2e import hidden rattrape les angles
     cotés/marques (type3 admis hors chanfrein), garde snapshot
-    anti-flood hors type3."""
+    anti-flood hors type3.
+    §258 (terrain §257 test 4) : imports en 3 temps — les marquées
+    rendues par le 2e import (hidden) sont admises (D1/D2@Esquisse5
+    restaurées), seul l'import général ne laisse entrer que les
+    type3 nouveaux ; un groupe RD importé est un callout — sans
+    signature (fentes « 6 X16 ») il est écarté, la tuyauterie G
+    matchée par désignation est gardée ; angles d'esquisse
+    extraits de l'arbre + tentative d'import placement."""
     _dd = _doc_dessin(doc_plan)
     # §257 (doc officielle swInsertAnnotation_e + méthode) :
     # 32768 = cotes marquées pour le plan ; 1048576 = hole
@@ -5354,19 +5387,59 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     _nb_ann = len(_seq(_ann))
     journal.append(f"[dimxpert maison] §247 InsertModelAnnotations3 types={_types257} "
                    f"(marquées + hole callouts §257) : {_nb_ann} annotation(s) rendue(s)")
-    _snap257 = set()
-    for _vue257 in vues or []:
-        _vo257 = _cast_typed(_vue257.get("obj"), "IView") or _vue257.get("obj")
-        for _res257 in _seq(_call(_vo257, "GetDisplayDimensions")):
-            _nm257 = _dim_name(_res257) or ""
-            _sg257 = _nm257.split("@")
-            _snap257.add(_nm257 if _sg257[0].startswith("RD")
-                         else ("@".join(_sg257[:2]) if len(_sg257) > 1 else _nm257))
-    _ann2 = _call(_dd, "InsertModelAnnotations3", 0, 8 | 32768, True, False, True, False)
+
+    def _bases258():
+        """§258 : bases de cotes présentes (D@feat / RD…) — clefs
+        d'admission des imports suivants."""
+        _bases = set()
+        for _vue258 in vues or []:
+            _vo258 = _cast_typed(_vue258.get("obj"), "IView") or _vue258.get("obj")
+            for _res258 in _seq(_call(_vo258, "GetDisplayDimensions")):
+                _nm258 = _dim_name(_res258) or ""
+                _sg258 = _nm258.split("@")
+                _bases.add(_nm258 if _sg258[0].startswith("RD")
+                           else ("@".join(_sg258[:2]) if len(_sg258) > 1 else _nm258))
+        return _bases
+
+    # §258 (terrain §257 : D1/D2@Esquisse5, marquées, rendues par le
+    # seul 2e import — supprimées à tort par la garde snapshot) :
+    # l'import des marquées en hidden admet ses nouveautés ; seul
+    # l'import général (8) reste filtré aux type3 nouveaux.
+    _marquees258 = _bases258()
+    _ann2 = _call(_dd, "InsertModelAnnotations3", 0, 32768, True, False, True, False)
     _nb_ann2 = len(_seq(_ann2))
-    journal.append(f"[dimxpert maison] §257 2e import types={8 | 32768} hidden : "
-                   f"{_nb_ann2} annotation(s) (angles cotés §257)")
-    if not _nb_ann and not _nb_ann2:
+    _marquees258 |= _bases258()
+    journal.append(f"[dimxpert maison] §258 2e import types=32768 hidden : "
+                   f"{_nb_ann2} annotation(s) (marquées §258)")
+    _ann3 = _call(_dd, "InsertModelAnnotations3", 0, 8, True, False, True, False)
+    _nb_ann3 = len(_seq(_ann3))
+    journal.append(f"[dimxpert maison] §258 3e import types=8 hidden : "
+                   f"{_nb_ann3} annotation(s) (général, angles seuls admis §258)")
+    # Angles d'esquisse extraits de l'arbre (§258) : s'ils ne sont
+    # pas rendus, une tentative d'import marquées dans la vue pleine
+    # avec placement d'esquisse (doc : UsePlacementInSketch reste
+    # nécessaire quand la cote n'a pas de placement automatique).
+    _angles258 = (faits or {}).get("angles") or []
+    if _angles258:
+        journal.append("[dimxpert maison] §258 angles d'esquisse extraits : "
+                       + ", ".join(f"{_a258.get('name')}={_a258.get('value_deg')!r}°"
+                                   for _a258 in _angles258))
+        _presentes258 = _bases258()
+        _manquants258 = [_a258 for _a258 in _angles258
+                         if str(_a258.get("name") or "") not in _presentes258]
+        if _manquants258:
+            _vue_cible258 = next((_v258 for _v258 in vues or []
+                                  if not _v258.get("coupe")), (vues or [None])[0])
+            if _vue_cible258 is not None:
+                _activate_view(doc_plan, _vue_cible258.get("nom"))
+            _annp = _call(_dd, "InsertModelAnnotations3", 0, 32768, False, False, True, True)
+            _nb_annp = len(_seq(_annp))
+            _marquees258 |= _bases258()
+            journal.append(f"[dimxpert maison] §258 import placement vue "
+                           f"« {_vue_cible258.get('nom') if _vue_cible258 else '?'} » : "
+                           f"{_nb_annp} annotation(s) (angles "
+                           f"{[str(_a.get('name')) for _a in _manquants258]} §258)")
+    if not _nb_ann and not _nb_ann2 and not _nb_ann3:
         return (False, 0)
     # §248 (règle rappelée par l'utilisateur : pas de doublons
     # entre les vues ; sur les coupes uniquement ce qui est à
@@ -5445,7 +5518,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             _groupe248.setdefault(_base248, []).append(
                 (vue, res, _nom248, _dim_value(res), _val(res, "Type2"),
                  _feat248 in _noms_int248, _feat248 in _noms_chamf248,
-                 _dim_text(res, 1)))
+                 _dim_text(res, 1), _dim_text(res, 0)))
     # §255 (Q1/Q2 confirmées) : vue d'attache d'une esquisse =
     # celle où son profil est vu en vraie grandeur — proxy
     # matériel : la vue rendant le plus de cotes de l'esquisse ;
@@ -5484,15 +5557,38 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             _cibles257.append((float(_vc257), _sg257["noms_simples"]))
     _callout_bases257, _callout_sans_sig257 = set(), set()
     _sup252 = set()  # §252/§257 : callout présent -> simples remplacées
+    _desigs258 = {str(_sg258.get("designation") or "") for _sg258 in _sigs257
+                  if _sg258.get("designation")}
+    _desigs258 |= {str(_t258.get("designation") or "")
+                   for _t258 in (faits or {}).get("threads") or []
+                   if _t258.get("designation")}  # §258 S4 : désignation littérale (§252)
     for _base257, _copies257 in _groupe248.items():
-        _tok257, _match257 = False, False
+        # §258 (terrain §257 : callouts de fentes « 6 X16 » gardés à
+        # tort — ni jeton au préfixe ni IsHoleCallout fiable) : à
+        # l'import sur copie vierge, un groupe RD… EST un callout
+        # généré par SolidWorks ; il ne survit que s'il matche une
+        # signature (valeur ou désignation dans ses textes).
+        _tok257 = _base257.startswith("RD")
+        _match257 = False
         for _c257 in _copies257:
             _pfx257 = str(_c257[7] or "")
-            if "<hw-" in _pfx257 or "<HOLE-" in _pfx257 or _call(_c257[1], "IsHoleCallout"):
+            _txt257 = str(_c257[8] or "") if len(_c257) > 8 else ""
+            if "<hw-" in _pfx257 or "<HOLE-" in _pfx257 \
+                    or "<hw-" in _txt257 or "<HOLE-" in _txt257:
                 _tok257 = True
+            if not _tok257:
+                _res257 = _c257[1]
+                for _cand257 in (_cast_typed(_res257, "IDisplayDimension"),
+                                 _dynamique(_res257), _res257):
+                    if _cand257 is not None and _call(_cand257, "IsHoleCallout"):
+                        _tok257 = True
+                        break
             _val257 = _nombre(_c257[3])
             if _val257 is not None and any(abs(_val257 - _vc257) <= 0.06
                                            for _vc257, _nn257 in _cibles257):
+                _match257 = True
+            if _desigs258 and any(_d257 and _d257 in (_pfx257 + " " + _txt257)
+                                  for _d257 in _desigs258):
                 _match257 = True
         if not _tok257:
             continue
@@ -5505,6 +5601,15 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 for _vc257, _nn257 in _cibles257:
                     if abs(_val257 - _vc257) <= 0.06:
                         _sup252 |= set(_nn257)
+            # §258 : match par désignation (tuyauterie) — les simples
+            # du filetage désigné sont remplacées même si la valeur
+            # du callout (foret) diffère des valeurs de signature.
+            for _sg258 in _sigs257:
+                _des258 = str(_sg258.get("designation") or "")
+                if _des258 and any(_des258 in str(_c257[7] or "") + " "
+                                   + (str(_c257[8] or "") if len(_c257) > 8 else "")
+                                   for _c257 in _copies257):
+                    _sup252 |= set(_sg258.get("noms_simples") or set())
         else:
             _callout_sans_sig257.add(_base257)
     # §252 historique : désignation littérale dans le préfixe.
@@ -5530,7 +5635,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         # §257 : angles type3 admis (esquisse cotée, répétition) —
         # l'angle de chanfrein reste écarté par sa branche dédiée.
         _hors_ref251 = _copies248[0][4] not in (2, 3, 5, 6)
-        _hors_snap257 = _base248 not in _snap257 and _copies248[0][4] != 3
+        _hors_snap257 = _base248 not in _marquees258 and _copies248[0][4] != 3
         _est_call257 = _base248 in _callout_bases257
         _call_sans_sig257 = _base248 in _callout_sans_sig257
         # §250 : les chanfreins importés (jambe type2 + angle
@@ -5583,14 +5688,17 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")] or list(_copies248)
             _garde248 = _pref248[0] if _pref248 else None
         for _c248 in _copies248:
-            _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248, _pfx248 = _c248
+            _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248, _pfx248, _txt248 = _c248
             if _c248 is _garde248:
                 _gardees248 += 1
                 _suf253 = " (§253 enlèvement gardé en coupe)" \
                     if _enlev253 and _vue248.get("coupe") else ""
                 _suf255 = " (§255 repli vue non récoltée)" if _repli255 else ""
+                _aff248 = _val248
+                if _typ248 == 3 and _val248 is not None:  # §258 : rad. bruts -> degrés
+                    _aff248 = round(_val248 / 1000.0 * 180.0 / math.pi, 2)
                 journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
-                               f"dans « {_vue248.get('nom')} » : valeur={_val248!r} "
+                               f"dans « {_vue248.get('nom')} » : valeur={_aff248!r} "
                                f"type={_typ248!r}{_suf253}{_suf255}")
                 continue
             if _est_chamf248:
@@ -5600,7 +5708,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             elif _remplacee252:
                 _mot248 = "remplacé par le callout (§252)"
             elif _hors_snap257:
-                _mot248 = "rendue par le 2e import seulement, hors cotes marquées (§257)"
+                _mot248 = "rendue par l'import général seulement, hors cotes marquées (§258)"
             elif _call_sans_sig257:
                 _mot248 = "callout hors signatures de trous retenues (§257)"
             elif _enlev253 and _garde248 is None:

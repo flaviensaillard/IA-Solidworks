@@ -1445,3 +1445,37 @@ AR51 aligné (valeurs, plus de patrons) + AR52 (foret → cible). Suite 5 fichie
 **À refaire au terrain** (test 4) : (1) le callout importé affiche-t-il les jetons étendus ? (2) les
 callouts arrivent-ils (bit 1048576) ? (3) les angles marqués/non marqués arrivent-ils par le 2e import ?
 (4) jeu de chanfreins toujours faux (1×785 + 3×2356) — chantier suivant.
+
+## §258 — Terrain §257 test 4 (« gros progrès mais pas parfait ») : marquées du 2e import restaurées, callouts de fentes écartés, tuyauterie assumée, angles extraits — rejeu AR54 fait, terrain à refaire (2026-12-21)
+
+Journal + images terrain §257 (pièce test 4 copie, terminé 27/31) : les 3 callouts
+s'affichent étendus (M6x1.0-6H, fraise Ø9,4x90°, lamage Ø8 prof. 4) — **§257 validé sur ce
+point**. Défauts relevés par comparaison à l'image référence de l'utilisateur :
+1. **D1/D2@Esquisse5 supprimées** (« rendue par le 2e import seulement ») : les 10 (haut
+   gauche / centre) et le 6 (fente, haut) manquent au plan Alice ; en §255 elles vivaient.
+2. **4 callouts « 6 X16 »** sur la même fente (RD1/RD5/RD6/RD7, valeur 3 type5) : groupe RD
+   non détecté callout (ni jeton au préfixe, ni IsHoleCallout fiable) → gardés à tort.
+3. **Angle 20° toujours absent** : aucun D1@Esquisse8 dans le nettoyage (les 3 imports
+   §257 ne le rendent pas) — et la valeur brute lue en degrés×1000/57,3 expliquait le faux
+   « 349° » d'EXP (0,349 rad × 1000).
+4. Callout G1/4 (Ø11,8) gardé et Ø13,157 supprimé par le §252 littéral : conforme à
+   l'image référence (texte « G1/4 »), mais contraire au dessein §257 — assumé §258.
+5. Chanfreins : 4 étiquettes « 1×45° » visuellement justes, mais 8 specs tentées
+   (4 posées 785/2356, 4 « non posée ») — doublons de specs, à traiter ensuite si besoin.
+
+**Correctifs §258** (rejeu fonctionnel d'abord : S8 refait en 3 temps, S7 révisé, AR54) :
+- **Imports en 3 temps** : 1) marquées+callouts (S1) ; 2) marquées hidden — ses nouveautés
+  sont admises (`_marquees258`, D1/D2@Esquisse5 restaurées) ; 3) général hidden — seuls
+  les type3 nouveaux entrent (anti-flood conservé pour le linéaire).
+- **Callouts** : à l'import sur copie vierge, tout groupe `RD…` est un callout généré ;
+  il ne survit que s'il matche une signature (valeur, ou désignation — signature ou fait
+  filetage — dans préfixe/texte0). Fentes « 6 X16 » sans signature → écartées.
+- **Tuyauterie** : signature « tuyauterie » (G/R…) dans `_callouts_depuis_trous` —
+  valeurs [foret du fait filetage, nominal] ; le callout G1/4 est gardé, son Ø simple
+  remplacé (S7 révisé, AR51 aligné 4 signatures).
+- **Angles** : `faits_arbre` extrait les cotes type3 d'esquisse (`angles`, nom@sketch,
+  degrés) — journalisés ; s'ils ne sont pas rendus, tentative d'import marquées en vue
+  pleine active avec placement d'esquisse (`UsePlacementInSketch=True`) ; valeur type3
+  journalisée en degrés (plus de 349).
+**À refaire au terrain** : D1/D2@Esquisse5 présentes ? « 6 X16 » disparus ? angle 20°
+rendu (import placement) ? callout G1/4 inchangé ? Puis chanfreins (specs doublons).

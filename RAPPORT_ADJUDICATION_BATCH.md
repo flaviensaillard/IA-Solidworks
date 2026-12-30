@@ -8138,3 +8138,14 @@ des patrons verbatim §256 rejetés. Matching par valeur vs signatures
 admission type3 hors chanfrein (répétitions circulaires,
 `D1@Esquisse8` 20° marqué). Rejeu AR52/AR53 (AR50 remplacé) ; terrain
 test 4 à refaire ; chanfreins créés toujours à corriger ensuite.
+
+## §258 — Retours terrain §257 : 3 imports (marquées admises), callouts RD sans signature écartés, tuyauterie gardée, angles extraits
+
+Terrain test 4 §257 (« gros progrès ») : callouts importés validés (jetons étendus) ;
+restent D1/D2@Esquisse5 supprimées par la garde snapshot, 4 callouts de fentes
+« 6 X16 » gardés, angle 20° non rendu, callout G1/4 gardé par le §252 littéral.
+§258 : imports marquées+callouts / marquées hidden (admises) / général hidden
+(type3 seuls) ; groupe RD importé = callout survivant seulement sur signature
+(valeur ou désignation) ; signature tuyauterie G/R ; angles type3 extraits de
+l'arbre (`faits` + journal, degrés) et tentative d'import placement en vue pleine.
+Rejeu AR54 + S7/S8 révisés (AR48 test 2 intact) ; terrain test 4 à refaire.

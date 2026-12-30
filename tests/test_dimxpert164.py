@@ -4047,7 +4047,8 @@ _tpl7 = "<NUM_INST> x <MOD-DIAM> <hw-thrutapdrldia> <hw-thru>\n<hw-threaddesc> <
 _s7_p5 = [_c48("D1@Perçage1", "p5", 5.0, 6, _tpl7, True),
           _c48("D2@Filetage de perçage1", "p5", 6.0, 6),
           _c48("D1@Perçage3", "p5", 13.157, 6, "<hw-threaddesc> <hw-thru>", True),
-          _c48("D2@Filetage de perçage3", "p5", 13.157, 6)]
+          _c48("D2@Filetage de perçage3", "p5", 13.157, 6),
+          _c48("RD9", "p5", 3.0, 5, "6 X16")]
 _s7_cp = [_c48("D1@Perçage1", "cp", 5.0, 6, _tpl7, True),
           _c48("D2@Filetage de perçage1", "cp", 6.0, 6)]
 _r48 = _rejeu48(
@@ -4077,30 +4078,34 @@ _r48 = _rejeu48(
                 "cbore_depth_mm": None}]},
     {})
 assert _r48 == {"D1@Perçage1": "plan5",
-                "D2@Filetage de perçage3": "plan5"}, _r48
+                "D1@Perçage3": "plan5"}, _r48
 
-# S8 — garde snapshot : une cote linéaire rendue par le seul 2e
-# import est écartée ; un angle type3 du 2e import est gardé.
+# S8 — imports §258 en 3 temps : snapshot après le 1er, marquées
+# cachées au 2e (admises), général au 3e (seuls les type3 nouveaux
+# entrent). Conduit le vrai _import_modele_247.
 class _Vue48bis(_Vue48):
-    def __init__(self, cotes1, cotes2):
-        self._c1, self._c2 = list(cotes1), list(cotes2)
+    def __init__(self, cotes1, cotes2, cotes3):
+        self._etapes48 = [list(cotes1), list(cotes1) + list(cotes2),
+                          list(cotes1) + list(cotes2) + list(cotes3)]
         self._n48 = 0
     def GetDisplayDimensions(self):
         self._n48 += 1
-        return list(self._c1) if self._n48 == 1 else list(self._c1) + list(self._c2)
+        return list(self._etapes48[min(self._n48 - 1, 2)])
 
 _sup48.clear()
 _s8_a = [_c48("D1@Esquisse1", "p5", 10.0, 2)]
-_s8_b = [_c48("D1@Esquisse8", "p5", 20.0, 3),
+_s8_b = [_c48("D1@Esquisse5", "p5", 10.0, 2)]
+_s8_c = [_c48("D1@Esquisse8", "p5", 20.0, 3),
          _c48("D9@Esquisse9", "p5", 7.0, 2)]
-_v8 = {"nom": "plan5", "obj": _Vue48bis(_s8_a, _s8_b), "coupe": False}
+_v8 = {"nom": "plan5", "obj": _Vue48bis(_s8_a, _s8_b, _s8_c), "coupe": False}
 dx._import_modele_247(_Doc48(), [_v8], [],
     {"threads": [], "chamfers": [], "removals": [],
-     "sketches": ["Esquisse1", "Esquisse8", "Esquisse9"], "holes": []},
+     "sketches": ["Esquisse1", "Esquisse5", "Esquisse8", "Esquisse9"], "holes": []},
     {id(_v8): {}}, {})
-_gardees8 = [_c8.GetNameForSelection() for _c8 in _s8_a + _s8_b
+_gardees8 = [_c8.GetNameForSelection() for _c8 in _s8_a + _s8_b + _s8_c
              if _c8 not in _sup48]
 assert _gardees8 == ["D1@Esquisse1@modele@p5",
+                     "D1@Esquisse5@modele@p5",
                      "D1@Esquisse8@modele@p5"], _gardees8
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
@@ -4140,15 +4145,15 @@ _trous51 = [
      "cbore_diameter_mm": None, "cbore_depth_mm": None},
 ]
 _sigs51 = dx._callouts_depuis_trous(_trous51)
-assert [s2["kind"] for s2 in _sigs51] == ["taraudage", "fraise", "lamage"], _sigs51
-assert _sigs51[0]["cible_mm"] == 5.0 and _sigs51[1]["cible_mm"] == 9.4 \
-    and _sigs51[2]["cible_mm"] == 8.0, _sigs51
+assert [s2["kind"] for s2 in _sigs51] == ["taraudage", "tuyauterie", "fraise", "lamage"], _sigs51
+assert _sigs51[0]["cible_mm"] == 5.0 and _sigs51[1]["cible_mm"] == 11.0 \
+    and _sigs51[2]["cible_mm"] == 9.4 and _sigs51[3]["cible_mm"] == 8.0, _sigs51
 assert _sigs51[0]["noms_simples"] == {"Filetage de perçage1", "Filetage de perçage2",
                                       "Perçage1", "Perçage2"}, _sigs51[0]
 assert _sigs51[0]["valeurs"] == [5.0, 6.0], _sigs51[0]
-assert 9.4 in _sigs51[1]["valeurs"] and 4.5 in _sigs51[1]["valeurs"], _sigs51[1]
-assert 8.0 in _sigs51[2]["valeurs"] and 4.5 in _sigs51[2]["valeurs"], _sigs51[2]
-print("AR51 OK rejeu §256 : 3 signatures (taraudage/fraise/lamage), G1 et faux M41 exclus")
+assert 9.4 in _sigs51[2]["valeurs"] and 4.5 in _sigs51[2]["valeurs"], _sigs51[2]
+assert 8.0 in _sigs51[3]["valeurs"] and 4.5 in _sigs51[3]["valeurs"], _sigs51[3]
+print("AR51 OK rejeu §256/§258 : 4 signatures (taraudage/tuyauterie/fraise/lamage), faux M41 exclu")
 
 # §257 AR52 : Ø HoleWzd lu 0/absent au terrain (M6 §256 sans
 # signature) — le foret du fait filetage sert de cible.
@@ -4166,6 +4171,36 @@ _sigs52 = dx._callouts_depuis_trous(_trous52, _threads52)
 assert len(_sigs52) == 1 and _sigs52[0]["kind"] == "taraudage" \
     and _sigs52[0]["cible_mm"] == 5.0 and _sigs52[0]["valeurs"] == [5.0, 6.0], _sigs52
 print("AR52 OK §257 : cible taraudage par foret du fait filetage si Ø trou absent")
+
+# §258 AR54 : tuyauterie G — signature par foret du fait filetage
+# (Ø11,8) ou nominal ; angles d'esquisse extraits de l'arbre.
+_trous54 = [{"source_feature": "Perçage3", "diameter_mm": 11.0,
+             "designation": "G1/4", "nominal_mm": 13.157, "pitch_mm": None,
+             "cosmetic_name": "Filetage de perçage3",
+             "cosmetic_diameter_mm": 13.157, "csink_diameter_mm": None,
+             "csink_angle_deg": None, "cbore_diameter_mm": None,
+             "cbore_depth_mm": None}]
+_threads54 = [{"interne": True, "designation": "G1/4", "nominal_mm": 13.157,
+               "pitch_mm": None, "drill_diameter_mm": 11.8,
+               "cosmetic_name": "Filetage de perçage3",
+               "source_feature": "Perçage3"}]
+_sigs54 = dx._callouts_depuis_trous(_trous54, _threads54)
+assert len(_sigs54) == 1 and _sigs54[0]["kind"] == "tuyauterie" \
+    and _sigs54[0]["valeurs"] in ([11.8, 13.157], [13.157, 11.8]), _sigs54
+_arbre54 = [{"name": "Esquisse8", "type": "ProfileFeature", "params": {},
+             "display_dimensions": [],
+             "sketch_dimensions": [
+                 {"name": "D1", "full_name": "D1@Esquisse8",
+                  "system_value": 0.3490658503988659, "type2": 3,
+                  "driven_state": 0},
+                 {"name": "D2", "full_name": "D2@Esquisse8",
+                  "system_value": 0.01, "type2": 2, "driven_state": 0}],
+             "subfeatures": []}]
+_faits54 = dx.faits_arbre(_arbre54)
+assert len(_faits54.get("angles") or []) == 1 \
+    and abs(_faits54["angles"][0]["value_deg"] - 20.0) <= 0.01 \
+    and _faits54["angles"][0]["name"] == "D1@Esquisse8", _faits54.get("angles")
+print("AR54 OK §258 : signature tuyauterie G (foret 11,8) + angle esquisse extrait (20°)")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
