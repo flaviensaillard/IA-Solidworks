@@ -6853,3 +6853,33 @@ Correctif §197 :
 - Bilan stations : effectifs par station (s0:/s1:) en plus
   des candidats/sélections.
 Tests AK1-AK2. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §198 — Terrain §197 : SolidWorks mort pendant la 1re récolte — récolte allégée, pose par UpdateViewDisplayGeometry, jalons streamés
+
+Journal : après « récolte Vue de mise en plan1 : début… »,
+RPC -2147023174 et processus SolidWorks fermé en entier,
+aucun message. Les _diag de récolte ne sortent qu'en fin de
+harvest : l'étape fautive du crash est perdue. Le journal
+§196 montre l'amplificateur : l'ancien critère tout-ou-rien
+(arêtes+sommets+silhouettes) ne pouvait jamais être rempli
+par la principale (sommets légitimement vides), donc 5
+représentations × 3 types, 2e passe complète, puis legacy —
+les appels silhouettes, déjà en faute serveur au §196,
+répétés à chaque plan.
+
+Correctif §198 :
+- _harvest_ok() : arrêt sur arêtes + (sommets OU silhouettes)
+  — cas exact des deux vues terrain (§196 : principale
+  arêtes+silhouettes, coupe arêtes+sommets) ; 2e passe et
+  legacy seulement si ce critère n'est pas atteint.
+- Pose de vue : IView::UpdateViewDisplayGeometry (aide
+  officielle « Updates the displayed geometry for a drawing
+  view ») dans harvest, après sélection+redraw — l'équivalent
+  API du clic qui pose la vue. Redraw préventif §197 retiré
+  (redondant) ; ForceRebuild3 du ré-essai retiré (redraw+pause).
+- Jalons streamés avant chaque appel risqué (ActivateView,
+  GraphicsRedraw2, UpdateViewDisplayGeometry,
+  GetVisibleEntities2 par type, décodage) ; GetVisibleEntities2
+  via _essai : mort RPC -> _SwMort immédiat au lieu d'une
+  sonde avalée sur serveur mort.
+Tests AL1-AL3. Suite 5/5 verte, non-régression 6/6 identiques.

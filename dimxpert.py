@@ -1710,20 +1710,47 @@ def _recolte_degradee(g):
     12/12 « sans courbe » + fautes serveur -2147417851 à la
     première récolte, vue pas encore repeinte — l'utilisateur
     débloquait au passage de souris) : à retenter après
-    redraw/rebuild plutôt que de coter sur une récolte vide."""
+    redraw plutôt que de coter sur une récolte vide."""
     brut = (g or {}).get("_brut") or {}
     n_silh = brut.get("silhouettes") or 0
     return bool(n_silh) and (g.get("_silh_sans") or 0) >= n_silh
 
 
-def harvest(vue, model=None):
+def _harvest_ok(par_type):
+    """Récolte exploitable (terrain §197 : crash SolidWorks pendant
+    la 1re récolte). L'ancien critère exigeait arêtes+sommets+
+    silhouettes : la vue principale n'a légitimement aucun sommet,
+    on épuisait donc les 5 représentations, une 2e passe et le
+    legacy — silhouettes répétées, appels les plus fragiles.
+    Suffit : des arêtes, plus sommets OU silhouettes (§196 : la
+    principale donne arêtes+silhouettes, la coupe arêtes+sommets)."""
+    if not par_type:
+        return False
+    return bool(par_type.get("aretes")) and bool(
+        par_type.get("sommets") or par_type.get("silhouettes"))
+
+
+def harvest(vue, model=None, jalon=None):
     obj_brut = vue["obj"]
     obj = _cast_typed(obj_brut, "IView") or obj_brut
     diag = []
+
+    def _avant(etape):
+        # §198 : jalon AVANT l'appel risqué — si SolidWorks meurt
+        # pendant l'appel, la dernière ligne du journal streamé
+        # nomme l'étape fautive (les _diag ne sortent qu'en fin
+        # de récolte et seraient perdus dans le crash, §197).
+        if jalon is not None:
+            try:
+                jalon(etape)
+            except Exception:
+                pass
+
     obj_sel = obj
     if model is not None:
         nom_vue = str(vue.get("nom") or "")
         for etiquette, cible in (("doc", model), ("doc dynamique", _dynamique(model))):
+            _avant(f"ActivateView via {etiquette}…")
             try:
                 res_act = cible.ActivateView(nom_vue)
                 diag.append(f"ActivateView via {etiquette} -> {res_act!r}"[:110])
@@ -1762,12 +1789,27 @@ def harvest(vue, model=None):
                     diag.append(f"vue sélectionnée -> {_decrit(sel_obj)} nom={_call(obj_sel, 'GetName2')}")
         else:
             diag.append("SelectByID2 vue -> extension illisible")
+        _avant("GraphicsRedraw2…")
         try:
             res_red = model.GraphicsRedraw2()
             diag.append(f"GraphicsRedraw2 -> {res_red!r}"[:110])
         except Exception as exc:
             diag.append(f"GraphicsRedraw2 -> exception {type(exc).__name__}: {str(exc)[:80]}")
         time.sleep(1.0)
+        # §198 : « UpdateViewDisplayGeometry » (aide IView officielle :
+        # met à jour la géométrie affichée de la vue) — c'est l'équivalent
+        # API du clic/passage de souris qui « pose » la vue après
+        # ouverture (terrain §§196-197), sans rebuild complet.
+        _avant("UpdateViewDisplayGeometry…")
+        _res_upd, _err_upd = None, "aucune cible"
+        for _cible_upd in (obj_sel, obj, _dynamique(obj_brut)):
+            if _cible_upd is None:
+                continue
+            _res_upd, _err_upd = _essai(_cible_upd, "UpdateViewDisplayGeometry")
+            if _err_upd is None:
+                break
+        diag.append(f"UpdateViewDisplayGeometry -> {_res_upd!r}"
+                    + (f" exception {_err_upd}" if _err_upd else ""))
     comp_racine = None
     comp_racine_brut = None
     for etiquette_vue, cible_vue in (("vue sélectionnée", obj_sel), ("vue d'origine", obj),
@@ -1817,14 +1859,17 @@ def harvest(vue, model=None):
     def lire(cible, comp_arg, methode, etiquette):
         listes = {}
         for cle, typ in _TYPES_VUE:
-            try:
-                brut_v = getattr(cible, methode)(comp_arg, typ)
+            # §198 : _essai plutôt qu'un except Exception local — une
+            # mort RPC ici lève _SwMort tout de suite au lieu d'être
+            # avalée et de relancer la sonde sur un serveur mort.
+            _avant(f"{methode}({etiquette}, {cle}={typ})…")
+            brut_v, err_l = _essai(cible, methode, comp_arg, typ)
+            if err_l is not None:
+                lst = []
+                diag.append(f"{methode}({etiquette}, {cle}={typ}) -> exception {err_l}"[:160])
+            else:
                 lst = _seq(brut_v)
                 diag.append(f"{methode}({etiquette}, {cle}={typ}) -> {_decrit(brut_v)}")
-            except Exception as exc:
-                lst = []
-                diag.append(f"{methode}({etiquette}, {cle}={typ}) -> exception "
-                            f"{type(exc).__name__}: {str(exc)[:80]}")
             listes[cle] = lst
         return listes
 
@@ -1846,12 +1891,13 @@ def harvest(vue, model=None):
         if cible is None:
             continue
         fusionner(lire(cible, comp_arg, "GetVisibleEntities2", etiquette))
-        if all(par_type.values()):
+        if _harvest_ok(par_type):
             break
-    if not all(par_type.values()):
+    if not _harvest_ok(par_type):
         # Terrain §175 : récolte partielle (silhouettes seules) selon
         # l'état d'activation ; un redraw + une pause débloquent le HLR.
         if model is not None:
+            _avant("GraphicsRedraw2 (2e passe)…")
             try:
                 model.GraphicsRedraw2()
             except Exception:
@@ -1862,10 +1908,11 @@ def harvest(vue, model=None):
                 continue
             fusionner(lire(cible, comp_arg, "GetVisibleEntities2",
                            etiquette + " (2e passe)"))
-            if all(par_type.values()):
+            if _harvest_ok(par_type):
                 break
-    if not all(par_type.values()):
+    if not _harvest_ok(par_type):
         fusionner(lire(obj_sel, comp_racine, "GetVisibleEntities", "legacy"))
+    _avant("décodage des entités…")
     brut = {cle: len(par_type.get(cle, [])) for cle, _t in _TYPES_VUE}
     cercles, lignes, sommets = [], [], []
     refs = []
@@ -3370,28 +3417,29 @@ def _main_run(argv=None):
         except Exception as _exc_actdoc:
             journal.append(f"[dimxpert maison] activation du plan -> exception "
                            f"{type(_exc_actdoc).__name__}: {str(_exc_actdoc)[:80]}")
-    # §197 : purge du paint en attente avant la première récolte
-    # (terrain §196 : stall « souris » dès la 1re vue, silhouettes
-    # illisibles tant que la vue n'est pas repeinte).
-    _call(_doc_dessin(doc_plan), "GraphicsRedraw2")
-    time.sleep(0.3)
+    # §198 : le redraw préventif du §197 est retiré (redondant avec
+    # celui de harvest après sélection de la vue, et le run terrain
+    # §197 est mort pendant cette 1re récolte) ; harvest pose la vue
+    # via UpdateViewDisplayGeometry et journalise chaque étape.
     geoms = {}
     for v in vues:
-        # §194 : repère de crash — si le processus meurt pendant la
-        # récolte, la dernière ligne du journal localise la vue.
+        # §194/§198 : repères streamés — si le processus meurt
+        # pendant la récolte, le journal localise vue puis étape.
+        def _jalon_rec(etape, _nom=v.get("nom")):
+            journal.append(f"[dimxpert maison] récolte « {_nom} » étape : {etape}")
+
         journal.append(f"[dimxpert maison] récolte « {v.get('nom')} » : début…")
-        g = harvest(v, doc_plan)
+        g = harvest(v, doc_plan, _jalon_rec)
         _essai_rec = 0
         while _recolte_degradee(g) and _essai_rec < 2:
             _essai_rec += 1
             journal.append(
                 f"[dimxpert maison] récolte « {v.get('nom')} » : silhouettes "
                 f"illisibles ({g.get('_silh_sans')}/{(g.get('_brut') or {}).get('silhouettes')}) "
-                f"— redraw + rebuild + nouvel essai {_essai_rec}…")
+                f"— redraw + nouvel essai {_essai_rec}…")
             _call(_doc_dessin(doc_plan), "GraphicsRedraw2")
-            _call(_doc_dessin(doc_plan), "ForceRebuild3", False)
-            time.sleep(0.5)
-            g = harvest(v, doc_plan)
+            time.sleep(1.0)
+            g = harvest(v, doc_plan, _jalon_rec)
         geoms[id(v)] = g
         journal.append(f"[dimxpert maison] entités « {v.get('nom')} » : {len(g['cercles'])} cercles, "
                        f"{len(g['lignes'])} lignes ({sum(1 for L in g['lignes'] if L.get('silh'))} silhouettes), "

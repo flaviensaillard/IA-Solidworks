@@ -137,6 +137,14 @@ test_pose82 OK
   courbe » + fautes serveur -2147417851 — GraphicsRedraw2 avant
   la 1re récolte et ré-essai auto (×2) si récolte dégradée
   (_recolte_degradee) ; bilan stations détaillé s0/s1.
+- §198 (run §197 : SolidWorks mort pendant la 1re récolte, RPC
+  -2147023174, aucun message) : critère d'arrêt récolte allégé
+  (_harvest_ok : arêtes + sommets OU silhouettes — les sommets
+  vides de la principale forçaient 5 plans + 2e passe + legacy) ;
+  pose de vue par UpdateViewDisplayGeometry (IView officiel) ;
+  redraw préventif §197 et ForceRebuild3 de ré-essai retirés ;
+  jalons streamés avant chaque appel risqué + _essai sur
+  GetVisibleEntities2 (arrêt net au RPC, étape fautive nommée).
 
 ## Historique des références
 

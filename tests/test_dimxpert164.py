@@ -2117,4 +2117,71 @@ assert _ok194c is False and _vue194c is None, _j194c
 assert any("(dernière paire s0:1 s1:1)" in j for j in _j194c), _j194c
 print("AK2 OK §197 stations : effectifs par station au bilan")
 
+# ---------------------------------------------------------------------------
+# AL) §198 Terrain §197 : SolidWorks mort pendant la 1re récolte
+#     (RPC -2147023174 après le redraw préventif §197). Critère
+#     d'arrêt allégé (arêtes + sommets OU silhouettes), pose de vue
+#     par UpdateViewDisplayGeometry, jalons streamés avant appels.
+# ---------------------------------------------------------------------------
+assert dx._harvest_ok({"aretes": [1], "sommets": [], "silhouettes": [1]}) is True
+assert dx._harvest_ok({"aretes": [1], "sommets": [1], "silhouettes": []}) is True
+assert dx._harvest_ok({"aretes": [1], "sommets": [], "silhouettes": []}) is False
+assert dx._harvest_ok({"aretes": [], "sommets": [1], "silhouettes": [1]}) is False
+assert dx._harvest_ok({}) is False and dx._harvest_ok(None) is False
+print("AL1 OK §198 _harvest_ok : arêtes + (sommets ou silhouettes)")
+
+class _VuePosee198:
+    def __init__(self):
+        self.appels = []
+        self.pose = False
+
+    def GetName2(self):
+        return "VuePosee"
+
+    def UpdateViewDisplayGeometry(self):
+        self.pose = True
+
+    def GetVisibleComponents(self):
+        return []
+
+    def GetVisibleEntities2(self, comp, typ):
+        self.appels.append((comp, typ))
+        if typ == 1:
+            return [_EntRecolte()]
+        if typ == 4:
+            return [_SilhEnt()]
+        return []
+
+    def GetVisibleEntities(self, comp, typ):
+        return []
+
+
+_vue_posee = _VuePosee198()
+_g_posee = dx.harvest({"obj": _vue_posee, "nom": "VuePosee"}, _ModeleRecolte())
+assert _vue_posee.pose is True
+assert _vue_posee.appels == [(None, 1), (None, 2), (None, 4)], _vue_posee.appels
+assert _g_posee["_brut"] == {"aretes": 1, "sommets": 0, "silhouettes": 1}, _g_posee["_brut"]
+print("AL2 OK §198 récolte : vue posée + arrêt après le 1er plan complet (3 appels)")
+
+
+class _VueMort198(_VuePosee198):
+    def GetVisibleEntities2(self, comp, typ):
+        self.appels.append((comp, typ))
+        if typ == 4:
+            raise RuntimeError("(-2147023174, 'Le serveur RPC n’est pas disponible.')")
+        return [_EntRecolte()] if typ == 1 else []
+
+
+_jalons198 = []
+_mort198 = False
+try:
+    dx.harvest({"obj": _VueMort198(), "nom": "VueMort"}, _ModeleRecolte(),
+               _jalons198.append)
+except dx._SwMort:
+    _mort198 = True
+assert _mort198 is True
+assert _jalons198 and "silhouettes=4" in _jalons198[-1], _jalons198
+assert any("UpdateViewDisplayGeometry" in j for j in _jalons198), _jalons198
+print("AL3 OK §198 crash récolte : RPC -> _SwMort, dernier jalon = appel fautif")
+
 print("OK dimxpert164")
