@@ -1304,7 +1304,8 @@ def build_schema(data):
     par tronçon : longueur + diamètre (sauf si la désignation du
     filetage externe le tient lieu) ; par filetage : désignation
     (+ longueur filetée en externe seulement) ; par chanfrein :
-    jambe × angle + Ø d'embouchure ; par congé : R. Item sans
+    jambe × angle — JAMAIS d'Ø en bout de chanfrein (§232) ;
+    par congé : R. Item sans
     géométrie d'appui : note au rapport, jamais de cote inventée.
     """
     cylindres = list(data.get("cylindrical_faces") or [])
@@ -1400,7 +1401,7 @@ def build_schema(data):
             continue
         troncons.append((candidat, s1 - s0, s0, s1))
     vus_dia = set()
-    for f, longueur, s0, s1 in troncons:
+    for _itr, (f, longueur, s0, s1) in enumerate(troncons):
         specs = [{
             "kind": "turned_segment", "value_mm": round(longueur, 6),
             "label": _fmt(longueur), "axis": lettre,
@@ -1409,7 +1410,24 @@ def build_schema(data):
         }]
         fid = str(f.get("face_id") or "")
         dia = _nombre(f.get("diameter_mm"))
-        if fid not in vus_dia and dia is not None:
+        # §232 (terrain §231, règle utilisateur) : pas d'Ø sur un
+        # tronçon inférieur au nominal du filetage externe voisin
+        # (gorge de relief du filetage, ex. col Ø4,4 devant le M6 :
+        # « les deux cotes de Ø ne servent à rien » avec l'Ø
+        # d'embouchure ci-dessous) — la désignation tient lieu.
+        _gorge_filetage = False
+        if dia is not None and dia_filetes:
+            for _iv in (_itr - 1, _itr + 1):
+                if 0 <= _iv < len(troncons):
+                    _dia_v = _nombre(troncons[_iv][0].get("diameter_mm"))
+                    if (_dia_v is not None
+                            and round(_dia_v, 3) in dia_filetes
+                            and dia < _dia_v - 0.01):
+                        _gorge_filetage = True
+        if _gorge_filetage:
+            notes.append(f"tronçon Ø{dia:g} gorge de relief devant filetage "
+                         f"externe : Ø non émis (§232)")
+        if fid not in vus_dia and dia is not None and not _gorge_filetage:
             vus_dia.add(fid)
             if round(dia, 3) not in dia_filetes:
                 specs.append({
@@ -1568,11 +1586,10 @@ def build_schema(data):
             "label": f"{_fmt(jambe)} × {_fmt(angle)}°" if angle else _fmt(jambe),
             "axis": lettre, "entities": entites,
         }]
-        if embouchure > 0.01:
-            specs.append({
-                "kind": "diameter_profil", "value_mm": embouchure,
-                "label": "Ø" + _fmt(embouchure), "axis": lettre, "entities": entites,
-            })
+        # §232 (règle utilisateur, terrain §231) : « on ne cote
+        # jamais le diamètre en bout de chanfrein » — l'embouchure
+        # Ø4 n'est plus émise ; le chanfrein se cote jambe × angle
+        # (natif §220), son Ø nominal est celui du tronçon adjacent.
         blocs.append((f"chanfrein {cone.get('face_id')}", specs))
 
     for tor in tores:
@@ -4212,85 +4229,92 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                            + f", {val:.2f} mm relue ; numéro nu]")
             return (True, vue)
 
-    # §201 : segment cosmétique pris en son MILIEU (un seul picking,
-    # dimension sur l'entité seule) — les pickings aux extrémités du
-    # segment accrochent les voisines (terrain §§198-200 : cote 24,8
-    # relue/supprimée ; à l'extrémité -0,8 vit l'arête verticale du
-    # chanfrein, à -3,8 rien). Au milieu, le point exact est sur le
-    # segment cosmétique, loin de Ø6 (2,8 mm feuille) et Ø4,4 (hors
-    # segment) ; valeur relue exigée, suppression vérifiée sinon.
-    _paires_seg = list(dict.fromkeys(paires))
-    for vue in ordre:
-        if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
-            continue  # §188 : filetage externe en vue principale
-        mat = vue.get("mat")
-        if mat is None:
-            continue
-        nb_seg = 0
-        for v_rad in (tuple(mat[1]), tuple(mat[0])):
-            v_rad = _unit(v_rad)
-            if v_rad is None:
+    # §232 : 3 rondes du segment — le picking par points est
+    # dépendant de l'état de sélection/redraw (profondeur :
+    # 2/6 runs §222-231) ; chaque ronde repart après
+    # GraphicsRedraw2, valeur relue toujours exigée.
+    for _ronde_seg in (1, 2, 3):
+        _call(model, "GraphicsRedraw2")
+        journal.append(f"[dimxpert maison] {_nom} segment ronde {_ronde_seg} (§232)")
+        # §201 : segment cosmétique pris en son MILIEU (un seul picking,
+        # dimension sur l'entité seule) — les pickings aux extrémités du
+        # segment accrochent les voisines (terrain §§198-200 : cote 24,8
+        # relue/supprimée ; à l'extrémité -0,8 vit l'arête verticale du
+        # chanfrein, à -3,8 rien). Au milieu, le point exact est sur le
+        # segment cosmétique, loin de Ø6 (2,8 mm feuille) et Ø4,4 (hors
+        # segment) ; valeur relue exigée, suppression vérifiée sinon.
+        _paires_seg = list(dict.fromkeys(paires))
+        for vue in ordre:
+            if bool(vue.get("coupe")) != bool(interne) and not POSE_TOUT:  # §226 EXP toutes vues
+                continue  # §188 : filetage externe en vue principale
+            mat = vue.get("mat")
+            if mat is None:
                 continue
-            for s0, s1 in _paires_seg[:2]:
-                for signe in (1.0, -1.0):
-                    def _pt_seg(s, _signe=signe, _vr=v_rad):
-                        return tuple(_point_sur_axe(axe, orig, s)[k]
-                                     + _signe * cos_r * _vr[k] for k in range(3))
+            nb_seg = 0
+            for v_rad in (tuple(mat[1]), tuple(mat[0])):
+                v_rad = _unit(v_rad)
+                if v_rad is None:
+                    continue
+                for s0, s1 in _paires_seg[:2]:
+                    for signe in (1.0, -1.0):
+                        def _pt_seg(s, _signe=signe, _vr=v_rad):
+                            return tuple(_point_sur_axe(axe, orig, s)[k]
+                                         + _signe * cos_r * _vr[k] for k in range(3))
 
-                    spa = sheet_point_m(vue, _pt_seg(s0))
-                    spb = sheet_point_m(vue, _pt_seg(s1))
-                    if spa is None or spb is None:
-                        continue
-                    _ext_seg = _val(model, "Extension")
-                    # §221 (conseil utilisateur : arête de fond de
-                    # filet) : échantillonner aussi vers le fond du
-                    # segment (fractions 0,25/0,75), le milieu seul
-                    # perdait la profondeur (terrain §218 : 7/11).
-                    for _frac_seg in (0.5, 0.25, 0.75):
-                        spm = sheet_point_m(
-                            vue, _pt_seg(s0 + _frac_seg * (s1 - s0)))
-                        if spm is None:
+                        spa = sheet_point_m(vue, _pt_seg(s0))
+                        spb = sheet_point_m(vue, _pt_seg(s1))
+                        if spa is None or spb is None:
                             continue
-                        for mode_seg in ("annotation", "exacte", "repli"):
-                            _activate_view(model, vue.get("nom"))
-                            _clear_sel(model)
-                            if mode_seg == "annotation":
-                                # §203 : type ANNOTATION explicite au point
-                                # exact du segment (terrain §202 : le type
-                                # vide prenait la génératrice réelle).
-                                okp = _pick_exact(_ext_seg, spm[0], spm[1], False,
-                                                  kind="ANNOTATION")
-                            elif mode_seg == "exacte":
-                                okp = _pick_exact(_ext_seg, spm[0], spm[1], False)
-                            else:
-                                okp = _pick(_ext_seg, spm[0], spm[1], False)
-                            if not okp:
+                        _ext_seg = _val(model, "Extension")
+                        # §221 (conseil utilisateur : arête de fond de
+                        # filet) : échantillonner aussi vers le fond du
+                        # segment (fractions 0,25/0,75), le milieu seul
+                        # perdait la profondeur (terrain §218 : 7/11).
+                        for _frac_seg in (0.75, 0.5, 0.25):  # §232 : 0,75 prouvé (§228/231 longueur)
+                            spm = sheet_point_m(
+                                vue, _pt_seg(s0 + _frac_seg * (s1 - s0)))
+                            if spm is None:
                                 continue
-                            nb_seg += 1
-                            fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
-                                else "AddHorizontalDimension2"
-                            res, fn = _essais_creation(model, spb[0], spb[1], fn)  # §225
-                            if res is None:
-                                refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
-                                continue
-                            val = _dim_value(res)
-                            if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
-                                sup, det_sup = delete_dim(model, vue, res)
+                            for mode_seg in ("annotation", "exacte", "repli"):
+                                _activate_view(model, vue.get("nom"))
                                 _clear_sel(model)
-                                refus.append(f"{vue.get('nom')}[segment {mode_seg} via {fn}]: valeur relue {val} != {valeur} ; "
-                                             f"supprimée={sup} ; {det_sup[:1500]}")
-                                if not sup:
-                                    journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
-                                                   f"{refus[-1]} — arrêt global.")
-                                    raise PoseAbort
-                                continue
-                            _clear_sel(model)
-                            journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
-                                           f"[segment cosmétique {mode_seg} en son milieu (fraction {_frac_seg:g}), "
-                                           f"rayon {cos_r:.3f} mm, {val:.2f} mm relue ; numéro nu]")
-                            return (True, vue)
-        journal.append(f"[dimxpert maison] {_nom} segment "
-                       f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
+                                if mode_seg == "annotation":
+                                    # §203 : type ANNOTATION explicite au point
+                                    # exact du segment (terrain §202 : le type
+                                    # vide prenait la génératrice réelle).
+                                    okp = _pick_exact(_ext_seg, spm[0], spm[1], False,
+                                                      kind="ANNOTATION")
+                                elif mode_seg == "exacte":
+                                    okp = _pick_exact(_ext_seg, spm[0], spm[1], False)
+                                else:
+                                    okp = _pick(_ext_seg, spm[0], spm[1], False)
+                                if not okp:
+                                    continue
+                                nb_seg += 1
+                                fn = "AddVerticalDimension2" if abs(spb[1] - spa[1]) >= abs(spb[0] - spa[0]) \
+                                    else "AddHorizontalDimension2"
+                                res, fn = _essais_creation(model, spb[0], spb[1], fn)  # §225
+                                if res is None:
+                                    refus.append(f"{vue.get('nom')}[segment {mode_seg}]: {fn} a rendu None")
+                                    continue
+                                val = _dim_value(res)
+                                if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
+                                    sup, det_sup = delete_dim(model, vue, res)
+                                    _clear_sel(model)
+                                    refus.append(f"{vue.get('nom')}[segment {mode_seg} via {fn}]: valeur relue {val} != {valeur} ; "
+                                                 f"supprimée={sup} ; {det_sup[:1500]}")
+                                    if not sup:
+                                        journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
+                                                       f"{refus[-1]} — arrêt global.")
+                                        raise PoseAbort
+                                    continue
+                                _clear_sel(model)
+                                journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
+                                               f"[segment cosmétique {mode_seg} en son milieu (fraction {_frac_seg:g}), "
+                                               f"rayon {cos_r:.3f} mm, {val:.2f} mm relue ; numéro nu]")
+                                return (True, vue)
+            journal.append(f"[dimxpert maison] {_nom} segment "
+                           f"« {vue.get('nom')} » : essais={nb_seg} refus={len(refus)}")
 
     # §203 : silhouettes muettes de la récolte (non décodées) — les
     # lignes cosmétiques y figurent probablement (principale :
@@ -4377,14 +4401,18 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None,
                     # lignes cosmétiques) ; le _pick générique EDGE+
                     # offsets accroche les génératrices voisines
                     # (terrain §198 : cote 24,8 sur les voisines).
-                    etiquette_pick = "cosmétique exacte"
-                    if not (_pick_exact(ext, sp0[0], sp0[1], False)
-                            and _pick_exact(ext, sp1[0], sp1[1], True)):
-                        etiquette_pick = "cosmétique (repli)"
+                    etiquette_pick = "cosmétique annotation (§232)"
+                    if not (_pick_exact(ext, sp0[0], sp0[1], False, kind="ANNOTATION")
+                            and _pick_exact(ext, sp1[0], sp1[1], True, kind="ANNOTATION")):
                         _clear_sel(model)
-                        if not (_pick(ext, sp0[0], sp0[1], False)
-                                and _pick(ext, sp1[0], sp1[1], True)):
-                            continue
+                        etiquette_pick = "cosmétique exacte"
+                        if not (_pick_exact(ext, sp0[0], sp0[1], False)
+                                and _pick_exact(ext, sp1[0], sp1[1], True)):
+                            etiquette_pick = "cosmétique (repli)"
+                            _clear_sel(model)
+                            if not (_pick(ext, sp0[0], sp0[1], False)
+                                    and _pick(ext, sp1[0], sp1[1], True)):
+                                continue
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
                     res, fn = _essais_creation(model, sp1[0], sp1[1], fn)  # §225

@@ -7742,3 +7742,20 @@ chose mais en moins bien, l'enlever du mode normal ») : insert retiré du
 normal (code de dédup supprimé), conservé en EXP avec diagnostic des
 valeurs présentes par vue. Le segment reste intermittent (profondeur et
 longueur en échec ce run). Test AR26, suite 5/5, harnais 6/6.
+
+## §232 — Retrait des Ø du chanfrein et de la gorge ; segment en 3 rondes
+
+Le run normal §231 (13/14, allocation respectée) a valu deux
+corrections utilisateur : les deux cotes de diamètre Ø4,4 (col)
+et Ø4 (embouchure) « ne servent à rien — on ne cote jamais le
+diamètre en bout de chanfrein », et la profondeur de taraudage
+(ainsi que la longueur de filetage, intermittente) doit être
+remise. §232 supprime du schéma l'Ø d'embouchure (règle générale)
+et l'Ø du tronçon gorge inférieur au nominal du filetage externe
+voisin (désignation M6 lieu tenant) : schéma 14 -> 12 cotes.
+Pour profondeur/longueur, appels désormais prouvés seulement :
+le segment cosmétique en milieu (stations, CThread et muettes
+réfutés au terrain) passe en trois rondes avec redessin entre
+chacune, fraction 0,75 (prouvée) en premier, et le duo tente les
+extrémités en type ANNOTATION explicite. Test AR27, suite 5/5,
+harnais 6/6 ; terrain attendu 12/12.

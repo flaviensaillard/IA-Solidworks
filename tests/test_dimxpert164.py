@@ -119,10 +119,11 @@ def _data_test2():
 
 _schema = dx.build_schema(_data_test2())
 _dims = _schema["dimensions"]
-assert len(_dims) == 12, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]
+assert len(_dims) == 11, [(d["kind"], d.get("value_mm"), d.get("label")) for d in _dims]  # §232 : embouchure Ø retirée
 assert [d["value_mm"] for d in _dims if d["kind"] == "overall"] == []  # §208
 assert sorted(d["value_mm"] for d in _dims if d["kind"] == "turned_segment") == [2.0, 6.0, 12.0]
-assert sorted(d["value_mm"] for d in _dims if d["kind"] == "diameter_profil") == [4.4, 10.0, 15.0]
+assert sorted(d["value_mm"] for d in _dims if d["kind"] == "diameter_profil") == [10.0, 15.0]  # §232 : jamais d'Ø en bout de chanfrein
+assert not any("con_0001" in (d.get("entities") or []) and d["kind"] == "diameter_profil" for d in _dims), "Ø d'embouchure encore émis (§232)"
 _m6 = [d for d in _dims if d["kind"] == "thread" and d["designation"] == "M6x1.0"][0]
 assert _m6["interne"] is False and _m6["nominal_mm"] == 6.0, _m6
 _tl = [d for d in _dims if d["kind"] == "thread_length"]
@@ -136,7 +137,7 @@ assert _td[0]["cosmetic_diameter_mm"] == 4.0 and _td[0]["station_b_mm"] - _td[0]
 _ch = [d for d in _dims if d["kind"] == "chamfer"][0]
 assert _ch["leg_mm"] == 0.8 and abs(_ch["angle_deg"] - 45.0) < 0.01 and _ch["mouth_diameter_mm"] == 4.4, _ch
 assert [d["value_mm"] for d in _dims if d["kind"] == "radius"] == [1.0]
-print("A OK schéma 12 cotes : tronçons 2/6/12 (overall écarté §208), Ø15/Ø10/Ø4,4, M6+3, M4 foret+prof. 8 (§202), chanfrein, R1")
+print("A OK schéma 11 cotes : tronçons 2/6/12 (overall écarté §208), Ø15/Ø10 (embouchure supprimée §232), M6+3, M4 foret+prof. 8 (§202), chanfrein, R1")
 
 
 # ---------------------------------------------------------------------------
@@ -3486,6 +3487,37 @@ assert "couverte par dim insérée" not in _src231, "dédup §230 encore câblé
 assert "_insere_marquees" not in _src231, "insert normal encore présent"
 assert "EXP §231 valeurs présentes" in _src231, "diagnostic EXP §231 absent"
 print("AR26 OK §231 insert retiré du normal (surcharge/doublons), diagnostic EXP par vue")
+
+# §232 (terrain §231, règle utilisateur) : « les deux cotes de Ø ne
+# servent à rien, on ne cote jamais le diametre en bout de
+# chanfrein » — plus d'Ø d'embouchure au schéma, et pas d'Ø sur un
+# tronçon gorge inférieur au nominal du filetage externe voisin
+# (col Ø4,4 devant le M6). Profondeur/longueur : segment en 3
+# rondes (fractions 0,75 prouvé d'abord), duo ANNOTATION.
+import copy as _copy232
+
+_data232 = _copy232.deepcopy(_data_test2())
+for _f232 in _data232["cylindrical_faces"]:
+    if _f232["face_id"] == "cyl_0002":  # Ø10 : [-8,-2] -> [-8,-4]
+        _f232["box_max_mm"][0] = -4.0
+_gorge232 = _copy232.deepcopy(_data232["cylindrical_faces"][0])
+_gorge232.update(face_id="cyl_gorge", diameter_mm=4.4, radius_mm=2.2,
+                 box_min_mm=[-4.0, -2.2, -2.2], box_max_mm=[-2.0, 2.2, 2.2],
+                 area_m2=1e-5)
+_data232["cylindrical_faces"].append(_gorge232)
+_pl232 = _copy232.deepcopy(_data232["planar_faces"][1])
+_pl232.update(face_id="pln_gorge", origin_mm=[-4.0, 0.0, 0.0])
+_data232["planar_faces"].append(_pl232)
+_schema232 = dx.build_schema(_data232)
+_dias232 = sorted(d["value_mm"] for d in _schema232["dimensions"]
+                  if d["kind"] == "diameter_profil")
+assert _dias232 == [10.0, 15.0], _dias232  # ni Ø4,4 gorge, ni Ø embouchure
+assert any("gorge de relief" in n for n in _schema232["notes"]), _schema232["notes"]
+_src232 = open("dimxpert.py", encoding="utf-8").read()
+assert "for _frac_seg in (0.75, 0.5, 0.25)" in _src232, "fractions §232 absentes"
+assert "for _ronde_seg in (1, 2, 3):" in _src232, "rondes segment §232 absentes"
+assert 'kind="ANNOTATION"' in _src232, "duo ANNOTATION §232 absent"
+print("AR27 OK §232 : ni Ø embouchure ni Ø gorge (règle utilisateur), segment 3 rondes fraction 0,75 d'abord")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le

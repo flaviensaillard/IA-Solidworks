@@ -668,6 +668,37 @@ Test **AR26** (absence du câblage normal, diagnostic EXP présent) ; AR25
 conservé pour `_valeurs_cotes_presentes`. Suite 5/5, harnais 6/6.
 Reste manuel : protection de branche `main`.
 
+## §232 — Deux Ø retirés du schéma (règle chanfrein) + profondeur/longueur durcies
+
+Terrain §231 (normal, maison seule) : 13/14 propre, allocation
+respectée — mais retour utilisateur : « les deux cotes de Ø ne
+servent à rien, on ne cote jamais le diametre en bout de
+chanfrein. il faut remettre la profondeur de taraudage, elle a
+sauté ainsi que la longueur de filetage ».
+
+**Ø retirés du schéma (14 -> 12 cotes)** :
+- **Ø4 d'embouchure** : la spec `diameter_profil` du bloc chanfrein
+  est supprimée — jamais d'Ø en bout de chanfrein ; le chanfrein se
+  cote jambe × angle (natif), l'Ø nominal reste celui du tronçon.
+- **Ø4,4 du col** : tronçon gorge (Ø4,4 L2 entre Ø10 et Ø6)
+  inférieur au nominal du filetage externe voisin — Ø non émis,
+  la désignation M6 tient lieu (note au schéma).
+L'EXP reste libre (Ø imaginés toujours tentés).
+
+**Profondeur (M4) et longueur (M6) — appels prouvés, rendus
+déterministes autant que possible** : la voie segment (annotation
+en son milieu, valeur relue exigée) est la seule qui mesure ces
+cotes (stations/CThread/muettes réfutés) ; elle passe en **3
+rondes** avec `GraphicsRedraw2` entre chacune (le picking dépend
+de l'état de sélection), fractions réordonnées **0,75 d'abord**
+(prouvé longueur §§228/231), et le duo essaie désormais les
+extrémités en type **ANNOTATION** explicite avant le type vide.
+
+Test **AR27** (gorge + embouchure absentes du schéma, rondes
+présentes) ; test A ajusté (schéma fixture 12 -> 11). Suite 5/5,
+harnais 6/6. **Terrain attendu** : run normal — 12/12 si le segment
+accroche la profondeur à une des 3 rondes, journal « ronde » sinon.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
