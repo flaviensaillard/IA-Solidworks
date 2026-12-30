@@ -431,6 +431,38 @@ Le plan du run EXP reste valide (sauvegardes intermédiaires) : supprimer les
 3 parasites, enregistrer, puis bouton Post-analyse (le chemin postanalyse ne
 passait pas par le flush). Reste manuel : protection de branche `main`.
 
+## §224 — EXP LIBRE : plus aucun repli imposé en texte figé (correction utilisateur)
+
+Correction de l'utilisateur : « ne lui impose pas de "si tu n'arrives pas à
+faire ça, alors écris ça". je veux voir ce que elle seule, avec tous les
+appels d'API, appels de cote, elle peut faire ».
+
+En mode expérimental (`POSE_TOUT`), `apply_text` ne produit **plus aucun
+texte figé** :
+
+- **taraudage/filetage** : le `<DIM>` (préfixe « M » + suffixe « x<pas> ») est
+  tenté **même quand la valeur relue diffère du nominal** (repli foret Ø3,3 :
+  l'affichage donnera la valeur relue entre M et x0.7) ; préfixe non relu ou
+  désignation non décomposable → cote numérique gardée telle quelle,
+  journalisée « EXP libre (§224) » — au lieu du littéral complet FIGÉ (§218)
+  du run §222 ;
+- **chanfrein** : ni le littéral intégral jambe×angle (`chanfrein-emb`), ni
+  le suffixe « × 45° » figé (`chanfrein-jambe`) ne sont écrits en EXP — seule
+  la voie native pilotée (terrain §222) porte l'angle.
+
+Toutes les voies de **valeur** (sélections d'entités, segments cosmétiques,
+picking, stations, natif) restent tentées et leurs créations gardées EXP ;
+quand aucune voie ne passe, le journal dit « aucune voie » au lieu d'écrire
+un texte de fortune. **Mode normal inchangé** (repli foret littéral FIGÉ
+conservé hors EXP). Test **AR19** : foret EXP → `<DIM>` tenté, zéro appel
+`SetText(0, littéral)` ; chanfrein EXP → zéro écriture ; normal → littéral
+historique relu. Suite 5/5, harnais 6/6.
+
+**Protocole terrain §224** : relancer le run tout-poser sur copie vierge
+fermée (même démarche §222) — le journal 1 montrera ce qu'Alice pose seule,
+uniquement en cotes liées ; suppression manuelle des parasites, puis
+Post-analyse (journal 2). Reste manuel : protection de branche `main`.
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

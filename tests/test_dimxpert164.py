@@ -3167,6 +3167,53 @@ _j223.extend(["[test] ligne A", "[test] ligne B"])
 assert _j223.lignes[-2:] == ["[test] ligne A", "[test] ligne B"], _j223.lignes
 print("AR18 OK §223 Journal.extend : flush EXP sans crash")
 
+# §224 (correction utilisateur) : en EXP libre, aucun repli imposé
+# en texte figé (« si tu n'arrives pas, écris ça ») — on tente les
+# voies liées (<DIM>) et sinon on garde la valeur numérique, journal.
+class _DimAR224:
+    def __init__(self, val_m):
+        self._val = val_m
+        self.texts = {0: "", 1: "", 2: ""}
+        self.set_calls = []
+
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=self._val)
+
+    def GetText(self, i):
+        return self.texts.get(i, "")
+
+    def SetText(self, i, txt):
+        self.set_calls.append((i, txt))
+        self.texts[i] = txt
+
+
+_spec224 = {"kind": "thread", "designation": "M4x0.7", "nominal_mm": 4.0}
+dx.POSE_TOUT = True
+try:
+    _d224 = _DimAR224(0.0033)  # foret Ø3,3 : valeur != nominal
+    _ok224, _det224 = dx.apply_text(_d224, _spec224, {"tag": "paire"})
+    assert _ok224 is True, _det224
+    assert (1, "M") in _d224.set_calls and (2, "x0.7") in _d224.set_calls, _d224.set_calls
+    assert all(i != 0 for i, _t in _d224.set_calls), _d224.set_calls  # zéro littéral
+    assert "EXP libre" in _det224, _det224
+    _d224b = _DimAR224(0.001)
+    _ok224b, _det224b = dx.apply_text(
+        _d224b, {"kind": "chamfer", "leg_mm": 1.0, "angle_deg": 45.0},
+        {"tag": "chanfrein-emb"})
+    assert _ok224b is True and _d224b.set_calls == [], (_det224b, _d224b.set_calls)
+    _d224c = _DimAR224(0.001)
+    _ok224c, _det224c = dx.apply_text(
+        _d224c, {"kind": "chamfer", "leg_mm": 1.0, "angle_deg": 45.0},
+        {"tag": "chanfrein-jambe"})
+    assert _ok224c is True and _d224c.set_calls == [], (_det224c, _d224c.set_calls)
+finally:
+    dx.POSE_TOUT = False
+# hors EXP : comportement historique inchangé (littéral foret relu)
+_d224d = _DimAR224(0.0033)
+_ok224d, _det224d = dx.apply_text(_d224d, _spec224, {"tag": "paire"})
+assert _ok224d is True and (0, "M4x0.7") in _d224d.set_calls, (_det224d, _d224d.set_calls)
+print("AR19 OK §224 EXP libre : <DIM> tenté foret, zéro littéral chanfrein ; normal inchangé")
+
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
 # schéma n'émet ni doublon de diamètre ni overall redondant ;

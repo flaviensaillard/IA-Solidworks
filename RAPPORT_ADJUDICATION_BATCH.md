@@ -7618,3 +7618,18 @@ relecture mm (785,398, angle en mrad) ne bloque pas. Bug de fin de run :
 `Journal.extend` absent (crash après enregistrement, plan sain) — ajouté,
 test AR18. Suite 5/5, harnais 6/6. Suite du protocole : suppression manuelle
 des 3 parasites par l'utilisateur, enregistrement, post-analyse (journal 2).
+
+## §224 — Expérience libre : suppression des replis littéraux imposés en EXP
+
+Correction utilisateur : « ne lui impose pas de "si tu n'arrives pas à faire
+ça, alors écris ça". je veux voir ce que elle seule, avec tous les appels
+d'API, appels de cote, elle peut faire ». Les deux seuls sites de littéral
+complet (`set_literal_verified` dans `apply_text` : désignation filetage
+quand valeur ≠ nominal, et chanfrein-emb jambe×angle) plus le suffixe angle
+figé de jambe sont désactivés en mode `POSE_TOUT` : le thread tente le
+`<DIM>` (§221) même sur le repli foret (valeur relue affichée entre préfixe
+et suffixe), le chanfrein ne reçoit aucun texte (seule la voie native
+pilotée, validée terrain §222, porte l'angle). Échec de texte → cote
+numérique gardée, journal « EXP libre ». Mode normal strictement inchangé.
+Test AR19 vert (zéro `SetText(0, …)` en EXP, littéral normal préservé),
+suite 5/5, harnais 6/6 identiques.

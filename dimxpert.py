@@ -2529,15 +2529,28 @@ def apply_text(res, spec, cand):
                           r"(?:x([0-9]+(?:[.,][0-9]+)?))?$", des)
         _nom_des = _nombre(spec.get("nominal_mm"))
         _val_des = _dim_value(res)
-        if _m_des and _nom_des and _val_des is not None \
-                and abs(_val_des - _nom_des) <= TOL_LEC + 1e-9:
+        _dim_ok = (_m_des and _nom_des and _val_des is not None
+                   and abs(_val_des - _nom_des) <= TOL_LEC + 1e-9)
+        if _m_des and (_dim_ok or POSE_TOUT):
+            # §224 EXP libre : on tente le <DIM> même valeur != nominal
+            # (repli foret) — aucun littéral imposé, l'utilisateur trie.
             _set_dim_text(res, 1, _m_des.group(1))
             _set_dim_text(res, 2,
                           f"x{_m_des.group(3)}" if _m_des.group(3) else "")
             if _dim_text(res, 1).strip() == _m_des.group(1):
-                return (True, "désignation pilotée <DIM> (nominal), "
-                              "pas littéral (§221)")
+                if _dim_ok:
+                    return (True, "désignation pilotée <DIM> (nominal), "
+                                  "pas littéral (§221)")
+                return (True, "EXP libre (§224) : <DIM> tenté autour de la "
+                              f"valeur relue {_val_des!r} != nominal "
+                              f"{_nom_des!r} (aucun littéral imposé)")
+            if POSE_TOUT:
+                return (True, "EXP libre (§224) : préfixe <DIM> non relu, "
+                              "cote numérique gardée sans texte")
             return (False, "préfixe <DIM> non relu")
+        if POSE_TOUT:
+            return (True, "EXP libre (§224) : désignation non décomposable, "
+                          "aucun texte écrit, cote numérique gardée")
         ok, det = set_literal_verified(res, des)
         if ok:
             det += " ; désignation FIGÉE non liée au modèle (§218)"
@@ -2549,6 +2562,12 @@ def apply_text(res, spec, cand):
     if tag == "chanfrein-emb":
         leg = spec.get("leg_mm") or spec.get("axial_mm")
         ang = spec.get("angle_deg")
+        if POSE_TOUT:  # §224 EXP libre : pas de littéral imposé
+            t1 = _dim_text(res, 1)
+            if "Ø" in t1 or "<MOD-DIAM>" in t1:
+                _set_dim_text(res, 1, "")
+            return (True, "EXP libre (§224) : chanfrein sans texte écrit, "
+                          "valeur pilotée seule gardée")
         if isinstance(leg, (int, float)) and isinstance(ang, (int, float)):
             ok, det = set_literal_verified(res, f"{_fmt(leg)} × {_fmt(ang)}°")
             return (ok, f"littéral jambe×angle intégralement FIGÉ ({det})" if ok else det)
@@ -2564,6 +2583,9 @@ def apply_text(res, spec, cand):
         t1 = _dim_text(res, 1)
         if "Ø" in t1 or "<MOD-DIAM>" in t1:
             _set_dim_text(res, 1, "")
+        if POSE_TOUT:  # §224 EXP libre : jambe pilotée, angle non écrit
+            return (True, "EXP libre (§224) : jambe pilotée, angle non "
+                          "écrit (aucun texte figé imposé)")
         ang = spec.get("angle_deg")
         if isinstance(ang, (int, float)):
             t2 = _dim_text(res, 2)
@@ -4323,7 +4345,9 @@ def _main_run(argv=None):
     if POSE_TOUT:
         journal.append("[dimxpert maison] mode expérimental POSE-TOUT (§222) : "
                        "toute cote créée est gardée (tri manuel ensuite, "
-                       "puis bouton Post-analyse pour le second journal).")
+                       "puis bouton Post-analyse pour le second journal). "
+                       "EXP libre (§224) : aucun texte figé imposé en repli — "
+                       "toutes les voies API sont tentées, échec = aucune voie.")
     if _postanalyse:
         journal.append("[dimxpert maison] mode POST-ANALYSE (§222) : lecture "
                        "seule, énumération des cotes présentes, plan non "
