@@ -8160,6 +8160,22 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §266 — Variante C hidden=True (esquisses cachées ?) ; test 2 confirmé 13/13 au terrain
+
+Terrain §265 : **test 2 = 13/13 confirmé au terrain** (journal
+utilisateur) — non-régression des §§261-265 validée. **Test 4** :
+§265A par vue avant toutes-vues rend 14 en plan5 / 18 en plan7
+(l'ordre vierge débloque l'import par vue — fini les 0), mais les
+nouveautés ne contiennent ni Esquisse6/8/10 ni l'angle
+`D1@Esquisse8` ; §265B (sk=True) = 0. §266 remplace B par C
+(`HiddenFeatureDims=True`, sk=False) : hypothèse esquisses 6/8/10
+**cachées** dans le modèle, sautées par l'API avec hidden=False
+alors que l'import UI plan9 les force. Même patron/snapshot ;
+nettoyage §248 inchangé. Rejeu S12/S13 ; suite 6 fichiers verte.
+Terrain à refaire : §266C rend-il les manquantes en plan5 ?
+Sinon §267 Types=8 par vue hidden, puis repli vue neuve +
+`AttachAnnotation`. Chanfreins ensuite (test 4 : 4/8 ; test 2 : 1/1).
+
 ## §265 — Imports par vue avant les toutes-vues (dessin vierge)
 
 Terrain §264 : patron officiel (sélectionnée=True, activée=True,

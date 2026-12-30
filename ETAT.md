@@ -1503,6 +1503,35 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §266 — Terrain §265 : l'ordre vierge débloque l'import par vue (A=14/18), test 2 confirmé 13/13 AU TERRAIN ; mais pas Esquisse6/8/10 ni l'angle → variante C hidden=True — rejeu S12/S13 faits, terrain à refaire (2026-12-21)
+
+Retours terrain §265 : **test 2 : « c'est bon » — 13/13** (journal :
+§265A rend 14 en plan4, §248 12 gardées/16 supprimées, chanfrein
+posé, terminé 13/13) — la non-régression test 2 des §§261-265 est
+validée au terrain, pas seulement en rejeu AR48. **Test 4** :
+§265A (sk=False, sélectionnée, AVANT les toutes-vues) rend **14
+annotations en plan5, 18 en plan7** — l'ordre vierge était bien la
+clé des 0 précédents — mais les nouveautés (24 bases) ne contiennent
+**ni Esquisse6/8/10 ni D1@Esquisse8** ; §265B (sk=True) = 0 après A ;
+imports 1-2 réduits à 22+4 (l'essentiel déjà posé par A) ; §248
+23/35, 27/31 inchangés.
+
+**Correctif §266** : la variante B est remplacée par **C
+(hidden=True, sk=False)** — hypothèse : les esquisses 6/8/10 sont
+cachées dans le modèle (consommées par les perçages), l'API les
+saute avec `HiddenFeatureDims=False` alors que l'import UI plan9
+les force. Même patron/order/snapshot ; journal §266A/§266C.
+Rejeu : S12/S13 (combo C émis), S8/S11/AR48 intacts, suite 6
+fichiers verte.
+
+**À refaire au terrain (test 4)** : « §266C » en plan5 rend-il
+Esquisse6/8/10 + l'angle (nouveautés) ? Si oui : positions 40/40/
+35/10 et 20° en plan5, zéro perte au nettoyage. Si C ajoute des
+doublons sans les manquantes : §267 = Types=8 par vue hidden
+(admission restreinte à journaliser), puis repli vue neuve +
+`AttachAnnotation`. Reste le chantier chanfreins (test 4 : 8
+specs, 4 posées ; test 2 : 1/1 posé).
+
 ## §265 — Terrain §264 : patron officiel après les toutes-vues = 0 → imports par vue AVANT les toutes-vues (dessin vierge, comme plan9 UI), variantes sk=False/sk=True — rejeu S8/S11 réaccordés + S12/S13 faits, terrain à refaire (2026-12-21)
 
 Retour terrain §264 (journal complet) : « §264 import marquées

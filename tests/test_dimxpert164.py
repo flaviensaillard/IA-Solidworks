@@ -4194,9 +4194,9 @@ dx._import_modele_247(_doc12, [_v12], _j12,
      "sketches": [], "holes": []},
     {id(_v12): {}}, {})
 assert (0, 32768, False, False, False, False) in _doc12.appels, _doc12.appels
-assert (0, 32768, False, False, False, True) in _doc12.appels, _doc12.appels
-assert any("§265A import marquées vue" in _l for _l in _j12), _j12
-print("AR58 OK §265 : imports par vue AVANT toutes-vues (variantes sk=False/sk=True), vue sélectionnée")
+assert (0, 32768, False, False, True, False) in _doc12.appels, _doc12.appels
+assert any("§266A import marquées vue" in _l for _l in _j12), _j12
+print("AR58 OK §266 : imports par vue AVANT toutes-vues (variantes hidden=False/hidden=True), vue sélectionnée")
 # S13 — §264 (terrain §263 : sélectionnée=True mais dup=True
 # éliminait les doublons) : la vue est sélectionnée
 # (SelectByID2 DRAWINGVIEW, append=False — patron officiel)
@@ -4220,12 +4220,12 @@ dx._import_modele_247(_doc13, [_v13], _j13,
      "sketches": [], "holes": []},
     {id(_v13): {}}, {})
 assert (0, 32768, False, False, False, False) in _doc13.appels, _doc13.appels
-assert (0, 32768, False, False, False, True) in _doc13.appels, _doc13.appels
+assert (0, 32768, False, False, True, False) in _doc13.appels, _doc13.appels
 assert _doc13.Extension.sels and _doc13.Extension.sels[0][0] == "plan5" \
     and _doc13.Extension.sels[0][1] == "DRAWINGVIEW" \
     and _doc13.Extension.sels[0][5] is False, _doc13.Extension.sels
-assert any("§265A import marquées vue" in _l for _l in _j13), _j13
-print("AR59 OK §265 : sélection DRAWINGVIEW (append=False) avant imports par vue (dessin vierge)")
+assert any("§266A import marquées vue" in _l for _l in _j13), _j13
+print("AR59 OK §266 : sélection DRAWINGVIEW (append=False) avant imports par vue (dessin vierge)")
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 
