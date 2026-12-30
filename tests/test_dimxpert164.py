@@ -1953,9 +1953,11 @@ _vue193 = {"nom": "Vue de mise en plan1", "coupe": False,
 _face193 = {"axis": [-1, 0, 0], "origin_mm": [0, 0, 0],
             "box_min_mm": [-3.8, -3.0, -3.0], "box_max_mm": [-0.8, 3.0, 3.0],
             "diameter_mm": 6.0}
+# §200 : stations en convention schéma (axe +X dominant positif,
+# terrain §199 : paires négatives) — l'axe brut de _face193 est -X.
 _spec193 = {"label": "Longueur filetage M6x1.0 3", "kind": "thread_length",
             "value_mm": 3.0, "nominal_mm": 6.0,
-            "station_a_mm": 0.8, "station_b_mm": 3.8}
+            "station_a_mm": -3.8, "station_b_mm": -0.8}
 
 
 def _L193(x):
@@ -2281,5 +2283,23 @@ assert _ok199b is True and _vue199b is _vue193, _j199b
 assert any("cosmétique exacte" in j for j in _j199b), _j199b
 assert any("stations détail" in j and "cercles@" in j for j in _j199b), _j199b
 print("AM2 OK §199 longueur : picking exact type vide + détail stations")
+
+# ---------------------------------------------------------------------------
+# AN) §200 Terrain §199 : paires stations en négatif (schéma, axe +X)
+#     vs cercles récoltés en positif (axe brut de face -X) — signes
+#     croisés muets ; 2e objet sélectionné M4 None à l'indice 2.
+# ---------------------------------------------------------------------------
+assert dx._axe_signe_schema((-1.0, 0.0, 0.0)) == (1.0, 0.0, 0.0)
+assert dx._axe_signe_schema((0.0, -1.0, 0.0)) == (0.0, 1.0, 0.0)
+assert dx._axe_signe_schema((1.0, 0.0, 0.0)) == (1.0, 0.0, 0.0)
+assert dx._axe_signe_schema(None) is None
+print("AN1 OK §200 signe d'axe : normalisé composante dominante positive")
+
+_j200 = []
+_ok200, _vue200 = dx.pose_thread_length(
+    _Model193(), _spec193, _face193, [_vue193], _geoms193, _j200)
+assert _ok200 is True and _vue200 is _vue193, _j200
+assert any("arêtes réelles aux stations" in j for j in _j200), _j200
+print("AN2 OK §200 stations : face en -X, schéma en +X -> candidats trouvés")
 
 print("OK dimxpert164")

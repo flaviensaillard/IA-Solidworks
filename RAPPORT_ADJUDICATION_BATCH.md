@@ -6914,3 +6914,33 @@ Correctif §199 :
   sont les stations récoltées vs les paires cherchées).
 Tests AM1-AM2 (fake _SelMgr194 à jour : marque). Suite 5/5
 verte, non-régression 6/6 identiques.
+
+### §200 — Run §199 : le détail stations révèle deux conventions de signe d'axe croisées (schéma +X vs face Ø6 -X)
+
+Journal : run complet 13/14, aucun crash. M4 : premier objet
+sélectionné enfin visible (CDispatch/None) mais le second
+reste None à l'indice 2 — ré-essai non tenté (garde >=2 non
+remplie). Longueur M6 : le détail stations tranche —
+paires=[(-3.8,-0.8),(-8,-5)] (négatif) contre
+cercles@[0, 0.8, 8, 10, 15, 20] (positif) : build_schema
+normalise l'axe (composante dominante positive) pour
+calculer station_a/b, mais pose_thread_length utilisait
+l'axe brut de la face Ø6, orientée -X. Conséquences : aucun
+appariement possible dans _ents_station, et les points du
+picking cosmétique calculés à l'envers (x positif hors
+pièce) — la cote 24,8 « cosmétique exacte » du §199 était
+elle-même produite par des points mirroirs, relue et
+supprimée (plan sain). Le picking exact §199 n'a donc pas
+encore été jugé à sa juste place.
+
+Correctif §200 :
+- _axe_signe_schema() : normalise l'axe de pose (composante
+  dominante positive, convention build_schema) dans
+  pose_thread_length et pose_thread_cosmetic_pick avant
+  tout croisement avec les stations du schéma.
+- Collecte des objets sélectionnés sur GetSelectedObject6
+  indices (1, 2, 0), garde les non-None : couvre les deux
+  indexations ; ré-essai dès 2 objets.
+- Fixture _spec193 alignée sur la convention schéma réelle
+  (stations négatives, face en -X).
+Tests AN1-AN2. Suite 5/5 verte, non-régression 6/6 identiques.

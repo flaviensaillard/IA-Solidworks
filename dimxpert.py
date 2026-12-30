@@ -2407,6 +2407,20 @@ def _axis_of(spec, face):
     return tuple(v)
 
 
+def _axe_signe_schema(axe):
+    """§200 : les stations du schéma sont calculées par build_schema
+    avec un axe normalisé (composante dominante positive), mais
+    l'axe brut d'une face peut être orienté à l'opposé (terrain
+    §199 : face Ø6 en -X -> paires cherchées en négatif, cercles
+    récoltés en positif, _ents_station muet et points de picking
+    calculés à l'envers). Ramène l'axe de pose dans la convention
+    du schéma avant de le croiser avec les stations."""
+    if not axe:
+        return axe
+    k = max(range(3), key=lambda i: abs(axe[i]))
+    return tuple(-x for x in axe) if axe[k] < 0 else tuple(axe)
+
+
 def _origin_of(face):
     if face is not None and face.get("origin_mm"):
         try:
@@ -3027,7 +3041,7 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
         return (False, None)
     if face is None:
         return (False, None)
-    axe = _axis_of(spec, face)
+    axe = _axe_signe_schema(_axis_of(spec, face))
     orig = _origin_of(face)
     a_f, b_f = spec.get("station_a_mm"), spec.get("station_b_mm")
     if not isinstance(a_f, (int, float)) or not isinstance(b_f, (int, float)):
@@ -3099,16 +3113,20 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                     sel_mgr = _val(model, "SelectionManager")
                     infos_sel = []
                     sel_objs = []
-                    for _i in (1, 2):
-                        # §199 : GetSelectedObject6(index, marque) —
-                        # sans la marque (-1, patron harvest §176)
-                        # l'appel rendait None : le diagnostic §196
-                        # affichait None/None sur une sélection réelle.
+                    # §199 : GetSelectedObject6(index, marque) —
+                    # sans la marque (-1, patron harvest §176)
+                    # l'appel rendait None : le diagnostic §196
+                    # affichait None/None sur une sélection réelle.
+                    # §200 : terrain §199, l'indice 2 rendait None
+                    # (indexation 0-based ?) — collecte 1, 2, 0 et
+                    # garde les objets non None, dans cet ordre.
+                    for _i in (1, 2, 0):
                         _obj_sel = _essai(sel_mgr, "GetSelectedObject6", _i, -1)[0] \
                             if sel_mgr is not None else None
-                        sel_objs.append(_obj_sel)
-                        infos_sel.append(
-                            f"{_decrit(_obj_sel)}/{_texte(_val(_obj_sel, 'Name'))}")
+                        if _obj_sel is not None:
+                            sel_objs.append(_obj_sel)
+                    infos_sel = [f"{_decrit(o)}/{_texte(_val(o, 'Name'))}"
+                                 for o in sel_objs]
                     journal.append(
                         f"[dimxpert maison] taraudage cosmétique paire sélectionnée "
                         f"dans « {vue.get('nom')} » : sp0=({sp0[0] * 1000:.2f},"
@@ -3120,7 +3138,7 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                     if res is None:
                         # §196 : même repli que create_dim (prouvé terrain).
                         res = _flex_dim(_call(model, "AddDimension2", sp1[0], sp1[1], 0.0))
-                    if res is None and all(o is not None for o in sel_objs):
+                    if res is None and len(sel_objs) >= 2:
                         # §199 : la sélection par nom de point peut ne
                         # pas porter le contexte de vue qu'exige la
                         # création (terrain §198 : pair complète,
@@ -3191,7 +3209,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
     if face is None or not valeur:
         journal.append(f"[dimxpert maison] non posée : {label} (face ou valeur absente)")
         return (False, None)
-    axe = _axis_of(spec, face)
+    axe = _axe_signe_schema(_axis_of(spec, face))
     orig = _origin_of(face)
     cos = spec.get("cosmetic_diameter_mm")
     cos_r = float(cos) / 2.0 if isinstance(cos, (int, float)) and cos else nominal * 0.41

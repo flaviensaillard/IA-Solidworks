@@ -153,6 +153,14 @@ test_pose82 OK
   avant le repli générique (terrain §198 : cote 24,8 sur les
   génératrices voisines, relue et supprimée) ; détail des
   stations récoltées (cercles/extrémités) au bilan stations.
+- §200 (run §199 : 13/14, détail stations décisif) : les paires
+  cherchées étaient en négatif (stations du schéma, axe +X
+  normalisé par build_schema) et les cercles récoltés en positif
+  (axe brut de la face Ø6 en -X) — _axe_signe_schema() normalise
+  l'axe de pose dans les deux fonctions filetage ; les points de
+  picking longueur étaient calculés à l'envers (cote « cosmétique
+  exacte » 24,8 du §199 elle-même faussée). Collecte des objets
+  sélectionnés M4 sur indices (1, 2, 0) : l'indice 2 rendait None.
 
 ## Historique des références
 
