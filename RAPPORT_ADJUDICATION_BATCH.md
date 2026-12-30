@@ -8074,3 +8074,20 @@ visible ; la visibilité hors coupe ne sert plus qu'en
 repli, pour le trou vu de face de la pièce test 4. Test
 AR47, suite 5/5, harnais 6/6 ; revalidation terrain des
 deux pièces demandée.
+
+## Terrain §254 — test 2 conforme, test 4 : 5 écarts ouverts
+
+La pièce test 2 ressort conforme au §250 validé (13/13,
+intérieur en coupe, aucun faux enlèvement). La pièce
+test 4, comparée au plan de référence de l'utilisateur,
+garde cinq écarts : l'esquisse5 éclatée entre plan5 et
+coupe par la détection §253 du profil d'enlèvement ; les
+Ø de l'esquisse1 gardés en plan5 au lieu de plan7 ; le Ø
+du G1/4 supprimé partout faute de récolte de la vue de
+face non vérifiable ; les trois callouts de trous absents
+de l'import et jamais créés en normal ; le jeu de 4
+chanfreins créés faux (1×785 + 3×2356 contre 2+2) avec
+4 échecs. Conformément à la règle de non-régression
+adoptée après §254, aucun de ces points n'est corrigé
+avant les réponses de l'utilisateur sur la règle
+d'attache des esquisses et la création des callouts.

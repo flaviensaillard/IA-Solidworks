@@ -1284,6 +1284,47 @@ changement n'est pas livré tant que le harnais de rejeu
 n'existe pas. La validation terrain reste l'arbitre, mais
 elle ne doit plus servir de test de non-régression.
 
+## Terrain §254 — pièce test 2 conforme ; écarts pièce test 4 ouverts (§255)
+
+Pièce test 2 (journal utilisateur) : **13/13**, conforme
+§250 — intérieur revenu en coupe E-E, §253 « aucun »
+enlèvement à juste titre. Pièce test 4 (journal +
+image-1 référence utilisateur vs image-2 Alice) :
+19 gardées import + 4 chanfreins posés / 27, contre 28
+en référence. Écarts relevés, **aucun corrigé** (règle de
+méthode : réponses utilisateur + rejeu d'abord) :
+
+- **Esquisse5 en coupe à tort** : `30@Esquisse5` et
+  `D1@Esquisse5` gardés en coupe A-A (§253 : Esquisse5
+  détectée profil d'Enlèv. mat.-Extru.1/2), la référence
+  les garde en plan5 — et `D2@Esquisse5` reste en plan5
+  (pas de copie coupe) : l'esquisse est éclatée ;
+- **Esquisse1 Ø en plan5** : `D1/D2@Esquisse1` (Ø50/Ø100)
+  gardés en plan5 (première non-coupe), référence : plan7
+  avec D3/D4 (eux bien en plan7) ;
+- **G1 supprimé partout** : `D2@Filetage de perçage3`
+  Ø13,157 « visible en aucune vue (§252) » ×3 — plan5 non
+  récoltée (projection non vérifiable) donc sans cercles,
+  absent des génératrices de coupe ; référence : plan5 ;
+- **callouts absents** : aucun groupe callout dans
+  l'import (48 rendues, zéro callout) — les 3 callouts de
+  référence (fraise 9,4×90°, M6 - 6H, spotface Ø8) étaient
+  des créations EXP ; les Ø6 simples des Filetage1/2
+  restent en coupe à la place ;
+- **chanfreins** : 4/8 posés en coupe mais jeu faux
+  (1×785 + 3×2356 vs 2+2 en référence, 4 échecs
+  « aucune génératrice au demi-angle ») ;
+- **D3@Répétition circulaire1** (349°, type3) absent de
+  l'import et exclu par le filtre §251 (2/5/6), présent
+  en référence plan5.
+
+Confirmés conformes test 4 : Extru.3 + Esquisse2 en
+coupe, Congé1/2, Esquisse12 en plan5, D3/D4 en plan7.
+Questions posées à l'utilisateur (profil d'esquisse →
+vue de vraie grandeur ? une esquisse = une vue d'attache ?
+création des callouts en normal ? repli « jamais supprimer
+un intérieur partout » ? type3 Répétition ?).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)
