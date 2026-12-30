@@ -145,6 +145,14 @@ test_pose82 OK
   redraw préventif §197 et ForceRebuild3 de ré-essai retirés ;
   jalons streamés avant chaque appel risqué + _essai sur
   GetVisibleEntities2 (arrêt net au RPC, étape fautive nommée).
+- §199 (run §198 : plus de crash, 13/14 enregistré, récolte en
+  3 appels/vue) : diagnostic picking M4 aveugle corrigé
+  (GetSelectedObject6(i, -1) — la marque manquante rendait
+  None/None) + ré-essai par re-sélection Select4 des objets pris ;
+  longueur M6 : picking exact type vide au point cosmétique
+  avant le repli générique (terrain §198 : cote 24,8 sur les
+  génératrices voisines, relue et supprimée) ; détail des
+  stations récoltées (cercles/extrémités) au bilan stations.
 
 ## Historique des références
 

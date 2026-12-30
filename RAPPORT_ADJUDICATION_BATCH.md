@@ -6883,3 +6883,34 @@ Correctif §198 :
   via _essai : mort RPC -> _SwMort immédiat au lieu d'une
   sonde avalée sur serveur mort.
 Tests AL1-AL3. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §199 — Run §198 propre (13/14, aucun crash) : picking M4 aveuglé par la marque manquante, longueur M6 sur les voisines
+
+Journal : jalons de récolte courts et propres (3 appels
+GetVisibleEntities2 par vue, 1er plan seul),
+UpdateViewDisplayGeometry accepté, run complet enregistré.
+Restes : (1) picking M4 — paire sélectionnée aux bonnes
+coordonnées feuille mais sélections=['None/None', ...] et
+création None : GetSelectedObject6 était appelé sans son
+2e argument (marque) dans le diagnostic §196, il rendait
+None sur une sélection réelle ; (2) longueur M6 — stations
+toujours 0 candidat (la station intérieure du tronçon n'a
+ni cercle ni extrémité récoltée), et le repli cosmétique
+générique (EDGE + offsets) a créé une cote 24,8 sur les
+génératrices voisines (Ø4,4 à ~1,2 mm feuille du point
+cosmétique Ø4,891), relue non conforme et supprimée
+(deletion vérifiée, plan sain).
+
+Correctif §199 :
+- GetSelectedObject6(i, -1) (patron harvest) : le journal
+  dira enfin quels objets sont pris ; si la création reste
+  None, ré-essai par re-sélection Select4+SelectData.View
+  de ces objets (voie create_dim), une fois, journalisé.
+- Longueur filetage : essai préalable en picking « exact »
+  (point cosmétique, type vide seulement, aucun offset)
+  avant le repli générique ; refus étiquetés par mode.
+- Bilan stations : détail cercles@stations / extrémités@
+  stations quand candidats=0 (vérifie au prochain run où
+  sont les stations récoltées vs les paires cherchées).
+Tests AM1-AM2 (fake _SelMgr194 à jour : marque). Suite 5/5
+verte, non-régression 6/6 identiques.

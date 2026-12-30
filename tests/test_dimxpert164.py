@@ -2041,7 +2041,7 @@ class _Ext194:
 
 
 class _SelMgr194:
-    def GetSelectedObject6(self, i):
+    def GetSelectedObject6(self, i, mark=-1):
         return types.SimpleNamespace(Name=f"objet{i}")
 
 
@@ -2183,5 +2183,103 @@ assert _mort198 is True
 assert _jalons198 and "silhouettes=4" in _jalons198[-1], _jalons198
 assert any("UpdateViewDisplayGeometry" in j for j in _jalons198), _jalons198
 print("AL3 OK §198 crash récolte : RPC -> _SwMort, dernier jalon = appel fautif")
+
+# ---------------------------------------------------------------------------
+# AM) §199 Terrain §198 : run complet 13/14 sans crash. Sélection M4
+#     réelle mais diagnostic None/None (marque absente) et création
+#     None ; longueur M6 picking sur voisines (24,8 relue/supprimée).
+# ---------------------------------------------------------------------------
+class _Ent199:
+    def __init__(self):
+        self.sel = []
+
+    def Select4(self, append, data):
+        self.sel.append((append, data))
+        return True
+
+
+class _SelMgr199:
+    def __init__(self):
+        self.objs = [_Ent199(), _Ent199()]
+
+    def GetSelectedObject6(self, i, mark=-1):
+        return self.objs[i - 1]
+
+    def CreateSelectData(self):
+        return types.SimpleNamespace(View=None)
+
+
+class _Dim199:
+    def __init__(self):
+        self.texts = {}
+
+    def GetDimension2(self, i):
+        return types.SimpleNamespace(SystemValue=0.004)
+
+    def GetText(self, i):
+        return self.texts.get(i, "")
+
+    def SetText(self, i, txt):
+        self.texts[i] = txt
+
+
+class _Model199:
+    def __init__(self):
+        self.Extension = types.SimpleNamespace(SelectByID2=lambda *a: a[1] == "")
+        self.SelectionManager = _SelMgr199()
+        self.n_appels = 0
+
+    def AddVerticalDimension2(self, x, y, z):
+        self.n_appels += 1
+        return _Dim199() if self.n_appels >= 2 else None
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return None
+
+    def AddDimension2(self, x, y, z):
+        return None
+
+
+_j199 = []
+_spec199 = dict(_spec192, designation="M4x0.7")
+_mod199 = _Model199()
+_ok199, _vr199 = dx.pose_thread_cosmetic_pick(
+    _mod199, _spec199, _face192, [_vue192], _geoms192, _j199)
+assert _ok199 is True and _vr199 is _vue192, _j199
+assert any("ré-essai re-sélection" in j and "créée" in j for j in _j199), _j199
+assert _mod199.SelectionManager.objs[0].sel and _mod199.SelectionManager.objs[1].sel
+print("AM1 OK §199 picking M4 : marque -1, re-sélection Select4, cote créée")
+
+class _Ext199:
+    def __init__(self):
+        self.kinds = []
+
+    def SelectByID2(self, name, kind, x, y, z, append, mark, callout, opt):
+        self.kinds.append(kind)
+        return kind == ""
+
+
+class _Model199b:
+    def __init__(self):
+        self.Extension = _Ext199()
+
+    def AddVerticalDimension2(self, x, y, z):
+        return _Dim193()
+
+    def AddHorizontalDimension2(self, x, y, z):
+        return _Dim193()
+
+    def AddDimension2(self, x, y, z):
+        return _Dim193()
+
+
+_geoms199 = {id(_vue193): {"lignes": [], "cercles": [], "sommets": []}}
+_j199b = []
+_ok199b, _vue199b = dx.pose_thread_length(
+    _Model199b(), _spec193, _face193, [_vue193], _geoms199, _j199b)
+assert _ok199b is True and _vue199b is _vue193, _j199b
+assert any("cosmétique exacte" in j for j in _j199b), _j199b
+assert any("stations détail" in j and "cercles@" in j for j in _j199b), _j199b
+print("AM2 OK §199 longueur : picking exact type vide + détail stations")
 
 print("OK dimxpert164")

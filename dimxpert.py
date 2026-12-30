@@ -2996,6 +2996,20 @@ def _pick(ext, x_m, y_m, append):
     return False
 
 
+def _pick_exact(ext, x_m, y_m, append):
+    """§199 : picking au point exact, type vide seulement — les
+    lignes cosmétiques (annotation) ne sont pas des EDGE/VERTEX ;
+    le _pick générique, qui essaie EDGE d'abord (avec offsets),
+    peut accrocher la génératrice voisine à 1,2 mm feuille
+    (terrain §198 longueur M6 : cote 24,8 créée sur les voisines,
+    relue puis supprimée)."""
+    try:
+        return bool(ext.SelectByID2("", "", float(x_m), float(y_m), 0.0,
+                                    bool(append), 0, _callout_null(), 0))
+    except Exception:
+        return False
+
+
 def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
     """Taraudage interne sur la représentation cosmétique par
     picking aux coordonnées (§189) : les lignes cosmétiques au
@@ -3084,9 +3098,15 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                     # lignes cosmétiques ? voisines ? sommets ?).
                     sel_mgr = _val(model, "SelectionManager")
                     infos_sel = []
+                    sel_objs = []
                     for _i in (1, 2):
-                        _obj_sel = _essai(sel_mgr, "GetSelectedObject6", _i)[0] \
+                        # §199 : GetSelectedObject6(index, marque) —
+                        # sans la marque (-1, patron harvest §176)
+                        # l'appel rendait None : le diagnostic §196
+                        # affichait None/None sur une sélection réelle.
+                        _obj_sel = _essai(sel_mgr, "GetSelectedObject6", _i, -1)[0] \
                             if sel_mgr is not None else None
+                        sel_objs.append(_obj_sel)
                         infos_sel.append(
                             f"{_decrit(_obj_sel)}/{_texte(_val(_obj_sel, 'Name'))}")
                     journal.append(
@@ -3100,6 +3120,24 @@ def pose_thread_cosmetic_pick(model, spec, face, vues, geoms, journal):
                     if res is None:
                         # §196 : même repli que create_dim (prouvé terrain).
                         res = _flex_dim(_call(model, "AddDimension2", sp1[0], sp1[1], 0.0))
+                    if res is None and all(o is not None for o in sel_objs):
+                        # §199 : la sélection par nom de point peut ne
+                        # pas porter le contexte de vue qu'exige la
+                        # création (terrain §198 : pair complète,
+                        # création None) — re-sélectionner les objets
+                        # pris via _select_ent (Select4+SelectData.View
+                        # de create_dim) et retenter une fois.
+                        _clear_sel(model)
+                        _activate_view(model, vue.get("nom"))
+                        if (_select_ent(vue, sel_objs[0], False, model)
+                                and _select_ent(vue, sel_objs[1], True, model)):
+                            res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
+                            if res is None:
+                                res = _flex_dim(_call(model, "AddDimension2", sp1[0], sp1[1], 0.0))
+                        journal.append(
+                            f"[dimxpert maison] taraudage cosmétique ré-essai "
+                            f"re-sélection dans « {vue.get('nom')} » : "
+                            f"{'créée' if res is not None else 'None'}")
                     if res is None:
                         nb_dim_none += 1
                         continue
@@ -3249,6 +3287,18 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                        f"« {vue.get('nom')} » : candidats={nb_cand} "
                        f"(dernière paire s0:{_n0} s1:{_n1}) "
                        f"sélections={nb_sel} refus={len(refus)}")
+        if not nb_cand:
+            # §199 : dire où sont réellement les stations récoltées
+            # (terrain §198 : 0 candidat malgré 6 lignes — la station
+            # intérieure au tronçon n'a ni cercle ni extrémité).
+            _c_st = sorted({round(_station(C["centre"], axe), 2)
+                            for C in g.get("cercles") or []})
+            _l_st = sorted({round(_station(_e, axe), 2)
+                            for L in g.get("lignes") or [] if L.get("ends")
+                            for _e in L["ends"]})
+            journal.append(f"[dimxpert maison] longueur filetage stations détail "
+                           f"« {vue.get('nom')} » : paires={[(round(a, 2), round(b, 2)) for a, b in paires]} "
+                           f"cercles@{_c_st[:14]} extrémités@{_l_st[:14]}")
 
     ext = _val(model, "Extension")
     for vue in ordre:
@@ -3271,21 +3321,31 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                         continue
                     _activate_view(model, vue.get("nom"))
                     _clear_sel(model)
-                    if not (_pick(ext, sp0[0], sp0[1], False) and _pick(ext, sp1[0], sp1[1], True)):
-                        continue
+                    # §199 : d'abord le point exact en type vide (les
+                    # lignes cosmétiques) ; le _pick générique EDGE+
+                    # offsets accroche les génératrices voisines
+                    # (terrain §198 : cote 24,8 sur les voisines).
+                    etiquette_pick = "cosmétique exacte"
+                    if not (_pick_exact(ext, sp0[0], sp0[1], False)
+                            and _pick_exact(ext, sp1[0], sp1[1], True)):
+                        etiquette_pick = "cosmétique (repli)"
+                        _clear_sel(model)
+                        if not (_pick(ext, sp0[0], sp0[1], False)
+                                and _pick(ext, sp1[0], sp1[1], True)):
+                            continue
                     fn = "AddVerticalDimension2" if abs(sp1[1] - sp0[1]) >= abs(sp1[0] - sp0[0]) \
                         else "AddHorizontalDimension2"
                     res = _flex_dim(_call(model, fn, sp1[0], sp1[1], 0.0))
                     if res is None:
                         res = _flex_dim(_call(model, "AddDimension2", sp1[0], sp1[1], 0.0))
                     if res is None:
-                        refus.append(f"{vue.get('nom')}[cosmétique]: {fn} a rendu None")
+                        refus.append(f"{vue.get('nom')}[{etiquette_pick}]: {fn} a rendu None")
                         continue
                     val = _dim_value(res)
                     if val is None or abs(val - valeur) > TOL_LEC + 1e-9:
                         sup, det_sup = delete_dim(model, vue, res)
                         _clear_sel(model)
-                        refus.append(f"{vue.get('nom')}[cosmétique via {fn}]: valeur relue {val} != {valeur} ; "
+                        refus.append(f"{vue.get('nom')}[{etiquette_pick} via {fn}]: valeur relue {val} != {valeur} ; "
                                      f"supprimée={sup} ; {det_sup[:1500]}")
                         if not sup:
                             journal.append(f"[dimxpert maison] arrêt {label} : fausse cote NON supprimable — "
@@ -3294,7 +3354,7 @@ def pose_thread_length(model, spec, face, vues, geoms, journal, vue_pref=None):
                         continue
                     _clear_sel(model)
                     journal.append(f"[dimxpert maison] posée : {label} dans « {vue.get('nom')} » "
-                                   f"[arête cosmétique duo aux stations du modèle, rayon {cos_r:.3f} mm, {val:.2f} mm relue ; numéro nu]")
+                                   f"[arête cosmétique duo {etiquette_pick} aux stations du modèle, rayon {cos_r:.3f} mm, {val:.2f} mm relue ; numéro nu]")
                     return (True, vue)
     journal.append(f"[dimxpert maison] non posée : {label} — picking cosmétique sans valeur conforme"
                    + (f" ({'; '.join(refus[:4])})" if refus else ""))
