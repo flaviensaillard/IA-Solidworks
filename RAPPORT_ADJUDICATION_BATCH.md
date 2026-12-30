@@ -7117,3 +7117,29 @@ cast IView typé, et journal explicite « aucune annotation
 énumérée » quand tout reste vide. No-op sûr si vide : les
 voies segment/duo restent derrière. Test AR3. Suite 5/5
 verte, non-régression 6/6 identiques.
+
+
+### §206 terrain — 15/15 sur la variante M3x0.5 ; énumération CThread débloquée mais noms illisibles
+
+L'utilisateur a modifié la pièce (taraudage M4x0.7 -> M3x0.5,
+profondeur 8 -> 6, foret Ø3,3 -> Ø2,5) : le schéma s'est
+reconstruit (15 cotes, paires profondeur (-20,-14), cible
+r=1,5, littéral relu 2,50) et le run finit à 15/15 — la
+procédure est bien pilotée par le modèle. Fait nouveau :
+l'activation de vue avant énumération rend enfin les
+annotations CThread (2 par vue, journalisées), mais GetName
+revient vide et GetAttachedEntities illisible sur
+l'enveloppe brute (? rayons=[]) : la voie CThread les saute
+(nom absent) et les voies segment annotation gagnent les
+deux cotes (6,00 relue en coupe au rayon 1,500 exact ;
+3,00 en principale au 2,446).
+
+### §207 — nom CThread résolu multi-enveloppes
+
+Pour chaque annotation énumérée : candidats enveloppe
+(brute, cast IAnnotation, dynamique) x sources
+(GetName, GetNameForSelection) — la première non vide sert
+à la sélection par nom et à la lecture des entités
+attachées ; rayons des attachées via cast ICurve en plus de
+l'enveloppe brute. Toujours no-op sûr si rien ne répond.
+Test AR4. Suite 5/5 verte, non-régression 6/6 identiques.
