@@ -1038,6 +1038,27 @@ Test **AR39** (+ B/C/U1/Y2/AC3/AD2/AR16/AR19 alignés) ; suite
 reconstruit, copie vierge, normal) : **13/13**, puis
 post-analyse à comparer slot pour slot avec la référence.
 
+## §246 — Terrain §245 validé : 13/13 en mode normal
+
+Run normal sur copie vierge (pièce test 2), journal complet
+reçu : **13/13 cotes posées**, plan enregistré. Chaque
+signature de la référence est présente au journal : M6
+« valeur nue pilotée <DIM> seule, sans MOD-DIAM (§242)
+(§245 référence RD9 : slots vides) » (6,00 relue,
+AddHorizontalDimension2 sur la paire) ; M4 « désignation en
+préfixe piloté, valeur foret pilotée (§245 référence M4) »
+(3,30 relue, coupe, après les refus attendus du picking
+cosmétique) ; Ø15/Ø10 « Ø présent » (token <MOD-DIAM> §245) ;
+R1,5 « R sans Ø (§245) » ; chanfrein natif posé (785,398…
+relue, valeurs système) **et** « chanfrein AddChamferDim
+§245 posé [type=10, 785.398… relue] » — la seconde cote
+type10 de la référence est obtenue en normal. Profondeur
+M4 par segment (8,00, ronde 1), longueur M6 par segment
+(4,00, ronde 1). Aucun code modifié en §246 : consignation
+terrain seule. Reste le contrôle visuel utilisateur sur le
+plan (rendu des slots) et la protection de branche main
+(manuelle, inchangée).
+
 ## Historique des références
 
 - 2026-12-21 — référence pièce test 2 mise à jour : 6 apparu(s). création initiale de la référence pièce test 2 (sortie actuelle de l analyse)

@@ -7945,3 +7945,15 @@ type10 (natif + AddChamferDim du patron EXP §228), le schéma
 passant de 12 à 13 cotes. DisplayAsLinear (§243) et la
 purge/revérification (§242) ne servent plus qu'au repli
 cercle. Test AR39, suite 5/5, harnais 6/6, golden inchangée.
+
+## §246 — Terrain §245 validé : 13/13 en normal
+
+Le run normal §245 sur pièce test 2 (copie vierge) pose
+13/13 cotes, plan enregistré. Signatures toutes conformes
+à la post-analyse de référence : M6 valeur nue <DIM>
+(slots vides), M4 désignation en préfixe piloté sur foret
+3,30, Ø15/Ø10 token <MOD-DIAM>, R1,5 préfixe R, et les deux
+chanfreins type10 — natif (valeurs système) et AddChamferDim
+(785,398… relue, type=10 vérifié). Profondeur et longueur
+filetage par segment cosmétique ronde 1. Aucun changement
+de code : validation terrain consignée.
