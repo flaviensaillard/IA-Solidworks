@@ -121,6 +121,11 @@ test_pose82 OK
   (l'extraction JSON actuelle ne porte pas la séquence ordonnée des
   fonctions ; l'arbre COM de dimxpert.py, si). La détection soudée
   existe déjà côté analyse (is_weldment dans model_geometry_evidence).
+- §195 : le critère <unknown>. de _est_mort (§194) était un faux
+  positif — AttributeError <unknown>.Type2 bénin (sonde _enreg_dim,
+  tous les runs sains) a avorté un run vivant dès read_model.
+  Signature de mort réduite au RPC seul ; <unknown> post-mortem
+  reste visible au journal sans avaler le run zombie.
 
 ## Historique des références
 

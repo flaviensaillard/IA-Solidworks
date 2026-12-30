@@ -30,14 +30,20 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 
 def _est_mort(exc):
-    """Vrai si l'exception signe la mort du processus SolidWorks
-    (RPC indisponible / objet COM libéré) — terrain §193 : crash
-    pendant la récolte de la coupe, puis run zombie jusqu'au bout
-    (0/14, enregistrement impossible) faute de détection."""
+    """Vrai si l'exception signe la mort du processus SolidWorks.
+    Signature fiable : RPC indisponible (-2147023173/74) — terrain
+    §193 : crash pendant la récolte de la coupe, puis run zombie
+    jusqu'au bout (0/14, enregistrement impossible).
+
+    §195 : surtout PAS les AttributeError « <unknown>.X » — un
+    proxy COM à coclasse inconnue lève <unknown>.Type2 pour un
+    attribut simplement absent, serveur VIVANT (sonde Type2 de
+    _enreg_dim, présente à tous les runs sains §§188-192 où
+    l'exception était avalée) : le critère <unknown>. du §194
+    a faussement avorté un run sain dès read_model."""
     txt = f"{type(exc).__name__}: {exc}"
     return ("2147023174" in txt or "2147023173" in txt
-            or "serveur RPC" in txt
-            or txt.startswith("AttributeError: <unknown>."))
+            or "serveur RPC" in txt)
 
 
 class _SwMort(BaseException):

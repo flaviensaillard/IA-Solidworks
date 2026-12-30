@@ -1980,11 +1980,15 @@ print("AH3 OK §193 longueur filetage : arêtes réelles aux stations, valeur re
 # ---------------------------------------------------------------------------
 _RPC194 = "(-2147023174, 'Le serveur RPC n'est pas disponible.', None, None)"
 assert dx._est_mort(RuntimeError(_RPC194)) is True
-assert dx._est_mort(AttributeError("<unknown>.ActivateView")) is True
+# §195 : <unknown>.X seul n'est PAS une mort — attribut absent sur
+# proxy à coclasse inconnue, serveur vivant (sonde Type2 de
+# _enreg_dim aux runs sains §§188-192, avortée à tort au §194).
+assert dx._est_mort(AttributeError("<unknown>.Type2")) is False
+assert dx._est_mort(AttributeError("<unknown>.ActivateView")) is False
 assert dx._est_mort(
     RuntimeError("(-2147352573, 'Membre introuvable.', None, None)")) is False
 assert dx._est_mort(ValueError("boom")) is False
-print("AI1 OK §194 mort COM : RPC/<unknown> détectés, erreurs ordinaires épargnées")
+print("AI1 OK §195 mort COM : RPC seul détecté, <unknown> bénin épargné")
 
 
 def _mort194(*_a):
@@ -2003,6 +2007,16 @@ for _fn194 in (lambda: dx._call(_obj194, "Foo"),
         raise AssertionError("SwMort non levée")
 assert dx._call(types.SimpleNamespace(
     Bar=lambda: (_ for _ in ()).throw(ValueError("x"))), "Bar", defaut="d") == "d"
+
+
+class _Proxy194:
+    @property
+    def Type2(self):
+        raise AttributeError("<unknown>.Type2")
+
+
+assert dx._val(_Proxy194(), "Type2") is None  # §195 : bénin, serveur vivant
+assert dx._val(_Proxy194(), "Type2", defaut="rien") == "rien"
 assert issubclass(dx._SwMort, BaseException) \
     and not issubclass(dx._SwMort, Exception)
 print("AI2 OK §194 _call/_val/_essai : SwMort sur RPC, erreurs avalées sinon")

@@ -6788,3 +6788,22 @@ Correctif §194 (robustesse, aucun changement sur run sain) :
   chaque récolte : en cas de crash, la dernière ligne
   localise la vue fautive.
 Tests AI1-AI3. Suite 5/5 verte, non-régression 6/6 identiques.
+
+### §195 — Faux positif du §194 : <unknown>.Type2 est bénin (serveur vivant), la mort COM se détecte au RPC seul
+
+Journal post-§194 : arrêt brutal dès read_model sur
+<unknown>.Type2, juste après « modèle référencé » — aucun
+RPC avant. Cause : la sonde _val(dim, "Type2") de
+_enreg_dim, exécutée à chaque run sain §§188-192 (exception
+avalée en None) : sur un proxy à coclasse inconnue,
+l'attribut absent lève AttributeError <unknown>.Type2
+serveur vivant. Le critère <unknown>. ajouté au §194
+avortait donc un run sain au premier _enreg_dim.
+
+Correctif §195 : _est_mort ne retient que la signature RPC
+(-2147023173/74, « serveur RPC ») — celle du crash §193,
+inchangée. Les <unknown>. post-mortem restent journalisés
+par les sondes de récolte sans déclencher l'arrêt ; le
+premier vrai appel RPC suivant lève _SwMort. Tests AI1-AI2
+ajustés (Type2 bénin prouvé par proxy factice). Suite 5/5,
+non-régression 6/6.
