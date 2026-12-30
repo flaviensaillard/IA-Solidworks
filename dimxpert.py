@@ -1366,6 +1366,7 @@ def faits_arbre(arbre):
                     if parent_type == "HoleWzd" else None,
                     "drill_depth_mm": _nombre((parent or {}).get("params", {}).get("HoleDepth_mm"))
                     if parent_type == "HoleWzd" else None,
+                    "centre_mm": params.get("EdgeCentre_mm"),  # §260
                     "source_feature": nom_parent, "parent_type": parent_type,
                     # §249 : nom du cosmétique lui-même — les cotes
                     # importées §247 portent CE nom (D@Filetage de
@@ -1437,11 +1438,14 @@ def faits_arbre(arbre):
                 prof_forage = _nombre(params.get("HoleDepth_mm")) or None
                 _diam_cos_hole = None
                 _nom_cos_hole = None
+                _centre_hole260 = None
                 for _sous_cos in rec.get("subfeatures") or []:
                     if str(_sous_cos.get("type") or "") == "CosmeticThread":
                         _nom_cos_hole = str(_sous_cos.get("name") or "") or None
                         _diam_cos_hole = _nombre(
                             (_sous_cos.get("params") or {}).get("Diameter_mm"))
+                        _centre_hole260 = ((_sous_cos.get("params") or {})
+                                           .get("EdgeCentre_mm") or _centre_hole260)
                         if _diam_cos_hole:
                             break
                 for sous in rec.get("subfeatures") or []:
@@ -1459,6 +1463,7 @@ def faits_arbre(arbre):
                     "interne": True, "drill_diameter_mm": forage,
                     "drill_depth_mm": prof_forage,
                     "cosmetic_diameter_mm": _diam_cos_hole,
+                    "centre_mm": _centre_hole260,  # §260
                     "source_feature": nom, "parent_type": typ,
                     "cosmetic_name": _nom_cos_hole,
                 })
@@ -1488,6 +1493,24 @@ def faits_arbre(arbre):
                         "name": _nm259, "sketch": nom,
                         "value_deg": _angle_depuis_brut(
                             _nombre(_dp259.get("system_value"))),
+                    })
+        # §260 (terrain §259 : extraction vide sur le modèle réel —
+        # ni l'esquisse 3D ni le motif n'avaient livré leur type3) :
+        # scan des cotes type3 de TOUTE fonction (affichées +
+        # esquisse), hors chanfreins ; déduplication au retour.
+        _nom260 = nom.lower()
+        if typ != "Chamfer" and "chanfrein" not in _nom260 \
+                and "chamfer" not in _nom260:
+            for _dp260 in (rec.get("display_dimensions") or []) \
+                    + (rec.get("sketch_dimensions") or []):
+                if _nombre(_dp260.get("type2")) == 3:
+                    _nm260 = str(_dp260.get("full_name") or "")
+                    if "@" not in _nm260:
+                        _nm260 = f"{_dp260.get('name') or ''}@{nom}"
+                    angles.append({
+                        "name": _nm260, "sketch": nom,
+                        "value_deg": _angle_depuis_brut(
+                            _nombre(_dp260.get("system_value"))),
                     })
         for sous in rec.get("subfeatures") or []:
             visite(sous, rec)
@@ -1524,10 +1547,15 @@ def faits_arbre(arbre):
         if _k256 and _k256 not in _vus256:
             _vus256.add(_k256)
             _holes256.append(_h256)
+    _angles_uniq260, _vus260 = [], set()
+    for _a260 in angles:  # §260 : déduplique (esquisse + fonction)
+        if str(_a260.get("name") or "") not in _vus260:
+            _vus260.add(str(_a260.get("name") or ""))
+            _angles_uniq260.append(_a260)
     return {"threads": threads, "chamfers": chamfers, "fillets": fillets,
             "removals": removals,
             "sketches": list(dict.fromkeys(sketches)),
-            "angles": angles,  # §258
+            "angles": _angles_uniq260,  # §258/§260
             "holes": _holes256}  # §256
 
 
@@ -5492,6 +5520,9 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     # avec placement d'esquisse (doc : UsePlacementInSketch reste
     # nécessaire quand la cote n'a pas de placement automatique).
     _angles258 = (faits or {}).get("angles") or []
+    if not _angles258:
+        journal.append("[dimxpert maison] §260 aucun angle type3 extrait de "
+                       "l'arbre (scan esquisses+motifs+fonctions)")
     if _angles258:
         journal.append("[dimxpert maison] §258 angles d'esquisse extraits : "
                        + ", ".join(f"{_a258.get('name')}={_a258.get('value_deg')!r}°"
@@ -5616,6 +5647,15 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _best255 = (_cle255, _v255)
         if _best255 is not None:
             _home255[_f255] = _best255[1]
+    # §260 : composantes (absolues, mm) des centres de trous et
+    # taraudages lus dans l'arbre — positions cotées en vue pleine.
+    _centres260 = set()
+    for _t260 in list((faits or {}).get("threads") or []) \
+            + list((faits or {}).get("holes") or []):
+        for _comp260 in _t260.get("centre_mm") or []:
+            _v260 = _nombre(_comp260)
+            if _v260 is not None:
+                _centres260.add(abs(float(_v260)))
     # §257 : callouts importés (bit 1048576) — groupes à jetons
     # <hw-…>/<HOLE-…> (ou IsHoleCallout) dont la valeur matche une
     # signature de trou : leurs simples sont remplacées (§252
@@ -5759,19 +5799,37 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         else:  # §252 : jamais perdu — rendue seulement en coupe -> gardée en coupe
             _pref248 = [_c for _c in _copies248 if not _c[0].get("coupe")] or list(_copies248)
             _garde248 = _pref248[0] if _pref248 else None
+        # §260 (utilisateur : les deux — doublon + positions des
+        # centres en plan5) : une cote linéaire d'esquisse dont la
+        # valeur est une composante d'un centre de trou/taraudage
+        # garde AUSSI sa copie en vue pleine, en plus de sa vue
+        # d'attache en coupe (référence D1@Esquisse2=10 en plan5 ET
+        # en coupe ; D5=11 hors centres n'est pas doublonnée).
+        _doublee260 = set()
+        if (_feat252 in _home255 and _home255[_feat252].get("coupe")
+                and _garde248 is not None and _garde248[0].get("coupe")
+                and _copies248[0][4] == 2):
+            _val260 = _nombre(_copies248[0][3])
+            if _val260 is not None and any(abs(abs(float(_val260)) - _cc260) <= 0.06
+                                           for _cc260 in _centres260):
+                _pleines260 = [_c for _c in _copies248 if not _c[0].get("coupe")]
+                if _pleines260:
+                    _doublee260.add(id(_pleines260[0]))
         for _c248 in _copies248:
             _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248, _pfx248, _txt248 = _c248
-            if _c248 is _garde248:
+            if _c248 is _garde248 or id(_c248) in _doublee260:
                 _gardees248 += 1
                 _suf253 = " (§253 enlèvement gardé en coupe)" \
                     if _enlev253 and _vue248.get("coupe") else ""
                 _suf255 = " (§255 repli vue non récoltée)" if _repli255 else ""
+                _suf260 = " (§260 position trou/taraudage aussi en vue pleine)" \
+                    if id(_c248) in _doublee260 else ""
                 _aff248 = _val248
                 if _typ248 == 3 and _val248 is not None:  # §258 : rad. bruts -> degrés
                     _aff248 = round(_val248 / 1000.0 * 180.0 / math.pi, 2)
                 journal.append(f"[dimxpert maison] §247 import gardé {_nom248} "
                                f"dans « {_vue248.get('nom')} » : valeur={_aff248!r} "
-                               f"type={_typ248!r}{_suf253}{_suf255}")
+                               f"type={_typ248!r}{_suf253}{_suf255}{_suf260}")
                 if _typ248 == 3:  # §259 : angle gardé rendu visible
                     _repositionne_angle259(_res248, _vue248, _nom248, journal)
                 continue

@@ -8159,3 +8159,14 @@ l'arbre (display_dimensions) ; toute cote d'angle gardée est rendue visible et
 repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
+
+## §260 — Angle non rendu (scan arbre complet) + positions de trous en plan5 (doublon ciblé)
+
+Terrain §259 : toujours pas de 20° (D3 de §258 préexistant, jamais importé ; extraction
+esquisse/motif vide sur l'arbre réel) et positions de trous/taraudages manquantes en
+plan5. Utileur consulté → « les deux ». §260 : scan de tout l'arbre pour les type3
+(hors chanfreins, dédupliqué, journal négatif) déclenchant l'import placement ;
+centres de trous stockés dans les faits (`EdgeCentre_mm`) et doublon ciblé : une cote
+linéaire d'esquisse à vue d'attache coupe dont la valeur égale une composante de
+centre garde aussi sa copie en vue pleine (D1@Esquisse2=10 en plan5+coupe, D5=11 non).
+Rejeu AR56/AR57/S10 ; terrain à refaire ; chanfreins ensuite.

@@ -1502,3 +1502,33 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 **À refaire au terrain** : l'angle 20° est-il visible (texte sous la vue du haut) ?
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
+
+## §260 — Terrain §259 : pas de 20°, positions de trous manquantes en plan5 → scan arbre complet des angles + doublon de position en vue pleine (utilisateur : « les deux ») — rejeu AR56/AR57/S10 fait, terrain à refaire (2026-12-21)
+
+Retours terrain §259 : « pas de 20° » ; « Il manque aussi les cotes de positions des
+différents trous et taraudages sur la vue de mise en plan 5 ». Au journal : imports
+43+13+0 sur copie vierge, **aucun groupe Répétition circulaire** (le D3 gardé en §258
+était préexistant sur le fichier rouvert, jamais rendu par l'import), aucune ligne
+d'extraction (arbre réel : les blocs esquisse/motif §258-259 n'ont rien livré), aucun
+repositionnement §259 déclenché. Question posée à l'utilisateur (doublon D1@Esquisse2
+et/ou positions des centres à coter) → réponse : **les deux**.
+
+**Correctifs §260** :
+- **Angles** : scan généralisé de l'arbre — toute fonction (affichées + esquisse),
+  tout type3 hors chanfreins, dédupliqué par nom ; journal négatif explicite si rien
+  ne sort (« aucun angle type3 extrait de l'arbre (scan …) »). Si l'angle extrait
+  n'est pas rendu par les imports, la tentative §258 (placement d'esquisse, vue
+  pleine active) se déclenche enfin ; s'il est rendu, le repositionnement §259 suit.
+- **Positions** : le centre de chaque trou/taraudage (arête du cosmétique,
+  `EdgeCentre_mm`) est stocké dans les faits filetage. Une cote linéaire d'esquisse
+  dont la vue d'attache est une coupe, dont la valeur égale (à 0,06 mm) une
+  composante absolue d'un centre, **garde aussi sa copie en vue pleine** — journal
+  « (§260 position trou/taraudage aussi en vue pleine) ». En référence test 4 :
+  D1@Esquisse2=10 (composante du centre G −10) en plan5 ET en coupe ; D5=11 (hors
+  centres) reste en coupe seule. Les autres positions (30, D1/D2@Esquisse5…) étaient
+  déjà en plan5. Test 2 non touché (vue d'attache principale, pas de coupe).
+Rejeu : AR56 (scan + dédup), AR57 (centre en fait), S10 (doublon D1 oui / D5 non) ;
+AR48-suite intacts, suite 6 fichiers verte.
+**À refaire au terrain** : journal §260 — angles extraits listés ou ligne négative ;
+angle rendu par l'import placement ? D1@Esquisse2 doublée en plan5 (« §260 position »)
+avec D5 non doublonnée ? Angle visible après repositionnement ? Puis chanfreins.

@@ -4134,6 +4134,25 @@ _ann9 = _s9_p5[0]._ann48
 assert _ann9.Visible is True and len(_ann9.positions) == 1 \
     and abs(_ann9.positions[0][0] - 0.1) <= 1e-9 \
     and abs(_ann9.positions[0][1] - (-0.012)) <= 1e-9, _ann9.positions
+# S10 — §260 (utilisateur : les deux) : D1@Esquisse2 (10, composante
+# du centre G) garde SA copie en coupe (vue d'attache) ET sa copie
+# en vue pleine (position du trou en plan5) ; D5@Esquisse2 (11, hors
+# centres) n'a pas de doublon.
+_s10_p5 = [_c48("D1@Esquisse2", "p5", 10.0, 2),
+           _c48("D5@Esquisse2", "p5", 11.0, 2)]
+_s10_cp = [_c48("D1@Esquisse2", "cp", 10.0, 2),
+           _c48("D5@Esquisse2", "cp", 11.0, 2),
+           _c48("D2@Esquisse2", "cp", 12.0, 2)]
+_r48 = _rejeu48(
+    [("plan5", False, _s10_p5, {}), ("coupe", True, _s10_cp, {})],
+    {"threads": [{"interne": True, "designation": "G1/4",
+                  "centre_mm": [50.0, -10.0, 35.0],
+                  "cosmetic_name": "Filetage de perçage3",
+                  "source_feature": "Perçage3"}],
+     "chamfers": [], "removals": [], "sketches": ["Esquisse2"], "holes": []},
+    {})
+assert _s10_p5[0] not in _sup48 and _s10_cp[0] not in _sup48, _sup48
+assert _s10_p5[1] in _sup48 and _s10_cp[1] not in _sup48, _sup48
 dx.delete_dim = _ancien_delete53
 print("AR53 OK rejeu §257 : angles type3 gardés (sauf chanfrein), callout importé remplace les simples, tuyauterie écartée, snapshot anti-flood")
 
@@ -4250,6 +4269,45 @@ assert [a["name"] for a in _faits55.get("angles") or []] == \
     ["D3@Répétition circulaire1"], _faits55.get("angles")
 assert abs(_faits55["angles"][0]["value_deg"] - 20.0) <= 0.01, _faits55["angles"]
 print("AR55 OK §259 : angle de répétition extrait de l'arbre, chanfrein exclu")
+
+# §260 AR56 : scan général de l'arbre (toute fonction, hors
+# chanfreins) — un angle porté par une fonction quelconque est
+# extrait, sans doublon si l'esquisse le déclare aussi.
+_arbre56 = [{"name": "Esquisse8", "type": "ProfileFeature", "params": {},
+             "display_dimensions": [
+                 {"name": "D1", "full_name": "D1@Esquisse8",
+                  "system_value": 0.3490658503988659, "type2": 3,
+                  "driven_state": 0}],
+             "sketch_dimensions": [
+                 {"name": "D1", "full_name": "D1@Esquisse8",
+                  "system_value": 0.3490658503988659, "type2": 3,
+                  "driven_state": 0}],
+             "subfeatures": []},
+            {"name": "FonctionX", "type": "ExtrudeCut", "params": {},
+             "display_dimensions": [
+                 {"name": "D7", "full_name": "D7@FonctionX",
+                  "system_value": 0.5235987755982988, "type2": 3,
+                  "driven_state": 0}],
+             "sketch_dimensions": [], "subfeatures": []}]
+_faits56 = dx.faits_arbre(_arbre56)
+assert [a["name"] for a in _faits56.get("angles") or []] == \
+    ["D1@Esquisse8", "D7@FonctionX"], _faits56.get("angles")
+assert abs(_faits56["angles"][1]["value_deg"] - 30.0) <= 0.01, _faits56["angles"]
+print("AR56 OK §260 : scan arbre des angles type3 (toutes fonctions, dédupliqué, chanfreins exclus)")
+
+# §260 AR57 : le centre du trou (arête du cosmétique) est stocké
+# dans le fait filetage — base des positions de centres §260.
+_arbre57 = [{"name": "Filetage de perçage3", "type": "CosmeticThread",
+             "params": {"ThreadCallout": "Trou taraudé G1/4",
+                        "Diameter_mm": 0.013157,
+                        "EdgeCentre_mm": [50.0, -10.0, 35.0]},
+             "display_dimensions": [], "sketch_dimensions": [],
+             "subfeatures": [], "owner_name": "Perçage3",
+             "owner_type": "HoleWzd", "owner_params": {}}]
+_faits57 = dx.faits_arbre(_arbre57)
+assert _faits57["threads"] and _faits57["threads"][0].get("centre_mm") == \
+    [50.0, -10.0, 35.0], _faits57["threads"]
+print("AR57 OK §260 : centre de trou stocké dans le fait filetage")
 
 # §208 Terrain §206 (retour utilisateur : pièce sur-cotée, Ø4,4
 # doublé col/embouchure, overall = somme des tronçons) : le
