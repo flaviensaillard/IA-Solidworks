@@ -416,3 +416,32 @@ Journaux utilisateur reçus :
   lire au journal : candidates retenues plan4, lignes
   reconstruites §281, tentatives « silhouette muette §281 ».
 - Prochain numéro de section : §282.
+
+## 14. §282 : terrain §281 lu — BreakType recoupé, lignes sans extrémités, silhouettes Select4+View
+
+- **Terrain §281 (journal complet, post-§281)** : schéma sans
+  « sans distance » (lecture dirigée OK) ; spec « 3 × 45° »
+  (Coin-brisé2) émis et tenté dans les 4 vues ; R3 recréé
+  plan1, pli 90° écarté, 28 gardées — inchangés. **Bilan
+  28/29** : Coin-brisé3 (5 mm) silencieux (ni spec ni note) →
+  classé arrondi, `BreakType` lu = 1 contre sa cote propre
+  type2 = 5,0. Silhouette muette : sélection « réussie » mais
+  `AddSpecificDimension` = None err=0 (3 enveloppes, plan1/2/4).
+  Plan4 : 8 lignes avec extrémités au diag, aucun 7,07,
+  aucune reconstruction §281 (6 lignes sans extrémités).
+- **Code §282** : décision coin-brisé recoupée par les cotes
+  propres (type2 ⇒ chanfrein ; sinon BreakType=1/type5 ⇒
+  arrondi), décisions journalisées au schéma (« §282
+  coin-brisé … ») ; silhouettes en Select4/Select2+View
+  d’abord (voie dans les refus) ; voie « lignes sans
+  extrémités » (≤8/vues, diag sommets proches) entre
+  candidates §271 et muettes ; création/vérification type10
+  factorisées. Rejeu AR74, suite verte.
+- **Terrain à refaire : test 5 §282** (case purge cochée) —
+  attendu : 3 notes §282 au schéma (CB1 arrondi R3, CB2
+  chanfrein 3 mm, CB3 chanfrein 5 mm), bilan 28/30, poses
+  plan4 via lignes sans extrémités / muettes Select4+View.
+  Si refus : lire le diag « §282 lignes sans extrémités »
+  plan4 (distances sommet-droite) et les voies de sélection
+  des muettes au journal des refus.
+- Prochain numéro de section : §283.

@@ -1558,6 +1558,45 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §282 — Terrain §281 test 5 : jambe lue mais Coin-brisé3 classé arrondi à tort ; décision recoupée par les cotes propres + voie « lignes sans extrémités » — terrain à refaire (2026-12-21)
+
+**Terrain §281 (journal complet)** : schéma **sans aucun
+« sans distance »** — la lecture dirigée lit (Coin-brisé2 →
+spec « 3 × 45° » émis et tenté) ; R3 recréé plan1 et pli 90°
+écarté inchangés ; 28 gardées. Mais **un seul spec tenté**
+(bilan 28/29) : Coin-brisé3 (5 mm) silencieux au schéma —
+ni spec ni note → classé arrondi en silence, donc
+`BreakType` lu = 1 pour un chanfrein dont la cote propre
+importée est linéaire type2 = 5,0. Et la silhouette muette
+(plan1/2/4) est « sélectionnée » mais `AddSpecificDimension`
+rend `None` sans erreur sur les 3 enveloppes ; en plan4,
+diag inchangé (8 lignes avec extrémités, aucun 7,07, aucune
+reconstruction §281 journalisée — 6 lignes sans extrémités
+invisibles au diag).
+
+**§282 implémenté** : (a) décision coin-brisé **recoupée par
+les cotes propres** de la feature — type2 présent ⇒
+chanfrein (jambe `Distance_mm` sinon valeur type2) malgré
+BreakType ; sinon BreakType=1 ou type5 ⇒ arrondi (`fillets`,
+aucun spec) — chaque décision journalisée au schéma
+(« §282 coin-brisé … -> chanfrein jambe=… / arrondi R=… ») ;
+(b) `try_planar_chamfer` : création/vérification type10
+factorisées (`_cree_type10_282`/`_verifie_type10_282`,
+même vérification système stricte) ; sélection des
+silhouettes par **Select4/Select2 + SelectData.View d’abord**
+(SelectEntity peut rendre True sans sélectionner en contexte
+vue — voie journalisée dans les refus) ; nouvelle voie
+**lignes sans extrémités** entre les candidates §271 et les
+muettes (entités réelles sélectionnables, ≤8/vues, point de
+pose = sommet le plus proche de la droite projeté, diag
+sommets proches journalisé). Rejeu AR74 ; suite 6 fichiers +
+golden verte.
+
+**Prochaine étape : terrain test 5 §282** (case purge) —
+attendu : notes §282 au schéma (CB2 chanfrein 3 mm, CB3
+chanfrein 5 mm, CB1 arrondi R3), bilan 28/30, poses cherchées
+en plan4 via lignes sans extrémités puis muettes Select4+View.
+
 ## §281 — Jambe coin-brisé lue via `IBreakCornerFeatureData` (doc officielle) + recours silhouettes muettes au chanfrein plan — terrain test 5 à refaire (2026-12-21)
 
 **Terrain §275 (post-§280, journal complet)** : purge 28/28

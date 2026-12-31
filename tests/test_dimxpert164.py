@@ -4812,4 +4812,67 @@ assert any("[muette §281]" in r and "supprimée=True" in r
 print("AR73 OK §281 : jambe dirigée IBreakCornerFeatureData (arrondi écarté) "
       "+ recours silhouette muette vérifié système")
 
+# §282 (terrain §281 test 5) : décision coin-brisé RECOUPÉE par
+# les cotes propres — BreakType=1 lu mais cote type2 présente
+# -> chanfrein (spec émis) ; type5 seul -> arrondi fillets.
+_f282 = dx.faits_arbre([
+    {"type": "BreakCorner", "name": "Coin-brisé3",
+     "params": {"BreakType": 1},
+     "display_dimensions": [{"type2": 2, "system_value": 0.005}]},
+    {"type": "BreakCorner", "name": "Coin-brisé1",
+     "params": {"BreakType": 1},
+     "display_dimensions": [{"type2": 5, "system_value": 0.003}]},
+])
+assert _f282["break_corners"] == [
+    {"distance_mm": 5.0, "angle_deg": 45.0,
+     "source_feature": "Coin-brisé3", "break_type": 1}], _f282["break_corners"]
+assert _f282["fillets"] == [
+    {"radius_mm": 3.0, "source_feature": "Coin-brisé1"}], _f282["fillets"]
+assert any("Coin-brisé3" in _n and "-> chanfrein jambe=5.0" in _n
+           for _n in _f282["break_corner_notes"]), _f282["break_corner_notes"]
+assert any("Coin-brisé1" in _n and "-> arrondi R=3.0" in _n
+           for _n in _f282["break_corner_notes"]), _f282["break_corner_notes"]
+_s282, _ = dx._specs_chanfrein_plan(_f282, set())
+assert len(_s282) == 1 and _s282[0]["leg_mm"] == 5.0, _s282
+
+
+# §282 voie lignes sans extrémités : entité d'arête réelle sans
+# ends ni reconstruction possible (aucun sommet sur la droite) —
+# sélectionnée, type10 vérifié système 5 × 45° -> posée ; 3 mm
+# -> refusée et supprimée. Diag §282 journalisé dans les 2 cas.
+def _geoms_sans_ends282(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0,
+        "sommets": [{"ent": object(), "point": (0.5, 0.5, 0.5)}],
+        "lignes": [_ligne(object(), (0.0, 0.0, 0.0), (0.7071, 0.7071, 0.0),
+                          ends=None, silh=False)],
+        "_silh_muets": []}}
+
+
+_m282 = FakeModel()
+_vue282 = _mkvue(_m282, "Vue de mise en plan4")
+_m282.specific_dim = _DimNatAR281(0.005, "D282")
+_m282.specific_dim.model = _m282
+_j282 = JournalCap()
+_ok282, _vo282, _ref282 = dx.try_planar_chamfer(
+    _m282, _spec281, [_vue282], _geoms_sans_ends282(_vue282), _j282, "5 × 45°")
+assert _ok282 is True and _vo282 is _vue282, (_ok282, _ref282, _j282.lignes)
+assert any("§282 lignes sans extrémités" in l for l in _j282.lignes), _j282.lignes
+assert any("ligne sans extrémités §282" in l and "natif posé" in l
+           for l in _j282.lignes), _j282.lignes
+_m282n = FakeModel()
+_vue282n = _mkvue(_m282n, "Vue de mise en plan4")
+_m282n.specific_dim = _DimNatAR281(0.003, "D282N")
+_m282n.specific_dim.model = _m282n
+_j282n = JournalCap()
+_ok282n, _vo282n, _ref282n = dx.try_planar_chamfer(
+    _m282n, _spec281, [_vue282n], _geoms_sans_ends282(_vue282n), _j282n, "5 × 45°")
+assert _ok282n is False and _vo282n is None, (_ok282n, _ref282n, _j282n.lignes)
+assert _m282n.current is _vue282n["obj"] and _m282n.current.dims == [], \
+    _m282n.current.dims
+assert any("[ligne sans extrémités §282]" in r and "supprimée=True" in r
+           for r in _ref282n), _ref282n
+print("AR74 OK §282 : décision coin-brisé recoupée par cotes propres "
+      "+ voie ligne sans extrémités vérifiée système")
+
 print("OK dimxpert164")

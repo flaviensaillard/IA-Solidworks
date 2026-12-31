@@ -8175,6 +8175,24 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §282 — Terrain §281 : BreakType contredit pour Coin-brisé3 ; décision recoupée + lignes sans extrémités
+
+Terrain §281 test 5 : lecture dirigée OK (spec « 3 × 45° »
+émis, schéma sans « sans distance », 28/29) mais Coin-brisé3
+(5 mm) classé arrondi en silence — `BreakType` lu = 1 alors
+que sa cote propre importée est linéaire type2 ; silhouette
+muette sélectionnée sans effet (`AddSpecificDimension` None,
+SelectEntity probablement inefficace en contexte vue) ;
+arête 7,07 toujours absente des lignes plan4 avec
+extrémités. §282 : décision coin-brisé recoupée par les
+cotes propres (type2 ⇒ chanfrein malgré BreakType ; sinon
+BreakType=1/type5 ⇒ arrondi), décisions journalisées au
+schéma ; silhouettes sélectionnées en Select4/Select2+
+View d'abord (voie journalisée) ; nouvelle voie « lignes
+sans extrémités » au chanfrein plan (entités réelles, diag
+sommets proches, vérification système stricte factorisée).
+Rejeu AR74 ; suite verte. Terrain test 5 à refaire.
+
 ## §281 — Jambe coin-brisé via `IBreakCornerFeatureData` (doc) + recours silhouettes muettes
 
 Terrain §275 post-§280 : tout validé (purge 28/28, R3 de pli

@@ -1295,6 +1295,7 @@ def faits_arbre(arbre):
     """
     threads, chamfers, fillets, sketches, holes = [], [], [], [], []  # §256 holes
     break_corners = []  # §272 : coins-brisés tôlerie (jambe lue)
+    break_corner_notes = []  # §282 : décisions coin-brisé journalisées (schéma)
     angles = []  # §258 : angles cotés en esquisse (répétitions, D1@Esquisse8)
 
     def ajouter_thread(entree):
@@ -1487,42 +1488,61 @@ def faits_arbre(arbre):
             # §272 : coin-brisé tôlerie. §281 (doc officielle
             # IBreakCornerFeatureData) : GetDefinition rend
             # Distance = jambe si BreakType=2 (chanfrein), rayon si
-            # BreakType=1 (arrondi, swBreakCornerTypes_e : Fillet=1,
-            # Chamfer=2) ; pas de propriété Angle — angle relu sur
-            # cote type3 si présente, sinon 45° (coin 90°).
-            _btype281 = _nombre(params.get("BreakType"))
+            # BreakType=1 (arrondi, swBreakCornerTypes_e) ; pas de
+            # propriété Angle — angle relu sur cote type3 si
+            # présente, sinon 45° (coin 90°).
+            # §282 (terrain §281 test 5 : Coin-brisé3 lu
+            # BreakType=1 alors que sa cote propre est linéaire
+            # type2 = 5 mm, aucun spec émis) : les COTES PROPRES
+            # de la feature recoupent BreakType — type2 présent
+            # -> chanfrein (jambe Distance_mm sinon valeur type2) ;
+            # sinon BreakType=1 ou type5 -> arrondi (rayon
+            # Distance_mm sinon valeur type5, aucun spec).
+            _btype282 = _nombre(params.get("BreakType"))
             _dist_bc281 = _nombre(params.get("Distance_mm"))
             _ang_bc281 = _angle_depuis_brut(params.get("Angle"))
-            if _btype281 == 1:
-                # Arrondi coin-brisé : AUCUN spec chanfrein — la
-                # cote R importée (type5) reste gérée par le
-                # nettoyage §§248/251 (terrain §275 : R3 gardé plan2).
-                if _dist_bc281 is not None:
-                    fillets.append({"radius_mm": _dist_bc281,
-                                    "source_feature": nom})
-            else:
-                _dist_bc272 = _dist_bc281
-                _ang_bc272 = _ang_bc281
-                _cands_bc272 = list(rec.get("display_dimensions") or [])
-                for _sf_bc272 in rec.get("subfeatures") or []:  # §273 : esquisse de la feature
-                    _cands_bc272 += list(_sf_bc272.get("sketch_dimensions") or [])
-                    _cands_bc272 += list(_sf_bc272.get("display_dimensions") or [])
-                for _d_bc272 in _cands_bc272:
-                    if _dist_bc272 is None and _nombre(_d_bc272.get("type2")) == 2:
-                        _dist_bc272 = _valeur_cote_mm(_d_bc272)
-                    if _ang_bc272 is None and _nombre(_d_bc272.get("type2")) == 3:
-                        _ang_bc272 = _angle_depuis_brut(_nombre(_d_bc272.get("system_value")))
-                # §275 : PAS de repli params générique — la boucle
-                # générique de _params_definition y met des clés
-                # *_mm parasites (terrain §274 : jambe lue 1000 mm).
-                # Seuls Distance_mm dirigé (§281) et les cotes
-                # affichées/esquisse comptent.
-                _bc281 = {"distance_mm": _dist_bc272,
+            _cands_bc272 = list(rec.get("display_dimensions") or [])
+            for _sf_bc272 in rec.get("subfeatures") or []:  # §273 : esquisse de la feature
+                _cands_bc272 += list(_sf_bc272.get("sketch_dimensions") or [])
+                _cands_bc272 += list(_sf_bc272.get("display_dimensions") or [])
+            _jambe_t2_282 = _rayon_t5_282 = _ang_t3_282 = None
+            for _d_bc272 in _cands_bc272:
+                _t2_bc282 = _nombre(_d_bc272.get("type2"))
+                if _t2_bc282 == 2 and _jambe_t2_282 is None:
+                    _jambe_t2_282 = _valeur_cote_mm(_d_bc272)
+                elif _t2_bc282 == 5 and _rayon_t5_282 is None:
+                    _rayon_t5_282 = _valeur_cote_mm(_d_bc272)
+                elif _t2_bc282 == 3 and _ang_t3_282 is None:
+                    _ang_t3_282 = _angle_depuis_brut(
+                        _nombre(_d_bc272.get("system_value")))
+            _types_bc282 = sorted({_nombre(_d.get("type2"))
+                                   for _d in _cands_bc272} - {None})
+            if _jambe_t2_282 is not None or _btype282 == 2 \
+                    or _btype282 is None:
+                _dist_bc272 = _dist_bc281 if _dist_bc281 is not None \
+                    else _jambe_t2_282
+                _ang_bc272 = _ang_bc281 if _ang_bc281 is not None \
+                    else _ang_t3_282
+                _bc282 = {"distance_mm": _dist_bc272,
                           "angle_deg": _ang_bc272 if _ang_bc272 else 45.0,
                           "source_feature": nom}
-                if _btype281 is not None:
-                    _bc281["break_type"] = _btype281
-                break_corners.append(_bc281)
+                if _btype282 is not None:
+                    _bc282["break_type"] = _btype282
+                break_corners.append(_bc282)
+                break_corner_notes.append(
+                    f"§282 coin-brisé {nom} : BreakType={_btype282} "
+                    f"Distance_mm={_dist_bc281} cotes={[int(_t) for _t in _types_bc282]} "
+                    f"-> chanfrein jambe={_dist_bc272} (spec plan émis)")
+            else:
+                _rayon_bc282 = _dist_bc281 if _dist_bc281 is not None \
+                    else _rayon_t5_282
+                if _rayon_bc282 is not None:
+                    fillets.append({"radius_mm": _rayon_bc282,
+                                    "source_feature": nom})
+                break_corner_notes.append(
+                    f"§282 coin-brisé {nom} : BreakType={_btype282} "
+                    f"Distance_mm={_dist_bc281} cotes={[int(_t) for _t in _types_bc282]} "
+                    f"-> arrondi R={_rayon_bc282} (aucun spec chanfrein)")
         elif typ == "Fillet":
             rayon = _nombre(params.get("Radius_mm"))
             dims = rec.get("display_dimensions") or []
@@ -1604,7 +1624,8 @@ def faits_arbre(arbre):
             "sketches": list(dict.fromkeys(sketches)),
             "angles": _angles_uniq260,  # §258/§260
             "holes": _holes256,  # §256
-            "break_corners": break_corners}  # §272
+            "break_corners": break_corners,  # §272
+            "break_corner_notes": break_corner_notes}  # §282
 
 
 # ---------------------------------------------------------------------------
@@ -1980,6 +2001,7 @@ def build_schema(data):
     # (distance/angle lus en faits), posé en natif plan (§271).
     _specs_pl271, _notes271 = _specs_chanfrein_plan(faits, _srcs_cones271)
     notes.extend(_notes271)
+    notes.extend(faits.get("break_corner_notes") or [])  # §282 : décisions coin-brisé
     for _sp271 in _specs_pl271:
         blocs.append((f"chanfrein plan {_sp271.get('source_feature')}", [_sp271]))
 
@@ -3886,6 +3908,172 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             _largeurs.append(float(leg) / math.cos(_ar))
     else:
         _largeurs.append(float(leg) * math.sqrt(2.0))
+    def _cree_type10_282(pt):
+        # §282 : création type10 factorisée (enveloppes du patron
+        # §271 : extension typée, dynamique, document ; dép0/0,01).
+        # Retourne (res, brut, err_byref).
+        res = None
+        _err282 = _byref_int()
+        _brut282 = None
+        for _off282 in (0.0, 0.01):
+            if res is not None:
+                break
+            for _env282 in (_ext_typee(_val(model, "Extension")),
+                            _dynamique(_val(model, "Extension")), model):
+                _err282 = _byref_int()
+                _brut282 = _call(_env282, "AddSpecificDimension",
+                                 pt[0] + _off282, pt[1] + _off282,
+                                 0.0, 10, _err282)
+                res = _flex_dim(_brut282)
+                if res is not None:
+                    break
+        return (res, _brut282, _err282)
+
+    def _verifie_type10_282(vue, res, etiquette_refus, etiquette_ok):
+        # §282 : vérification système stricte (patron §271/§281) —
+        # jambe/angle pilotés relus, sinon suppression vérifiée ;
+        # fausse cote insupprimable -> PoseAbort (arrêt global).
+        _dim282 = _call(res, "GetDimension2", 0)
+        if _dim282 is None:
+            _dim282 = _call(res, "GetDimension")
+        _l_sys282 = _a_sys282 = None
+        if _dim282 is not None:
+            _lv282 = _byref_double()
+            _av282 = _byref_double()
+            _raw282 = _call(_dim282, "GetSystemChamferValues", _lv282, _av282)
+            _l_sys282 = _byref_val(_lv282, "double")
+            _a_sys282 = _byref_val(_av282, "double")
+            if isinstance(_raw282, (list, tuple)) and _raw282:
+                _fl282 = [v for v in _raw282[1:] if isinstance(v, (int, float))]
+                if len(_fl282) >= 2:
+                    _l_sys282, _a_sys282 = _fl282[0], _fl282[1]
+                elif len(_fl282) == 1 and _a_sys282 is None:
+                    _l_sys282 = _fl282[0]
+            if isinstance(_a_sys282, (int, float)):
+                _a_sys282 = math.degrees(float(_a_sys282))
+        val = _dim_value(res)
+        nums = _numbers_in_text(res)
+        ok_val = val is not None and abs(val - float(leg)) <= TOL_LEC
+        ok_txt = any(abs(n - float(leg)) <= 0.05 for n in nums) and (
+            not ang or any(abs(n - float(ang)) <= 0.1 for n in nums))
+        ok_sys = isinstance(_l_sys282, (int, float)) \
+            and abs(float(_l_sys282) * 1000.0 - float(leg)) <= TOL_LEC \
+            and (not ang or (isinstance(_a_sys282, (int, float))
+                             and abs(float(_a_sys282) - float(ang)) <= 0.1))
+        if ok_sys or (ok_val and ok_txt):
+            journal.append(f"[dimxpert maison] chanfrein plan natif posé dans "
+                           f"« {vue.get('nom')} » [{etiquette_ok}, "
+                           f"système piloté={(_l_sys282, _a_sys282)}, "
+                           f"{val} relue fraction, textes={nums}]")
+            _clear_sel(model)
+            return True
+        sup, det_sup = delete_dim(model, vue, res)
+        _clear_sel(model)
+        refus.append(f"{vue.get('nom')}[{etiquette_refus}]: valeur relue {val}, "
+                     f"textes {nums}, système={(_l_sys282, _a_sys282)} "
+                     f"(jambe {leg}, angle {ang}) ; supprimée={sup} ; "
+                     f"{det_sup[:800]}")
+        journal.append(f"[dimxpert maison] chanfrein plan natif refusé : "
+                       f"{refus[-1]}")
+        if not sup:
+            journal.append(f"[dimxpert maison] arrêt chanfrein {label} : "
+                           f"cote native fausse NON supprimable — "
+                           f"{refus[-1]} — arrêt global.")
+            raise PoseAbort
+        return False
+
+    def _select_silh282(vue, ent):
+        # §282 : silhouettes — Select4/Select2 avec SelectData.View
+        # d'abord (patron officiel §175) ; SelectEntity seul peut
+        # rendre True sans sélectionner en contexte vue (terrain
+        # §281 : sélection « réussie » mais AddSpecificDimension
+        # None dans plan1/2/4). Retourne la voie retenue ou None.
+        seldata = _call(_val(model, "SelectionManager"), "CreateSelectData")
+        if seldata is not None:
+            try:
+                seldata.View = vue.get("obj")
+            except Exception:
+                pass
+            if bool(_call(ent, "Select4", False, seldata)):
+                return "Select4+View"
+            if bool(_call(ent, "Select2", False, seldata)):
+                return "Select2+View"
+        if _select_ent(vue, ent, False, model):
+            return "SelectEntity/_select_ent"
+        return None
+
+    def _essaie_sans_ends282(vue, g):
+        # §282 : lignes récoltées sans extrémités (GetStartVertex
+        # muet) dont la reconstruction §281 n'a pas produit de
+        # candidat longueur — l'entité d'arête reste
+        # sélectionnable ; point de pose = sommet de la vue le
+        # plus proche de la droite, projeté en feuille. Même
+        # vérification système stricte ; borné ≤8/vues, diag
+        # sommets proches journalisé.
+        _cands282 = []
+        for _L282 in g.get("lignes") or []:
+            if _L282.get("dir") is None or _L282.get("point") is None \
+                    or _L282.get("ends"):
+                continue
+            _dmin282 = _pst282 = None
+            _npro282 = 0
+            for _S282 in g.get("sommets") or []:
+                _pv282 = _S282.get("point")
+                if _pv282 is None:
+                    continue
+                _rel282 = tuple(float(_pv282[k]) - float(_L282["point"][k])
+                                for k in range(3))
+                _t282 = sum(_rel282[k] * float(_L282["dir"][k]) for k in range(3))
+                _ec282 = math.sqrt(sum(
+                    (_pv282[k] - (float(_L282["point"][k])
+                                  + _t282 * float(_L282["dir"][k]))) ** 2
+                    for k in range(3)))
+                if _ec282 < 0.05:
+                    _npro282 += 1
+                if _dmin282 is None or _ec282 < _dmin282:
+                    _dmin282, _pst282 = _ec282, _pv282
+            _cands282.append((_L282, _dmin282, _npro282, _pst282))
+        if not _cands282:
+            return False
+        _diag282 = [(round(_d, 2) if _d is not None else None, _n)
+                    for _l, _d, _n, _p in _cands282[:8]]
+        journal.append(f"[dimxpert maison] chanfrein plan §282 lignes sans "
+                       f"extrémités en « {vue.get('nom')} » : "
+                       f"{len(_cands282)} candidat(es) — {_diag282} "
+                       f"(dist. min sommet-droite mm, sommets <0,05)")
+        for _L282, _dmin282, _npro282, _pst282 in _cands282[:8]:
+            _pt282 = sheet_point_m(vue, tuple(_pst282)) \
+                if _pst282 is not None else None
+            if _pt282 is None:
+                _pt282 = sheet_point_m(vue, tuple(_L282["point"]))
+            if _pt282 is None:
+                refus.append(f"{vue.get('nom')}[ligne sans extrémités §282]: "
+                             f"aucun point de pose projetable")
+                continue
+            _activate_view(model, vue.get("nom"))
+            _clear_sel(model)
+            if not _select_ent(vue, _L282["ent"], False, model):
+                refus.append(f"{vue.get('nom')}[ligne sans extrémités §282]: "
+                             f"sélection arête refusée")
+                continue
+            res, _brut282, _err282 = _cree_type10_282(_pt282)
+            if res is None:
+                refus.append(f"{vue.get('nom')}[ligne sans extrémités §282]: "
+                             f"AddSpecificDimension sans cote "
+                             f"(brut={_decrit(_brut282)}, "
+                             f"err={_byref_val(_err282, 'int')!r})")
+                continue
+            if _verifie_type10_282(vue, res, "ligne sans extrémités §282",
+                                   "ligne sans extrémités §282"):
+                return True
+        return False
+
+    def _essaie_recours282(vue, g):
+        # §282 : voies de recours ordonnées dans une vue —
+        # lignes sans extrémités (entités réelles) puis
+        # silhouettes muettes (sélection Select4+View §282).
+        return _essaie_sans_ends282(vue, g) or _essaie_muettes281(vue, g)
+
     def _essaie_muettes281(vue, g):
         # §281 : dernier recours borné — silhouettes visibles non
         # décodées de la vue (_silh_muets §203) essayées une à une
@@ -3916,78 +4104,21 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         for _m281 in muets281:
             _activate_view(model, vue.get("nom"))
             _clear_sel(model)
-            if not _select_ent(vue, _m281, False, model):
+            _voie282 = _select_silh282(vue, _m281)  # §282 : Select4+View d'abord
+            if _voie282 is None:
                 refus.append(f"{vue.get('nom')}[muette §281]: sélection "
                              f"silhouette refusée")
                 continue
-            res = None
-            _err281 = _byref_int()
-            _brut281 = None
-            for _off281 in (0.0, 0.01):
-                if res is not None:
-                    break
-                for _env281 in (_ext_typee(_val(model, "Extension")),
-                                _dynamique(_val(model, "Extension")), model):
-                    _err281 = _byref_int()
-                    _brut281 = _call(_env281, "AddSpecificDimension",
-                                     _pt281[0] + _off281, _pt281[1] + _off281,
-                                     0.0, 10, _err281)
-                    res = _flex_dim(_brut281)
-                    if res is not None:
-                        break
+            res, _brut281, _err281 = _cree_type10_282(_pt281)  # §282 factorisé
             if res is None:
                 refus.append(f"{vue.get('nom')}[muette §281]: "
-                             f"AddSpecificDimension sans cote "
-                             f"(brut={_decrit(_brut281)}, "
+                             f"AddSpecificDimension sans cote (voie {_voie282}, "
+                             f"brut={_decrit(_brut281)}, "
                              f"err={_byref_val(_err281, 'int')!r})")
                 continue
-            _dim281 = _call(res, "GetDimension2", 0)
-            if _dim281 is None:
-                _dim281 = _call(res, "GetDimension")
-            _l_sys281 = _a_sys281 = None
-            if _dim281 is not None:
-                _lv281 = _byref_double()
-                _av281 = _byref_double()
-                _raw281 = _call(_dim281, "GetSystemChamferValues", _lv281, _av281)
-                _l_sys281 = _byref_val(_lv281, "double")
-                _a_sys281 = _byref_val(_av281, "double")
-                if isinstance(_raw281, (list, tuple)) and _raw281:
-                    _fl281 = [v for v in _raw281[1:] if isinstance(v, (int, float))]
-                    if len(_fl281) >= 2:
-                        _l_sys281, _a_sys281 = _fl281[0], _fl281[1]
-                    elif len(_fl281) == 1 and _a_sys281 is None:
-                        _l_sys281 = _fl281[0]
-                if isinstance(_a_sys281, (int, float)):
-                    _a_sys281 = math.degrees(float(_a_sys281))
-            val = _dim_value(res)
-            nums = _numbers_in_text(res)
-            ok_val = val is not None and abs(val - float(leg)) <= TOL_LEC
-            ok_txt = any(abs(n - float(leg)) <= 0.05 for n in nums) and (
-                not ang or any(abs(n - float(ang)) <= 0.1 for n in nums))
-            ok_sys = isinstance(_l_sys281, (int, float)) \
-                and abs(float(_l_sys281) * 1000.0 - float(leg)) <= TOL_LEC \
-                and (not ang or (isinstance(_a_sys281, (int, float))
-                                 and abs(float(_a_sys281) - float(ang)) <= 0.1))
-            if ok_sys or (ok_val and ok_txt):
-                journal.append(f"[dimxpert maison] chanfrein plan natif posé dans "
-                               f"« {vue.get('nom')} » [silhouette muette §281, "
-                               f"système piloté={(_l_sys281, _a_sys281)}, "
-                               f"{val} relue fraction, textes={nums}]")
-                _clear_sel(model)
+            if _verifie_type10_282(vue, res, "muette §281",
+                                   "silhouette muette §281"):
                 return True
-            sup, det_sup = delete_dim(model, vue, res)
-            _clear_sel(model)
-            refus.append(f"{vue.get('nom')}[muette §281]: valeur relue {val}, "
-                         f"textes {nums}, système={(_l_sys281, _a_sys281)} "
-                         f"(jambe {leg}, angle {ang}) ; supprimée={sup} ; "
-                         f"{det_sup[:800]}")
-            journal.append(f"[dimxpert maison] chanfrein plan natif refusé : "
-                           f"{refus[-1]}")
-            if not sup:
-                journal.append(f"[dimxpert maison] arrêt chanfrein {label} : "
-                               f"cote native fausse NON supprimable — "
-                               f"{refus[-1]} — arrêt global.")
-                raise PoseAbort
         return False
 
     _vues271 = sorted(vues or [], key=lambda v: 1 if v.get("coupe") else 0)
@@ -4064,7 +4195,7 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             journal.append(f"[dimxpert maison] chanfrein plan natif refusé : aucun segment diagonal "
                            f"(jambe {leg}, angle {ang}) en « {vue.get('nom')} » "
                            f"(lignes={len(g['lignes'])}, (longueur vue, longueur feuille, angle°)={_diag271[:12]})")
-            if _essaie_muettes281(vue, g):  # §281 : recours silhouettes muettes
+            if _essaie_recours282(vue, g):  # §282 : sans-ends puis muettes
                 return (True, vue, refus)
             continue
         for _diag_l271, (_sp0, _sp1), _lg_c271, _ag_c271 in _cands271:
@@ -4170,7 +4301,7 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                     journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote native fausse "
                                    f"NON supprimable — {refus[-1]} — arrêt global.")
                     raise PoseAbort
-        if _essaie_muettes281(vue, g):  # §281 : recours silhouettes muettes
+        if _essaie_recours282(vue, g):  # §282 : sans-ends puis muettes
             return (True, vue, refus)
     return (False, None, refus)
 
