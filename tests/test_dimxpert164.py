@@ -5506,4 +5506,69 @@ assert dx._bulle_deja296({"obj": _Vue301()}, "UPE 140") is True
 print("AR89 OK §301 : bulles lues via GetAnnotations/GetSpecificAnnotation, "
       "IsBomBalloon propriété ou méthode")
 
+# §302 (reprise test 5, stand-by levé) : attaches des cotes
+# chanfrein importées (GetAttachedEntities2 + leader) capturées
+# au §248, puis voie §302 de try_planar_chamfer — sélection des
+# entités attachées, vérification système stricte inchangée.
+class _Ann302:
+    def __init__(self, ents):
+        self._ents = ents
+
+    def GetAttachedEntities2(self):
+        return list(self._ents)
+
+    def GetLeaderCount(self):
+        return 1
+
+    def GetLeaderPointsAtIndex(self, i):
+        return [0.1, 0.2, 0.0, 0.15, 0.25, 0.0]
+
+    def GetPosition(self):
+        return [0.3, 0.3, 0.0]
+
+
+class _Ann302bis:  # repli GetAttachedEntities (obsolète)
+    def GetAttachedEntities(self):
+        return [_e302a]
+
+    def GetLeaderCount(self):
+        return 0
+
+    def GetPosition(self):
+        return [0.3, 0.3, 0.0]
+
+
+class _Res302:
+    def __init__(self, ann):
+        self._ann = ann
+
+    def GetAnnotation(self):
+        return self._ann
+
+
+_e302a, _e302b = object(), object()
+_att302 = dx._attache_chamfrein302(_Res302(_Ann302([_e302a, _e302b])))
+assert _att302 is not None and _att302[0] == [_e302a, _e302b] \
+    and _att302[1] == (0.1, 0.2) and _att302[2] == (0.3, 0.3), _att302
+_att302b = dx._attache_chamfrein302(_Res302(_Ann302bis()))
+assert _att302b is not None and _att302b[0] == [_e302a] \
+    and _att302b[1] is None and _att302b[2] == (0.3, 0.3), _att302b
+assert dx._attache_chamfrein302(object()) is None
+_m302 = FakeModel()
+_vue302 = _mkvue(_m302, "Vue de mise en plan2")
+_m302.specific_dim = _DimNatAR281(0.005, "D302")
+_m302.specific_dim.model = _m302
+_j302 = JournalCap()
+_g302 = {id(_vue302): {"cercles": [], "_brut": {}, "_silh_sans": 0,
+                       "sommets": [], "lignes": [], "_silh_muets": []},
+         ("attaches302", id(_vue302)):
+             [{"feature": "Coin-brisé2", "ents": [_e302a, _e302b],
+               "pt": (0.1, 0.2), "pos": (0.3, 0.3)}]}
+_ok302, _vo302, _ref302 = dx.try_planar_chamfer(
+    _m302, _spec281, [_vue302], _g302, _j302, "3 × 45°")
+assert _ok302 is True and _vo302 is _vue302, (_ok302, _ref302, _j302.lignes)
+assert any("§302 attaches" in l for l in _j302.lignes), _j302.lignes
+assert any("natif posé" in l and "§302" in l for l in _j302.lignes), _j302.lignes
+print("AR90 OK §302 : attaches importées (entités+leader) -> type10 créé vérifié")
+
 print("OK dimxpert164")

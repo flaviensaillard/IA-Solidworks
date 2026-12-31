@@ -5,7 +5,7 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§301**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§302**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
@@ -15,7 +15,7 @@ test 5 tôlerie ⏸ en pause 26/28 (§293) ; test 1 mécano-soudée
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §301,
+- Suite de tests unitaires **6/6 verte** au §302,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -43,18 +43,17 @@ test 5 tôlerie ⏸ en pause 26/28 (§293) ; test 1 mécano-soudée
 
 ## Ce qui est en suspens
 
-- **Pièce test 5 (§275, terrain à refaire)** : chanfreins
-  5 × 45° et 1 × 45° toujours absents en plan4 aux terrains
-  §§272-274 (arête diagonale absente des récoltes « lignes » —
-  aucun segment 7,07/1,414 ; `silhouettes sans courbe` suspectes)
-  et rayon de pli R3 à recréer sur l'arc en plan1
-  (`_recree_rayon_pli275`). Protocole + arbre de décision :
-  `REPRISE.md` §6.
-- **Pièce test 4 en STAND BY explicite (27/31)** : angle 20°
-  (`D1@Esquisse8`) et positions Esquisse6/8/10 non rendus en
-  plan5 ; verrou = `CreateDrawViewFromModelView3` = None silencieux
-  (§§268E-269E). Reprise seulement si une création de vue rend
-  (`REPRISE.md` §7).
+- **Pièce test 5 — reprise §302 (stand-by levé par
+  l'utilisateur)** : 26/28 au terrain §301 ; restent les deux
+  chanfreins plans 5 × 45°/3 × 45° (arête diagonale absente des
+  récoltes). Voie §302 : attaches des cotes importées capturées
+  au §248 avant suppression. Terrain à refaire.
+- **Pièce test 4 — reprise §302 (stand-by levé par
+  l'utilisateur)** : 27/31 au terrain §301 ; angle 20° et
+  positions Esquisse6/8/10 toujours non rendus en plan5 ;
+  verrou = `CreateDrawViewFromModelView3` = None silencieux
+  (§§268E-269E). Voie §302B : `ShowNamedView2` sur le modèle
+  ouvert avant création. Terrain à refaire.
 - Les points §§192-204 ci-dessous dans les décisions sont clos
   depuis §205 (15/15 terrain pièce tournage) — historique conservé
   dans « Décisions prises ».
@@ -1557,6 +1556,46 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §302 — Standbys levés (utilisateur) : test 5 = attaches des cotes importées ; test 4 = ShowNamedView2 avant création de vue — terrain à refaire (2026-12-21)
+
+**Décision utilisateur** : « on leve les stand by » — reprise
+des deux chantiers mis en pause (test 4 §269E, test 5 §293),
+sur la base des journaux terrain §301 (test 4 27/31,
+test 5 26/28).
+
+**Test 5 — voie §302 (attaches)** : les copies importées
+`D1@Coin-brisé2`/`D@Chanfrein1`, supprimées au §248
+(§250/§272), prouvent que la diagonale est dimensionnable
+dans leurs vues — mais ni le picking au point milieu (§292),
+ni les silhouettes muettes (§281), ni les paires de sommets
+(§285/§290) ne créent la type10. Nouveau : au §248, avant
+suppression, `_attache_chamfrein302` lit les entités attachées
+(`IAnnotation.GetAttachedEntities2`, repli `GetAttachedEntities`)
+et le 1er point de leader (`GetLeaderPointsAtIndex`) de la
+cote importée ; captures stockées par vue+feature dans
+`geoms[("attaches302", id(vue))]`, journalisées
+(« §302 attache chanfrein … »). `try_planar_chamfer` essaie
+en priorité ces entités (ordre, inverse, seules ; points
+leader puis position) avec la vérification système stricte
+inchangée — SolidWorks désigne lui-même les arêtes de SA cote.
+
+**Test 4 — voie §302B (vue temporaire)** : le patron documenté
+sur SolidWorks réel (swforge) — `CreateDrawViewFromModelView3`
+ne rend que si la vue nommée existe **affichée** dans le modèle
+ouvert. Avant chaque création : modèle retrouvé via
+l'application du plan (`GetApplication` → `_trouver_doc`),
+`ShowNamedView2("*Front/*Top/*Right")` journalisé, puis
+création essayée à (0.05, 0.05) et (0.15, 0.15) sur les
+4 enveloppes ; vue temporaire activée avant son import.
+Si la création rend, §268E déroule inchangée (import →
+candidates → `AttachAnnotation(2)` → plan5).
+
+AR90 ; suite 6 fichiers verte. **Terrain à refaire** (exe
+reconstruit) : test 5 — lignes « §302 attache chanfrein » au
+§248 puis « chanfrein plan §302 attaches … natif posé »
+(attendu 28/28) ; test 4 — lignes « §302B ShowNamedView2 » /
+« §302B création » (résultat non-None attendu), puis §268E.
 
 ## §301 — Terrain §§299-300 : §299 validé partout ; listage des bulles §300 corrigé (GetAnnotations) — terrain bulles à refaire (2026-12-21)
 

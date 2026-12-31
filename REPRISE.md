@@ -81,11 +81,15 @@ RPC seul (§§194-196).
   (17 cotes sans type10 énuméré) est clos en pratique : la
   type10 créée recoupe ton « 10 x 45° » visuel.
 
-### Pièce test 4 — révolution complexe — ⏸ EN STAND BY explicite (27/31)
+### Pièce test 4 — révolution complexe — 🔧 REPRISE §302 (stand-by levé) — 27/31
 
-- Ta consigne : « on va passer à un autre plan, on met en stand by
-  pour le moment ce plan » (§269). **Ne pas y retoucher** tant que
-  la condition de reprise (§8) n'est pas remplie.
+- Stand-by §269 **levé par ta consigne §302** (« on leve les
+  stand by »). Voie reprise : `ShowNamedView2` sur le modèle
+  ouvert avant `CreateDrawViewFromModelView3` (§302B) — la
+  création ne rend que si la vue nommée est affichée dans le
+  modèle (patron documenté swforge). Historique du stand-by :
+  §269 (« on va passer à un autre plan, on met en stand by pour
+  le moment ce plan »).
 - Ce qui marche : callouts officiels importés (§257, G1/4
   « nickel »), 27/31.
 - Ce qui manque toujours, **en plan5 uniquement** : l'angle
@@ -99,7 +103,7 @@ RPC seul (§§194-196).
   3 orientations, test 4 **et** test 3) → le mécanisme « vue
   temporaire + `AttachAnnotation(2)` » n'a jamais pu dérouler.
 
-### Pièce test 5 — tôlerie (1re fonction « Tôle de base pliée ») — 🔧 EN COURS, code §275, terrain à refaire
+### Pièce test 5 — tôlerie (1re fonction « Tôle de base pliée ») — 🔧 REPRISE §302 (stand-by levé), 26/28, terrain à refaire
 
 Référence : ton plan copie = **23 cotes** (plan1 : 7, plan2 : 12,
 plan6 : 2 type10 ajoutées à ta main — **5 × 45° et 1 × 45°** en
@@ -804,3 +808,25 @@ Journaux utilisateur reçus :
   purge — attendu N/N bulle(s) supprimée(s) (N empilées),
   une seule bulle recréée ensuite.
 - Prochain numéro de section : §302.
+
+## 33. §302 : standbys levés — test 5 (attaches) et test 4 (ShowNamedView2)
+
+- **Décision utilisateur** : « on leve les stand by » — reprise
+  test 5 (chanfreins plan, picking §292 mort) et test 4
+  (§268E/§269E, `CreateDrawViewFromModelView3` = None).
+- **Test 5 (§302)** : au §248, avant suppression des copies
+  importées Coin-brisé2/Chanfrein1, capture de leurs attaches
+  (`GetAttachedEntities2` + leader `GetLeaderPointsAtIndex`)
+  dans `geoms[("attaches302", id(vue))]` ; `try_planar_chamfer`
+  sélectionne ces entités en priorité (vérification système
+  stricte). Lignes attendues : « §302 attache chanfrein … »
+  puis « chanfrein plan §302 attaches … natif posé » (→ 28/28).
+- **Test 4 (§302B)** : `ShowNamedView2` sur le modèle ouvert
+  (retrouvé via l'app du plan) avant création de vue
+  temporaire, positions (0.05, 0.05) et (0.15, 0.15),
+  enveloppes journalisées « §302B … ». Si la création rend,
+  §268E déroule (import → `AttachAnnotation(2)` → plan5).
+- AR90 ; suite complète verte. **Terrain à refaire** (exe
+  reconstruit) : test 5 en premier, puis test 4 ; en parallèle,
+  la preuve terrain §301 des bulles (test 1/test 6 purge).
+- Prochain numéro de section : §303.

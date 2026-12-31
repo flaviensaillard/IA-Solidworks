@@ -8175,6 +8175,25 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §302 — Standbys levés : test 5 par les attaches importées, test 4 par ShowNamedView2
+
+Décision utilisateur : « on leve les stand by » (test 4 §269E,
+test 5 §293), sur les journaux §301 (27/31 et 26/28).
+**Test 5** : les copies importées Coin-brisé2/Chanfrein1
+(supprimées §248) désignent les arêtes via leurs attaches —
+§302 capture `GetAttachedEntities2` + leader avant suppression
+(`_attache_chamfrein302`, stockées par vue+feature) et
+`try_planar_chamfer` les sélectionne en priorité (vérification
+système stricte inchangée). **Test 4** : patron documenté —
+`CreateDrawViewFromModelView3` muet tant que la vue nommée
+n'est pas affichée dans le modèle ouvert ; §302B fait
+`ShowNamedView2` sur le modèle (retrouvé via l'app du plan)
+avant création, à deux positions, journalisé par essai ; si
+la vue rend, §268E déroule (import → AttachAnnotation → plan5).
+AR90 ; suite verte. Terrain à refaire : test 5 (attendu 28/28
+via « §302 attaches … natif posé »), test 4 (création §302B
+non-None attendue).
+
 ## §301 — Terrain §§299-300 : §299 validé ; listage bulles §300 corrigé
 
 Terrain 6 plans (exe §§299-300) : **§299 validé** — test 3

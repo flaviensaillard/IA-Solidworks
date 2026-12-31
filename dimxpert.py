@@ -4426,8 +4426,74 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                 return True
         return False
 
+    def _essaie_attaches302(vue, caps302):
+        # §302 (reprise test 5) : entités attachées aux cotes
+        # chanfrein importées, capturées au §248 avant suppression
+        # (_attache_chamfrein302) — SolidWorks y désigne les arêtes
+        # de SA propre cote, là où picking §292 (point milieu),
+        # silhouettes muettes §281 et paires §285 échouaient.
+        # Séquences : attaches dans l'ordre, ordre inverse, chaque
+        # entité seule ; points : leader puis position d'annotation.
+        # Même vérification système stricte (_verifie_type10_282).
+        for _cap302 in caps302:
+            _ents302 = [e for e in (_cap302.get("ents") or []) if e is not None]
+            if not _ents302:
+                continue
+            _pts302 = []
+            for _cle302 in ("pt", "pos"):
+                if _cap302.get(_cle302) is not None:
+                    _pts302.append(tuple(_cap302[_cle302][:2]))
+            if not _pts302:
+                continue
+            _seqs302 = [(_ents302, "attaches")]
+            if len(_ents302) > 1:
+                _seqs302.append((list(reversed(_ents302)), "attaches-inv"))
+            for _e302 in _ents302:
+                _seqs302.append(([_e302], "attache-seule"))
+            journal.append(f"[dimxpert maison] chanfrein plan §302 attaches "
+                           f"{_cap302.get('feature')} en « {vue.get('nom')} » : "
+                           f"{len(_ents302)} entité(s), points={_pts302} — essais")
+            for _seq302, _lbl302 in _seqs302:
+                for _pt302 in _pts302:
+                    _activate_view(model, vue.get("nom"))
+                    _clear_sel(model)
+                    _sel302 = True
+                    for _i302, _e302 in enumerate(_seq302):
+                        if _i302 == 0:
+                            _ok302 = _select_ent(vue, _e302, False, model) \
+                                or bool(_select_silh282(vue, _e302))
+                        else:
+                            _ok302 = _select_ent(vue, _e302, True, model)
+                        if not _ok302:
+                            _sel302 = False
+                            break
+                    if not _sel302:
+                        refus.append(f"{vue.get('nom')}[§302 {_lbl302}]: sélection "
+                                     f"entité(s) attachée(s) refusée "
+                                     f"({_cap302.get('feature')})")
+                        continue
+                    res, _brut302, _err302 = _cree_type10_282(_pt302)
+                    if res is None:
+                        refus.append(f"{vue.get('nom')}[§302 {_lbl302}]: "
+                                     f"AddSpecificDimension sans cote (pt={_pt302}, "
+                                     f"brut={_decrit(_brut302)}, "
+                                     f"err={_byref_val(_err302, 'int')!r})")
+                        continue
+                    if _verifie_type10_282(vue, res, f"§302 {_lbl302}",
+                                           f"§302 {_lbl302}"):
+                        return True
+        return False
+
     _vues271 = sorted(vues or [], key=lambda v: 1 if v.get("coupe") else 0)
     for vue in _vues271:
+        _caps302 = (geoms.get(("attaches302", id(vue))) or []) \
+            if isinstance(geoms, dict) else []  # §302 : attaches §248
+        _src302 = spec.get("source_feature")
+        if _src302:
+            _caps302 = [_c302 for _c302 in _caps302
+                        if _c302.get("feature") == _src302]
+        if _caps302 and _essaie_attaches302(vue, _caps302):
+            return (True, vue, refus)
         g = geoms.get(id(vue))
         if not g:
             continue
@@ -6652,6 +6718,50 @@ def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
     return posees296
 
 
+def _attache_chamfrein302(res):
+    """§302 (reprise test 5, stand-by levé) : entités attachées à
+    une cote chanfrein importée + point de leader, lus AVANT sa
+    suppression §248 — la copie importée prouve que la diagonale
+    est dimensionnable dans sa vue ; ses attaches désignent les
+    arêtes exactes pour la création type10 (§271). Voies :
+    IAnnotation.GetAttachedEntities2 (repli GetAttachedEntities),
+    GetLeaderPointsAtIndex(0) (1er point = bout de flèche sur la
+    géométrie), GetPosition en repli. Retourne (ents, pt_leader,
+    pt_position) ou None si aucune entité attachée n'est lisible.
+    Points feuille (x, y) en mètres, ou None."""
+    if res is None:
+        return None
+    ann = None
+    for cand in (res, _cast_typed(res, "IDisplayDimension"), _dynamique(res)):
+        ann = _call(cand, "GetAnnotation")
+        if ann is not None:
+            break
+    if ann is None:
+        ann = _cast_typed(res, "IAnnotation") or _dynamique(res) or res
+    ents = []
+    for cand in (ann, _cast_typed(ann, "IAnnotation"), _dynamique(ann), res):
+        if cand is None:
+            continue
+        brut = _call(cand, "GetAttachedEntities2")
+        if brut is None:
+            brut = _call(cand, "GetAttachedEntities")
+        ents = [e for e in _seq(brut) if e is not None]
+        if ents:
+            break
+    if not ents:
+        return None
+
+    def _pt302(val):
+        vals = _floats(val, 2)
+        return (vals[0], vals[1]) if vals else None
+
+    pt_leader = None
+    if _val(ann, "GetLeaderCount"):
+        pt_leader = _pt302(_call(ann, "GetLeaderPointsAtIndex", 0))
+    pt_pos = _pt302(_call(ann, "GetPosition"))
+    return (ents, pt_leader, pt_pos)
+
+
 def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
@@ -6792,17 +6902,44 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             # typée/dynamique sont essayées tour à tour (leçon
             # §171 : le wrapper typé peut ne pas exposer la méthode).
             _tvue268 = None
-            for _n268, _cand268 in enumerate((_dd, _dynamique(_dd),
-                                              doc_plan, _dynamique(doc_plan)), 1):
-                if _cand268 is None:
-                    continue
-                _res268, _err268 = _essai(_cand268, "CreateDrawViewFromModelView3",
-                                          _chemin268, _orient268, 0.05, 0.05, 0.0)
-                journal.append(f"[dimxpert maison] §269E création {_orient268} "
-                               f"enveloppe#{_n268} ({_decrit(_cand268)}) : "
-                               f"res={_decrit(_res268)} err={_err268!r}")
-                if _res268 is not None:
-                    _tvue268 = _res268
+            # §302B (reprise test 4, stand-by levé ; terrain §269E :
+            # res=None err=None sur les 4 enveloppes) : patron
+            # documenté sur SolidWorks réel — la création ne rend
+            # que si la vue nommée existe AFFICHÉE dans le modèle
+            # ouvert : ShowNamedView2 sur le modèle (via l'app du
+            # plan), puis création à deux positions (historique
+            # 0.05,0.05 puis 0.15,0.15). Journal §302B par essai.
+            _app302 = _val(doc_plan, "GetApplication")
+            _mod302 = _trouver_doc(_app302, _chemin268) \
+                if _app302 is not None else None
+            journal.append(f"[dimxpert maison] §302B modèle de la vue "
+                           f"temporaire : {_decrit(_mod302)} "
+                           f"(chemin={_chemin268!r})")
+            if _mod302 is not None:
+                for _cand302 in (_mod302, _dynamique(_mod302)):
+                    if _cand302 is None:
+                        continue
+                    _r302 = _call(_cand302, "ShowNamedView2", _orient268)
+                    journal.append(f"[dimxpert maison] §302B ShowNamedView2 "
+                                   f"{_orient268} ({_decrit(_cand302)}) -> {_r302!r}")
+                    if _r302:
+                        break
+            for _pos302 in ((0.05, 0.05), (0.15, 0.15)):
+                for _n268, _cand268 in enumerate((_dd, _dynamique(_dd),
+                                                  doc_plan, _dynamique(doc_plan)), 1):
+                    if _cand268 is None:
+                        continue
+                    _res268, _err268 = _essai(
+                        _cand268, "CreateDrawViewFromModelView3",
+                        _chemin268, _orient268, _pos302[0], _pos302[1], 0.0)
+                    journal.append(f"[dimxpert maison] §302B création {_orient268} "
+                                   f"pos={_pos302} enveloppe#{_n268} "
+                                   f"({_decrit(_cand268)}) : "
+                                   f"res={_decrit(_res268)} err={_err268!r}")
+                    if _res268 is not None:
+                        _tvue268 = _res268
+                        break
+                if _tvue268 is not None:
                     break
             _tobj268 = _cast_typed(_tvue268, "IView") or _tvue268
             _tnom268 = _texte(_call(_tobj268, "GetName2")) or f"temp268{_orient268}"
@@ -6810,6 +6947,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                            f"{_orient268} -> {_tnom268!r}")
             if _tvue268 is None:
                 continue
+            _activate_view(doc_plan, _tnom268)  # §302B : vue temporaire active avant import
             _selt268 = _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
                              0.0, 0.0, 0.0, False, 0, None, 0) \
                 if _ext265 is not None else None
@@ -7269,6 +7407,16 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _mot248 = "doublon inter-vues"
             else:
                 _mot248 = "extérieur : rien d'autre en coupe"
+            if (_est_chamf248 or _bc_leg272) and isinstance(geoms, dict):  # §302
+                _att302 = _attache_chamfrein302(_res248)
+                if _att302 is not None:
+                    geoms.setdefault(("attaches302", id(_vue248)), []).append(
+                        {"feature": _feat252, "ents": _att302[0],
+                         "pt": _att302[1], "pos": _att302[2]})
+                    journal.append(f"[dimxpert maison] §302 attache chanfrein "
+                                   f"{_feat252} en « {_vue248.get('nom')} » : "
+                                   f"{len(_att302[0])} entité(s), leader={_att302[1]!r}, "
+                                   f"position={_att302[2]!r} (création §302)")
             _sup248, _det248 = delete_dim(doc_plan, _vue248, _res248)
             _suppr248 += 1
             journal.append(f"[dimxpert maison] §248 supprimée {_nom248} dans "
