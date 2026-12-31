@@ -1558,6 +1558,36 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §287 — Terrain §285 test 5 : exclues = « ends coïncidentes » confirmées ; paire (4,24 mm, 45°) trouvée en plan1 mais arête seule refusée — reconstruction des coïncidentes + paires au patron §271 — terrain à refaire (2026-12-21)
+
+**Terrain §285 (test 5, 26/28 inchangé)** : le journal
+« exclues » tranche — toutes les lignes hors candidates sont
+des **ends coïncidentes** (plan4/6 ×6, plan2 ×10, plan3 ×12).
+La voie paires trouve en plan1 la vraie diagonale du
+Coin-brisé2 (**4,24 mm à 45,0° feuille**, spec 3×45°) et des
+paires 6,71/7,07 ailleurs, mais les poses échouent toutes en
+**arête seule** (`AddSpecificDimension=None err=0`) — le
+patron qui pose (test 3 §271) sélectionne **arête+entrée**.
+En plan4/6, toujours aucune paire : les sommets de la
+diagonale n’y sont pas récoltés.
+
+**§287 implémenté** : (1) les lignes à ends coïncidentes avec
+dir+point sont **reconstruites depuis les sommets sur leur
+droite** (patron §281) avant le diag → candidates normales du
+patron §271 (arête+entrée d’abord) ; (2) la voie paires passe
+au patron §271 complet (support + adjacente la plus longue,
+sélection double, arête seule ensuite) ; (3) diag affiché
+complet (40 entrées — en plan1 il était tronqué à 14, la
+diagonale pouvait y figurer invisible). Rejeu AR77 adapté +
+AR79 ; suite 6 fichiers + golden verte.
+
+**Prochaine étape : terrain test 5 §287** (exe reconstruit
+§286+§287 inclus, case purge) — attendu : en plan1,
+candidates reconstruites ou paires arête+entrée posées
+5×45°/3×45° ; diag plan1 complet montrant la diagonale. En
+plan4/6, si les sommets restent absents, la pose en plan1 (ou
+plan3) suffit (une cote, une vue).
+
 ## §286 — UI : cases à cocher PDF/DXF/STEP à côté d’Exporter (choix des formats exportés) — terrain §285 chanfrein toujours en cours (2026-12-21)
 
 **Demande utilisateur** : pouvoir choisir les formats

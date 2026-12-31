@@ -8175,6 +8175,20 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §287 — Terrain §285 : coïncidentes confirmées ; paire 4,24/45° en plan1, arête seule refusée
+
+Terrain §285 test 5 (26/28) : exclues = « ends coïncidentes »
+partout (preuve par le journal §285) ; la voie paires trouve
+la diagonale du Coin-brisé2 en plan1 (4,24 mm, 45,0°) mais
+l'arête seule est refusée (AddSpecificDimension=None) — le
+patron §271 gagnant est arête+entrée ; plan4/6 sans paires
+(sommets absents). §287 : reconstruction des coïncidentes
+(dir+point) depuis les sommets sur la droite → candidates
+§271 normales ; voie paires au patron §271 complet
+(support+adjacente) ; diag complet (40). Rejeu AR77 adapté +
+AR79 ; suite verte. Terrain test 5 §287 (build §286+§287,
+cases d'export à essayer aussi).
+
 ## §286 — UI export : choix des formats (cases PDF/DXF/STEP)
 
 Demande utilisateur pendant le terrain §285 : choisir les

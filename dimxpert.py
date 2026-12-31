@@ -4156,25 +4156,55 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                              f"arête pour la paire {round(_d285, 2)} mm")
                 continue
             _pt285 = tuple((_ps0[k] + _ps1[k]) / 2.0 for k in range(len(_ps0)))
-            _activate_view(model, vue.get("nom"))
-            _clear_sel(model)
-            if _sup285.get("silh"):
-                _voie285 = _select_silh282(vue, _sup285["ent"])
-            elif _select_ent(vue, _sup285["ent"], False, model):
-                _voie285 = "SelectEntity/_select_ent"
-            else:
-                _voie285 = None
-            if not _voie285:
-                refus.append(f"{vue.get('nom')}[paires sommets §285]: sélection support refusée")
-                continue
-            res, _brut285, _err285 = _cree_type10_282(_pt285)
-            if res is None:
-                refus.append(f"{vue.get('nom')}[paires sommets §285]: AddSpecificDimension sans cote "
-                             f"(voie {_voie285}, brut={_decrit(_brut285)}, "
-                             f"err={_byref_val(_err285, 'int')!r})")
-                continue
-            if _verifie_type10_282(vue, res, "paires sommets §285", "paires sommets §285"):
-                return True
+            # §287 (terrain §285 : en arête seule, AddSpecificDimension
+            # = None partout, paires comprises — le patron gagnant
+            # §271 sélectionne l'arête diagonale ET une arête
+            # d'entrée adjacente, arête seule ensuite).
+            _adjs285 = []
+            for _pm285 in (_pm0, _pm1):
+                _adj285 = None
+                _best285 = -1.0
+                for _L285 in g.get("lignes") or []:
+                    if _L285 is _sup285 or _L285.get("ent") is _sup285.get("ent") \
+                            or not _L285.get("ends"):
+                        continue
+                    if min(sum((_e285[k] - _pm285[k]) ** 2 for k in range(3)) ** 0.5
+                           for _e285 in _L285["ends"]) < 0.05:
+                        _l285 = sum((_L285["ends"][1][k] - _L285["ends"][0][k]) ** 2
+                                    for k in range(3)) ** 0.5
+                        if _l285 > _best285:
+                            _best285 = _l285
+                            _adj285 = _L285
+                _adjs285.append(_adj285)
+            _seqs285 = []
+            if _adjs285[0] is not None:
+                _seqs285.append((_adjs285[0], "arête+entrée"))
+            if _adjs285[1] is not None:
+                _seqs285.append((_adjs285[1], "arête+entrée"))
+            _seqs285.append((None, "arête seule"))
+            for _adj285, _lbl285 in _seqs285:
+                _activate_view(model, vue.get("nom"))
+                _clear_sel(model)
+                if _sup285.get("silh"):
+                    _voie285 = _select_silh282(vue, _sup285["ent"])
+                elif _select_ent(vue, _sup285["ent"], False, model):
+                    _voie285 = "SelectEntity/_select_ent"
+                else:
+                    _voie285 = None
+                if not _voie285:
+                    refus.append(f"{vue.get('nom')}[paires sommets §287 {_lbl285}]: sélection support refusée")
+                    continue
+                if _adj285 is not None and not _select_ent(vue, _adj285["ent"], True, model):
+                    refus.append(f"{vue.get('nom')}[paires sommets §287 {_lbl285}]: sélection arête d'entrée refusée")
+                    continue
+                res, _brut285, _err285 = _cree_type10_282(_pt285)
+                if res is None:
+                    refus.append(f"{vue.get('nom')}[paires sommets §287 {_lbl285}]: AddSpecificDimension sans cote "
+                                 f"(voie {_voie285}, brut={_decrit(_brut285)}, "
+                                 f"err={_byref_val(_err285, 'int')!r})")
+                    continue
+                if _verifie_type10_282(vue, res, f"paires sommets §287 {_lbl285}", f"paires sommets §287 {_lbl285}"):
+                    return True
         return False
 
     def _essaie_recours282(vue, g):
@@ -4288,6 +4318,39 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             _lgmod271 = math.sqrt(sum((float(L["ends"][1][k])
                                        - float(L["ends"][0][k])) ** 2
                                       for k in range(3)))
+            # §287 (terrain §285 : TOUTES les exclues sont des
+            # « ends coïncidentes ») : mêmes extrémités lues aux
+            # deux bouts — si dir+point sont valides, reconstruire
+            # les extrémités depuis les sommets de la vue sur la
+            # droite (patron §281) : la ligne redevient candidate
+            # normale du patron §271 (arête+entrée d'abord).
+            if _lgmod271 <= 0.01 and L.get("dir") is not None \
+                    and L.get("point") is not None:
+                _sur287 = []
+                for _S287 in g.get("sommets") or []:
+                    _pv287 = _S287.get("point")
+                    if _pv287 is None:
+                        continue
+                    _rel287 = tuple(float(_pv287[k]) - float(L["point"][k])
+                                    for k in range(3))
+                    _t287 = sum(_rel287[k] * float(L["dir"][k]) for k in range(3))
+                    _ec287 = math.sqrt(sum(
+                        (_pv287[k] - (float(L["point"][k])
+                                      + _t287 * float(L["dir"][k]))) ** 2
+                        for k in range(3)))
+                    if _ec287 < 0.05:
+                        _sur287.append((_t287, tuple(float(_pv287[k])
+                                                     for k in range(3))))
+                if len(_sur287) >= 2:
+                    _sur287.sort(key=lambda _x287: _x287[0])
+                    if _sur287[-1][0] - _sur287[0][0] > 0.1:
+                        L = dict(L)
+                        L["ends"] = (_sur287[0][1], _sur287[-1][1])
+                        _n_rec281 += 1
+                        _lgmod271 = math.sqrt(sum(
+                            (float(L["ends"][1][k])
+                             - float(L["ends"][0][k])) ** 2
+                            for k in range(3)))
             _p0 = sheet_point_m(vue, tuple(L["ends"][0]))
             _p1 = sheet_point_m(vue, tuple(L["ends"][1]))
             if _p0 is None or _p1 is None:
@@ -4309,12 +4372,12 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                 continue
             _cands271.append((L, (_p0, _p1), _lgmod271, _angl271))
         journal.append(f"[dimxpert maison] chanfrein plan diag « {vue.get('nom')} » : "
-                       f"(longueur vue, longueur feuille, angle°)={_diag271[:14]}")  # §273
+                       f"(longueur vue, longueur feuille, angle°)={_diag271[:40]}")  # §273 ; §287 : diag complet
         if _excl271:  # §285 : pourquoi les autres lignes sont hors diag
             journal.append(f"[dimxpert maison] chanfrein plan exclues « {vue.get('nom')} » : {_excl271}")
         if _n_rec281:  # §281 : preuve terrain des reconstruites
             journal.append(f"[dimxpert maison] chanfrein plan §281 : {_n_rec281} ligne(s) "
-                           f"sans extrémités reconstruite(s) depuis les sommets "
+                           f"reconstruite(s) depuis les sommets (§281/§287) "
                            f"en « {vue.get('nom')} »")
         if _cands271:  # §272 : diagnostic systématique des candidats retenus
             journal.append(f"[dimxpert maison] chanfrein plan candidats « {vue.get('nom')} » : "

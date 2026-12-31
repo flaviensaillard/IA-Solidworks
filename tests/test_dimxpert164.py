@@ -5003,11 +5003,11 @@ assert any("natif posé" in l and "arête seule" in l for l in _j284.lignes), \
 print("AR76 OK §284 : candidate sans direction retenue (longueur 3D seule), "
       "posée arête seule")
 
-# §285 (terrain §284 test 5 : filtre dir sans effet, diag inchangé) :
-# ligne à extrémités COÏNCIDENTES — exclue avant le diag (raison
-# journalisée « ends coïncidentes ») ; ses sommets, eux, portent
-# la diagonale : paire à 7,07 mm (5√2), support = la ligne dont
-# une extrémité touche un sommet ; pose type10 vérifiée système.
+# §285/§287 (terrain §284/§285 test 5) : ligne à extrémités
+# COÏNCIDENTES mais dir+point valides — §287 la reconstruit
+# depuis les sommets sur sa droite (patron §281) : candidate
+# normale du patron §271, posée (arête seule ici, aucune
+# adjacente dans la fixture), vérification système.
 def _geoms_coinc285(vue):
     return {id(vue): {
         "cercles": [], "_brut": {}, "_silh_sans": 0,
@@ -5027,9 +5027,37 @@ _j285 = JournalCap()
 _ok285, _vo285, _ref285 = dx.try_planar_chamfer(
     _m285, _spec281, [_vue285], _geoms_coinc285(_vue285), _j285, "5 × 45°")
 assert _ok285 is True and _vo285 is _vue285, (_ok285, _ref285, _j285.lignes)
-assert any("exclues" in l and "ends coïncidentes" in l for l in _j285.lignes), _j285.lignes
-assert any("paires de sommets" in l and "7.07" in l for l in _j285.lignes), _j285.lignes
-print("AR77 OK §285 : exclusion « ends coïncidentes » journalisée + "
-      "diagonale posée via paire de sommets (support arête)")
+assert any("reconstruite(s) depuis les sommets (§281/§287)" in l for l in _j285.lignes), _j285.lignes
+assert any("candidats" in l and "7.07" in l for l in _j285.lignes), _j285.lignes
+print("AR77 OK §287 : « ends coïncidentes » reconstruites depuis les sommets, "
+      "candidate du patron §271 posée")
+
+# §287 (terrain §285 test 5 plan1 : paire (4,24 mm, 45°) trouvée
+# mais pose arête seule refusée partout) : voie paires au patron
+# §271 complet — support NON reconstruible (dir+point absents,
+# ends coïncidentes) + ligne d'entrée adjacente au 2e sommet ;
+# séquence arête+entrée d'abord, vérification système stricte.
+def _geoms_paires287(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0,
+        "sommets": [{"point": (0.0, 0.0, 0.0)}, {"point": (5.0, 5.0, 0.0)}],
+        "lignes": [
+            {"ent": object(), "point": None, "dir": None,
+             "ends": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)), "silh": False},
+            {"ent": object(), "point": (5.0, 5.0, 0.0), "dir": (0.0, 0.0, 1.0),
+             "ends": ((5.0, 5.0, 0.0), (5.0, 5.0, 9.0)), "silh": False}],
+        "_silh_muets": []}}
+
+
+_m287 = FakeModel()
+_vue287 = _mkvue(_m287, "Vue de mise en plan1")
+_m287.specific_dim = _DimNatAR281(0.005, "D287")
+_m287.specific_dim.model = _m287
+_j287 = JournalCap()
+_ok287, _vo287, _ref287 = dx.try_planar_chamfer(
+    _m287, _spec281, [_vue287], _geoms_paires287(_vue287), _j287, "5 × 45°")
+assert _ok287 is True and _vo287 is _vue287, (_ok287, _ref287, _j287.lignes)
+assert any("paires de sommets" in l and "7.07" in l for l in _j287.lignes), _j287.lignes
+print("AR79 OK §287 : paire de sommets posée au patron §271 (arête+entrée)")
 
 print("OK dimxpert164")

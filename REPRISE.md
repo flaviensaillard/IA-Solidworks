@@ -538,3 +538,22 @@ Journaux utilisateur reçus :
   reverrouiller le terrain §285 + essayer les combinaisons
   de formats.
 - Prochain numéro de section : §287.
+
+## 19. §287 : terrain §285 lu — coïncidentes confirmées, paire 4,24/45° en plan1 ; reconstruction + paires §271
+
+- **Terrain §285 (test 5, 26/28)** : journal « exclues » ⇒
+  toutes les lignes hors candidates sont des **ends
+  coïncidentes**. Voie paires : plan1 trouve la diagonale du
+  Coin-brisé2 (**4,24 mm, 45,0°**) mais **arête seule refusée**
+  partout (`AddSpecificDimension=None`) ; plan4/6 sans paires
+  (sommets de la diagonale non récoltés). Diag plan1 tronqué
+  à 14/28 au §285.
+- **Code §287** : (1) coïncidentes avec dir+point reconstruites
+  depuis les sommets sur la droite (patron §281) → candidates
+  §271 normales ; (2) voie paires au patron §271 complet
+  (support + adjacente, sélection double) ; (3) diag complet
+  (40 entrées). Rejeu AR77 adapté + AR79, suite verte.
+- **Terrain à refaire : test 5 §287** (build §286+§287, case
+  purge) — attendu : poses 5×45°/3×45° (plan1 espéré), diag
+  plan1 complet. Essayer aussi les cases d’export §286.
+- Prochain numéro de section : §288.
