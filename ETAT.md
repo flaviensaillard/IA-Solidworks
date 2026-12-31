@@ -5,13 +5,13 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§291**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§292**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
 18/18 (§271) ; test 4 ⏸ stand by explicite 27/31 (§269) ;
 test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
-5×45°/3×45° ouverts (§291, terrain à refaire).
+5×45°/3×45° ouverts (§292, terrain à refaire).
 
 ## Ce qui marche
 
@@ -1557,6 +1557,47 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §292 — Terrain §291 lu (26/28, points enrichis sans effet) ; voie paires par picking au point milieu (2026-12-21)
+
+**Terrain §291 (test 5, 26/28 inchangé)** :
+- **Aucune reconstruction §287A** journalisée (plan1/2/3/4/6),
+  **aucune pose** via le support-droite §291 ; les paires
+  journalisées sont **identiques au §290** (plan1 5×45°
+  `[(6.71, …)]`, 3×45° `[(4.24, 45.0)×3, …]` ; plan4 « paires
+  écartées » toujours `[(2.0, 50.0)]`). Les points enrichis
+  (sommets ∪ ends) n’ont **rien ajouté** : l’hypothèse « les
+  ends des entrées portent les sommets de la diagonale » est
+  **réfutée**. La diagonale n’est ni une ligne récoltée
+  (diag plan1 complet toujours sans 4,24/7,07), ni
+  reconstruisible depuis les points, ni portée par une
+  droite de ligne récoltée.
+- Récoltes inchangées (plan1 14c/28l/28s … plan4 10/14/18) ;
+  1 silhouette « sans courbe » en plan1/2/4/6 (piste 4 §289
+  toujours en réserve), silhouettes=None en plan3.
+
+**§292 implémenté** (nouvelle voie, jamais tentée sur une
+paire) : quand ni le support bi-sommets (§290) ni le
+support-droite (§291) ne joignent les deux sommets,
+`_essaie_pick292` sélectionne l’arête **au point milieu
+feuille de la paire** via `_pick_exact` (`SelectByID2` exact,
+kind `"EDGE"` puis type vide), append de l’arête d’entrée
+adjacente la plus longue aux deux sommets, patron §271
+(séquences arête+entrée puis arête seule), création
+`_cree_type10_282`, vérification système stricte
+(`_verifie_type10_282`). Refus de picking journalisés une
+fois par kind et par paire. Rejeu AR83 (paire sans aucun
+support ; picking EDGE → posée « paires picking §292
+arête+entrée ») ; AR79 inchangé (picking muet par défaut
+dans le fake → refus §290 conservé) ; suite 6 fichiers verte.
+
+**Prochaine étape : terrain test 5 §292** (exe reconstruit,
+case purge) — à lire : picking EDGE au point milieu accepté
+ou refusé par paire, créations consécutives (valeurs relues
+au journal de refus/pose), poses 5×45°/3×45°. Si le picking
+échoue partout : piste 4 §289 (décodage de la silhouette
+« sans courbe » — aujourd’hui GetCurve/GetStartPoint/
+GetStartVertex muets sur l’entité brute).
 
 ## §291 — Terrain §290 lu (26/28, plus de création fausse) ; points géométriques enrichis sommets ∪ ends + repli support-droite (2026-12-21)
 

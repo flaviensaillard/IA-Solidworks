@@ -634,3 +634,22 @@ Journaux utilisateur reçus :
   supports-droite, poses 5×45°/3×45°. Réserve si échec :
   piste 4 §289 (silhouette « sans courbe »).
 - Prochain numéro de section : §292.
+
+## 24. §292 : terrain §291 lu ; voie paires par picking au point milieu
+
+- **Terrain §291 (test 5, 26/28)** : aucune reconstruction
+  §287A, aucune pose support-droite, paires inchangées —
+  les points enrichis sommets ∪ ends sont **sans effet**
+  (hypothèse « ends des entrées » réfutée). Diagonale toujours
+  absente des lignes récoltées.
+- **Code §292** : `_essaie_pick292` — à défaut de support
+  (§290) et de droite (§291), sélection de l’arête au **point
+  milieu feuille** de la paire (`_pick_exact`/`SelectByID2`
+  EDGE puis vide), adjacente append, patron §271, vérif
+  système stricte `_verifie_type10_282`. AR83 ; suite verte.
+- **Terrain à refaire : test 5 §292** (exe reconstruit, case
+  purge) — lire : picking accepté/refusé par paire + kind,
+  créations (valeurs relues), poses 5×45°/3×45°. Réserve si
+  échec total : piste 4 §289 (silhouette « sans courbe » :
+  GetCurve/GetStartPoint/GetStartVertex tous muets).
+- Prochain numéro de section : §293.

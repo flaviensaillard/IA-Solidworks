@@ -5186,4 +5186,39 @@ assert any("natif posé" in l for l in _j291.lignes), _j291.lignes
 print("AR82 OK §291 : diagonale reconstruite depuis les ends des entrées "
       "(aucun sommet type-2), candidate §271 posée")
 
+# §292 (terrain §291 : ni support ends, ni droite de ligne sur la
+# diagonale — les points enrichis n'ont rien ajouté) : sélection
+# de l'arête AU POINT MILIEU feuille de la paire (SelectByID2
+# exact kind EDGE), adjacente en append, patron §271, vérif
+# système — ici AUCUNE ligne ne joint les deux sommets et
+# aucune droite récoltée ne les contient tous les deux.
+def _geoms_pick292(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0,
+        "sommets": [{"point": (0.0, 0.0, 0.0)}, {"point": (5.0, 5.0, 0.0)}],
+        "lignes": [
+            {"ent": object(), "point": (0.0, 0.0, 0.0),
+             "dir": (0.0, 0.0, 1.0),
+             "ends": ((0.0, 0.0, 0.0), (0.0, 0.0, -8.0)),
+             "silh": False},
+            {"ent": object(), "point": (5.0, 5.0, 0.0),
+             "dir": (0.0, 0.0, 1.0),
+             "ends": ((5.0, 5.0, 0.0), (5.0, 5.0, -8.0)),
+             "silh": False}],
+        "_silh_muets": []}}
+
+
+_m292 = FakeModel()
+_vue292 = _mkvue(_m292, "Vue de mise en plan1")
+_m292.specific_dim = _DimNatAR281(0.005, "D292")
+_m292.specific_dim.model = _m292
+_m292.Extension.SelectByID2 = lambda *a: len(a) > 1 and a[1] == "EDGE"
+_j292 = JournalCap()
+_ok292, _vo292, _ref292 = dx.try_planar_chamfer(
+    _m292, _spec281, [_vue292], _geoms_pick292(_vue292), _j292, "5 × 45°")
+assert _ok292 is True and _vo292 is _vue292, (_ok292, _ref292, _j292.lignes)
+assert any("paires picking §292" in l and "natif posé" in l for l in _j292.lignes), _j292.lignes
+print("AR83 OK §292 : arête diagonale sélectionnée au point milieu de la paire "
+      "(picking EDGE), adjacente append, candidate posée")
+
 print("OK dimxpert164")

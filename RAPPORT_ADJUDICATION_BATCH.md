@@ -8175,6 +8175,19 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §292 — Terrain §291 (26/28, enrichissement sans effet) ; picking au point milieu
+
+Terrain §291 test 5 : toujours 26/28 ; **aucune reconstruction
+§287A**, aucune pose support-droite, paires identiques au
+§290 — les ends des lignes n’apportent aucun point nouveau
+(hypothèse §291 réfutée). La diagonale reste introuvable
+dans les entités récoltées. §292 : nouvelle voie
+`_essaie_pick292` — sélection de l’arête au point milieu
+feuille de chaque paire candidate (`SelectByID2` exact
+EDGE puis vide), adjacente en append, patron §271,
+vérification système stricte ; AR83 ; suite verte.
+Terrain test 5 §292.
+
 ## §291 — Terrain §290 (26/28, créations fausses éliminées) ; points enrichis sommets ∪ ends
 
 Terrain §290 test 5 : toujours 26/28, mais **plus aucune

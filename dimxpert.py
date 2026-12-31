@@ -4122,6 +4122,69 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                     _pts291.append(tuple(float(_e291[k]) for k in range(3)))
         return _pts291
 
+    def _essaie_pick292(vue, g, _pm0, _pm1, _pt292, _d292):
+        # §292 (terrain §291 : points enrichis sans effet — la
+        # diagonale n'est ni ligne récoltée, ni droite de ligne
+        # contenant les deux sommets) : sélection de l'arête au
+        # POINT MILIEU feuille de la paire (SelectByID2 exact
+        # kind EDGE puis vide, jamais tentée sur une paire),
+        # arête d'entrée adjacente en append, patron §271,
+        # vérification système stricte. Borné : 2 kinds ×
+        # ≤3 séquences, refus de picking journalisé une fois/kind.
+        _adjs292 = []
+        for _pm292 in (_pm0, _pm1):
+            _adj292 = None
+            _best292 = -1.0
+            for _L292 in g.get("lignes") or []:
+                if not _L292.get("ends"):
+                    continue
+                if min(sum((_e292[k] - _pm292[k]) ** 2 for k in range(3)) ** 0.5
+                       for _e292 in _L292["ends"]) < 0.05:
+                    _l292 = sum((_L292["ends"][1][k] - _L292["ends"][0][k]) ** 2
+                                for k in range(3)) ** 0.5
+                    if _l292 > _best292:
+                        _best292 = _l292
+                        _adj292 = _L292
+            _adjs292.append(_adj292)
+        _seqs292 = []
+        if _adjs292[0] is not None:
+            _seqs292.append((_adjs292[0], "arête+entrée"))
+        if _adjs292[1] is not None:
+            _seqs292.append((_adjs292[1], "arête+entrée"))
+        _seqs292.append((None, "arête seule"))
+        _ext292 = _val(model, "Extension")
+        for _kind292 in ("EDGE", ""):
+            _activate_view(model, vue.get("nom"))
+            _clear_sel(model)
+            if not _pick_exact(_ext292, _pt292[0], _pt292[1], False, _kind292):
+                refus.append(f"{vue.get('nom')}[paires picking §292]: SelectByID2 "
+                             f"{_kind292 or 'vide'} au point milieu refusé "
+                             f"(paire {round(_d292, 2)} mm)")
+                continue
+            for _adj292, _lbl292 in _seqs292:
+                _activate_view(model, vue.get("nom"))
+                _clear_sel(model)
+                if not _pick_exact(_ext292, _pt292[0], _pt292[1], False, _kind292):
+                    refus.append(f"{vue.get('nom')}[paires picking §292 {_lbl292}]: "
+                                 f"SelectByID2 {_kind292 or 'vide'} refusé en séquence "
+                                 f"(paire {round(_d292, 2)} mm)")
+                    continue
+                if _adj292 is not None and not _select_ent(vue, _adj292["ent"], True, model):
+                    refus.append(f"{vue.get('nom')}[paires picking §292 {_lbl292}]: "
+                                 f"sélection arête d'entrée refusée")
+                    continue
+                res, _brut292, _err292 = _cree_type10_282(_pt292)
+                if res is None:
+                    refus.append(f"{vue.get('nom')}[paires picking §292 {_lbl292}]: "
+                                 f"AddSpecificDimension sans cote (picking {_kind292 or 'vide'}, "
+                                 f"brut={_decrit(_brut292)}, err={_byref_val(_err292, 'int')!r})")
+                    continue
+                if _verifie_type10_282(vue, res, f"paires picking §292 {_lbl292}",
+                                       f"paires picking §292 {_lbl292}"):
+                    return True
+            break  # kind ayant sélectionné : l'autre kind viserait la même arête
+        return False
+
     def _essaie_paires285(vue, g):
         # §285 (terrain §284 test 5 : filtre dir levé sans effet,
         # diag plan4/plan6 inchangé, aucun « sdir ») : les lignes
@@ -4211,14 +4274,18 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                         _sup285 = _L291
                         _supd285 = ("droite",)
                         break
+            _pt285 = tuple((_ps0[k] + _ps1[k]) / 2.0 for k in range(len(_ps0)))
             if _sup285 is None:
                 refus.append(f"{vue.get('nom')}[paires sommets §290]: aucun support "
                              f"joignant les deux sommets pour la paire {round(_d285, 2)} mm")
+                # §292 : sans support ni droite (§§290-291 épuisés),
+                # sélection de l'arête au point milieu de la paire.
+                if _essaie_pick292(vue, g, _pm0, _pm1, _pt285, _d285):
+                    return True
                 continue
             journal.append(f"[dimxpert maison] chanfrein plan §290 paire "
                            f"{round(_d285, 2)} mm « {vue.get('nom')} » : support "
                            f"bi-sommets (distances {_supd285} mm)")  # §290 (piste 1)
-            _pt285 = tuple((_ps0[k] + _ps1[k]) / 2.0 for k in range(len(_ps0)))
             # §287 (terrain §285 : en arête seule, AddSpecificDimension
             # = None partout, paires comprises — le patron gagnant
             # §271 sélectionne l'arête diagonale ET une arête
