@@ -725,3 +725,20 @@ Journaux utilisateur reçus :
   « UPE 140 » (texte relu au journal). Si « ? » : corriger
   la valeur Custom INote.
 - Prochain numéro de section : §297.
+
+## 29. §297 : terrain §296 validé — chantier mécano-soudée bouclé sur test 1/test 6
+
+- **Terrain §296 (validé par l’utilisateur)** : test 1 =
+  9/9 + bulle « UPE 140 » ; test 6 (Bosch 30×30L) = 1/1 +
+  bulle, 13 `@Sketch1` écartées (règle profil OK en anglais).
+- **Limites connues** : `GetBomBalloonText`/`GetPosition`
+  None sans byref pywin32 (journal) — validation visuelle
+  faite ; accrochage bulle par type vide (FACE/EDGE refusés).
+  Récoltes weldment toujours vides (cause ouverte, sans
+  impact via import).
+- **Pièces** : test 1 ✅ (9 + bulle) ; test 6 ✅ (1 + bulle) ;
+  test 2 ✅ 13/13 ; test 3 ✅ 18/18 ; test 5 ⏸ pause 26/28
+  (terrain §292 non fait, code prêt) ; test 4 ⏸ standby 27/31.
+- **§297 = consignation seule**, aucun code. Réserves :
+  reprise test 5, multi-membres weldment, récolte weldment.
+- Prochain numéro de section : §298.

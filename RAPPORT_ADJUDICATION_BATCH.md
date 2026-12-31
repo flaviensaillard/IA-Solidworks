@@ -8175,6 +8175,16 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §297 — Terrain §296 validé : test 1 (9/9 + bulle) et test 6 (1/1 + bulle)
+
+Validation utilisateur (« pour moi c’est bon ») : bulle du
+profilé conforme sur les deux pièces soudées (UPE 140,
+Bosch 30×30L), écartement profil §295 confirmé aussi sur
+les cotes `@Sketch1` anglaises. Limites sans conséquence :
+relecture de texte/position None en pywin32 (byref non
+exploité), accrochage par type vide. §297 = consignation
+seule. Test 1 validée ; test 5 toujours en pause 26/28.
+
 ## §296 — Terrain §295 : 9/9 validé ; bulle du profilé ajoutée
 
 Terrain §295 test 1 : **9/9**, les 5 cotes `@IPE 1201`

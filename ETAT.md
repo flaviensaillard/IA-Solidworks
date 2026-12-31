@@ -5,17 +5,17 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§296**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§297**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
 18/18 (§271) ; test 4 ⏸ stand by explicite 27/31 (§269) ;
-test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
-5×45°/3×45° ouverts (§292, terrain à refaire).
+test 5 tôlerie ⏸ en pause 26/28 (§293) ; test 1 mécano-soudée
+✅ validée 9 cotes + bulle (§296) ; test 6 ✅ 1 + bulle (§296).
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §296,
+- Suite de tests unitaires **6/6 verte** au §297,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,35 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §297 — Terrain §296 VALIDÉ (utilisateur : « c’est bon ») : test 1 9/9 + bulle, test 6 1/1 + bulle (2026-12-21)
+
+**Terrain §296 (deux pièces, validé visuellement par
+l’utilisateur)** :
+- **Test 1** : 9/9 cotes + « §296 bulle profilé posée
+  « UPE 140 » » (accrochage type vide, `SetBomBalloonText`
+  accepté) — plan conforme, bulle au bon endroit.
+- **Test 6** (nouvelle pièce weldment Bosch 30×30L) : 1/1
+  (longueur 250) + bulle « Bosch 30×30L » ; les 13 cotes
+  `@Sketch1` (profil en anglais) écartées au motif profil
+  §295 — la règle tient hors français.
+- Limites journalisées sans conséquence (validation
+  visuelle faite) : `GetBomBalloonText`/`GetPosition` sans
+  byref rendent None sous pywin32 (relecture/position avant
+  non prouvées par le journal) ; picking FACE/EDGE refusés
+  sur ces vues, le type vide accroche.
+- Récoltes toujours vides sur les weldments (cause non
+  tranchée) — sans impact : import + bulle suffisent.
+
+**État des pièces** : test 1 ✅ validée (9 cotes + bulle,
+§296) ; test 6 ✅ première passe (1 cote + bulle) ;
+test 2 ✅ 13/13 ; test 3 ✅ 18/18 ; test 5 ⏸ pause 26/28
+(code §292 prêt à builder) ; test 4 ⏸ standby 27/31.
+
+**Aucun code au §297** (consignation de validation). En
+réserve : reprise test 5 (§292 terrain), weldments
+multi-membres (plusieurs bulles), diagnostic récolte
+weldment si une création géométrique devient nécessaire.
 
 ## §296 — Terrain §295 : profil écarté VALIDÉ (9/9) ; bulle du profilé ajoutée (demande utilisateur) (2026-12-21)
 
