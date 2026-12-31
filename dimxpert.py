@@ -6565,11 +6565,12 @@ def _bulles_vue300(vue, diag=None):
     en lecture seule — on passe par IView.GetAnnotations (objets
     modifiables, guide officiel « Getting and Setting
     Annotations »), la chaîne restant en repli ; la note se prend
-    via IAnnotation.GetSpecificAnnotation ; IsBomBalloon se lit
-    par _val (propriété ou méthode selon l'enveloppe — _call sur
-    une propriété booléenne rendait None), repli HasBalloon si
-    illisible. Texte : GetCompoundTextAtIndex(0), replis
-    GetBomBalloonText puis GetText. On garde l'enveloppe la plus
+    via IAnnotation.GetSpecificAnnotation ; IsBomBalloon et
+    HasBalloon sont des méthodes (doc 2023) lues par _val — les
+    deux verdicts essayés sans saut sur False (§306 : bulle libre
+    §296 = HasBalloon, pas IsBomBalloon). Texte :
+    GetBomBalloonText(True/False), replis GetCompoundTextAtIndex(0)
+    (obsolète post-2016) puis GetText. On garde l'enveloppe la plus
     complète (dynamique, brute, typée IView — patron
     _dims_vue277), borné ≤200 annotations.
     §303 (terrain §§300-302 : purge « 0 bulle(s) » malgré bulle
@@ -6590,22 +6591,32 @@ def _bulles_vue300(vue, diag=None):
             if cand is None or any(cand is v for v in vus):
                 continue
             vus.append(cand)
-            est = _val(cand, "IsBomBalloon")
-            if est is None:
-                est = _val(cand, "HasBalloon")
-            if bool(est):
+            _flag(cand, "IsBomBalloon", "HasBalloon", "GetBomBalloonText",
+                  "GetCompoundTextAtIndex", "GetText")  # §306 CDispatch
+            # §306 (doc 2023 : IsBomBalloon EST une méthode ; terrain
+            # §305 : la bulle §296 est un ballon libre à texte custom
+            # -> IsBomBalloon() False mais HasBalloon() True. L'ancien
+            # code ne tentait HasBalloon que si IsBomBalloon rendait
+            # None — False sautait le repli, d'où « 0 bulle(s) »
+            # partout malgré les notes présentes : les deux verdicts
+            # sont maintenant essayés, jamais sautés sur False.)
+            if _val(cand, "IsBomBalloon") or _val(cand, "HasBalloon"):
                 return cand
         return None
 
     def _texte_bulle(note):
+        # §306 : GetBomBalloonText(Upper=True) — l'argument booléen
+        # est requis (doc/VBA officiel ; sans arg -> erreur -> None,
+        # terrain §296 « relu=None »). GetCompoundTextAtIndex est
+        # OBSOLÈTE post-2016 : repli seulement, devant GetText.
+        for _bt_arg in (True, False):
+            _bt = _call(note, "GetBomBalloonText", _bt_arg)
+            if isinstance(_bt, (list, tuple)) and _bt:
+                _bt = _bt[0]
+            if _texte(_bt):
+                return _texte(_bt).strip()
         texte = (_texte(_call(note, "GetCompoundTextAtIndex", 0))
                  or "").strip()
-        if not texte:
-            _bt = _call(note, "GetBomBalloonText")
-            if isinstance(_bt, (list, tuple)) and _bt:
-                texte = (_texte(_bt[0]) or "").strip()
-            elif _texte(_bt):
-                texte = _texte(_bt).strip()
         if not texte:
             texte = (_texte(_val(note, "GetText")) or "").strip()
         return texte
@@ -6799,7 +6810,7 @@ def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
                            f"(accrochage {accroche296})")
             continue
         _ok_txt296 = _call(note296, "SetBomBalloonText", 1, des296, 1, "")
-        _relu296 = _call(note296, "GetBomBalloonText")
+        _relu296 = _call(note296, "GetBomBalloonText", True)  # §306 : arg booléen requis
         ann296 = _call(note296, "GetAnnotation")
         _pos296 = _call(ann296, "GetPosition")
         _call(ann296, "SetPosition",
@@ -6858,6 +6869,9 @@ def _attache_chamfrein302(res, diag=None):
     for cand in (ann, _cast_typed(ann, "IAnnotation"), _dynamique(ann), res):
         if cand is None:
             continue
+        _flag(cand, "GetAttachedEntities3", "GetAttachedEntities2",
+              "GetAttachedEntities", "GetLeaderCount",
+              "GetLeaderPointsAtIndex", "GetPosition")  # §306 CDispatch
         for _meth302 in ("GetAttachedEntities3", "GetAttachedEntities2",
                          "GetAttachedEntities"):
             brut, _err302 = _essai(cand, _meth302)
@@ -6872,12 +6886,30 @@ def _attache_chamfrein302(res, diag=None):
         vals = _floats(val, 2)
         return (vals[0], vals[1]) if vals else None
 
-    pt_leader = None
-    if _val(ann, "GetLeaderCount"):
-        pt_leader = _pt302(_call(ann, "GetLeaderPointsAtIndex", 0))
-    if pt_leader is None:  # §305 : compteur muet — essai direct borné
-        pt_leader = _pt302(_call(ann, "GetLeaderPointsAtIndex", 0))
-    pt_pos = _pt302(_call(ann, "GetPosition"))
+    # §306 (terrain §305 : leader illisible via l'ann CDispatch —
+    # « TypeError: 'NoneType' object is not callable » sur toutes
+    # ses méthodes, jamais tenté via le cast IAnnotation qui, lui,
+    # répond) : lectures leader/position sur TOUTES les enveloppes
+    # (cast d'abord, flag CDispatch), premier point lu gagne.
+    _envs306 = []
+    for _c306 in (_cast_typed(ann, "IAnnotation"), ann, _dynamique(ann),
+                  _cast_typed(res, "IDisplayDimension"), res):
+        if _c306 is None or any(_c306 is _e306 for _e306 in _envs306):
+            continue
+        _envs306.append(_c306)
+    pt_leader = pt_pos = None
+    for _env306 in _envs306:
+        _flag(_env306, "GetLeaderCount", "GetLeaderPointsAtIndex",
+              "GetPosition")  # §306 CDispatch
+        if pt_leader is None:
+            if _val(_env306, "GetLeaderCount"):
+                pt_leader = _pt302(_call(_env306, "GetLeaderPointsAtIndex", 0))
+            if pt_leader is None:  # §305 : compteur muet — essai direct borné
+                pt_leader = _pt302(_call(_env306, "GetLeaderPointsAtIndex", 0))
+        if pt_pos is None:
+            pt_pos = _pt302(_call(_env306, "GetPosition"))
+        if pt_leader is not None and pt_pos is not None:
+            break
     if not ents:
         # §305 (terrain §303/§304 tests 5/4 : GetAttachedEntities3
         # rend [] partout, count3=0 — doc 2021 : tableau vide si
@@ -6889,7 +6921,9 @@ def _attache_chamfrein302(res, diag=None):
             if diag is not None:
                 _nb3 = _val(ann, "GetAttachedEntityCount3")
                 diag.append(f"ann={_decrit(ann)} count3={_nb3!r} | "
-                            + " ; ".join(_diag303[:6]))
+                            + " ; ".join(_diag303[:6])
+                            + f" | leader@{len(_envs306)}env "
+                              f"pt={pt_leader!r} pos={pt_pos!r}")  # §306
             return None
         return ([], pt_leader, pt_pos)
     return (ents, pt_leader, pt_pos)
@@ -7074,16 +7108,22 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 for _cand302 in (_mod302, _dynamique(_mod302)):
                     if _cand302 is None:
                         continue
-                    _r302 = _call(_cand302, "ShowNamedView2", _orient268)
+                    _flag(_cand302, "ShowNamedView2")  # §306 CDispatch
+                    _r302, _err302b = _essai(_cand302, "ShowNamedView2",
+                                             _orient268)  # §306 : err journalisé
                     journal.append(f"[dimxpert maison] §302B ShowNamedView2 "
-                                   f"{_orient268} ({_decrit(_cand302)}) -> {_r302!r}")
+                                   f"{_orient268} ({_decrit(_cand302)}) -> {_r302!r} "
+                                   f"err={_err302b!r}")
                     if _r302:
                         break
+            if vues:  # §306 : vue du plan active avant création
+                _activate_view(doc_plan, vues[0].get("nom"))
             for _pos302 in ((0.05, 0.05), (0.15, 0.15)):
                 for _n268, _cand268 in enumerate((_dd, _dynamique(_dd),
                                                   doc_plan, _dynamique(doc_plan)), 1):
                     if _cand268 is None:
                         continue
+                    _flag(_cand268, "CreateDrawViewFromModelView3")  # §306
                     _res268, _err268 = _essai(
                         _cand268, "CreateDrawViewFromModelView3",
                         _chemin268, _orient268, _pos302[0], _pos302[1], 0.0)
@@ -7096,6 +7136,21 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                         break
                 if _tvue268 is not None:
                     break
+            if _tvue268 is None:  # §306 : repli booléen obsolète, borné (1 essai)
+                _flag(_dd, "CreateDrawViewFromModelView")  # §306 CDispatch
+                _rb306, _eb306 = _essai(_dd, "CreateDrawViewFromModelView",
+                                        _chemin268, _orient268, 0.05, 0.05, 0.0)
+                journal.append(f"[dimxpert maison] §306 création booléenne "
+                               f"{_orient268} -> {_rb306!r} err={_eb306!r}")
+                if _rb306:
+                    _noms_avant306 = {v.get("nom") for v in (vues or [])}
+                    for _v306 in _vues_du_plan(doc_plan, journal):
+                        if _v306.get("nom") not in _noms_avant306 \
+                                and _v306.get("obj") is not None:
+                            _tvue268 = _v306.get("obj")
+                            journal.append(f"[dimxpert maison] §306 vue créée "
+                                           f"(booléenne) : {_v306.get('nom')!r}")
+                            break
             _tobj268 = _cast_typed(_tvue268, "IView") or _tvue268
             _tnom268 = _texte(_call(_tobj268, "GetName2")) or f"temp268{_orient268}"
             journal.append(f"[dimxpert maison] §268E vue temporaire créée "

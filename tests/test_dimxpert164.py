@@ -5290,7 +5290,7 @@ class _Note296:
     def SetBomBalloonText(self, *a):
         self.textes.append(a)
         return True
-    def GetBomBalloonText(self):
+    def GetBomBalloonText(self, upper=True):  # §306 : arg booléen requis (doc/VBA)
         return (self.textes[-1][1] if self.textes else "", "")
     def GetAnnotation(self):
         return self._ann
@@ -5717,3 +5717,76 @@ assert "_bulles_vue300(vue_cible)" in _bloc305 and "_supprime_bulle300" in _bloc
     "dédoublonnage bulle §305 absent"
 print("AR93 OK §305 : leader seul (attaches vides) -> picking exact ; "
       "app connectée §302B ; bulle dédoublonnée post-pose")
+
+# §306 (terrain §305 : purge enfin observée mais « 0 bulle(s) »
+# partout alors que l'analyse voit les notes en double/triple ;
+# leader toujours illisible) : (a) IsBomBalloon est une MÉTHODE
+# (doc 2023) et la bulle libre §296 rend False — HasBalloon (True)
+# ne doit plus être sauté sur False ; GetBomBalloonText prend un
+# booléen requis (VBA officiel) ; (b) leader lu sur TOUTES les
+# enveloppes (cast IAnnotation d'abord, res en repli) avec flag
+# CDispatch ; (c) §302B : flag+essai ShowNamedView2, flag création,
+# repli booléen CreateDrawViewFromModelView borné + re-scan.
+class _Note306:
+    def IsBomBalloon(self):
+        return False  # ballon libre à texte custom (§296), pas un vrai BOM
+
+    def HasBalloon(self):
+        return True
+
+    def GetBomBalloonText(self, upper=True):
+        return "Bosch 30×30L" if upper else ""
+
+
+class _Ann306:
+    def GetType(self):
+        return 6
+
+    def GetSpecificAnnotation(self):
+        return _Note306()
+
+
+class _Vue306:
+    def GetAnnotations(self):
+        return [_Ann306()]
+
+
+_b306 = dx._bulles_vue300({"obj": _Vue306()})
+assert len(_b306) == 1 and _b306[0][2] == "Bosch 30×30L", _b306
+assert dx._bulle_deja296({"obj": _Vue306()}, "Bosch 30×30L") is True
+assert dx._bulle_deja296({"obj": _Vue306()}, "Autre") is False
+
+
+class _AnnVide306:  # annotation sans leader lisible (§305 terrain)
+    def GetAttachedEntities3(self):
+        return []
+
+    def GetAttachedEntityCount3(self):
+        return 0
+
+
+class _ResLeader306:  # le leader n'est lisible que via res (§306)
+    def GetAnnotation(self):
+        return _AnnVide306()
+
+    def GetLeaderCount(self):
+        return 1
+
+    def GetLeaderPointsAtIndex(self, i):
+        return [0.4, 0.5, 0.0]
+
+    def GetPosition(self):
+        return [0.6, 0.6, 0.0]
+
+
+_att306 = dx._attache_chamfrein302(_ResLeader306())
+assert _att306 is not None and _att306[0] == [] and _att306[1] == (0.4, 0.5) \
+    and _att306[2] == (0.6, 0.6), _att306
+_src306 = open("dimxpert.py", encoding="utf-8").read()
+assert '_val(cand, "IsBomBalloon") or _val(cand, "HasBalloon")' in _src306, \
+    "verdict bulle §306 absent"
+assert '"GetBomBalloonText", _bt_arg' in _src306, "texte bulle §306 absent"
+assert '"CreateDrawViewFromModelView",' in _src306, "repli booléen §306 absent"
+assert '_flag(_cand302, "ShowNamedView2")' in _src306, "flag ShowNamedView2 §306 absent"
+print("AR94 OK §306 : HasBalloon non sauté + GetBomBalloonText(bool) ; "
+      "leader multi-enveloppes ; §302B flag/essai + repli booléen")

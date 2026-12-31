@@ -3137,3 +3137,27 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 - t6 : si une bulle préexistante est présente, « §305 bulle « Bosch 30×30L » en doublon … » doit apparaître et l'analyse ne doit plus voir la note répétée.
 - t2/t4/t5 contradictions analyse↔journal (M4/profondeur, Ø6 mesuré 12,41/10,26, hors-tout 123,97/124,14) : **non tranchées** — captures postanalyse bienvenues ; aucun changement de schéma §305 sur ces points (les cotes existent au journal pour t2/t4 ; les hors-tout t5 ne sont pas au schéma).
 - tests 1/6 avec purge cochée : la ligne « §303 bulles vue … » reste à observer (preuve §300 toujours en attente).
+
+## §306 — Terrain §305 : purge bulles enfin observée (verdict aveugle démasqué), leader multi-enveloppes, §302B flag+repli booléen (2026-12-21)
+
+**Terrain §305** (bouton MAJ, purge cochée cette fois) : campagne complète, comptes inchangés (t1 9/9, t2 13/13, t3 18/18, t4 27/31, t5 26/28, t6 1/1, bulles posées). Trois voies avancées ou démasquées :
+
+- **§303 bulles vue OBSERVÉ** sur les 6 tests à la purge : l'enveloppe `IView` (cast) voit les annotations via `GetAnnotations` (types comptés, ex. t1 plan1 : `6 ann (4x4, 6x1, 15x1)`), les enveloppes `CDispatch` voient 0 ann « via chaine ». Mais verdict **« 0 bulle(s) » partout**, alors que l'analyse du même run voit « UPE 140 répétée » (t1, 2×) et « Bosch 30×30L répétée 3 fois » (t6 — empilement des runs §296/§304/§305, la purge n'ayant jamais rien supprimé). Cause trouvée à la doc 2023 : `IsBomBalloon` est une **méthode** ; notre bulle §296 (ballon libre, style None, texte custom) y rend `False` mais `HasBalloon()` rend `True` — et `_note_bulle` ne tentait `HasBalloon` que si `IsBomBalloon` rendait `None` : `False` sautait le repli. Même famille : `GetBomBalloonText` exige un **booléen** (`True`=texte du haut, exemple VBA officiel) — notre appel sans argument rendait `None` (« relu=None » au §296 depuis le début) ; `GetCompoundTextAtIndex` est obsolète post-2016.
+- **Leader §305 toujours ILLISIBLE** : `_attache_chamfrein302` ne lisait leader/position que sur `ann` (enveloppe `CDispatch` : « TypeError: 'NoneType' object is not callable » sur toutes ses méthodes), jamais via le cast `IAnnotation` qui, lui, répond (0 entité sans erreur au diag). Aucune capture, donc le picking §305 n'a jamais été exercé au terrain (t5 toujours 26/28, refus §281/§290/§292 inchangés).
+- **§302B** : l'app connectée §305 est trouvée (`app=CDispatch`, modèle CDispatch) et `ShowNamedView2` est tenté (résultat `None` indécidable via `_call`) — mais `CreateDrawViewFromModelView3` rend toujours `None` (4 enveloppes × 2 positions × 3 orientations, `err=None` : appel dispatché, vue null côté SolidWorks). §268E temporaire toujours sans voie (t4 27/31 inchangé ; les positions D1@Esquisse2=10 restent gardées plan5+coupe via §260, D5=11 en coupe seule).
+
+**Corrections §306** (bornées) :
+
+- `_note_bulle` : verdict `IsBomBalloon()` **OU** `HasBalloon()` (jamais sauté sur `False`), flag CDispatch des méthodes lues ; `_texte_bulle` : `GetBomBalloonText(True)` puis `(False)`, replis inchangés. Conséquence attendue : purge §300 supprime enfin les bulles préexistantes (t1/t6), le contrôle §299 voit la bulle d'un run précédent (pas de doublon), et le dédoublonnage post-pose §305 devient effectif.
+- `_attache_chamfrein302` : flag CDispatch dès la boucle des attaches ; leader/position lus sur **toutes** les enveloppes (cast `IAnnotation` d'abord, puis ann, dynamique, cast `IDisplayDimension`, res) — premier point lu gagne ; diag ILLISIBLE étendu (`leader@<n>env pt=… pos=…`). Si le leader se lit enfin, le picking §305 s'exerce (t5 attendu 27–28/28).
+- §296 : relecture `GetBomBalloonText(True)` (le journal dira enfin le texte relu).
+- §302B : flag `ShowNamedView2` + `_essai` journalisé (err visible) ; vue du plan activée avant création ; flag `CreateDrawViewFromModelView3` ; **repli booléen borné** : si toutes les enveloppes pointeur rendent `None`, un seul essai `CreateDrawViewFromModelView` (obsolète, retour booléen) puis re-scan des vues pour récupérer la vue créée — journalisé « §306 création booléenne … ».
+
+**Rejeu** : AR94 (note `IsBomBalloon()=False` + `HasBalloon()=True` + `GetBomBalloonText(True)` → bulle lue « Bosch 30×30L », `_bulle_deja296` cohérent ; leader lisible uniquement via `res` → capture `([], pt, pos)` ; asserts source §302B) ; faux `_Note296` aligné sur la signature réelle ; suite 5 fichiers + tournage 6/6 verte. Comportements antérieurs préservés (AR89/AR90/AR91/AR93 verts).
+
+**À refaire au terrain (bouton MAJ)** :
+
+- t1/t6 avec purge : « §277 purge demandée : … et N bulle(s) » avec N≥1 si bulle préexistante, purge des bulles >0 — puis analyse sans doublon ; sans purge, « §296 bulle … déjà présente — non doublée » au 2e run, ou « §305 bulle … en doublon » si deux coexistent.
+- t5 : « §305 attache chanfrein … leader seul capturé » (leader=(x, y) non-None dans la ligne §302) puis « chanfrein plan §305 leader seul … natif posé ».
+- t2/t3/t4 : « §302B ShowNamedView2 … err=… » visible ; « §306 création booléenne … » si le pointeur échoue encore — dire si `True` (vue récupérée par re-scan) ou `False`/err.
+- Contradictions t2 (M4/profondeur), t4 (positions, Ø6 mesuré), t5 (hors-tout) : toujours non tranchées, captures postanalyse bienvenues ; aucun changement de schéma §306.
