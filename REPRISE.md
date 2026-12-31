@@ -594,3 +594,19 @@ Journaux utilisateur reçus :
   (4) silhouette « sans courbe » plan1/2/4/6 jamais décodée.
   Commencer par l’instrumentation (1)+(3), trancher au terrain.
 - Prochain numéro de section : §290.
+
+## 22. §290 : reprise — voie paires durcie (bi-sommets) + diag écartées
+
+- **Code §290** : `_essaie_paires285` — support joignant les
+  DEUX sommets exigé (refus explicite sinon, distances d’appui
+  journalisées) ; diag « paires écartées » (angle hors bande
+  ou distance ≈ cible×0,5 = échelle feuille brute) consigné
+  même sans paire retenue. Patron §271 / §287A inchangés.
+  Rejeu AR79 adapté + AR81, suite verte.
+- **Terrain à refaire : test 5 §290** (exe reconstruit, case
+  purge) — lire : plan4 « paires écartées » (signature
+  échelle ? conversion `_conv_brut` §238 fausse en vue
+  tournée → §291), supports bi-sommets nommés, poses
+  5×45°/3×45°. Silhouette « sans courbe » (piste 4) toujours
+  en réserve si la diagonale reste introuvable.
+- Prochain numéro de section : §291.

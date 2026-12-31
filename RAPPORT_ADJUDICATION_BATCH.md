@@ -8175,6 +8175,17 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §290 — Reprise : support bi-sommets exigé + diag paires écartées
+
+§290 : la voie paires n'accepte plus que les supports
+joignant les deux sommets (les créations fausses plan2/3
+du §287 venaient de supports mono-sommets) ; distances
+d'appui journalisées ; diag « paires écartées » pour les
+paires proches des cibles rejetées (angle, ou distance
+≈ cible×0,5 = signature points sommets en feuille brute
+à 1:2, piste conversion §238 des sommets en vue tournée).
+Rejeu AR79 adapté + AR81 ; suite verte. Terrain test 5 §290.
+
 ## §289 — Terrain §287 lu + §288 validé : arrêt du jour, chanfreins test 5 ouverts
 
 Terrain §287 test 5 (26/28) : diag plan1 complet toujours

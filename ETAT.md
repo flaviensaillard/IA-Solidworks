@@ -1558,6 +1558,31 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §290 — Reprise : voie paires durcie (support bi-sommets exigé) + diag « paires écartées » (signature échelle) — terrain à refaire (2026-12-21)
+
+**§290 implémenté** (pistes 1+2 du §289, instrumentation
+bornée) : dans `_essaie_paires285`, (1) le support doit
+joindre les **deux** sommets de la paire (un end à <0,05 mm
+de chacun) — les créations fausses de plan2/plan3 au terrain
+§287 venaient de supports mono-sommets ; refus explicite
+« aucun support joignant les deux sommets » sinon, et
+distances d’appui du support retenu journalisées ;
+(2) diag « paires écartées » : paires rejetées proches des
+cibles — prédicat OK mais angle hors bande, ou distance
+≈ cible×0,5 (signature points sommets restés en **feuille
+brute à 1:2** : 3,54 au lieu de 7,07 — la conversion §238
+`_conv_brut` appliquée à tous les sommets à la récolte peut
+être fausse pour une vue tournée) — consignées même quand
+aucune paire n’est retenue. Patron §271 et reconstruction
+§287A inchangés. Rejeu AR79 adapté (refus mono-sommet) +
+AR81 (signature échelle) ; suite 6 fichiers + golden verte.
+
+**Prochaine étape : terrain test 5 §290** (exe reconstruit,
+case purge) — à lire : (a) plan4 « paires écartées » →
+signature échelle ou non (si oui : §291 convertira les
+points sommets feuille→modèle correctement) ; (b) supports
+bi-sommets nommés en plan1/2/3 ; (c) poses 5×45°/3×45°.
+
 ## §289 — Terrain §287 test 5 lu, §288 validé terrain ; arrêt du jour — chanfreins test 5 toujours ouverts (26/28), pistes §290 consignées (2026-12-21)
 
 **Terrain §287 (test 5, journal complet, 26/28 inchangé)** :

@@ -4107,7 +4107,7 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         # sommets à distance modèle ≈ largeur attendue (prédicat
         # §275 sur la corde 3D), angle feuille diagonal ; pose
         # sur l'entité de la ligne joignant les deux sommets
-        # (une extrémité à <0,05 mm de l'un d'eux), patron §282,
+        # (les deux à <0,05 mm, §290), patron §282,
         # vérification système stricte. Borné ≤8/vues.
         _pts285 = []
         for _S285 in g.get("sommets") or []:
@@ -4119,20 +4119,30 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                 continue
             _pts285.append((tuple(float(_pv285[k]) for k in range(3)), _ps285))
         _paires285 = []
+        _ecartees290 = []  # §290 : paires proches des cibles, rejetées (diag terrain)
         for _i285 in range(len(_pts285)):
             for _j285 in range(_i285 + 1, len(_pts285)):
                 _d285 = math.sqrt(sum((_pts285[_j285][0][k] - _pts285[_i285][0][k]) ** 2
                                       for k in range(3)))
-                if not _cand_chamfrein_plan274(_d285, _largeurs):
-                    continue
                 _dx285 = (_pts285[_j285][1][0] - _pts285[_i285][1][0]) * 1000.0
                 _dy285 = (_pts285[_j285][1][1] - _pts285[_i285][1][1]) * 1000.0
                 if math.hypot(_dx285, _dy285) <= 0.01:
                     continue
                 _ag285 = math.degrees(math.atan2(abs(_dy285), abs(_dx285)))
-                if not (2.0 <= _ag285 <= 88.0):  # diagonale hors axes purs
-                    continue
-                _paires285.append((_d285, _ag285, _pts285[_i285], _pts285[_j285]))
+                _pred285 = _cand_chamfrein_plan274(_d285, _largeurs)
+                if _pred285 and 2.0 <= _ag285 <= 88.0:  # diagonale hors axes purs
+                    _paires285.append((_d285, _ag285, _pts285[_i285], _pts285[_j285]))
+                elif _pred285 or any(0.45 * _c290 <= _d285 <= 0.55 * _c290
+                                     for _c290 in _largeurs):
+                    # §290 (terrain §289 : plan4 sans aucune paire) :
+                    # rejetée par l'angle, ou distance ≈ cible×échelle
+                    # (points sommets restés en feuille brute à 1:2 :
+                    # signature 3,54 au lieu de 7,07) — consigné au diag.
+                    _ecartees290.append((round(_d285, 2), round(_ag285, 1)))
+        if _ecartees290:  # §290 : preuve terrain des rejets proches des cibles
+            journal.append(f"[dimxpert maison] chanfrein plan §290 paires écartées "
+                           f"« {vue.get('nom')} » : {_ecartees290[:8]} "
+                           f"(distance modèle mm, angle° feuille ; cible×0,5 = échelle feuille brute)")
         if not _paires285:
             return False
         journal.append(f"[dimxpert maison] chanfrein plan §285 paires de sommets "
@@ -4140,21 +4150,31 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                        f"{[(round(_d285, 2), round(_a285, 1)) for _d285, _a285, _, _ in _paires285[:8]]} "
                        f"(longueur modèle mm, angle° feuille)")
         for _d285, _ag285, (_pm0, _ps0), (_pm1, _ps1) in _paires285[:8]:
+            # §290 (terrain §289 : les créations plan2/3 venaient de
+            # supports ne touchant qu'UN sommet) : le support doit
+            # joindre les DEUX sommets de la paire — un end à
+            # <0,05 mm de chacun. Distances d'appui journalisées.
             _sup285 = None
+            _supd285 = None
             for _L285 in g.get("lignes") or []:
                 _ends285 = _L285.get("ends")
                 if not _ends285:
                     continue
-                if min(sum((_e285[k] - _pm0[k]) ** 2 for k in range(3)) ** 0.5
-                       for _e285 in _ends285) < 0.05 \
-                        or min(sum((_e285[k] - _pm1[k]) ** 2 for k in range(3)) ** 0.5
-                               for _e285 in _ends285) < 0.05:
+                _d0_290 = min(sum((_e285[k] - _pm0[k]) ** 2 for k in range(3)) ** 0.5
+                              for _e285 in _ends285)
+                _d1_290 = min(sum((_e285[k] - _pm1[k]) ** 2 for k in range(3)) ** 0.5
+                              for _e285 in _ends285)
+                if _d0_290 < 0.05 and _d1_290 < 0.05:
                     _sup285 = _L285
+                    _supd285 = (round(_d0_290, 3), round(_d1_290, 3))
                     break
             if _sup285 is None:
-                refus.append(f"{vue.get('nom')}[paires sommets §285]: aucun support "
-                             f"arête pour la paire {round(_d285, 2)} mm")
+                refus.append(f"{vue.get('nom')}[paires sommets §290]: aucun support "
+                             f"joignant les deux sommets pour la paire {round(_d285, 2)} mm")
                 continue
+            journal.append(f"[dimxpert maison] chanfrein plan §290 paire "
+                           f"{round(_d285, 2)} mm « {vue.get('nom')} » : support "
+                           f"bi-sommets (distances {_supd285} mm)")  # §290 (piste 1)
             _pt285 = tuple((_ps0[k] + _ps1[k]) / 2.0 for k in range(len(_ps0)))
             # §287 (terrain §285 : en arête seule, AddSpecificDimension
             # = None partout, paires comprises — le patron gagnant

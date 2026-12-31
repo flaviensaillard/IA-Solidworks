@@ -5090,11 +5090,10 @@ assert any("candidats" in l and "7.07" in l for l in _j285.lignes), _j285.lignes
 print("AR77 OK §287 : « ends coïncidentes » reconstruites depuis les sommets, "
       "candidate du patron §271 posée")
 
-# §287 (terrain §285 test 5 plan1 : paire (4,24 mm, 45°) trouvée
-# mais pose arête seule refusée partout) : voie paires au patron
-# §271 complet — support NON reconstruible (dir+point absents,
-# ends coïncidentes) + ligne d'entrée adjacente au 2e sommet ;
-# séquence arête+entrée d'abord, vérification système stricte.
+# §290 (terrain §289 : les créations plan2/3 venaient de supports
+# ne touchant qu'UN sommet de la paire) : support bi-sommets
+# exigé — ici le support ne touche que le 1er sommet (ends
+# coïncidentes) → refus explicite, aucune pose tentée.
 def _geoms_paires287(vue):
     return {id(vue): {
         "cercles": [], "_brut": {}, "_silh_sans": 0,
@@ -5114,8 +5113,36 @@ _m287.specific_dim.model = _m287
 _j287 = JournalCap()
 _ok287, _vo287, _ref287 = dx.try_planar_chamfer(
     _m287, _spec281, [_vue287], _geoms_paires287(_vue287), _j287, "5 × 45°")
-assert _ok287 is True and _vo287 is _vue287, (_ok287, _ref287, _j287.lignes)
+assert _ok287 is False and _vo287 is None, (_ok287, _ref287, _j287.lignes)
 assert any("paires de sommets" in l and "7.07" in l for l in _j287.lignes), _j287.lignes
-print("AR79 OK §287 : paire de sommets posée au patron §271 (arête+entrée)")
+assert any("aucun support joignant les deux sommets" in _r for _r in _ref287), _ref287
+print("AR79 OK §290 : support mono-sommet refusé (plus de création fausse)")
+
+# §290 (terrain §289 plan4 : aucune paire malgré 18 sommets) :
+# signature « points sommets restés en feuille brute » à 1:2 —
+# paire à 3,54 mm (= 7,07/2) rejetée par le prédicat modèle mais
+# consignée au diag « paires écartées ». (La pose sur support
+# bi-sommets propre passe déjà par les candidates §271 : AR76.)
+def _geoms_echelle290(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0,
+        "sommets": [{"point": (0.0, 0.0, 0.0)}, {"point": (2.5, 2.5, 0.0)}],
+        "lignes": [{"ent": object(), "point": (0.0, 0.0, 0.0),
+                    "dir": (0.0, 1.0, 0.0),
+                    "ends": ((0.0, 0.0, 0.0), (0.0, 8.0, 0.0)),
+                    "silh": False}],
+        "_silh_muets": []}}
+
+
+_m290 = FakeModel()
+_vue290 = _mkvue(_m290, "Vue de mise en plan4")
+_m290.specific_dim = _DimNatAR281(0.005, "D290")
+_m290.specific_dim.model = _m290
+_j290 = JournalCap()
+_ok290, _vo290, _ref290 = dx.try_planar_chamfer(
+    _m290, _spec281, [_vue290], _geoms_echelle290(_vue290), _j290, "5 × 45°")
+assert _ok290 is False and _vo290 is None, (_ok290, _ref290, _j290.lignes)
+assert any("paires écartées" in l and "3.54" in l for l in _j290.lignes), _j290.lignes
+print("AR81 OK §290 : paire ≈ cible×0,5 consignée au diag « paires écartées »")
 
 print("OK dimxpert164")
