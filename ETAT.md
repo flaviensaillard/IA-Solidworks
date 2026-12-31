@@ -5,7 +5,7 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§292**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§295**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
@@ -15,7 +15,7 @@ test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §294,
+- Suite de tests unitaires **6/6 verte** au §295,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,46 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §295 — Première passe pièce test 1 (mécano-soudée) : import 14/14 dont 5 cotes de profil à écarter ; récoltes vides à diagnostiquer (2026-12-21)
+
+**Terrain §294 (pièce test 1, weldment 1 profilé UPE 140 +
+2 enlèvements, vues plan1/coupe A-A/plan4)** :
+- **Import §247 + nettoyage fonctionnent** : 14/14 posées,
+  dont les **9 cotes du plan juste** de l’utilisateur (post-
+  analyse de référence : D1@Esquisse1=210 longueur profilé,
+  Ø30 + 30/50 Esquisse13, coupe 1.0, 8/20/20/70 Esquisse14).
+- **5 cotes hors sujet gardées** : toutes `@IPE 1201`
+  (140, 9, 65, 5, 12) — l’esquisse de profil de bibliothèque
+  référrencée par le `WeldMemberFeat:Poutrelle upe 140(1)`.
+- **Récoltes vides sur les 3 vues** (0 entité) :
+  `GetVisibleComponentCount -> 0`, `RootDrawingComponent`
+  None, `GetVisibleComponents` None sur toutes les
+  enveloppes — la vue référence pourtant le modèle
+  (« pièce test 1-1 », coupe « pièce test-SectionAssembly »).
+  Aucune création géométrique possible en l’état (la longueur
+  210 arrive déjà par l’import marqué).
+
+**§295 implémenté** :
+- (A) **Règle profil au §248** : `faits_arbre` collecte
+  `feature_names` (tous les noms de l’arbre, subfeatures
+  incluses) ; une cote importée dont la feature parente
+  (segment [1] du nom complet) est **absente de l’arbre du
+  modèle** est écartée partout, motif « cote d’esquisse de
+  profil externe écartée (§294/§295) ». Garde : arbre non lu
+  (ensemble vide) → règle inactive. AR84 (les deux cas).
+- (B) **Diagnostic récolte borné** (`harvest`) : uniquement
+  si aucun composant résolu — journalisation des types
+  d’enveloppes (obj/brut/sélectionnée) + tentative
+  `GetVisibleComponents` sur l’enveloppe dynamique de
+  l’objet typé. Aucun impact si la résolution réussit.
+
+**Prochaine étape : terrain test 1 §295** (exe reconstruit,
+case purge) — à lire : les 5 `@IPE 1201` supprimées au motif
+profil (attendu 9/9), et le diag « §295 vue sans composant
+résolu » par vue (types d’enveloppes) pour trancher la
+récolte. Pièce test 1 = nouveau référentiel mécano-soudé :
+9 cotes attendues.
 
 ## §294 — Cadrage pièce mécano-soudée (utilisateur) : profilés seuls, usinages + longueurs, zéro cote d’esquisse de profil (2026-12-21)
 

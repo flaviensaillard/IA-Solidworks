@@ -1332,9 +1332,13 @@ def faits_arbre(arbre):
             entree["cosmetic_names"] = [entree["cosmetic_name"]]
         threads.append(entree)
 
+    feature_names = set()  # §295 : tous les noms de l'arbre (profil externe)
+
     def visite(rec, parent=None):
         typ = str(rec.get("type") or "")
         nom = str(rec.get("name") or "")
+        if nom:  # §295 : feature du modèle (une esquisse de profil de
+            feature_names.add(nom)  # bibliothèque, absente ici, n'y est pas)
         if _est_esquisse(rec) and nom:  # §255 : vue d'attache (Q1/Q2)
             sketches.append(nom)
             for _d258 in rec.get("sketch_dimensions") or []:  # §258
@@ -1635,7 +1639,8 @@ def faits_arbre(arbre):
             "angles": _angles_uniq260,  # §258/§260
             "holes": _holes256,  # §256
             "break_corners": break_corners,  # §272
-            "break_corner_notes": break_corner_notes}  # §282
+            "break_corner_notes": break_corner_notes,  # §282
+            "feature_names": feature_names}  # §295 : noms de toutes les features
 
 
 # ---------------------------------------------------------------------------
@@ -2506,6 +2511,28 @@ def harvest(vue, model=None, jalon=None):
     comp = None
     if comps:
         comp = _cast_typed(comps[0], "IComponent2") or comps[0]
+    if not comps and comp_racine is None:
+        # §295 (terrain §294 pièce test 1 mécano-soudée : récoltes
+        # vides, GetVisibleComponents=None partout, count=0 —
+        # la vue référence pourtant le modèle) : diagnostic borné
+        # des enveloppes + une tentative sur l'enveloppe dynamique
+        # de l'objet typé. N'actif que si la résolution a échoué.
+        diag.append("§295 vue sans composant résolu : "
+                    f"obj={type(obj).__name__} brut={type(obj_brut).__name__} "
+                    f"sel={type(obj_sel).__name__}"[:300])
+        _dyn295 = _dynamique(obj)
+        if _dyn295 is not None and _dyn295 is not obj:
+            try:
+                _brut295 = _dyn295.GetVisibleComponents()
+                diag.append(f"GetVisibleComponents via vue dynamique(obj) "
+                            f"-> {_decrit(_brut295)}")
+                comps = _seq(_brut295)
+                if comps:
+                    comp = _cast_typed(comps[0], "IComponent2") or comps[0]
+            except Exception as _exc295:
+                diag.append(f"GetVisibleComponents via vue dynamique(obj) "
+                            f"-> exception {type(_exc295).__name__}: "
+                            f"{str(_exc295)[:80]}")
 
     def lire(cible, comp_arg, methode, etiquette):
         listes = {}
@@ -6849,13 +6876,24 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         # type3) sont écartés — la cote chanfrein est CRÉÉE
         # (type10 jambe×angle pilotée, comme avant §245).
         _feat252 = _copies248[0][2].split("@")[1] if "@" in _copies248[0][2] else ""
+        # §295 (terrain §294 pièce test 1 mécano-soudée : 5 cotes
+        # @IPE 1201 gardées à tort ; décision utilisateur §294 :
+        # aucune cote d'esquisse du profilé) : la feature parente
+        # est absente de l'arbre du modèle -> esquisse de profil
+        # de bibliothèque (.sldlfp) référencée par un
+        # StructuralMember -> écartée partout. Garde : arbre non
+        # lu (ensemble vide) -> règle inactive.
+        _noms_feat295 = (faits or {}).get("feature_names") or set()
+        _profil_ext295 = bool(_feat252) and bool(_noms_feat295) \
+            and _feat252 not in _noms_feat295
         _remplacee252 = _feat252 in _sup252 and not _est_call257
         _enlev253 = _feat252 in _noms_coupe253 or _est_nom_enlevement(_feat252)
         _est_pli90_272 = _pli90_272(_feat252, _copies248[0][4], _copies248[0][3])  # §272
         _bc_leg272 = _feat252 in _srcs_bc272 and _copies248[0][4] == 2  # §272 jambe coin-brisé
         _repli255 = False  # §255 Q4 : garde par repli (vue non récoltée)
         if _est_chamf248 or _hors_ref251 or _remplacee252 or _hors_snap257 \
-                or _call_sans_sig257 or _est_pli90_272 or _bc_leg272:
+                or _call_sans_sig257 or _est_pli90_272 or _bc_leg272 \
+                or _profil_ext295:
             _garde248 = None
         elif _enlev253:  # §253 : enlèvement de matière — coupe systématique
             _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
@@ -6934,7 +6972,9 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 if _typ248 == 3:  # §259 : angle gardé rendu visible
                     _repositionne_angle259(_res248, _vue248, _nom248, journal)
                 continue
-            if _est_chamf248:
+            if _profil_ext295:
+                _mot248 = "cote d'esquisse de profil externe écartée (§294/§295)"
+            elif _est_chamf248:
                 _mot248 = "chanfrein importé écarté (§250)"
             elif _est_pli90_272:
                 _mot248 = "angle de pli 90° par défaut écarté (§272)"

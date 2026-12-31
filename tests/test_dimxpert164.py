@@ -5221,4 +5221,40 @@ assert any("paires picking §292" in l and "natif posé" in l for l in _j292.lig
 print("AR83 OK §292 : arête diagonale sélectionnée au point milieu de la paire "
       "(picking EDGE), adjacente append, candidate posée")
 
+# §295 (terrain §294 pièce test 1 mécano-soudée : 5 cotes @IPE 1201
+# gardées à tort — esquisse de profil de bibliothèque ; décision
+# utilisateur §294 : aucune cote d'esquisse du profilé) : feature
+# parente absente de faits["feature_names"] (arbre du modèle) ->
+# écartée partout au §248 ; sans feature_names (arbre non lu),
+# règle inactive -> comportement historique inchangé.
+dx.delete_dim = _delete48  # espion réinstallé (restauré ligne 4291)
+_sup48.clear()
+_s295_a = [_c48("D1@IPE 1201", "pr", 140.0, 2),
+           _c48("D1@Esquisse1", "pr", 210.0, 2),
+           _c48("D1@Esquisse13", "pr", 30.0, 6),
+           _c48("D4@IPE 1201", "pr", 9.0, 2)]
+_v295 = {"nom": "pr", "obj": _Vue48bis([], [], _s295_a), "coupe": False}
+_j295 = []
+dx._import_modele_247(_Doc48(), [_v295], _j295,
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": ["Esquisse1", "Esquisse13"],
+     "feature_names": {"Esquisse1", "Esquisse13", "Esquisse14",
+                       "Enlèv. mat.-Extru.1", "Poutrelle upe 140(1)"},
+     "holes": []},
+    {id(_v295): {}}, {})
+_gardees295 = [_c.GetNameForSelection() for _c in _s295_a if _c not in _sup48]
+assert _gardees295 == ["D1@Esquisse1@modele@pr",
+                       "D1@Esquisse13@modele@pr"], _gardees295
+assert any("profil externe" in _l for _l in _j295), _j295
+_sup48.clear()
+_s295_b = [_c48("D1@IPE 1201", "pr", 140.0, 2)]
+_v295b = {"nom": "pr", "obj": _Vue48bis([], [], _s295_b), "coupe": False}
+dx._import_modele_247(_Doc48(), [_v295b], [],
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": ["Esquisse1"], "holes": []},
+    {id(_v295b): {}}, {})
+assert _s295_b[0] not in _sup48, _sup48  # sans noms d'arbre : gardée (garde)
+print("AR84 OK §295 : cotes d'esquisse de profil externe écartées au §248 "
+      "(feature absente de l'arbre), garde arbre non lu")
+
 print("OK dimxpert164")

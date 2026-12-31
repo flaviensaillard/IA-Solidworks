@@ -8175,6 +8175,18 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §295 — Première passe test 1 : écartement des cotes de profil ; récoltes vides diagnostiquées
+
+Terrain §294 (weldment UPE 140, 1 profilé + 2 enlèvements) :
+import 14/14 dont les 9 cotes du plan juste de référence ;
+5 cotes `@IPE 1201` (esquisse de profil bibliothèque) gardées
+à tort ; récoltes vides sur les 3 vues (aucun composant de
+vue résolu). §295 : `feature_names` dans `faits_arbre` +
+règle §248 « feature parente absente de l’arbre → écartée »
+(garde si arbre non lu) ; diagnostic récolte borné (types
+d’enveloppes + tentative dynamique) si résolution vide ;
+AR84 ; suite verte. Terrain test 1 §295 (attendu 9/9).
+
 ## §294 — Cadrage mécano-soudée : profilés seuls, usinages + longueurs, zéro cote de profil
 
 Décisions utilisateur : fichier prêt ; profilés seuls

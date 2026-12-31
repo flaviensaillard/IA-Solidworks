@@ -685,3 +685,23 @@ Journaux utilisateur reçus :
   StructuralMember), schéma, origine des cotes marquées
   importées, récoltes. Puis lecture 3D des longueurs.
 - Prochain numéro de section : §295.
+
+## 27. §295 : pièce test 1 première passe — profil écarté, récolte à diagnostiquer
+
+- **Terrain §294 (test 1, weldment UPE 140 + 2 enlèvements)** :
+  import 14/14 posées dont les **9 cotes du plan juste**
+  (210 longueur, Ø30, 30/50, coupe 1.0, 8/20/20/70) ; 5 cotes
+  `@IPE 1201` (profil bibliothèque) gardées à tort.
+  **Récoltes vides** (3 vues, 0 entité) : aucun composant de
+  vue résolu malgré un modèle référencé (`ReferencedDocument`
+  OK, schéma lu).
+- **Code §295** : (A) `faits_arbre.feature_names` + règle §248
+  (feature parente absente de l’arbre → « cote d’esquisse de
+  profil externe écartée » ; inactive si arbre non lu) —
+  AR84 ; (B) diag récolte « §295 vue sans composant résolu »
+  (types d’enveloppes) + tentative `GetVisibleComponents`
+  dynamique si résolution vide. Suite verte.
+- **Terrain à refaire : test 1 §295** (exe reconstruit, case
+  purge) — attendu 9/9 ; lire le diag récolte par vue.
+  Référentiel test 1 = 9 cotes (plan juste de l’utilisateur).
+- Prochain numéro de section : §296.
