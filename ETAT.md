@@ -3085,3 +3085,26 @@ avec D5 non doublonnée ? Angle visible après repositionnement ? Puis chanfrein
 
 **Rejeu** : AR91 (fake `…3` lu, fake sans méthode → diag exigé, diag bulles présent) ; suite 5 fichiers + tournage 6/6 verte.
 **À refaire au terrain (exe reconstruit)** : test 5 — lignes « §302 attache chanfrein » (ou « §303 … ILLISIBLE » borné) au §248, puis « chanfrein plan §302 attaches … natif posé » ; test 4 — « §302B modèle … app=… » non-None, `ShowNamedView2` journalisé, création peut-être réussie ; tests 1/6 — ligne « §303 bulles vue … » à la purge (dire ce que `GetAnnotations` rend), puis empilement bulle ? ; test 2/test 4 — vérifier sur le plan réel les contradictions ci-dessus (captures bienvenues).
+
+## §304 — Crash terrain §303 (exe gelé, cp1252) : le symbole ∅ du diag bulles tuait la cotation — corrigé, terrain à refaire (2026-12-21)
+
+**Contexte** : premier terrain du §303 (exe reconstruit depuis le clone propre `ecf7df4`), pièce test 1, purge avec bulles préexistantes. Crash immédiat :
+
+```text
+Failed to execute script 'alice_app' due to unhandled exception:
+'charmap' codec can't encode character '\u2205' in position 79
+  File "dimxpert.py", line 7547, in _purge_cotes_existantes
+    journal.append(f"[dimxpert maison] §303 bulles vue ...")
+  File "dimxpert.py", line 134, in append
+    print(texte, flush=True)
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
+```
+
+**Cause** : le diag §303 de `_bulles_vue300` affichait `'∅'` quand une enveloppe ne voyait aucune annotation. En exe gelé, `stdout` est en cp1252 (Windows) et `∅` (U+2205) n'y est pas encodable ; `Journal.append` imprimait brut, donc la journalisation — simple diagnostic en lecture — faisait échouer toute la purge/cotation. Audit cp1252 de `dimxpert.py` : hors commentaires/docstrings, `∅` était le seul caractère non encodable dans une chaîne journalisée (les autres symboles exotiques ≥/<, ∪, ≈… ne vivent qu'en commentaires).
+
+**Correction §304** :
+- diag bulles : `'∅'` remplacé par `'vide'` (cp1252-safe) ;
+- `Journal.append` durci : `print` en `try`, repli `encode('cp1252','replace')` sur `UnicodeEncodeError` — journaliser ne doit jamais lever. Aucun autre comportement changé (lignes conservées telles quelles en mémoire/UI).
+
+**Rejeu** : AR92 (stdout factice cp1252 qui lève comme le gelé : `Journal` ne lève plus, sortie repliée en `?` ; vue sans annotation → diag contient `vide`, aucun `∅`, encodable cp1252) ; suite 5 fichiers + tournage 6/6 verte.
+**À refaire au terrain** : rebuild via le bouton MAJ depuis le clone propre `IA-Solidworks-303` (le §304 ne touche pas au mécanisme de MAJ), puis test 1 : la purge doit dérouler et la ligne « §303 bulles vue … » doit apparaître en entier — c'est elle qui dira enfin pourquoi la bulle §296 reste invisible pour la purge.

@@ -131,7 +131,18 @@ class Journal:
 
     def append(self, texte):
         self.lignes.append(texte)
-        print(texte, flush=True)
+        # §304 (terrain §303, test 1 : crash cp1252 sur le symbole
+        # ∅ du diag bulles) : journaliser ne doit JAMAIS faire
+        # échouer la cotation — repli cp1252-replace si la sortie
+        # gelée ne sait pas encoder un caractère.
+        try:
+            print(texte, flush=True)
+        except UnicodeEncodeError:
+            try:
+                print(texte.encode("cp1252", "replace").decode("cp1252"),
+                      flush=True)
+            except Exception:
+                pass
 
     def extend(self, textes):  # §223 : flush EXP (§222) — terrain : absent, crash fin de run
         for t in textes:
@@ -6569,7 +6580,7 @@ def _bulles_vue300(vue, diag=None):
                 bulles.append((ann, note, _texte_bulle(note)))
         if diag is not None:
             _res303.append(f"{_decrit(cand)}: {len(seq_ann)} ann "
-                           f"({', '.join(f'{k}x{v}' for k, v in _types303.items()) or '∅'}) "
+                           f"({', '.join(f'{k}x{v}' for k, v in _types303.items()) or 'vide'}) "
                            f"via {_via}, {len(bulles)} bulle(s)")
         if len(bulles) > len(meilleur):
             meilleur = bulles

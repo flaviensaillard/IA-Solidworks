@@ -5619,3 +5619,46 @@ assert _b301d and "1 bulle(s)" in _b301d[0], _b301d
 
 print("AR91 OK §303 : GetAttachedEntities3 (diag si illisible), "
       "diag bulles borné à la purge")
+
+# §304 (terrain §303 test 1, exe gelé : stdout cp1252) : le diag
+# bulles contenait '∅' (et le journal imprimait brut) ->
+# UnicodeEncodeError dans Journal.append -> crash de la
+# cotation. Le diag n'utilise plus que du cp1252 et le journal
+# ne lève jamais sur l'encodage (repli cp1252-replace).
+class _StdoutCp1252:
+    encoding = "cp1252"
+
+    def __init__(self):
+        self.parts = []
+
+    def write(self, s):
+        s.encode("cp1252")  # lève si caractère hors cp1252, comme print gelé
+        self.parts.append(s)
+        return len(s)
+
+    def flush(self):
+        pass
+
+
+class _VueVide304:
+    def GetAnnotations(self):
+        return []
+
+
+_stdout_avant304 = sys.stdout
+_fake_stdout304 = _StdoutCp1252()
+try:
+    sys.stdout = _fake_stdout304
+    _j304 = dx.Journal()
+    _j304.append("test ∅ → ≤")  # ne doit pas lever
+finally:
+    sys.stdout = _stdout_avant304
+assert _j304.lignes == ["test ∅ → ≤"], _j304.lignes
+assert "".join(_fake_stdout304.parts).encode("cp1252"), _fake_stdout304.parts
+assert "?" in "".join(_fake_stdout304.parts), _fake_stdout304.parts
+_diag304 = []
+assert dx._bulles_vue300({"obj": _VueVide304()}, _diag304) == []
+assert _diag304 and "vide" in _diag304[0] and "∅" not in _diag304[0], _diag304
+_diag304[0].encode("cp1252")
+print("AR92 OK §304 : journal cp1252-safe (jamais de crash d'encodage), "
+      "diag bulles sans symbole hors cp1252")
