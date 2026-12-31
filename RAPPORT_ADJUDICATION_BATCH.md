@@ -8175,6 +8175,16 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §298 — Campagne plans 1→6 : analyse croisée des rapports
+
+Décision utilisateur : lancer les 6 plans et corriger le
+reste en croisant les rapports. Reçus/validés : test 1 et
+test 6 (§296). Attendus : test 2 (13/13), test 3 (18/18),
+test 4 (standby 27/31), test 5 (26/28 + première passe du
+picking §292). Piste croisée : le picking type vide validé
+par la bulle §296 sur les vues weldment ↔ voie §292 test 5.
+§298 = cadrage de campagne, aucun code.
+
 ## §297 — Terrain §296 validé : test 1 (9/9 + bulle) et test 6 (1/1 + bulle)
 
 Validation utilisateur (« pour moi c’est bon ») : bulle du

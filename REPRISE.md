@@ -742,3 +742,20 @@ Journaux utilisateur reçus :
 - **§297 = consignation seule**, aucun code. Réserves :
   reprise test 5, multi-membres weldment, récolte weldment.
 - Prochain numéro de section : §298.
+
+## 30. §298 : campagne complète plans 1→6 — analyse croisée
+
+- **Décision utilisateur** : lancer les 6 plans, corriger
+  le reste en croisant les rapports (« la solution pour un
+  est peut-être dans le rapport d’un autre »).
+- **Reçus/validés** : test 1 (9 + bulle), test 6 (1 + bulle).
+  **À recevoir** : test 2 (attendu 13/13), test 3 (18/18),
+  test 4 (standby 27/31), test 5 (26/28 + picking §292 —
+  première passe réelle depuis la pause §293).
+- **Pistes croisées** : picking type vide qui accroche sur
+  les vues weldment (bulle §296) ↔ voie §292 test 5 ;
+  récoltes vides limitées aux plans weldment via composant
+  d’assemblage contre plans de pièce directs (test 2/3/5).
+- **§298 = cadrage**, aucun code. Puis analyse croisée et
+  correctifs ciblés.
+- Prochain numéro de section : §299.

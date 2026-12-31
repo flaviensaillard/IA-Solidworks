@@ -5,7 +5,7 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§297**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§298**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
@@ -15,7 +15,7 @@ test 5 tôlerie ⏸ en pause 26/28 (§293) ; test 1 mécano-soudée
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §297,
+- Suite de tests unitaires **6/6 verte** au §298,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,34 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §298 — Campagne complète plans 1→6 lancée (utilisateur) : corrections croisées entre rapports (2026-12-21)
+
+**Décision utilisateur** : lancer les 6 plans et corriger
+le reste en croisant les rapports — « la solution pour un
+est peut-être dans le rapport d’un autre ». Test 1 et
+test 6 déjà reçus/validés (§296/§297) ; restent à recevoir
+test 2, test 3, test 4 (standby — relire son journal avec
+les yeux croisés) et **test 5 = première passe réelle du
+§292** (picking au point milieu des chanfreins, jamais
+terrain-testé depuis sa pause §293).
+
+**Attentes par pièce (références pour l’analyse croisée)** :
+test 2 = 13/13 (non-régression §292-§296) ; test 3 = 18/18 ;
+test 4 = standby 27/31 (`CreateDrawViewFromModelView3`=None) ;
+test 5 = 26/28 + picking §292 (à lire : accrochage au point
+milieu, créations relues, poses 5×45°/3×45°).
+
+**Pistes croisées déjà visibles** : le picking type vide
+accroche sur les vues weldment (bulle §296 validée) alors
+que FACE/EDGE y refusent — même patron que la voie §292
+test 5 ; récoltes vides uniquement sur les plans weldment
+(vues via composant d’assemblage « pièce test 1-1 »/
+« SectionAssembly » vs plans de pièce directs test 2/3/5).
+
+**Aucun code au §298** (campagne en cours). Prochaine
+étape : recevoir les journaux test 2/3/4/5, analyser en
+croisé, puis correctifs ciblés.
 
 ## §297 — Terrain §296 VALIDÉ (utilisateur : « c’est bon ») : test 1 9/9 + bulle, test 6 1/1 + bulle (2026-12-21)
 
