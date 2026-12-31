@@ -4957,4 +4957,33 @@ assert any("natif posé" in l and "arête seule" in l for l in _j284.lignes), \
 print("AR76 OK §284 : candidate sans direction retenue (longueur 3D seule), "
       "posée arête seule")
 
+# §285 (terrain §284 test 5 : filtre dir sans effet, diag inchangé) :
+# ligne à extrémités COÏNCIDENTES — exclue avant le diag (raison
+# journalisée « ends coïncidentes ») ; ses sommets, eux, portent
+# la diagonale : paire à 7,07 mm (5√2), support = la ligne dont
+# une extrémité touche un sommet ; pose type10 vérifiée système.
+def _geoms_coinc285(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0,
+        "sommets": [{"point": (0.0, 0.0, 0.0)}, {"point": (5.0, 5.0, 0.0)}],
+        "lignes": [{"ent": object(), "point": (0.0, 0.0, 0.0),
+                    "dir": (0.7071067811865476, 0.7071067811865476, 0.0),
+                    "ends": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+                    "silh": False}],
+        "_silh_muets": []}}
+
+
+_m285 = FakeModel()
+_vue285 = _mkvue(_m285, "Vue de mise en plan4")
+_m285.specific_dim = _DimNatAR281(0.005, "D285")
+_m285.specific_dim.model = _m285
+_j285 = JournalCap()
+_ok285, _vo285, _ref285 = dx.try_planar_chamfer(
+    _m285, _spec281, [_vue285], _geoms_coinc285(_vue285), _j285, "5 × 45°")
+assert _ok285 is True and _vo285 is _vue285, (_ok285, _ref285, _j285.lignes)
+assert any("exclues" in l and "ends coïncidentes" in l for l in _j285.lignes), _j285.lignes
+assert any("paires de sommets" in l and "7.07" in l for l in _j285.lignes), _j285.lignes
+print("AR77 OK §285 : exclusion « ends coïncidentes » journalisée + "
+      "diagonale posée via paire de sommets (support arête)")
+
 print("OK dimxpert164")

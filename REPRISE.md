@@ -497,3 +497,25 @@ Journaux utilisateur reçus :
   plan4 complété, candidates « sdir » ~7,07/~4,24, poses
   5×45°/3×45°. **+ contrôle test 3** (18/18 à reverrouiller).
 - Prochain numéro de section : §285.
+
+## 17. §285 : terrain §284 lu — hypothèse dir fausse ; exclues instrumentées + paires de sommets
+
+- **Terrain §284** : test 3 **18/18 reverrouillé** ✓ (10×45°
+  posé comme avant) ; test 5 **26/28 inchangé**, diag
+  plan4/plan6 identique, aucun « sdir » ⇒ l’hypothèse §284
+  est fausse. Par élimination : les 6 lignes exclues ont des
+  extrémités (voie §283 muette) et des projections valides ⇒
+  sortent sur **extrémités coïncidentes** ; les sommets
+  individuels existent (18 en plan4).
+- **Code §285** : journal « chanfrein plan exclues » (raison
+  par ligne exclue) ; voie `_essaie_paires285` en dernier
+  recours — paires de sommets à distance modèle jambe×√2
+  (prédicat §275), pose type10 sur l’entité de la ligne
+  joignant les sommets, patron §282, vérification système
+  stricte, ≤8/vues. Rejeu AR77, suite verte.
+- **Terrain à refaire : test 5 §285** (exe reconstruit, case
+  purge ; plan6 gardée ou non) — attendu : « exclues »
+  (preuve de la raison), paires ~7,07/~4,24, poses
+  5×45°/3×45°. Contrôle test 3 seulement si le journal §285
+  pose ailleurs qu’en plan1.
+- Prochain numéro de section : §286.

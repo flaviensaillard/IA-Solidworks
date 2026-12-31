@@ -1558,6 +1558,40 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §285 — Terrain §284 : test 3 18/18 reverrouillé ; hypothèse « sans direction » fausse — exclusions instrumentées + voie paires de sommets — terrain à refaire (2026-12-21)
+
+**Terrain §284** : test 3 **18/18 confirmé** (le 10×45° se pose
+comme avant, critère « dir ») — aucune régression du filtre
+levé. Test 5 : **26/28 inchangé**, diag plan4/plan6
+**strictement identique** (8 entrées, toujours pas de 7,07,
+aucun marqueur « sdir ») : l’hypothèse §284 est fausse. Par
+élimination dans le code : la voie §283 journalise toute ligne
+sans extrémités ⇒ les 6 lignes exclues ont des extrémités ;
+`sheet_point_m` ne rend `None` que sans projection (vérifiées)
+⇒ elles sortent très probablement sur **extrémités
+coïncidentes** — les sommets individuels de la vue, eux,
+existent.
+
+**§285 implémenté** : (1) chaque ligne exclue des candidates
+journalise sa raison (« chanfrein plan exclues « vue » : [...] ») ;
+(2) nouvelle voie `_essaie_paires285`, dernier recours après
+sans-ends §283 et muettes §281 : paires de sommets de la vue à
+distance modèle ≈ jambe×√2 (prédicat §275 sur la corde 3D,
+angle feuille diagonal hors axes purs), pose sur l’entité de la
+ligne joignant les deux sommets (extrémité à <0,05 mm), patron
+§282, vérification système stricte, borné ≤8/vues. Rejeu AR77 ;
+suite 6 fichiers + golden verte. (Note d’atelier : 6 edits
+parallèles sur un même fichier se sont écrasés — séquentiel
+depuis.)
+
+**Prochaine étape : terrain test 5 §285** (exe reconstruit,
+case purge) — attendu : journal « exclues » disant la raison
+des 6 lignes, diag « paires de sommets » ~7,07/~4,24, poses
+5×45°/3×45°. Si les paires n’apparaissent pas ou le support
+manque, le journal « exclues » + l’absence de paires
+resserreront encore (sommets non récoltés ? diagonale en
+silhouette ?).
+
 ## §284 — Terrain §283 test 5 : règle BreakType validée, 2 specs tentés ; l’arête diagonale est parmi les lignes avec extrémités sans direction — filtre dir levé — terrain à refaire (2026-12-21)
 
 **Terrain §283 (journal complet, vue plan6 ajoutée par

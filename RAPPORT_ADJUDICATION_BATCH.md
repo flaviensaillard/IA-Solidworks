@@ -8175,6 +8175,19 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §285 — Terrain §284 : test 3 18/18 reverrouillé ; exclusions instrumentées + paires de sommets
+
+Terrain §284 : test 3 18/18 confirmé (critère « dir », aucune
+régression) ; test 5 inchangé 26/28, diag plan4/plan6
+identique, aucun « sdir » — hypothèse §284 fausse. Par
+élimination (voie §283 muette ⇒ extrémités présentes ;
+projections vérifiées ⇒ sheet OK) : extrémités coïncidentes
+très probables. §285 : journal « chanfrein plan exclues »
+(raison par ligne) + voie `_essaie_paires285` (paires de
+sommets à jambe×√2, pose sur l'arête joignant les sommets,
+patron §282, vérification stricte, ≤8/vues) en dernier
+recours. Rejeu AR77 ; suite verte. Terrain test 5 §285.
+
 ## §284 — Terrain §283 test 5 (vue ajoutée) : l'arête diagonale est sans direction ; filtre dir levé
 
 Terrain §283 : règle BreakType terrain validée (CB2 chanfrein

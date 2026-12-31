@@ -4096,11 +4096,94 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                 return True
         return False
 
+    def _essaie_paires285(vue, g):
+        # §285 (terrain §284 test 5 : filtre dir levé sans effet,
+        # diag plan4/plan6 inchangé, aucun « sdir ») : les lignes
+        # exclues ont des extrémités (sinon la voie §283 les
+        # aurait journalisées) et sortent avant le diag —
+        # l'instrumentation « exclues » ci-dessus le confirmera.
+        # La diagonale du chanfrein est une vraie arête : ses
+        # extrémités sont des sommets de la vue. Paires de
+        # sommets à distance modèle ≈ largeur attendue (prédicat
+        # §275 sur la corde 3D), angle feuille diagonal ; pose
+        # sur l'entité de la ligne joignant les deux sommets
+        # (une extrémité à <0,05 mm de l'un d'eux), patron §282,
+        # vérification système stricte. Borné ≤8/vues.
+        _pts285 = []
+        for _S285 in g.get("sommets") or []:
+            _pv285 = _S285.get("point")
+            if _pv285 is None:
+                continue
+            _ps285 = sheet_point_m(vue, tuple(_pv285))
+            if _ps285 is None:
+                continue
+            _pts285.append((tuple(float(_pv285[k]) for k in range(3)), _ps285))
+        _paires285 = []
+        for _i285 in range(len(_pts285)):
+            for _j285 in range(_i285 + 1, len(_pts285)):
+                _d285 = math.sqrt(sum((_pts285[_j285][0][k] - _pts285[_i285][0][k]) ** 2
+                                      for k in range(3)))
+                if not _cand_chamfrein_plan274(_d285, _largeurs):
+                    continue
+                _dx285 = (_pts285[_j285][1][0] - _pts285[_i285][1][0]) * 1000.0
+                _dy285 = (_pts285[_j285][1][1] - _pts285[_i285][1][1]) * 1000.0
+                if math.hypot(_dx285, _dy285) <= 0.01:
+                    continue
+                _ag285 = math.degrees(math.atan2(abs(_dy285), abs(_dx285)))
+                if not (2.0 <= _ag285 <= 88.0):  # diagonale hors axes purs
+                    continue
+                _paires285.append((_d285, _ag285, _pts285[_i285], _pts285[_j285]))
+        if not _paires285:
+            return False
+        journal.append(f"[dimxpert maison] chanfrein plan §285 paires de sommets "
+                       f"« {vue.get('nom')} » : "
+                       f"{[(round(_d285, 2), round(_a285, 1)) for _d285, _a285, _, _ in _paires285[:8]]} "
+                       f"(longueur modèle mm, angle° feuille)")
+        for _d285, _ag285, (_pm0, _ps0), (_pm1, _ps1) in _paires285[:8]:
+            _sup285 = None
+            for _L285 in g.get("lignes") or []:
+                _ends285 = _L285.get("ends")
+                if not _ends285:
+                    continue
+                if min(sum((_e285[k] - _pm0[k]) ** 2 for k in range(3)) ** 0.5
+                       for _e285 in _ends285) < 0.05 \
+                        or min(sum((_e285[k] - _pm1[k]) ** 2 for k in range(3)) ** 0.5
+                               for _e285 in _ends285) < 0.05:
+                    _sup285 = _L285
+                    break
+            if _sup285 is None:
+                refus.append(f"{vue.get('nom')}[paires sommets §285]: aucun support "
+                             f"arête pour la paire {round(_d285, 2)} mm")
+                continue
+            _pt285 = tuple((_ps0[k] + _ps1[k]) / 2.0 for k in range(len(_ps0)))
+            _activate_view(model, vue.get("nom"))
+            _clear_sel(model)
+            if _sup285.get("silh"):
+                _voie285 = _select_silh282(vue, _sup285["ent"])
+            elif _select_ent(vue, _sup285["ent"], False, model):
+                _voie285 = "SelectEntity/_select_ent"
+            else:
+                _voie285 = None
+            if not _voie285:
+                refus.append(f"{vue.get('nom')}[paires sommets §285]: sélection support refusée")
+                continue
+            res, _brut285, _err285 = _cree_type10_282(_pt285)
+            if res is None:
+                refus.append(f"{vue.get('nom')}[paires sommets §285]: AddSpecificDimension sans cote "
+                             f"(voie {_voie285}, brut={_decrit(_brut285)}, "
+                             f"err={_byref_val(_err285, 'int')!r})")
+                continue
+            if _verifie_type10_282(vue, res, "paires sommets §285", "paires sommets §285"):
+                return True
+        return False
+
     def _essaie_recours282(vue, g):
         # §282 : voies de recours ordonnées dans une vue —
         # lignes sans extrémités (entités réelles) puis
-        # silhouettes muettes (sélection Select4+View §282).
-        return _essaie_sans_ends282(vue, g) or _essaie_muettes281(vue, g)
+        # silhouettes muettes (sélection Select4+View §282) ;
+        # §285 : paires de sommets en dernier recours.
+        return _essaie_sans_ends282(vue, g) or _essaie_muettes281(vue, g) \
+            or _essaie_paires285(vue, g)
 
     def _essaie_muettes281(vue, g):
         # §281 : dernier recours borné — silhouettes visibles non
@@ -4157,6 +4240,7 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         _cands271 = []
         _diag271 = []
         _n_rec281 = 0
+        _excl271 = []  # §285 : raison d'exclusion de chaque ligne (terrain §284)
         for L in g["lignes"]:
             # §284 (terrain §283 test 5 plan4/plan6 : 14 lignes,
             # 8 au diag, aucune sans-ends dir+point journalisée)
@@ -4167,9 +4251,11 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             # la reconstruction §281 (droite nécessaire) reste
             # bornée aux lignes avec dir+point.
             if L.get("dir") is None and not L.get("ends"):
+                _excl271.append("dir-None sans-ends")  # §285
                 continue
             if not L.get("ends"):
                 if L.get("dir") is None or L.get("point") is None:
+                    _excl271.append("sans-ends sans dir/pt")  # §285
                     continue
                 # §281 : ligne sans extrémités récoltées
                 # (GetStartVertex muet, fréquent en auxiliaire) :
@@ -4197,6 +4283,7 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                         L["ends"] = (_sur281[0][1], _sur281[-1][1])
                         _n_rec281 += 1
                 if not L.get("ends"):
+                    _excl271.append("sans-ends non reconstruite")  # §285
                     continue
             _lgmod271 = math.sqrt(sum((float(L["ends"][1][k])
                                        - float(L["ends"][0][k])) ** 2
@@ -4204,11 +4291,13 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             _p0 = sheet_point_m(vue, tuple(L["ends"][0]))
             _p1 = sheet_point_m(vue, tuple(L["ends"][1]))
             if _p0 is None or _p1 is None:
+                _excl271.append("sheet None")  # §285
                 continue
             _dx271 = (_p1[0] - _p0[0]) * 1000.0
             _dy271 = (_p1[1] - _p0[1]) * 1000.0
             _lg271 = math.hypot(_dx271, _dy271)
             if _lgmod271 <= 0.01:
+                _excl271.append("ends coïncidentes")  # §285
                 continue
             _angl271 = math.degrees(math.atan2(abs(_dy271), abs(_dx271)))
             _diag271.append((round(_lgmod271, 2), round(_lg271, 2),
@@ -4221,6 +4310,8 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             _cands271.append((L, (_p0, _p1), _lgmod271, _angl271))
         journal.append(f"[dimxpert maison] chanfrein plan diag « {vue.get('nom')} » : "
                        f"(longueur vue, longueur feuille, angle°)={_diag271[:14]}")  # §273
+        if _excl271:  # §285 : pourquoi les autres lignes sont hors diag
+            journal.append(f"[dimxpert maison] chanfrein plan exclues « {vue.get('nom')} » : {_excl271}")
         if _n_rec281:  # §281 : preuve terrain des reconstruites
             journal.append(f"[dimxpert maison] chanfrein plan §281 : {_n_rec281} ligne(s) "
                            f"sans extrémités reconstruite(s) depuis les sommets "
