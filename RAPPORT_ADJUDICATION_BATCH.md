@@ -8175,6 +8175,23 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §284 — Terrain §283 test 5 (vue ajoutée) : l'arête diagonale est sans direction ; filtre dir levé
+
+Terrain §283 : règle BreakType terrain validée (CB2 chanfrein
+émis), 2 specs tentés (26/28), renommages visibles ; la vue
+plan6 ajoutée par l'utilisateur a une récolte identique à
+plan4 (24 arêtes, 14 lignes, même diag) et le même refus —
+le problème est la récolte, pas la vue. Aucun journal de la
+voie sans-extrémités étendue : les lignes restantes ont des
+extrémités mais pas de direction (LineParams muet) ;
+l'arête diagonale 7,07/4,24 y est probablement. §284 : filtre
+dir levé pour les lignes avec extrémités dans
+try_planar_chamfer (le prédicat §275 ne compare que la
+longueur 3D), candidates sans direction marquées « sdir » au
+journal, reconstruction §281 toujours bornée dir+point.
+Rejeu AR76 ; suite verte. Terrain test 5 §284 + contrôle
+test 3 (18/18 à reverrouiller).
+
 ## §283 — Terrain §282 : BreakType réel (0/1), cotes propres vides ; lignes dégradées + renommages UI
 
 Terrain §282 test 5 : les notes §282 prouvent les faits —

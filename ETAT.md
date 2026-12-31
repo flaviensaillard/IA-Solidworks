@@ -1558,6 +1558,43 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §284 — Terrain §283 test 5 : règle BreakType validée, 2 specs tentés ; l’arête diagonale est parmi les lignes avec extrémités sans direction — filtre dir levé — terrain à refaire (2026-12-21)
+
+**Terrain §283 (journal complet, vue plan6 ajoutée par
+l’utilisateur)** : renommages visibles (« cotation par Alice
+terminée » ✓). Schéma : CB1 arrondi (0.0) ✓, CB2
+**chanfrein jambe=3.0 émis** ✓ (règle terrain §283 validée) ;
+les 2 specs sont tentés (5×45° Chanfrein1, 3×45° Coin-brisé2),
+bilan **26/28** ; D1@Coin-brisé2 écarté §272 dans les 4 vues,
+D1/D2@Chanfrein1 écartés §250, nettoyage 26 gardées/54
+supprimées (doublons plan6 supprimés). La vue ajoutée plan6
+a une récolte **identique à plan4** (24 arêtes, 14 lignes,
+même diag) et le même refus : le problème n’est pas la vue
+mais la récolte de l’arête diagonale. **Aucun journal
+« lignes sans extrémités » ni « catégories »** malgré la voie
+étendue §283 : les lignes restantes de plan4/plan6 ont donc
+des extrémités (exclues de la voie sans-ends) mais pas de
+direction (exclues du diag) — l’arête diagonale 5 mm (7,07)
+et/ou 3 mm (4,24) est très probablement parmi elles
+(LineParams muet, `dir=None` dès la récolte).
+
+**§284 implémenté** : dans `try_planar_chamfer`, le filtre
+d’entrée ne rejette plus les lignes sans direction lorsqu’elles
+ont des extrémités — le prédicat §275 ne compare que la
+longueur 3D des extrémités ; la reconstruction §281 reste
+bornée aux lignes avec dir+point. Les candidates retenues
+sans direction sont marquées « sdir » au journal des
+candidates (preuve terrain). Patron de pose §271 inchangé
+(arête+entrée puis arête seule, vérification système
+stricte). Rejeu AR76 ; suite 6 fichiers + golden verte.
+
+**Prochaine étape : terrain test 5 §284** (exe reconstruit,
+case purge) — attendu : diag plan4/plan6 complété (lignes
+sans direction visibles), candidates « sdir » ~7,07/~4,24,
+poses 5×45°/3×45°. **Contrôle associé : terrain test 3**
+(18/18 à reverrouiller — le filtre dir levé ajoute des
+candidates potentielles ; le 10×45° doit toujours se poser).
+
 ## §283 — Terrain §282 test 5 : BreakType réel lu (0=arrondi, 1=chanfrein), cotes propres vides ; règle terrain + lignes dégradées essayées ; renommages UI — terrain à refaire (2026-12-21)
 
 **Terrain §282 (journal complet)** : notes §282 au schéma —

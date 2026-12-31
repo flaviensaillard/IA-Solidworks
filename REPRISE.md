@@ -474,3 +474,26 @@ Journaux utilisateur reçus :
   sur lignes dégradées. Si refus : lire catégories et refus
   par entité au journal.
 - Prochain numéro de section : §284.
+
+## 16. §284 : terrain §283 lu — arête diagonale sans direction ; filtre levé
+
+- **Terrain §283 (journal complet, plan6 ajoutée par
+  l’utilisateur)** : renommages visibles ✓ ; schéma CB1
+  arrondi / CB2 chanfrein 3 mm émis (règle §283 validée) ;
+  2 specs tentés, bilan 26/28 ; D1@Coin-brisé2 écarté §272,
+  D1/D2@Chanfrein1 écartés §250 ; nettoyage 26/54. Plan6 :
+  récolte identique à plan4, même refus — le problème est la
+  récolte de l’arête diagonale, pas la vue. **Aucun journal
+  de la voie sans-extrémités étendue** : les lignes restantes
+  ont des extrémités mais pas de direction (LineParams muet)
+  — la diagonale 7,07/4,24 y est probablement.
+- **Code §284** : filtre `dir` levé pour les lignes avec
+  extrémités dans `try_planar_chamfer` (prédicat §275 =
+  longueur 3D seule) ; candidates sans direction marquées
+  « sdir » au journal ; reconstruction §281 toujours bornée
+  dir+point. Rejeu AR76, suite verte.
+- **Terrain à refaire : test 5 §284** (exe reconstruit, case
+  purge ; plan6 gardée ou non au choix) — attendu : diag
+  plan4 complété, candidates « sdir » ~7,07/~4,24, poses
+  5×45°/3×45°. **+ contrôle test 3** (18/18 à reverrouiller).
+- Prochain numéro de section : §285.

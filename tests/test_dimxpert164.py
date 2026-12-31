@@ -4928,4 +4928,33 @@ assert any("ligne sans extrémités §282" in l and "natif posé" in l
 print("AR75 OK §283 : BreakType terrain (0 arrondi / 1 chanfrein) "
       "+ voie ligne dégradée sans extrémités")
 
+# §284 (terrain §283 test 5 plan4/plan6) : ligne AVEC extrémités
+# (longueur modèle 7,07 = 5√2) mais SANS direction (LineParams
+# muet) — le prédicat §275 ne compare que la longueur 3D :
+# candidate retenue (marqueur 'sdir' au journal), posée arête
+# seule par le patron §271 inchangé.
+def _geoms_sans_dir284(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0, "sommets": [],
+        "lignes": [{"ent": object(), "point": (0.0, 0.0, 0.0),
+                    "dir": None,
+                    "ends": ((0.0, 0.0, 0.0), (5.0, 5.0, 0.0)),
+                    "silh": False}],
+        "_silh_muets": []}}
+
+
+_m284 = FakeModel()
+_vue284 = _mkvue(_m284, "Vue de mise en plan4")
+_m284.specific_dim = _DimNatAR281(0.005, "D284")
+_m284.specific_dim.model = _m284
+_j284 = JournalCap()
+_ok284, _vo284, _ref284 = dx.try_planar_chamfer(
+    _m284, _spec281, [_vue284], _geoms_sans_dir284(_vue284), _j284, "5 × 45°")
+assert _ok284 is True and _vo284 is _vue284, (_ok284, _ref284, _j284.lignes)
+assert any("'sdir'" in l and "candidats" in l for l in _j284.lignes), _j284.lignes
+assert any("natif posé" in l and "arête seule" in l for l in _j284.lignes), \
+    _j284.lignes
+print("AR76 OK §284 : candidate sans direction retenue (longueur 3D seule), "
+      "posée arête seule")
+
 print("OK dimxpert164")

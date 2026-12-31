@@ -4158,9 +4158,19 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         _diag271 = []
         _n_rec281 = 0
         for L in g["lignes"]:
-            if L.get("dir") is None:
+            # §284 (terrain §283 test 5 plan4/plan6 : 14 lignes,
+            # 8 au diag, aucune sans-ends dir+point journalisée)
+            # : les lignes restantes ont des extrémités mais pas
+            # de direction exploitable (LineParams muet) — le
+            # prédicat §275 ne compare que la longueur 3D des
+            # extrémités, la direction n'est pas requise. Seule
+            # la reconstruction §281 (droite nécessaire) reste
+            # bornée aux lignes avec dir+point.
+            if L.get("dir") is None and not L.get("ends"):
                 continue
             if not L.get("ends"):
+                if L.get("dir") is None or L.get("point") is None:
+                    continue
                 # §281 : ligne sans extrémités récoltées
                 # (GetStartVertex muet, fréquent en auxiliaire) :
                 # extrémités = sommets de la vue sur la droite —
@@ -4217,8 +4227,8 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                            f"en « {vue.get('nom')} »")
         if _cands271:  # §272 : diagnostic systématique des candidats retenus
             journal.append(f"[dimxpert maison] chanfrein plan candidats « {vue.get('nom')} » : "
-                           f"(longueur vue, angle° feuille)="
-                           f"{[(round(_lg_c271, 2), round(_ag_c271, 1)) for _l_c271, _se_c271, _lg_c271, _ag_c271 in _cands271]}")
+                           f"(longueur vue, angle° feuille, dir)="
+                           f"{[(round(_lg_c271, 2), round(_ag_c271, 1), 'sdir' if _l_c271.get('dir') is None else 'dir') for _l_c271, _se_c271, _lg_c271, _ag_c271 in _cands271]}")  # §284 : 'sdir' = sans direction (§283)
         if not _cands271:
             journal.append(f"[dimxpert maison] chanfrein plan natif refusé : aucun segment diagonal "
                            f"(jambe {leg}, angle {ang}) en « {vue.get('nom')} » "
