@@ -1503,6 +1503,50 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §275 — Terrain §274 : ma migration R3 OK mais consigne changée (recréer en plan1) ; bug specs « 1000 × 45° » (repli params ×1000 retiré) ; diags vues 1:2 — terrain à refaire (2026-12-21)
+
+**Terrain §274 (modèle retravaillé par l'utilisateur : la
+fonction Chamfer est remplacée par `Coin-brisé2` + `Coin-brisé3`)** :
+« §274 rayon de pli R3 migré de plan1 vers plan2
+(AddRadialDimension2, 3.00 relue) ; copie supprimée=True » —
+migration techniquement réussie, **mais clarification de
+l'utilisateur qui la supersède** : « le R3 sur la vue plan1 fait
+partie du même lot que les rayons R3 de la vue plan2, donc si on
+le supprime purement et simplement c'est bon. Il faudrait juste
+ajouter à un endroit un rayon de pliage sur la vue plan1 ».
+§248 : 22 gardées/29 supprimées (pli 90° ✓, jambes coin-brisé
+écartées). **Bug §275** : trois specs « chanfrein plan **1000 ×
+45°** » — le repli params §273 a lu une clé `*_mm` parasite de la
+boucle générique `_params_definition` (ex. `Depth` 1 m → 1000 mm) ;
+jambes coin-brisé écartées via cette distance (« exploitable »
+faussement) → aucun chanfrein, **22/25**.
+
+**Diags §274 (données)** : (longueur vue, longueur feuille)
+avec ratio feuille/vue = **0,5 partout** (vues à l'échelle 1:2,
+extrémités en coordonnées du plan de vue) — le filtre ratio
+feuille/modèle §274 rejetait donc tout candidat. Segments
+vue notables : plan4 (11.0@50°, 5.0, 3.0, 9.0…), plan1 (9.0, 5.0,
+10.35…), plan2/3 (72.91, 5.77, 2.89…) — **aucun 7,07 ni 1,414**
+dans les lignes récoltées : les arêtes diagonales de chanfrein
+ne sont pas en « lignes » (silhouette sans courbe en plan1/plan4 ?).
+
+**§275 implémenté** : (a) repli params `*_mm` **retiré** (jambe
+coin-brisé = sous-features esquisse uniquement) + garde jambe
+> 200 mm incohérente ignorée avec note ; (b) prédicat candidat =
+longueur vue seule (`_cand_chamfrein_plan274(lgvue, largeurs)`) ;
+(c) R3 de pli : `_recree_rayon_pli275` remplace la migration —
+recréation sur un arc de rayon égal **dans la même vue** (plan1),
+copie importée supprimée seulement après création vérifiée,
+rollback sinon. Rejeu AR64 (prédicat nouvelle signature) + AR65
+(jambe 1000 ignorée) ; suite 6 fichiers verte.
+**Terrain à refaire (test 5)** : schéma sans « 1000 » (specs
+Coin-brisé2/3 réels si jambes relues en sous-features), « §275
+rayon de pli R3 recréé sur l'arc dans Vue de mise en plan1 »,
+diag plan4 lu au regard des jambes réelles (le segment 11.0 vue
+pourrait être la diagonale de Coin-brisé3). Si les diagonales
+restent absentes des lignes récoltées, voie suivante : décoder
+les silhouettes sans courbe de la récolte.
+
 ## §274 — R3 de pli migré en vue de face (création d'abord, rollback) + prédicat candidat chanfrein modèle×ratio — terrain à refaire (2026-12-21)
 
 **Retour utilisateur §273 (images zoomées, journal non collé)** :

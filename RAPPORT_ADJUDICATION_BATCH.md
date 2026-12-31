@@ -8160,6 +8160,21 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §275 — Bug « 1000 × 45° » retiré ; R3 recréé en plan1 ; candidat = longueur vue
+
+Terrain §274 (modèle retravaillé : Chamfer → Coin-brisé2/3) :
+migration R3 réussie techniquement mais consigne utilisateur
+changée (même lot R3 plan1/plan2 → suppression pure OK + un
+rayon de pli à ajouter en plan1) → `_recree_rayon_pli275`
+recrée le rayon sur l'arc de la même vue. Bug : mon repli
+params §273 lisait une clé `*_mm` parasite ×1000 (specs « 1000 ×
+45° » ×3, jambes écartées à tort, 22/25) — repli retiré + garde
+jambe > 200 mm. Diags : vues à l'échelle 1:2 (feuille = vue/2
+partout) → prédicat candidat réduit à la longueur vue seule ;
+aucune arête 7,07/1,414 dans les lignes récoltées (silhouettes
+sans courbe suspectées). AR64/AR65 verts ; suite verte.
+Terrain test 5 à refaire avec journal.
+
 ## §274 — R3 de pli migré (création d'abord) ; candidat chanfrein = modèle × ratio feuille
 
 Retour utilisateur sur zooms : R3 de pli en plan1 désigne une

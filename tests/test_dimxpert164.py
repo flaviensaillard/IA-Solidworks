@@ -4543,11 +4543,19 @@ print("AR63 OK §273 : jambe coin-brisé relue en sous-feature esquisse")
 # plan = longueur modèle attendue ET arête bien vue (ratio
 # feuille/modèle) — le segment de 13 mm modèle / 6,5 mm feuille
 # du terrain §272 est rejeté des deux côtés.
-assert dx._cand_chamfrein_plan274(7.07, 6.5, [7.071]) is True
-assert dx._cand_chamfrein_plan274(7.07, 2.0, [7.071]) is False
-assert dx._cand_chamfrein_plan274(13.0, 6.5, [7.071]) is False
-assert dx._cand_chamfrein_plan274(14.142, 14.142, [14.142]) is True
-assert dx._cand_chamfrein_plan274(1.414, 1.3, [1.414]) is True
-print("AR64 OK §274 : prédicat candidat chanfrein plan (modèle + ratio feuille)")
+assert dx._cand_chamfrein_plan274(7.07, [7.071]) is True
+assert dx._cand_chamfrein_plan274(13.0, [7.071]) is False
+assert dx._cand_chamfrein_plan274(14.142, [14.142]) is True
+assert dx._cand_chamfrein_plan274(1.414, [1.414]) is True
+assert dx._cand_chamfrein_plan274(2.89, [1.414, 7.071]) is False
+print("AR64 OK §275 : prédicat candidat chanfrein plan (longueur vue seule)")
+
+# §275 (terrain §274) : jambe incohérente (unité fausse ×1000)
+# jamais émise — note au schéma, aucun spec.
+_s275, _n275 = dx._specs_chanfrein_plan(
+    {"chamfers": [{"distance_mm": 1000.0, "angle_deg": 45.0,
+                   "source_feature": "Coin-briséX"}]}, set())
+assert _s275 == [] and _n275, (_s275, _n275)
+print("AR65 OK §275 : jambe incohérente 1000 mm ignorée avec note")
 
 print("OK dimxpert164")

@@ -1493,11 +1493,10 @@ def faits_arbre(arbre):
                     _dist_bc272 = _valeur_cote_mm(_d_bc272)
                 if _ang_bc272 is None and _nombre(_d_bc272.get("type2")) == 3:
                     _ang_bc272 = _angle_depuis_brut(_nombre(_d_bc272.get("system_value")))
-            if _dist_bc272 is None:  # §273 : repli params (clé *_mm numérique)
-                for _k_bc272, _v_bc272 in (params or {}).items():
-                    if str(_k_bc272).endswith("_mm") and isinstance(_v_bc272, (int, float)):
-                        _dist_bc272 = float(_v_bc272)
-                        break
+            # §275 : PAS de repli params — la boucle générique de
+            # _params_definition y met des clés *_mm parasites
+            # (terrain §274 : jambe lue 1000 mm). Sous-features
+            # esquisse uniquement.
             break_corners.append({"distance_mm": _dist_bc272,
                                   "angle_deg": _ang_bc272 if _ang_bc272 else 45.0,
                                   "source_feature": nom})
@@ -1606,17 +1605,15 @@ def _pli90_272(nom_feat, typ, valeur_brute):
         "pli" in hay or "tôlerie" in hay or "tolerie" in hay)
 
 
-def _cand_chamfrein_plan274(lgmod, lgfeuille, largeurs):
-    """§274 : candidat arête de chanfrein plan dans une vue —
-    longueur MODÈLE ≈ largeur de face attendue ET arête bien vue
-    dans la vue (feuille ≥ 55 % du modèle : une arête presque
-    bout-pour-bout en vue auxiliaire, terrain test 5 plan4, n'est
-    pas une entité fiable)."""
-    if lgmod is None or lgfeuille is None or lgmod <= 0.01:
+def _cand_chamfrein_plan274(lgvue, largeurs):
+    """§275 : candidat arête de chanfrein plan dans une vue —
+    longueur de segment (coordonnées du plan de vue, échelle 1)
+    ≈ largeur de face attendue. Ni longueur feuille (échelle de
+    vue quelconque : terrain §274 test 5, vues à 1:2) ni ratio ne
+    tranchent ; la vérification système de la pose fait foi."""
+    if lgvue is None or lgvue <= 0.01:
         return False
-    if lgfeuille < 0.55 * lgmod:
-        return False
-    return any(abs(lgmod - w) <= max(0.5, 0.06 * w) for w in largeurs)
+    return any(abs(lgvue - w) <= max(0.5, 0.06 * w) for w in largeurs)
 
 
 def _specs_chanfrein_plan(faits, sources_couvertes):
@@ -1632,6 +1629,9 @@ def _specs_chanfrein_plan(faits, sources_couvertes):
         if src and src in (sources_couvertes or set()):
             continue
         jambe = _nombre(ch.get("distance_mm"))
+        if jambe is not None and jambe > 200.0:  # §275 : garde anti-unité fausse (terrain §274 : 1000)
+            notes_pl.append(f"chanfrein plan {src} : jambe incohérente ({jambe} mm) ignorée (§275)")
+            continue
         if jambe is None or jambe <= 0:
             notes_pl.append(f"chanfrein plan {src} sans distance exploitable : ignoré (§271)")
             continue
@@ -3891,19 +3891,19 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             # §273/§274 : longueur MODÈLE vraie + arête bien vue
             # dans la vue (les auxiliaires apparentent en feuille :
             # terrain §272 candidat 6,5 mm feuille ; §274 ratio).
-            if not _cand_chamfrein_plan274(_lgmod271, _lg271, _largeurs):
+            if not _cand_chamfrein_plan274(_lgmod271, _largeurs):
                 continue
             _cands271.append((L, (_p0, _p1), _lgmod271, _angl271))
         journal.append(f"[dimxpert maison] chanfrein plan diag « {vue.get('nom')} » : "
-                       f"(longueur modèle, longueur feuille, angle°)={_diag271[:14]}")  # §273
+                       f"(longueur vue, longueur feuille, angle°)={_diag271[:14]}")  # §273
         if _cands271:  # §272 : diagnostic systématique des candidats retenus
             journal.append(f"[dimxpert maison] chanfrein plan candidats « {vue.get('nom')} » : "
-                           f"(longueur modèle, angle° feuille)="
+                           f"(longueur vue, angle° feuille)="
                            f"{[(round(_lg_c271, 2), round(_ag_c271, 1)) for _l_c271, _se_c271, _lg_c271, _ag_c271 in _cands271]}")
         if not _cands271:
             journal.append(f"[dimxpert maison] chanfrein plan natif refusé : aucun segment diagonal "
                            f"(jambe {leg}, angle {ang}) en « {vue.get('nom')} » "
-                           f"(lignes={len(g['lignes'])}, (longueur modèle, longueur feuille, angle°)={_diag271[:12]})")
+                           f"(lignes={len(g['lignes'])}, (longueur vue, longueur feuille, angle°)={_diag271[:12]})")
             continue
         for _diag_l271, (_sp0, _sp1), _lg_c271, _ag_c271 in _cands271:
             _adj271 = []
@@ -5653,28 +5653,25 @@ def _bool259(v):
     return bool(v) and v is not False
 
 
-def _migre_rayon_pli274(doc_plan, vue_src, res_src, valeur_mm, vues, geoms, journal):
-    """§274 (terrain test 5, remarque utilisateur) : le rayon de
-    pli tôlerie (D1@Tôlerie, type5) gardé en vue de profil a son
-    leader sur la ligne d'extension — « ne désigne rien » ; il
-    désigne l'arc en vue de face. Recréation dans la première
-    autre vue pleine possédant un arc du même rayon ; la copie
-    source n'est supprimée qu'après création vérifiée (rollback
-    complet sinon, copie gardée telle quelle)."""
+def _recree_rayon_pli275(doc_plan, vue, res_src, valeur_mm, geoms, journal):
+    """§275 (terrain §274 test 5 + clarification utilisateur) : le
+    R3 de pli importé en plan1 a un leader qui ne désigne rien ;
+    il est recréé sur l'arc de rayon égal DE LA MÊME VUE
+    (création vérifiée d'abord, copie importée supprimée ensuite,
+    rollback sinon). « si on le supprime purement et simplement
+    c'est bon ; il faudrait juste ajouter à un endroit un rayon
+    de pliage sur la vue de mise en plan 1 »."""
     if valeur_mm is None:
-        return None
+        return False
     refus = []
-    for cand in _cands_rayon(vues, geoms, float(valeur_mm)):
-        vue = cand["vue"]
-        if vue is vue_src or vue.get("coupe"):
-            continue
+    for cand in _cands_rayon([vue], geoms, float(valeur_mm)):
         ok, det, val, res = create_dim(doc_plan, vue, cand["ents"],
                                        cand["reps"], cand["mode"])
         if not ok or val is None or abs(val - float(valeur_mm)) > TOL_LEC + 1e-9:
             if res is not None:
                 delete_dim(doc_plan, vue, res)
                 _clear_sel(doc_plan)
-            refus.append(f"{vue.get('nom')}[{det}]: relue={val}")
+            refus.append(f"[{det}]: relue={val}")
             continue
         spec_mig = {"kind": "radius", "value_mm": float(valeur_mm),
                     "label": "R" + _fmt(float(valeur_mm))}
@@ -5682,24 +5679,25 @@ def _migre_rayon_pli274(doc_plan, vue_src, res_src, valeur_mm, vues, geoms, jour
         if not ok_t:
             delete_dim(doc_plan, vue, res)
             _clear_sel(doc_plan)
-            refus.append(f"{vue.get('nom')}[texte]: {det_t}")
+            refus.append(f"[texte]: {det_t}")
             continue
-        sup_src, det_src = delete_dim(doc_plan, vue_src, res_src)
-        if not sup_src:  # rollback : la copie source fait foi
+        sup_src, det_src = delete_dim(doc_plan, vue, res_src)
+        if not sup_src:  # rollback : la copie importée fait foi
             delete_dim(doc_plan, vue, res)
             _clear_sel(doc_plan)
-            refus.append(f"source non supprimable ({det_src[:200]}) — copie gardée")
-            return None
+            journal.append(f"[dimxpert maison] §275 recréation rayon de pli impossible "
+                           f"(copie importée non supprimable) — copie gardée")
+            return False
         _clear_sel(doc_plan)
-        journal.append(f"[dimxpert maison] §274 rayon de pli R{_fmt(float(valeur_mm))} migré "
-                       f"de « {vue_src.get('nom')} » vers « {vue.get('nom')} » "
-                       f"({det}, {val:.2f} mm relue) ; copie source supprimée=True")
-        return vue
-    journal.append(f"[dimxpert maison] §274 migration rayon de pli impossible "
+        journal.append(f"[dimxpert maison] §275 rayon de pli R{_fmt(float(valeur_mm))} recréé sur "
+                       f"l'arc dans « {vue.get('nom')} » ({det}, {val:.2f} mm relue) ; "
+                       f"copie importée supprimée=True")
+        return True
+    journal.append(f"[dimxpert maison] §275 recréation rayon de pli impossible "
                    f"(R{_fmt(float(valeur_mm))}) : "
-                   f"{'; '.join(refus[:3]) if refus else 'aucun arc du rayon hors vue source'}"
+                   f"{(' ; '.join(refus[:3]) if refus else 'aucun arc du rayon dans la vue')}"
                    f" — copie gardée")
-    return None
+    return False
 
 
 def _repositionne_angle259(res, vue, nom, journal):
@@ -6303,9 +6301,9 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             _vue248, _res248, _nom248, _val248, _typ248, _int248, _ch248, _pfx248, _txt248 = _c248
             if _c248 is _garde248 or id(_c248) in _doublee260:
                 _gardees248 += 1
-                if _typ248 == 5 and _feat252 == "Tôlerie":  # §274 : R de pli -> vue de face
-                    if _migre_rayon_pli274(doc_plan, _vue248, _res248, _val248,
-                                           vues, geoms, journal) is not None:
+                if _typ248 == 5 and _feat252 == "Tôlerie":  # §275 : R de pli recréé sur l'arc
+                    if _recree_rayon_pli275(doc_plan, _vue248, _res248,
+                                            _val248, geoms, journal):
                         continue
                 _suf253 = " (§253 enlèvement gardé en coupe)" \
                     if _enlev253 and _vue248.get("coupe") else ""
