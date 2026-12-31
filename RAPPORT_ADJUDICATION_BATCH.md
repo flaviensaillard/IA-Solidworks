@@ -8160,6 +8160,19 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §276 — Consignation de reprise (docs seuls) : REPRISE.md + état par pièce rafraîchi
+
+Pause du soir (21/12/2026) à la demande de l'utilisateur
+(« consigne bien tout, l'état d'avancement sur chaque pièce »).
+Nouveau `REPRISE.md` : consolidation §275 — test 2 ✅ 13/13,
+test 3 ✅ 18/18, test 4 ⏸ stand by 27/31 (verrou
+`CreateDrawViewFromModelView3`=None), test 5 🔧 terrain §275 à
+refaire (chanfreins plan4 + R3 recréé plan1) ; directives
+utilisateur en vigueur, voies mortes §§256/261-269/273-274,
+protocole terrain du lendemain (journal complet) et arbre de
+décision. Haut d'`ETAT.md` rafraîchi (datait du §191). Suite
+6 fichiers verte revérifiée au HEAD `c9e8422`. Aucun code changé.
+
 ## §275 — Bug « 1000 × 45° » retiré ; R3 recréé en plan1 ; candidat = longueur vue
 
 Terrain §274 (modèle retravaillé : Chamfer → Coin-brisé2/3) :

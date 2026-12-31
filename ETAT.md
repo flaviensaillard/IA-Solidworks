@@ -5,11 +5,21 @@
 
 ## Famille en cours
 
-Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§276**
+(branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
+(état par pièce, directives, voies mortes, protocole terrain).
+Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
+18/18 (§271) ; test 4 ⏸ stand by explicite 27/31 (§269) ;
+test 5 tôlerie 🔧 en cours, code §275 poussé (`c9e8422`),
+**terrain à refaire**.
 
 ## Ce qui marche
 
-- Suite de tests unitaires 5/5 verte (voir bloc ci-dessous).
+- Suite de tests unitaires **6/6 verte** au HEAD `c9e8422` (§275),
+  vérifiée le 21/12/2026 (voir bloc ci-dessous).
+- Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
+  pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
+  créé). Verrous rejeu : AR48 (test 2), AR61 (test 3).
 - Affichage gardé : le texte du modèle (Ollama) est validé par
   `alice_guard.py` contre le rapport avant affichage ; tout élément absent
   du rapport (cote, filetage, datum, vue, code) écarte le texte et affiche
@@ -28,23 +38,21 @@ Tournage — moteur `dimxpert.py`, au §191 (branche PR #4).
 
 ## Ce qui est en suspens
 
-- Paramètres cosmétiques lus au terrain §192 (M6x1.0 : Ø4,891,
-  prof. 3,0 ; M4x0.7 : Ø4,0, prof. 8,0 ; sonde au journal) — schéma
-  14 cotes, M6x1.0 posée en principale. Reste à prouver au §193 :
-  picking M4 en paires opposées à même station (les lignes
-  cosmétiques Ø4 sont hors récolte — rayons présents 1,65/2,2/3,0,
-  rien à 2,0 — et le type vide accroche à 8 reprises sans paire) et
-  longueur filetée M6 sur arêtes réelles aux stations (le picking
-  au rayon cosmétique 2,4455 accroche les voisines). Repli foret
-  Ø3,3 + littéral M4x0.7 toujours posé, run 13/14 enregistré (§192).
-- Crash SolidWorks pendant la récolte de la coupe au terrain §193
-  (2 fois de suite, RPC indisponible, run 0/14 non enregistré) :
-  cause non déterminée (récolte inchangée depuis §188 ; le fichier
-  relancé était peut-être celui enregistré au §192, récolte
-  anormale « 1 silhouette sans courbe ») — détection de mort COM
-  et arrêt net au §194, repère « début… » avant chaque récolte.
-- Chanfrein natif (AddSpecificDimension type 10) : création refusée,
-  repli jambe × angle éprouvé terrain.
+- **Pièce test 5 (§275, terrain à refaire)** : chanfreins
+  5 × 45° et 1 × 45° toujours absents en plan4 aux terrains
+  §§272-274 (arête diagonale absente des récoltes « lignes » —
+  aucun segment 7,07/1,414 ; `silhouettes sans courbe` suspectes)
+  et rayon de pli R3 à recréer sur l'arc en plan1
+  (`_recree_rayon_pli275`). Protocole + arbre de décision :
+  `REPRISE.md` §6.
+- **Pièce test 4 en STAND BY explicite (27/31)** : angle 20°
+  (`D1@Esquisse8`) et positions Esquisse6/8/10 non rendus en
+  plan5 ; verrou = `CreateDrawViewFromModelView3` = None silencieux
+  (§§268E-269E). Reprise seulement si une création de vue rend
+  (`REPRISE.md` §7).
+- Les points §§192-204 ci-dessous dans les décisions sont clos
+  depuis §205 (15/15 terrain pièce tournage) — historique conservé
+  dans « Décisions prises ».
 
 ## Vérification
 
@@ -102,8 +110,14 @@ test_pose82 OK
 
 ## Prochaine étape
 
-- Rebuild §191 et lancer le run terrain : lire la sonde cosmétique
-  (erreur AccessSelections, valeurs brutes) et le bilan du picking M4.
+- **Terrain test 5 au §275** : run normal sur la pièce tôlerie
+  retravaillée (3× `BreakCorner`), **journal complet à coller**.
+  Attendus : schéma sans « 1000 », specs coin-brisé réels,
+  « §275 rayon de pli R3 recréé sur l'arc dans Vue de mise en
+  plan1 », diag plan4 (segments ~7,07 et ~1,414 ?), deux type10
+  posées en plan4. Détail : `REPRISE.md` §6.
+- Test 4 : rien (stand by) tant que `CreateDrawViewFromModelView3`
+  ne rend pas une vue.
 
 ## Décisions prises — à ne pas rediscuter
 
@@ -1502,6 +1516,21 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 **À refaire au terrain** : l'angle 20° est-il visible (texte sous la vue du haut) ?
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
+
+## §276 — Pause du soir : consignation complète de reprise (docs seuls, aucun code) — 21/12/2026
+
+Demande utilisateur : « on reprend demain ; consigne bien tout,
+l'état d'avancement sur chaque pièce, etc. ». Création de
+**`REPRISE.md`** (état consolidé : procédure §251, état par pièce
+test 2 ✅ 13/13 / test 3 ✅ 18/18 / test 4 ⏸ stand by 27/31 /
+test 5 🔧 §275 terrain à refaire, directives en vigueur, voies
+mortes à ne pas retenter, protocole terrain test 5 du lendemain
+avec arbre de décision, condition de reprise test 4, réflexes
+de vérification/git) et **rafraîchissement du haut d'`ETAT.md`**
+(famille en cours / ce qui marche / en suspens / prochaine étape,
+qui dataient du §191). Suite 6 fichiers revérifiée verte au HEAD
+`c9e8422` avant la pause. **Aucune ligne de code ne change** :
+§276 = docs seuls ; le code reste le §275.
 
 ## §275 — Terrain §274 : ma migration R3 OK mais consigne changée (recréer en plan1) ; bug specs « 1000 × 45° » (repli params ×1000 retiré) ; diags vues 1:2 — terrain à refaire (2026-12-21)
 

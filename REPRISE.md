@@ -1,0 +1,296 @@
+# REPRISE — consignation du 21/12/2026 (pause du soir, reprise demain)
+
+> **À lire en premier demain.** Ce fichier est l'état consolidé au
+> moment de la pause. Le détail historique (chaque terrain, chaque
+> hypothèse réfutée) reste dans `ETAT.md` (journal par sections
+> numérotées §164 → §275) et `RAPPORT_ADJUDICATION_BATCH.md`.
+> L'architecture de la face « analyse de plans » est dans
+> `CONSIGNATION.md`.
+
+## 0. Où on en est, en 30 secondes
+
+- **Branche** : `arena/905b3414-ia-solidworks` — **PR #4 ouverte**
+  vers `main` (ne pas la fermer sans consigne).
+- **HEAD poussé** : `c9e8422` = **§275** (code `dimxpert.py` +
+  rejeu AR64/AR65 + docs). **Aucun code en attente** : le dépôt
+  compilé, c'est bien le §275 qui est dessus.
+- **Suite de tests (6 fichiers) verte** au HEAD, vérifiée le
+  21/12/2026 avant cette consignation :
+  `test_alice_guard.py`, `test_feature_tree134.py`,
+  `test_pose108.py`, `test_pose82.py`, `test_dimxpert164.py`
+  (AR40→AR65, S1→S14), `run_regression.py` (golden test 2 : 6/6
+  identiques).
+- **Prochaine action (demain)** : **terrain test 5 (§275)** —
+  lancer le run normal sur la pièce tôlerie et **coller le journal
+  complet** (pas seulement des images). Protocole et arbre de
+  décision au §7 ci-dessous.
+- **Non suivis laissés tels quels** (ne pas `git add -A` aveugle) :
+  `?? Cotation-1/` et `?? "Cotation-2/avis_alice_pièce.txt"`.
+
+## 1. Objectif et procédure en vigueur (§251)
+
+Objectif inchangé : **coter identiquement à DimXpert**, par une
+procédure réimplémentée maison (mode normal : **zéro API de
+l'add-in DimXpert** ; seuls les appels SolidWorks officiels
+documentés sont utilisés — imports d'annotations du modèle,
+créations de cotes vérifiées par valeur relue).
+
+Procédure généralisée (§251, validée pièce par pièce) :
+
+1. **Importer uniquement les cotes marquées** du modèle
+   (`InsertModelAnnotations3`, par vue sur dessin vierge §265,
+   puis toutes-vues).
+2. **En coupe** : ne garder que l'intérieur des éléments
+   **visibles dans cette coupe** (plusieurs coupes possibles ;
+   la coupe visible prime §254).
+3. **Hors coupe** : supprimer les intérieurs (taraudages/profondeurs
+   internes invisibles), garder l'extérieur en vue principale.
+4. **Chanfreins** : les importés sont écartés (§250) et remplacés
+   par des **créés type10 jambe×angle** (§251/§271).
+
+Garde-fous permanents : valeur relue exigée ±tolérance sinon la
+cote créée est supprimée (revérifiée) ; si une cote fausse est
+insupprimable → `PoseAbort`, run arrêté ; mort COM = arrêt net au
+RPC seul (§§194-196).
+
+## 2. État par pièce
+
+### Pièce test 2 — ✅ VALIDÉE terrain (13/13) — ne pas casser
+
+- Conforme §254 (coupe visible prime), **reconfirmée au terrain
+  §265** (« c'est bon »). Rejeu de verrouillage : **AR48** (+AR49
+  pour §255). Le golden de non-régression (`tests/golden/`,
+  `run_regression.py` 6/6) couvre la face analyse de cette pièce.
+- **Règle de méthode permanente** (post-§254, ta consigne) :
+  avant tout changement du nettoyage/garde des cotes, **rejouer
+  fonctionnellement les scénarios déjà validés** — « le but, c'est
+  de faire progresser Alice, pas de casser ce qui fonctionne ».
+
+### Pièce test 3 — prismatique (1re fonction extrusion) — ✅ VALIDÉE terrain (18/18)
+
+- §270 : 17/17 importées conformes à ta référence, mais le
+  chanfrein créé type10 « 10 × 45° » manquait en silence (specs
+  émis uniquement depuis les faces **coniques** ; un chanfrein
+  prismatique crée des faces planes).
+- §271 : spec chanfrein plan émis depuis les faits arbre
+  (`_specs_chanfrein_plan`) + pose native
+  `AddSpecificDimension(10)` sur l'arête diagonale
+  (`try_planar_chamfer`). **Terrain §271 validé par toi**
+  (« c'est bon pour moi ») : type10 posée en plan1, **18/18**,
+  plan enregistré. L'écart de la post-analyse de référence
+  (17 cotes sans type10 énuméré) est clos en pratique : la
+  type10 créée recoupe ton « 10 x 45° » visuel.
+
+### Pièce test 4 — révolution complexe — ⏸ EN STAND BY explicite (27/31)
+
+- Ta consigne : « on va passer à un autre plan, on met en stand by
+  pour le moment ce plan » (§269). **Ne pas y retoucher** tant que
+  la condition de reprise (§8) n'est pas remplie.
+- Ce qui marche : callouts officiels importés (§257, G1/4
+  « nickel »), 27/31.
+- Ce qui manque toujours, **en plan5 uniquement** : l'angle
+  `D1@Esquisse8` **20°** et les positions des centres
+  `Esquisse6/Esquisse8/Esquisse10` — présentes dans ton plan9
+  importé manuellement (14 cotes), jamais rendues par
+  `InsertModelAnnotations3` dans une vue existante, sous les
+  8 formes essayées §§261-267 (toutes réfutées, voir §6).
+- Blocage §268E/§269E : `CreateDrawViewFromModelView3` retourne
+  **None en silence** (aucune erreur, 4 enveloppes sondées,
+  3 orientations, test 4 **et** test 3) → le mécanisme « vue
+  temporaire + `AttachAnnotation(2)` » n'a jamais pu dérouler.
+
+### Pièce test 5 — tôlerie (1re fonction « Tôle de base pliée ») — 🔧 EN COURS, code §275, terrain à refaire
+
+Référence : ton plan copie = **23 cotes** (plan1 : 7, plan2 : 12,
+plan6 : 2 type10 ajoutées à ta main — **5 × 45° et 1 × 45°** en
+VUE B —, plan7 : 2). Chez Alice les vues se nomment plan1…plan4 ;
+**plan4 chez Alice = ta VUE B** (vue auxiliaire faite depuis
+plan1). Règle de référence : **cotes identiques → référentiel
+Alice** ; exceptions et état :
+
+| Sujet | État |
+|---|---|
+| Angle de pli **90°** (`D4@Pli d'arête1`) | ✅ écarté (ta directive : défaut tôlerie). Validé terrain §272 |
+| Import des marquées (épaisseur 3, R3, Ø10, angles 140°/10°, R5/R1…) | ✅ rendues par vue (§265/§267C) |
+| **Rayon de pli R3 en plan1** | 🔧 §275 : recréation sur l'arc de la **même vue** plan1 (`_recree_rayon_pli275`) car le leader importé « ne désigne rien ». Ta clarification §274 : la copie plan1 fait partie du même lot que les R3 de plan2 → suppression pure acceptable **si** un rayon de pli est bien désigné en plan1. (La migration §274 vers plan2 avait marché techniquement mais est supersédée par ta consigne.) |
+| **Chanfreins 5 × 45° et 1 × 45° en plan4 (VUE B)** | 🔧 **le point ouvert principal.** Toujours absents aux terrains §§272-274. Depuis §274 tu as changé de méthode : plus de feature `Chamfer`, mais **3× `BreakCorner`** (`Coin-brisé1/2/3`) dans l'arbre modèle. Le code §275 doit émettre les specs depuis ces coins-brisés et poser les type10 en plan4 |
+
+Historique des runs test 5 (détail dans `ETAT.md` §§272-275) :
+
+- **Run 1 (§271)** : 24/25 — pli 90° gardé à tort (corrigé §272),
+  5 × 45° non posée (mauvais segment plan4 : système lu 9,192 mm).
+- **Run 2 (§272)** : 22/23 — pli 90° ✓ écarté ; specs coin-brisé
+  **non émis** (jambe illisible) et jambe `D1@Coin-brisé2` écartée
+  à tort (corrigé par le gate §273) ; candidat plan4 (6,5 mm
+  feuille, 50°) → système 9,192 mm ≠ 5.
+- **Run 3 (§274)** : 22/25 — migration R3 réussie ; **trois specs
+  fantômes « chanfrein plan 1000 × 45° »** (bug §275, voir
+  ci-dessous) ; aucun chanfrein posé. Diagnostics précieux :
+  **les vues sont à l'échelle 1:2** (longueur feuille = longueur
+  vue / 2 partout) et **aucun segment de 7,07 mm (diag du 5 × 45°)
+  ni 1,414 mm (diag du 1 × 45°) dans aucun diag de récolte** —
+  l'arête diagonale n'est visiblement **pas récoltée en
+  « lignes »** (les récoltes journalisent « 1 silhouette(s) sans
+  courbe » par vue : piste ouverte, voir §7).
+
+Correctifs §275 (déjà poussés, à éprouver demain) :
+
+1. **Repli « paramètres `*_mm` » retiré** : il lisait une clé
+   parasite de la boucle générique de définitions (valeur au
+   ×1000 → jambe 1000 mm). La jambe coin-brisé se lit désormais
+   **uniquement dans les sous-features esquisse** (§273), plus
+   **garde anti-incohérence** : jambe > 200 mm ignorée au schéma
+   avec note (« jambe incohérente … ignorée (§275) »).
+2. **Prédicat candidat simplifié** : longueur **vue** seule
+   (`_cand_chamfrein_plan274(lgvue, largeurs)`, tolérance
+   max(0,5 mm, 6 %)) — le ratio feuille/modèle §274 est abandonné
+   (réfuté par les vues 1:2 : il rejetait tout).
+3. **R3 de pli recréé en plan1** (`_recree_rayon_pli275`) :
+   création sur un arc de rayon égal dans la même vue, copie
+   importée supprimée **seulement après** création vérifiée,
+   rollback (copie gardée) sinon.
+
+## 3. Ce que contient le code au HEAD `c9e8422` (§275)
+
+- `dimxpert.py` — moteur de cotation automatique (mode normal) :
+  - `_import_modele_247` : imports par vue sur dessin vierge
+    (C `hidden=True` d'abord puis A, §267), toutes-vues, puis
+    nettoyage §§248-255 (§248 anti-doublons/coupe ; §252 vue non
+    vérifiable gardée ; §253 enlèvements en coupe ; §254 coupe
+    visible prime ; §255 vue d'attache d'esquisse §255/Q1/Q2/Q4) ;
+    §257 callouts officiels importés ; §259 angles gardés rendus
+    visibles/repositionnés ; §260 doublon de position toléré
+    (ta réponse « les deux »).
+  - Tôlerie §272 : `_pli90_272` (angle 90° sur feature de
+    pli/tôlerie écarté), faits arbre `break_corners`.
+  - Chanfreins créés : conique `try_native_chamfer`, plan
+    `try_planar_chamfer` (specs `_specs_chanfrein_plan` depuis
+    `faits["chamfers"]` + `break_corners` non couverts ; garde
+    jambe > 200 mm §275), diagnostic candidats par vue.
+  - R3 de pli §275 : `_recree_rayon_pli275` (a remplacé
+    `_migre_rayon_pli274`, supprimée).
+  - Repli création maison (RD) **uniquement si l'import est vide**
+    (§247).
+- `exploration_auto` / mode EXP (`POSE_TOUT`) : **séparé du mode
+  normal**, sert à sonder les appels SolidWorks (« tout essayer,
+  tri manuel » §§222-229). Ne jamais le réintroduire dans le
+  normal.
+- Face « analyse de plans » (autre fonctionnalité, inchangée par
+  §§271-275) : `alice_app.py` (UI + modes `--alice-dimxpert`,
+  `--alice-postanalyse`, case EXP…), `alice_guard.py` (texte LLM
+  validé contre le rapport déterministe), `analyze_drawing.py`,
+  `solidworks_probe.py` / `solidworks_model_geometry.py`
+  (extraction COM lecture seule). Détail : `CONSIGNATION.md`.
+
+Reconnaissance des familles par l'arbre de création (tes règles) :
+tournage = 1re fonction révolution ; prismatique = extrusion ;
+tôlerie = « Tôle de base pliée » ou fonction « Convertir en
+tôlerie » ; mécano-soudure = construction soudée.
+
+## 4. Directives utilisateur en vigueur — à ne pas rediscuter
+
+- Coter **identiquement à DimXpert** ; zéro API add-in en normal.
+- **Pas de doublons entre les vues** ; en coupe uniquement ce qui
+  est à l'intérieur **et visible dans cette coupe** ; rien d'autre.
+- Enlèvement de matière **systématiquement en coupe** (profondeur).
+- Une esquisse = une seule vue d'attache ; intérieur invisible
+  partout mais présent en vue non récoltée → gardé là.
+- Chanfreins : **créés type10 jambe×angle, jamais importés** ;
+  jamais de Ø en bout de chanfrein.
+- Angles : **ne pas créer manuellement de 349°** (Q5 clos — le
+  « 349.07 » des journaux EXP = 20° en convention brute).
+- EXP uniquement : « je les veux toutes, sur toutes les vues »,
+  zéro repli en texte figé imposé.
+- Tôlerie : **angles de pli 90° retirés** (défaut) ; cotes
+  identiques aux deux plans → **référentiel Alice** ; un rayon de
+  pliage bien désigné en **plan1** (arc de la même vue).
+- Méthode : exploiter le journal (normal/EXP/post-analyse)
+  comme preuve ; **rejeu fonctionnel des pièces validées avant
+  tout changement du nettoyage** (test 2 d'abord).
+
+## 5. Voies mortes — ne pas retenter (toutes réfutées au terrain)
+
+- Patrons de callouts fabriqués à la main (§256, « pas concluant
+  du tout ») → remplacés par l'import officiel §257.
+- Imports par vue **après** les toutes-vues (§§261-264), variante
+  `UsePlacementInSketch=True` après A → 0 annotation.
+- Hypothèse « esquisses cachées » (`hidden=True` en premier =
+  même ensemble que A, §267) ; sonde Types=8 par vue = 0.
+- Extraction arbre complète des angles d'esquisse marquées :
+  vide au terrain alors que l'import UI les rend (test 4).
+- `CreateDrawViewFromModelView3` : None silencieux ×3 orientations
+  ×2 pièces (§§268E-269E) — refus interne SolidWorks, pas une
+  erreur d'enveloppe.
+- Repli paramètres générique `*_mm` pour la jambe coin-brisé
+  (§273) : lit du ×1000 parasite (§274) → retiré §275.
+- Prédicat candidat chanfrein par ratio feuille/modèle (§274) :
+  vues test 5 à 1:2 → tout rejeté → abandonné §275.
+- Appels morts de longue date : `AddHoleCallout2` en batch (clic
+  OK requis), `AddAngularRunningDim` None,
+  `InsertModelDimensions`/`InsertBaseDim` None, AutoDimension
+  absent, `DimXpertManager`/`GetAddInObject('DimXpert')` → None.
+
+## 6. Demain — protocole terrain test 5 (dans l'ordre)
+
+1. Lancer le **run normal** (§275, HEAD `c9e8422` ou plus récent)
+   sur la pièce tôlerie retravaillée (3× `BreakCorner`).
+2. **Coller le journal complet** dans la conversation (les images
+   seules ne suffisent pas : les diagnostics de candidats sont au
+   journal). Image zoomée de plan4 bienvenue en complément.
+3. Vérifier dans le journal, dans l'ordre :
+   - **Schéma** : aucun « 1000 » ; specs coin-brisé émis avec des
+     jambes plausibles (5 et 1 attendus) **ou** note « sans
+     distance exploitable / jambe incohérente ignorée (§275) ».
+   - **R3** : ligne « §275 rayon de pli R3 recréé sur l'arc dans
+     « Vue de mise en plan1 » … copie importée supprimée=True ».
+     Si « copie gardée » : la ligne donne les refus (aucun arc du
+     rayon dans la vue ? création None ?).
+   - **§248** : pli 90° écarté ✓ (déjà validé §272) ; jambes
+     coin-brisé écartées **seulement si** un spec a été émis.
+   - **Chanfreins** : diagnostic candidats par vue (longueur vue,
+     longueur feuille, angle°) — chercher ~**7,07 mm** (5 × 45°)
+     et ~**1,414 mm** (1 × 45°) en plan4 ; « chanfrein plan natif
+     posé » ×2 en plan4 = succès.
+   - **Bilan** : nombre final jugé sur journal + image (le modèle
+     ayant changé depuis la référence d'origine, pas de total
+     figé à l'avance) ; critères visuels : pas de 90° de pli,
+     R3 désigné sur l'arc en plan1, deux type10 en plan4, **aucune
+     cote fausse conservée**.
+4. Arbre de décision selon le journal (à trancher sur preuves,
+   pas de code en dur) :
+   - Jambe toujours illisible (`sans distance exploitable`) →
+     prochaine voie : sonder l'interface dirigée de la feature
+     `BreakCorner` (données de définition) plutôt que les
+     sous-features esquisse.
+   - Diagonale toujours absente des « lignes » récoltées →
+     changer de voie de sélection : entités modèle projetées /
+     décodage des « silhouettes sans courbe » de la récolte.
+   - Candidat présent mais pose refusée → lire les valeurs
+     système relues au journal (« système=… ») avant tout seuil.
+   - R3 : si aucun arc de rayon 3 récolté en plan1, élargir la
+     récolte d'arcs de cette vue avant de conclure.
+
+## 7. Reprise éventuelle test 4 (condition, pas avant)
+
+Le seul verrou restant est la création de vue
+(`CreateDrawViewFromModelView3` = None). Reprise uniquement si
+une enveloppe/méthode rend effectivement une vue (à prouver au
+journal EXP d'abord), ou autre voie permettant de faire rendre
+les marquées Esquisse6/8/10 dans une vue neuve comme le fait
+l'UI (plan9 manuel). En attendant : test 4 figé à 27/31.
+
+## 8. Vérification & git — les réflexes
+
+- Rejouer avant/après chaque section :
+  `for t in tests/test_*.py tests/run_regression.py; do python3 $t; done`
+  (6 fichiers, sans SolidWorks). AR48 = verrou test 2 ;
+  AR61-AR65 = chanfreins plans/tôlerie ; S14 = §268E (mock).
+- Numérotation des sections continue (§276 = consignation de la
+  reprise, docs seuls). Chaque section : code + rejeu + ETAT +
+  RAPPORT + commit poussé + commentaire PR #4.
+- Avant commit : `git diff --stat` ; **jamais `git add -A`**
+  aveugle (les deux non suivis `Cotation-*` restent hors dépôt
+  tant qu'on n'en décide pas autrement).
+- Les éditions de code se font par ancres uniques assertées :
+  toute exception dans un script de patch avant écriture =
+  fichier inchangé (cas §275, 1er essai avorté proprement).
