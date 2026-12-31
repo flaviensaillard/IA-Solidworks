@@ -8175,6 +8175,25 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §300 — Purge : les bulles BOM partent avec les cotes
+
+Directive utilisateur : en mode « supprime les cotes »,
+supprimer également les bulles. §299 (code seul, terrain en
+attente) avait corrigé les régressions §295 de la campagne
+§298 — exemption des callouts RD §257 à la règle profil,
+règle profil limitée au weldment (tests 3/5 devaient
+retrouver 18/18 et 26/28) — plus un filet anti-doublon bulle.
+§300 remplace le besoin du filet en purge : `_bulles_vue300`
+liste les bulles BOM (`GetFirstAnnotation3`/`GetNext3`,
+`IsBomBalloon`), `_supprime_bulle300` les supprime par le
+patron `delete_dim` (`Select3`/`Select2` + `DeleteSelection2`),
+`_purge_cotes_existantes` les retire une à une avec
+revérification par re-listage (journal `x/y bulle(s)
+supprimée(s), z restante(s)`, échecs visibles, purge active
+même à zéro cote). Libellé Alice : « cotes et bulles ».
+AR88 ; suite verte. Terrain à refaire : test 6, purge deux
+fois de suite — aucun empilement.
+
 ## §298 — Campagne plans 1→6 : analyse croisée des rapports
 
 Décision utilisateur : lancer les 6 plans et corriger le

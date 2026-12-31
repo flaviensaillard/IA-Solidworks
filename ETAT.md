@@ -5,7 +5,7 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§298**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§300**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
@@ -15,7 +15,7 @@ test 5 tôlerie ⏸ en pause 26/28 (§293) ; test 1 mécano-soudée
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §298,
+- Suite de tests unitaires **6/6 verte** au §300,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,36 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §300 — Purge « supprime les cotes » : supprimer aussi les bulles (directive utilisateur) — terrain à refaire (2026-12-21)
+
+**Directive utilisateur** : « pour les bulles, il suffit juste
+lors de la suppression des cotes en mode "supprime les cotes"
+de supprimer également les bulles ». §299 avait livré entre
+temps, en code seul : exemption callout §257 à la règle profil
+§295 (test 3 doit retrouver 18/18, test 4 ses RD), règle profil
+limitée au weldment (test 5 doit retrouver 26/28) et filet
+anti-doublon bulle `_bulle_deja296`.
+
+**Code §300** : `_bulles_vue300` liste les bulles BOM d'une vue
+(`GetFirstAnnotation3`/`GetNext3`, `INote.IsBomBalloon`, texte
+`GetCompoundTextAtIndex(0)`, enveloppe la plus complète) ;
+`_supprime_bulle300` suit le patron `delete_dim` (sélection
+d'annotation `Select3`/`Select2`, `DeleteSelection2(0)`) ;
+`_purge_cotes_existantes` compte les bulles, déroule même à
+zéro cote, supprime les bulles une à une en revérifiant par
+re-listage et journalise `x/y bulle(s) supprimée(s),
+z restante(s)` (échecs visibles). Le libellé Alice devient
+« Effacer toutes les cotes et bulles existantes avant la
+cotation ». `_bulle_deja296` (refactoré sur le même listage)
+reste en filet si la purge n'est pas cochée ou si une bulle
+n'a pas pu être supprimée. AR88 ; suite 6 fichiers verte.
+
+**Terrain à refaire** (exe reconstruit) : §299 sur tests
+3/5 (et 4 : RD restaurées) ; §300 sur test 6 en purgeant
+deux fois de suite — attendu : purge « 1/1 bulle(s) »
+aux deux runs, aucun empilement, bulle recréée une seule
+fois par run (§296 inchangé : tests 1/6 = 9/9 et 1/1 + bulle).
 
 ## §298 — Campagne complète plans 1→6 lancée (utilisateur) : corrections croisées entre rapports (2026-12-21)
 

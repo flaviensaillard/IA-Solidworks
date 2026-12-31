@@ -759,3 +759,29 @@ Journaux utilisateur reçus :
 - **§298 = cadrage**, aucun code. Puis analyse croisée et
   correctifs ciblés.
 - Prochain numéro de section : §299.
+
+## 31. §299 + §300 : régressions §295 corrigées ; la purge supprime aussi les bulles
+
+- **Campagne §298 analysée** : test 1 ✅ 9/9 + bulle,
+  test 2 ✅ 13/13, test 6 ✅ 1/1 + bulle ; test 3 17/17
+  (RD §257 écartées au motif profil), test 5 24/26
+  (`Epaisseur@Tôlerie`, `Pli d'arête` écartés hors weldment) —
+  régressions §295 ; test 4 23/27 (standby §268E inchangé) ;
+  picking §292 terrain-testé **négatif** sur test 5
+  (`AddSpecificDimension` → None).
+- **§299 (code seul)** : `_profil_ext295` n'écarte plus les
+  callouts §257 et ne s'applique qu'avec `weld_members`
+  présents ; filet anti-doublon bulle. AR86/AR87.
+- **§300 (directive utilisateur)** : en mode purge
+  « supprime les cotes », supprimer aussi les bulles BOM :
+  `_bulles_vue300` (listage `GetFirstAnnotation3`/`GetNext3`),
+  `_supprime_bulle300` (patron `delete_dim`),
+  `_purge_cotes_existantes` élargie (re-listage de contrôle,
+  journal `x/y bulle(s)`, échecs visibles, zéro-cote déroulé).
+  Libellé Alice : « cotes et bulles ». Le filet §299 reste
+  pour les runs sans purge. AR88 ; suite 6 fichiers verte.
+- **Terrain à refaire** (exe reconstruit) : test 3 → 18/18,
+  test 5 → 26/28 attendus (§299) ; test 6 purgé deux fois →
+  « 1/1 bulle(s) » à chaque purge, aucun empilement (§300) ;
+  tests 1/2 inchangés attendus.
+- Prochain numéro de section : §301.

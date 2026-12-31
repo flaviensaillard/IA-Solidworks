@@ -6416,37 +6416,103 @@ def _designation_cutlist296(nom):
     return n
 
 
-def _bulle_deja296(vue, designation):
-    """§299 : True si une bulle BOM portant déjà `designation`
-    existe dans la vue (anti-doublon entre runs : la purge §277
-    ne supprime que les cotes, les bulles §296 s'empilaient —
-    terrain §298 test 6, 2e run). Liste officielle :
-    IView.GetFirstAnnotation3 + IAnnotation.GetNext3 ; bulle =
-    INote.IsBomBalloon ; texte = GetCompoundTextAtIndex(0).
-    Borné ≤200 annotations ; tout échec -> False (on pose)."""
+def _bulles_vue300(vue):
+    """§300 : bulles BOM présentes dans la vue, [(annotation,
+    note, texte)]. Liste officielle : IView.GetFirstAnnotation3
+    + IAnnotation.GetNext3 ; bulle = INote.IsBomBalloon ; texte
+    = GetCompoundTextAtIndex(0) (repli GetBomBalloonText). On
+    garde l'enveloppe la plus complète (dynamique, brute, typée
+    IView — patron _dims_vue277), borné ≤200 annotations."""
     vobj = vue.get("obj") if isinstance(vue, dict) else None
     if vobj is None:
-        return False
-    ann = None
-    for cand in (_cast_typed(vobj, "IView") or vobj, _dynamique(vobj), vobj):
+        return []
+    meilleur = []
+    for cand in (_dynamique(vobj), vobj, _cast_typed(vobj, "IView")):
         if cand is None:
             continue
         ann = _call(cand, "GetFirstAnnotation3")
-        if ann is not None:
+        bulles = []
+        garde = 0
+        while ann is not None and garde < 200:
+            garde += 1
+            note = _cast_typed(ann, "INote") or _dynamique(ann) or ann
+            if _call(note, "IsBomBalloon"):
+                texte = (_texte(_call(note, "GetCompoundTextAtIndex", 0))
+                         or "").strip()
+                if not texte:
+                    _bt = _call(note, "GetBomBalloonText")
+                    if isinstance(_bt, (list, tuple)) and _bt:
+                        texte = (_texte(_bt[0]) or "").strip()
+                    elif _texte(_bt):
+                        texte = _texte(_bt).strip()
+                bulles.append((ann, note, texte))
+            suiv = _call(ann, "GetNext3")
+            if suiv is None or suiv is ann:
+                break
+            ann = suiv
+        if len(bulles) > len(meilleur):
+            meilleur = bulles
+    return meilleur
+
+
+def _supprime_bulle300(doc_plan, vue, ann, note=None):
+    """§300 : supprime une bulle par le patron éprouvé de
+    delete_dim (sélection d'annotation puis DeleteSelection2(0)).
+    Voies : IAnnotation/INote Select3(None puis SelectData),
+    replis Select2 ; DeleteSelection2 sur l'Extension typée,
+    dynamique puis brute. Retourne True si une sélection a pu
+    être supprimée — l'appelant revérifie par re-listage des
+    bulles (le retour COM seul n'est pas probant)."""
+    if ann is None and note is None:
+        return False
+    ext = _val(doc_plan, "Extension")
+    if ext is None:
+        return False
+    sm = _val(doc_plan, "SelectionManager")
+    _activate_view(doc_plan, vue.get("nom") if isinstance(vue, dict) else None)
+    _clear_sel(doc_plan)
+    seldata = _seldata_vue(sm, (vue.get("obj") if isinstance(vue, dict)
+                                else None), doc_plan)
+    cibles = []
+    for cand in (ann, _cast_typed(ann, "IAnnotation"), _dynamique(ann),
+                 note, _cast_typed(note, "INote"), _dynamique(note)):
+        if cand is not None and all(cand is not c for c in cibles):
+            cibles.append(cand)
+    choisi = False
+    for cible in cibles:
+        for _a, _b in ((False, None), (False, seldata)):
+            if bool(_call(cible, "Select3", _a, _b)):
+                choisi = True
+                break
+        if not choisi and seldata is not None:
+            if bool(_call(cible, "Select2", False, seldata)):
+                choisi = True
+            elif bool(_call(cible, "Select2", seldata, 0)):
+                choisi = True
+        if choisi:
             break
-    garde = 0
-    while ann is not None and garde < 200:
-        garde += 1
-        note = _cast_typed(ann, "INote") or _dynamique(ann) or ann
-        if _call(note, "IsBomBalloon"):
-            if (_texte(_call(note, "GetCompoundTextAtIndex", 0)) or "") \
-                    .strip() == designation:
-                return True
-        suiv = _call(ann, "GetNext3")
-        if suiv is None or suiv is ann:
-            break
-        ann = suiv
-    return False
+    if not choisi:
+        _clear_sel(doc_plan)
+        return False
+    vus_ext = []
+    for ext_c in (_ext_typee(ext), _dynamique(ext), ext):
+        if ext_c is None or any(ext_c is v for v in vus_ext):
+            continue
+        vus_ext.append(ext_c)
+        _call(ext_c, "DeleteSelection2", 0)
+    _clear_sel(doc_plan)
+    return True
+
+
+def _bulle_deja296(vue, designation):
+    """§299/§300 : True si une bulle BOM portant déjà
+    `designation` existe dans la vue. Anti-doublon de filet :
+    la purge §277 supprime aussi les bulles (§300), mais si la
+    case n'est pas cochée — ou si une bulle n'a pas pu être
+    supprimée — on ne la repose pas en double (terrain §298
+    test 6, 2e run)."""
+    return any(texte == designation
+               for _ann, _note, texte in _bulles_vue300(vue))
 
 
 def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
@@ -7191,7 +7257,8 @@ def _dims_vue277(vue):
     return meilleur
 
 
-def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None):
+def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None,
+                            supprimeur_bulles=None):
     """§277 (demande utilisateur) : enlever TOUTES les cotes déjà
     présentes sur le plan AVANT de commencer sa cotation — fini
     les réouvertures manuelles et suppressions à la main entre
@@ -7203,28 +7270,40 @@ def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None):
     refuse toute suppression (§222) : la purge est la demande
     explicite et prioritaire de l'utilisateur — le drapeau est
     levé le temps de la purge puis restauré. Retourne
-    (supprimées, restantes au re-scan)."""
+    (cotes supprimées, cotes restantes au re-scan).
+
+    §300 (directive utilisateur) : la purge supprime aussi les
+    bulles BOM (§296) — une à une, revérifiée par re-listage
+    des bulles de chaque vue ; échecs journalisés et comptés en
+    restantes, jamais masqués. Même si le plan n'a que des
+    bulles (zéro cote), la purge déroule."""
     global POSE_TOUT
     if supprimeur is None:
         supprimeur = delete_dim
+    if supprimeur_bulles is None:
+        supprimeur_bulles = _supprime_bulle300
     paires = []
     _detail_vues = []
+    total_bulles = 0
     for vue in vues or []:
         _dims_v = _dims_vue277(vue)  # §279 : meilleure enveloppe par vue
         paires.extend((vue, res) for res in _dims_v)
         _detail_vues.append(f"{vue.get('nom')}={len(_dims_v)}")
+        total_bulles += len(_bulles_vue300(vue))  # §300
     total = len(paires)
     journal.append(f"[dimxpert maison] §277 purge demandée : {total} cote(s) "
-                   f"existante(s) à enlever avant la cotation "
-                   f"({', '.join(_detail_vues)})…")
-    if not total:
-        journal.append("[dimxpert maison] §277 purge : plan déjà sans cote, "
-                       "rien à enlever.")
+                   f"et {total_bulles} bulle(s) existante(s) à enlever "
+                   f"avant la cotation ({', '.join(_detail_vues)})…")
+    if not total and not total_bulles:
+        journal.append("[dimxpert maison] §277 purge : plan déjà sans cote "
+                       "ni bulle, rien à enlever.")
         return (0, 0)
     _etait_pose = POSE_TOUT
     POSE_TOUT = False
     supprimees = 0
+    bulles_supprimees = 0  # §300
     echecs = []
+    echecs_bulles = []  # §300
     try:
         for vue, res in paires:
             try:
@@ -7237,15 +7316,40 @@ def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None):
                 supprimees += 1
             else:
                 echecs.append(f"{vue.get('nom')}:{_dim_name(res) or '?'}")
+        for vue in vues or []:  # §300 : bulles BOM, une à une revérifiée
+            for _garde300 in range(50):
+                _bulles_avant = _bulles_vue300(vue)
+                if not _bulles_avant:
+                    break
+                _ann300, _note300, _txt300 = _bulles_avant[0]
+                try:
+                    _ok300 = supprimeur_bulles(doc_plan, vue, _ann300, _note300)
+                except _SwMort:
+                    raise
+                except Exception:
+                    _ok300 = False
+                _nb_apres300 = len(_bulles_vue300(vue))
+                if _ok300 and _nb_apres300 < len(_bulles_avant):
+                    bulles_supprimees += 1
+                else:
+                    echecs_bulles.append(
+                        f"{vue.get('nom')}:« {_txt300 or '?'} »")
+                    break
     finally:
         POSE_TOUT = _etait_pose
     restantes = sum(len(_dims_vue277(v)) for v in vues or [])
+    bulles_restantes = sum(len(_bulles_vue300(v)) for v in vues or [])  # §300
     journal.append(f"[dimxpert maison] §277 purge terminée : {supprimees}/{total} "
                    f"cote(s) supprimée(s), {restantes} restante(s) (re-scan) ; "
-                   f"la cotation repart d'un plan vierge de cotes.")
+                   f"{bulles_supprimees}/{total_bulles} bulle(s) supprimée(s), "
+                   f"{bulles_restantes} restante(s) (§300) ; "
+                   f"la cotation repart d'un plan vierge de cotes et de bulles.")
     if echecs:
         journal.append("[dimxpert maison] §277 purge : échecs de suppression : "
                        + ", ".join(echecs[:10]))
+    if echecs_bulles:  # §300
+        journal.append("[dimxpert maison] §277/§300 purge : bulles non "
+                       "supprimées : " + ", ".join(echecs_bulles[:10]))
     return (supprimees, restantes)
 
 

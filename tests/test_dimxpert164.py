@@ -5397,4 +5397,76 @@ assert dx._bulle_deja296({"obj": _Vue299(_Ann299("UPE 140"))}, "HEA 200") is Fal
 assert dx._bulle_deja296({"obj": _Vue299(None)}, "UPE 140") is False
 print("AR87 OK §299 : bulle existante détectée (pas de doublon entre runs)")
 
+# §300 (directive utilisateur) : en mode purge « supprime les
+# cotes », supprimer également les bulles BOM — revérifié par
+# re-listage, et la purge déroule même sans aucune cote.
+class _Ann300:
+    def __init__(self, texte):
+        self._texte = texte
+        self.suiv = None
+
+    def IsBomBalloon(self):
+        return True
+
+    def GetCompoundTextAtIndex(self, i):
+        return self._texte if i == 0 else ""
+
+    def GetNext3(self):
+        return self.suiv
+
+
+class _Vue300(_Vue277):
+    def __init__(self, nom, noms, textes):
+        super().__init__(nom, noms)
+        self._bulles = [_Ann300(t) for t in textes]
+        self._relie300()
+
+    def _relie300(self):
+        for _a, _b in zip(self._bulles, self._bulles[1:]):
+            _a.suiv = _b
+        if self._bulles:
+            self._bulles[-1].suiv = None
+
+    def GetFirstAnnotation3(self):
+        return self._bulles[0] if self._bulles else None
+
+    def enleve_bulle(self, ann):
+        self._bulles.remove(ann)
+        self._relie300()
+
+
+def _sup_bulle300(doc, vue, ann, note=None):
+    vue["obj"].enleve_bulle(ann)
+    return True
+
+
+_obj300a = _Vue300("V1", ["D1", "D2"], ["UPE 140", "UPE 140"])
+_obj300b = _Vue300("V2", ["D3"], [])
+_vues300 = [{"obj": _obj300a, "nom": "V1"}, {"obj": _obj300b, "nom": "V2"}]
+_j300 = _J277()
+_s300, _r300 = dx._purge_cotes_existantes(
+    None, _vues300, _j300, supprimeur=_sup277,
+    supprimeur_bulles=_sup_bulle300)
+assert (_s300, _r300) == (3, 0), (_s300, _r300, _j300.lignes)
+assert _obj300a._dims == [] and _obj300b._dims == [], (_obj300a._dims, _obj300b._dims)
+assert _obj300a._bulles == [], _obj300a._bulles
+assert any("2/2 bulle(s) supprimée(s), 0 restante(s)" in _l for _l in _j300.lignes), _j300.lignes
+_obj300c = _Vue300("V1", [], ["UPE 140"])  # zéro cote : la purge déroule quand même
+_j300c = _J277()
+_s300c, _r300c = dx._purge_cotes_existantes(
+    None, [{"obj": _obj300c, "nom": "V1"}], _j300c, supprimeur=_sup277,
+    supprimeur_bulles=_sup_bulle300)
+assert (_s300c, _r300c) == (0, 0) and _obj300c._bulles == [], (_s300c, _r300c, _j300c.lignes)
+assert any("0 cote(s) et 1 bulle(s)" in _l for _l in _j300c.lignes), _j300c.lignes
+_obj300d = _Vue300("V1", ["D1"], ["UPE 140"])  # échec bulle : visible, jamais masqué
+_j300d = _J277()
+_s300d, _r300d = dx._purge_cotes_existantes(
+    None, [{"obj": _obj300d, "nom": "V1"}], _j300d, supprimeur=_sup277,
+    supprimeur_bulles=lambda d, v, a, n=None: False)
+assert (_s300d, _r300d) == (1, 0) and len(_obj300d._bulles) == 1, (_s300d, _r300d, _j300d.lignes)
+assert any("bulles non supprimées" in _l for _l in _j300d.lignes), _j300d.lignes
+assert any("0/1 bulle(s) supprimée(s), 1 restante(s)" in _l for _l in _j300d.lignes), _j300d.lignes
+print("AR88 OK §300 : la purge supprime aussi les bulles (re-listage, "
+      "zéro-cote déroulé, échecs visibles)")
+
 print("OK dimxpert164")

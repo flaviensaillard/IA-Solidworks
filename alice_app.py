@@ -359,14 +359,15 @@ class AliceApp(ctk.CTk):
         )
         self.analyze_btn.pack(side="left", padx=(6, 12), pady=10)
 
-        # §277 : case « enlever toutes les cotes déjà présentes avant
-        # la cotation » — la cotation repart d'un plan sans aucune
-        # cote (fini les suppressions manuelles entre deux essais).
+        # §277+§300 : case « enlever toutes les cotes et bulles déjà
+        # présentes avant la cotation » — la cotation repart d'un
+        # plan sans aucune cote ni bulle (fini les suppressions
+        # manuelles entre deux essais).
         opts = ctk.CTkFrame(self, fg_color="transparent")
         opts.pack(fill="x", padx=20, pady=(0, 2))
         self.purge_var = ctk.BooleanVar(value=False)
         ctk.CTkCheckBox(
-            opts, text="Effacer toutes les cotes existantes avant la cotation",
+            opts, text="Effacer toutes les cotes et bulles existantes avant la cotation",
             variable=self.purge_var,
         ).pack(side="left", padx=12, pady=2)
 
