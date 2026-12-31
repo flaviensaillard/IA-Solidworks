@@ -4646,4 +4646,40 @@ finally:
     dx._connecter_sw, dx._exporte_plan277 = _orig_conn277, _orig_exp277
 print("AR69 OK §277 : plan PDF/DXF/STEP + export_main dossier premier niveau")
 
+# §278 (terrain export §277 : typé+VARIANT refusé, ExportData=""
+# en type mismatch) : la boucle de voies essaie les enveloppes
+# dans l'ordre et ne déclare le succès que sur fichier produit.
+class _Ext277:
+    def SaveAs2(self, dest, v, o, data, e1, e2):
+        raise TypeError("type mismatch (jeu de test §278)")
+
+    def SaveAs(self, dest, v, o, e1, e2):
+        _Path277(dest).write_bytes(b"export-test")
+        return True
+
+
+class _Doc277:
+    Extension = _Ext277()
+
+
+class _Ext277b:
+    def SaveAs2(self, *a):
+        raise TypeError("non (jeu de test §278)")
+
+    def SaveAs(self, *a):
+        raise TypeError("non (jeu de test §278)")
+
+
+class _Doc277b:
+    Extension = _Ext277b()
+
+
+with _tf277.TemporaryDirectory() as _d277b:
+    _dest277 = _Path277(_d277b) / "x.pdf"
+    _ok277, _det277 = dx._sauve_export277(_Doc277(), _dest277)
+    assert _ok277 is True and _dest277.is_file(), (_ok277, _det277)
+    _ok277b, _det277b = dx._sauve_export277(_Doc277b(), _dest277)
+    assert _ok277b is False and _det277b, (_ok277b, _det277b)
+print("AR70 OK §278 : voies d'export (succès sur fichier produit, échec détaillé)")
+
 print("OK dimxpert164")

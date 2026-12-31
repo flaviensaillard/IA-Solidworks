@@ -320,3 +320,28 @@ l'UI (plan9 manuel). En attendant : test 4 figé à 27/31.
 même temps que le run test 5 (export d'un plan, puis cotation
 avec purge cochée sur un plan déjà coté). Le prochain numéro de
 section sera §278.
+
+## 10. Terrain §277 (§278 : correctif export, purge à prouver sur plan déjà coté)
+
+Journaux utilisateur reçus :
+
+- **Export (pièce test 2) : ÉCHEC marshalling** — l'enveloppe
+  typée refuse les `VARIANT` byref (« int() argument ... not
+  'VARIANT' ») et `ExportData=""` donne un type mismatch en
+  STEP. Ouverture du plan et modèle référencé trouvés OK.
+  **§278** : `_sauve_export277` réécrite en matrice de voies
+  (typée+entiers simples comme le `Save3` prouvé, données PDF
+  typées pour la voie typée ; dynamique+byref ; replis sans
+  données), chaque voie étiquetée au journal, succès = fichier
+  produit. Rejeu AR70, suite verte.
+- **Purge (pièce test 3) : journalisée, rien à enlever** — la
+  copie lancée était vierge (« 0 cote(s) existante(s) ») ; la
+  cotation a fini **18/18** et le plan a été enregistré : le
+  fichier `pièce test 3.SLDDRW` contient désormais 18 cotes.
+  **Prochain terrain purge** : relancer la cotation de la pièce
+  test 3 avec la case cochée — attendu « §277 purge terminée :
+  18/18 supprimée(s), 0 restante(s) » puis cotation 18/18.
+- **Terrain à refaire** : (a) export pièce test 2 — bilan
+  `pdf=OK dxf=OK step=OK` ou détail des voies au journal ;
+  (b) purge pièce test 3 ci-dessus ; (c) terrain test 5 §275
+  (inchangé). Prochain numéro de section : §279.

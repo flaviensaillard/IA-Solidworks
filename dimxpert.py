@@ -6430,13 +6430,23 @@ def _plan_export277(chemin_plan, chemin_modele=None):
             "step": plan.parent / (nom_step + ".step")}
 
 
-def _sauve_export277(doc, dest, export_data=None, retirer=True):
-    """§277 : SaveAs2/SaveAs vers dest (PDF/DXF/STEP). Succès =
-    fichier présent et non vide après coup (un retour favorable
-    sans fichier ne suffit pas). Avec retirer=True, l'ancien
-    fichier d'export est retiré d'abord (vérification probante) ;
-    avec retirer=False (restauration du chemin d'origine), le
-    premier appel sans exception fait foi. Retourne (ok, détail)."""
+def _sauve_export277(doc, dest, sw=None, pdf=False, retirer=True):
+    """§277+§278 : enregistre doc vers dest (PDF/DXF/STEP) et
+    vérifie le fichier produit. Terrain §278 (1er essai export,
+    pièce test 2) : l'enveloppe typée refuse les VARIANT byref
+    (« int() argument ... not 'VARIANT' »), les données PDF
+    dynamiques dans l'enveloppe typée sont irrecevables, et la
+    chaîne vide comme ExportData donne DISP_E_TYPEMISMATCH
+    (« Le type ne correspond pas »). D'où la matrice de voies
+    ci-dessous, patrons éprouvés du dépôt : enveloppe typée +
+    entiers simples (comme le Save3 qui enregistre le plan),
+    puis liaison dynamique + byref VARIANT ; ExportData=None
+    hors PDF, données PDF de l'enveloppe correspondante pour le
+    PDF (typées pour la voie typée, dynamiques pour l'autre).
+    Succès = fichier présent non vide après coup (retirer=True :
+    l'ancien fichier est retiré d'abord, vérification probante ;
+    retirer=False, restauration du chemin : le premier appel
+    sans exception fait foi). Retourne (ok, détail)."""
     dest = Path(dest)
     if retirer:
         try:
@@ -6445,40 +6455,61 @@ def _sauve_export277(doc, dest, export_data=None, retirer=True):
         except Exception:
             pass
     ext = _val(doc, "Extension")
-    cibles = []
-    for _lab, _c in (("extension typée", _ext_typee(ext)), ("extension", ext)):
-        if _c is not None and all(_c is not _x for _x in cibles):
-            cibles.append(_c)
-    _datas = []
-    for _d in (export_data, ""):
-        if all(_d is not _x for _x in _datas):
-            _datas.append(_d)
-    tentatives = []
-    for _c in cibles:
-        for _data in _datas:
+    ext_t = _ext_typee(ext)
+    ext_d = _val(_dynamique(doc), "Extension")
+    pdf_t = pdf_d = None
+    if pdf and sw is not None:
+        app_t = _app_typee(sw)
+        if app_t is not None:
             try:
-                r = _c.SaveAs2(str(dest), 0, 1, _data, _byref_int(), _byref_int())
-                tentatives.append(f"SaveAs2 -> {r!r}")
-            except Exception as _exc:
-                tentatives.append(f"SaveAs2 : {type(_exc).__name__} : {_exc}")
-                continue
-            if not retirer:
-                return (True, " ; ".join(tentatives[-1:]))
-            if dest.is_file() and dest.stat().st_size > 0:
-                return (True, " ; ".join(tentatives[-1:]))
-    for _c in cibles:  # dernier repli : SaveAs classique (5 arguments)
-        try:
-            r = _c.SaveAs(str(dest), 0, 1, _byref_int(), _byref_int())
-            tentatives.append(f"SaveAs -> {r!r}")
-        except Exception as _exc:
-            tentatives.append(f"SaveAs : {type(_exc).__name__} : {_exc}")
-            continue
-        if not retirer:
-            return (True, " ; ".join(tentatives[-1:]))
-        if dest.is_file() and dest.stat().st_size > 0:
-            return (True, " ; ".join(tentatives[-1:]))
-    return (False, " ; ".join(tentatives[-4:])[:600])
+                pdf_t = app_t.GetExportPdfData()
+                pdf_t.ViewPdfAfterSaving = False
+            except Exception:
+                pdf_t = None
+        pdf_d = _call(sw, "GetExportPdfData")
+        if pdf_d is not None:
+            try:
+                pdf_d.ViewPdfAfterSaving = False
+            except Exception:
+                pass
+    tentatives = []
+    _chaine = str(dest)
 
+    def _essaye(etiquette, appel):
+        try:
+            r = appel()
+            tentatives.append(f"{etiquette} -> {str(r)[:100]}")
+        except Exception as _exc:
+            tentatives.append(f"{etiquette} : {type(_exc).__name__} : {str(_exc)[:120]}")
+            return False
+        if not retirer:
+            return True
+        return dest.is_file() and dest.stat().st_size > 0
+
+    _voies = []
+    if ext_t is not None:
+        _voies.append(("SaveAs2 typé+entiers",
+                       lambda: ext_t.SaveAs2(_chaine, 0, 1, pdf_t if pdf else None, 0, 0)))
+    if ext_d is not None:
+        _voies.append(("SaveAs2 dynamique+byref",
+                       lambda: ext_d.SaveAs2(_chaine, 0, 1, pdf_d if pdf else None,
+                                             _byref_int(), _byref_int())))
+    if pdf and ext_t is not None:
+        _voies.append(("SaveAs2 typé sans données",
+                       lambda: ext_t.SaveAs2(_chaine, 0, 1, None, 0, 0)))
+    if pdf and ext_d is not None:
+        _voies.append(("SaveAs2 dynamique sans données",
+                       lambda: ext_d.SaveAs2(_chaine, 0, 1, None, _byref_int(), _byref_int())))
+    if ext_t is not None:
+        _voies.append(("SaveAs typé",
+                       lambda: ext_t.SaveAs(_chaine, 0, 1, 0, 0)))
+    if ext_d is not None:
+        _voies.append(("SaveAs2 dynamique chaîne vide",
+                       lambda: ext_d.SaveAs2(_chaine, 0, 1, "", _byref_int(), _byref_int())))
+    for _etiquette, _appel in _voies:
+        if _essaye(_etiquette, _appel):
+            return (True, " ; ".join(tentatives[-2:]))
+    return (False, " ; ".join(tentatives)[:700])
 
 def _restaure_chemin277(doc, chemin_avant, journal, etiquette):
     """§277 : un SaveAs d'export (PDF/DXF/STEP) peut réassocier le
@@ -6520,13 +6551,7 @@ def _exporte_plan277(sw, chemin_plan, journal):
     dests = _plan_export277(plan)
     bilan = {}
     try:
-        pdf_data = _call(sw, "GetExportPdfData")
-        if pdf_data is not None:
-            try:
-                pdf_data.ViewPdfAfterSaving = False
-            except Exception:
-                pass
-        ok, det = _sauve_export277(doc, dests["pdf"], pdf_data)
+        ok, det = _sauve_export277(doc, dests["pdf"], sw=sw, pdf=True)
         bilan["pdf"] = ok
         journal.append(f"[export Alice] PDF : {'OK' if ok else 'ÉCHEC'} -> "
                        f"{dests['pdf']} ({det})")

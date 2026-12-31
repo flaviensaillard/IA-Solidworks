@@ -8160,6 +8160,21 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §278 — Export §277 en échec de marshalling COM -> `_sauve_export277` en matrice de voies (typé+entiers / dynamique+byref)
+
+Terrain §277 : export pièce test 2 = 3 ÉCHEC localisés au
+marshalling `SaveAs2` (enveloppe typée refusant les VARIANT
+byref, `ExportData=""` en DISP_E_TYPEMISMATCH argument 4 sur le
+STEP ; ouverture et modèle référencé OK). §278 réécrit
+`_sauve_export277` en voies étiquetées : typée+entiers simples
+(patron du `Save3` prouvé, données PDF typées via `_app_typee`),
+dynamique+byref VARIANT (données PDF dynamiques), replis sans
+données, `SaveAs` typé, chaîne vide en dernier ; succès =
+fichier non vide. Purge §277 : journalisée sur copie vierge de
+la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
+enregistré — le fichier contient désormais 18 cotes, terrain
+naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
+
 ## §277 — Export PDF+DXF+STEP (bouton Alice) + purge des cotes existantes avant cotation (case Alice)
 
 Deux demandes utilisateur avant reprise des terrains :

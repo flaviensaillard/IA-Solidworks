@@ -1517,6 +1517,42 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §278 — Terrain §277 : export en échec de marshalling COM (VARIANT refusé par l'enveloppe typée, ExportData="" en type mismatch) -> matrice de voies typé+entiers / dynamique+byref ; purge journalisée sur copie vierge (test 3 revalidé 18/18, fichier maintenant sauvé avec 18 cotes = terrain purge) — terrain à refaire (2026-12-21)
+
+**Terrain §277 (deux journaux utilisateur)** :
+- **Export pièce test 2 : PDF/DXF/STEP tous ÉCHEC**, locaux au
+  marshalling `SaveAs2` : enveloppe typée + `VARIANT` byref ->
+  `TypeError: int() argument ... not 'VARIANT'` ; données PDF
+  dynamiques dans l'enveloppe typée et `SaveAs` typé+VARIANT ->
+  « Python instance cannot be converted to a COM object » ;
+  STEP (modèle bien trouvé : `pièce test 2.SLDPRT` via les vues)
+  -> `com_error (-2147352571, 'Le type ne correspond pas.', arg 4)`
+  avec `ExportData=""`. Ouverture du plan et résolution du
+  modèle : OK des deux côtés.
+- **Purge pièce test 3 : « §277 purge demandée : 0 cote(s)
+  existante(s) »** — la copie lancée était déjà vierge de cotes ;
+  la cotation (§275 inchangé) repart et finit **18/18, plan
+  enregistré et fermé**. Conséquence heureuse : le fichier
+  `pièce test 3.SLDDRW` contient maintenant 18 cotes — le
+  prochain run avec la case cochée est le vrai terrain de la
+  purge (attendu : « purge terminée : 18/18 supprimée(s),
+  0 restante(s) »).
+
+**§278 implémenté** : `_sauve_export277` réécrite en matrice de
+voies étiquetées au journal, patrons éprouvés du dépôt —
+(1) `SaveAs2` enveloppe **typée + entiers simples** (comme le
+`Save3` qui enregistre le plan), `ExportData=None` hors PDF,
+données PDF **typées** (`_app_typee(sw).GetExportPdfData()`) pour
+le PDF ; (2) `SaveAs2` **dynamique + byref VARIANT**, données PDF
+dynamiques ; (3-4) replis PDF sans données ; (5) `SaveAs` typé ;
+(6) dernier repli dynamique chaîne vide. Succès toujours =
+fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
+: succès seulement sur fichier produit, échec détaillé) ; suite
+6 fichiers verte.
+**Terrain à refaire** : export pièce test 2 (bilan
+`pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
+pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
 ## §277 — Deux ajouts Alice demandés avant reprise : bouton Export PDF+DXF+STEP du plan/du dossier sélectionné + case « Effacer toutes les cotes existantes avant la cotation » (purge) — terrain à refaire (2026-12-21)
 
 **Demande utilisateur** : « 1) un bouton permettant d'exporter en
