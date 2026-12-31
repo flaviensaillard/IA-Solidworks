@@ -6417,48 +6417,87 @@ def _designation_cutlist296(nom):
 
 
 def _bulles_vue300(vue):
-    """§300 : bulles BOM présentes dans la vue, [(annotation,
-    note, texte)]. Liste officielle : IView.GetFirstAnnotation3
-    + IAnnotation.GetNext3 ; bulle = INote.IsBomBalloon ; texte
-    = GetCompoundTextAtIndex(0) (repli GetBomBalloonText). On
-    garde l'enveloppe la plus complète (dynamique, brute, typée
-    IView — patron _dims_vue277), borné ≤200 annotations."""
+    """§300+§301 : bulles BOM présentes dans la vue, [(annotation,
+    note, texte)]. §301 (terrain §300 : purge « 0 bulle(s) » sur
+    test 1/test 6 alors qu'une bulle §296 était enregistrée) :
+    la chaîne GetFirstAnnotation3/GetNext3 donne des annotations
+    en lecture seule — on passe par IView.GetAnnotations (objets
+    modifiables, guide officiel « Getting and Setting
+    Annotations »), la chaîne restant en repli ; la note se prend
+    via IAnnotation.GetSpecificAnnotation ; IsBomBalloon se lit
+    par _val (propriété ou méthode selon l'enveloppe — _call sur
+    une propriété booléenne rendait None), repli HasBalloon si
+    illisible. Texte : GetCompoundTextAtIndex(0), replis
+    GetBomBalloonText puis GetText. On garde l'enveloppe la plus
+    complète (dynamique, brute, typée IView — patron
+    _dims_vue277), borné ≤200 annotations."""
     vobj = vue.get("obj") if isinstance(vue, dict) else None
     if vobj is None:
         return []
+
+    def _note_bulle(ann):
+        spec = _call(ann, "GetSpecificAnnotation")
+        vus = []
+        for cand in (spec, _cast_typed(spec, "INote"), _dynamique(spec),
+                     _cast_typed(ann, "INote"), _dynamique(ann), ann):
+            if cand is None or any(cand is v for v in vus):
+                continue
+            vus.append(cand)
+            est = _val(cand, "IsBomBalloon")
+            if est is None:
+                est = _val(cand, "HasBalloon")
+            if bool(est):
+                return cand
+        return None
+
+    def _texte_bulle(note):
+        texte = (_texte(_call(note, "GetCompoundTextAtIndex", 0))
+                 or "").strip()
+        if not texte:
+            _bt = _call(note, "GetBomBalloonText")
+            if isinstance(_bt, (list, tuple)) and _bt:
+                texte = (_texte(_bt[0]) or "").strip()
+            elif _texte(_bt):
+                texte = _texte(_bt).strip()
+        if not texte:
+            texte = (_texte(_val(note, "GetText")) or "").strip()
+        return texte
+
     meilleur = []
     for cand in (_dynamique(vobj), vobj, _cast_typed(vobj, "IView")):
         if cand is None:
             continue
-        ann = _call(cand, "GetFirstAnnotation3")
+        anns = _call(cand, "GetAnnotations")  # §301 : voie modifiable
+        if anns is not None:
+            seq_ann = _seq(anns)
+        else:  # repli chaîne lecture seule (§299/§300)
+            seq_ann = []
+            ann = _call(cand, "GetFirstAnnotation3")
+            garde = 0
+            while ann is not None and garde < 200:
+                garde += 1
+                seq_ann.append(ann)
+                suiv = _call(ann, "GetNext3")
+                if suiv is None or suiv is ann:
+                    break
+                ann = suiv
         bulles = []
-        garde = 0
-        while ann is not None and garde < 200:
-            garde += 1
-            note = _cast_typed(ann, "INote") or _dynamique(ann) or ann
-            if _call(note, "IsBomBalloon"):
-                texte = (_texte(_call(note, "GetCompoundTextAtIndex", 0))
-                         or "").strip()
-                if not texte:
-                    _bt = _call(note, "GetBomBalloonText")
-                    if isinstance(_bt, (list, tuple)) and _bt:
-                        texte = (_texte(_bt[0]) or "").strip()
-                    elif _texte(_bt):
-                        texte = _texte(_bt).strip()
-                bulles.append((ann, note, texte))
-            suiv = _call(ann, "GetNext3")
-            if suiv is None or suiv is ann:
-                break
-            ann = suiv
+        for ann in seq_ann[:200]:
+            if ann is None:
+                continue
+            note = _note_bulle(ann)
+            if note is not None:
+                bulles.append((ann, note, _texte_bulle(note)))
         if len(bulles) > len(meilleur):
             meilleur = bulles
     return meilleur
 
 
 def _supprime_bulle300(doc_plan, vue, ann, note=None):
-    """§300 : supprime une bulle par le patron éprouvé de
+    """§300+§301 : supprime une bulle par le patron éprouvé de
     delete_dim (sélection d'annotation puis DeleteSelection2(0)).
-    Voies : IAnnotation/INote Select3(None puis SelectData),
+    Voies : annotation de la note (INote.GetAnnotation) puis
+    annotation/note données, Select3(None puis SelectData),
     replis Select2 ; DeleteSelection2 sur l'Extension typée,
     dynamique puis brute. Retourne True si une sélection a pu
     être supprimée — l'appelant revérifie par re-listage des
@@ -6473,8 +6512,11 @@ def _supprime_bulle300(doc_plan, vue, ann, note=None):
     _clear_sel(doc_plan)
     seldata = _seldata_vue(sm, (vue.get("obj") if isinstance(vue, dict)
                                 else None), doc_plan)
+    ann_note = _call(note, "GetAnnotation") if note is not None else None
     cibles = []
-    for cand in (ann, _cast_typed(ann, "IAnnotation"), _dynamique(ann),
+    for cand in (ann_note, _cast_typed(ann_note, "IAnnotation"),
+                 _dynamique(ann_note),
+                 ann, _cast_typed(ann, "IAnnotation"), _dynamique(ann),
                  note, _cast_typed(note, "INote"), _dynamique(note)):
         if cand is not None and all(cand is not c for c in cibles):
             cibles.append(cand)
@@ -6505,12 +6547,12 @@ def _supprime_bulle300(doc_plan, vue, ann, note=None):
 
 
 def _bulle_deja296(vue, designation):
-    """§299/§300 : True si une bulle BOM portant déjà
+    """§299/§300/§301 : True si une bulle BOM portant déjà
     `designation` existe dans la vue. Anti-doublon de filet :
     la purge §277 supprime aussi les bulles (§300), mais si la
     case n'est pas cochée — ou si une bulle n'a pas pu être
     supprimée — on ne la repose pas en double (terrain §298
-    test 6, 2e run)."""
+    test 6, 2e run ; listage terrain corrigé §301)."""
     return any(texte == designation
                for _ann, _note, texte in _bulles_vue300(vue))
 

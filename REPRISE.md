@@ -785,3 +785,22 @@ Journaux utilisateur reçus :
   « 1/1 bulle(s) » à chaque purge, aucun empilement (§300) ;
   tests 1/2 inchangés attendus.
 - Prochain numéro de section : §301.
+
+## 32. §301 : terrain §§299-300 — §299 validé, listage des bulles corrigé
+
+- **Terrain §§299-300 (6 plans)** : test 1 9/9 + bulle,
+  test 2 13/13, test 6 1/1 + bulle (non-régressions) ;
+  **test 3 = 18/18** (RD §257 restauré) ; **test 5 = 26/28**
+  (épaisseur restaurée, chanfreins picking §292 toujours
+  négatifs) ; test 4 = 27/31 (RD restaurées, standby §268E).
+- **Anomalie** : purge §300 « 0 bulle(s) » sur test 1/6
+  malgré la bulle §296 enregistrée — listage par chaîne
+  lecture seule inefficace au terrain.
+- **Code §301** : `_bulles_vue300` via `IView.GetAnnotations`
+  + `GetSpecificAnnotation`, `IsBomBalloon` par `_val`
+  (propriété/méthode) ; suppression via
+  `INote.GetAnnotation` aussi. AR89 ; suite verte.
+- **Terrain à refaire** : exe reconstruit, test 1/test 6 en
+  purge — attendu N/N bulle(s) supprimée(s) (N empilées),
+  une seule bulle recréée ensuite.
+- Prochain numéro de section : §302.

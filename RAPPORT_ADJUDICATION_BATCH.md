@@ -8175,6 +8175,22 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §301 — Terrain §§299-300 : §299 validé ; listage bulles §300 corrigé
+
+Terrain 6 plans (exe §§299-300) : **§299 validé** — test 3
+**18/18** (RD1 restauré, autres RD §257), test 5 **26/28**
+(épaisseur restaurée, chanfreins toujours ouverts), test 4
+**27/31** (RD restaurées, standby §268E inchangé) ; tests 1
+(9/9 + bulle), 2 (13/13), 6 (1/1 + bulle) en non-régression.
+**Anomalie §300** : purge « 0 bulle(s) » sur test 1/test 6
+malgré la bulle §296 enregistrée — la chaîne
+`GetFirstAnnotation3`/`GetNext3` (lecture seule) ne voit pas
+les bulles au terrain. §301 : listage par
+`IView.GetAnnotations` + `GetSpecificAnnotation`,
+`IsBomBalloon` lu par `_val` (propriété/méthode) ; AR89.
+Terrain à refaire : test 1/test 6 en purge — « N/N bulle(s)
+supprimée(s), 0 restante(s) » attendu, une seule bulle recréée.
+
 ## §300 — Purge : les bulles BOM partent avec les cotes
 
 Directive utilisateur : en mode « supprime les cotes »,

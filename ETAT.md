@@ -5,7 +5,7 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§300**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§301**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
@@ -15,7 +15,7 @@ test 5 tôlerie ⏸ en pause 26/28 (§293) ; test 1 mécano-soudée
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §300,
+- Suite de tests unitaires **6/6 verte** au §301,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,38 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §301 — Terrain §§299-300 : §299 validé partout ; listage des bulles §300 corrigé (GetAnnotations) — terrain bulles à refaire (2026-12-21)
+
+**Terrain (6 plans, exe §§299-300)** :
+- **§299 validé** : test 3 **18/18** (RD1 gardé, RD2-RD5
+  supprimées §257 — plus au motif profil — chanfrein plan
+  posé) ; test 5 **26/28** (`Epaisseur@Tôlerie` gardée en
+  plan1, `D4@Pli d'arête1` écartée §272, RD §257 ; chanfreins
+  5×45°/3×45° toujours non posés, picking §292 → None) ;
+  test 4 **27/31** (§248 23 gardées — RD2/RD3/RD4 plan5 et
+  RD1 plan7 restaurées vs 19 au §298 — 4 chanfreins coupe
+  posés, 4 non posés ; standby §268E inchangé).
+- Non-régressions : test 1 **9/9 + bulle** « UPE 140 »,
+  test 2 **13/13**, test 6 **1/1 + bulle** « Bosch 30×30L ».
+- **Anomalie §300** : la purge annonce « 0 bulle(s) » en
+  test 1/test 6 alors qu'une bulle §296 des runs précédents
+  est enregistrée dans le plan — le listage par chaîne
+  `GetFirstAnnotation3`/`GetNext3` (annotations en lecture
+  seule) + cast `INote` ne voit pas les bulles au terrain ;
+  une bulle est reposée par-dessus.
+
+**Correctif §301** : `_bulles_vue300` passe par
+`IView.GetAnnotations` (objets modifiables, guide officiel),
+note via `GetSpecificAnnotation`, `IsBomBalloon` lu par
+`_val` (propriété ou méthode selon l'enveloppe, repli
+`HasBalloon`) ; `_supprime_bulle300` tente aussi
+`INote.GetAnnotation`. AR89 ; suite 6 fichiers verte.
+
+**Terrain à refaire** (exe reconstruit) : test 6 et test 1
+en purge — attendu « N/N bulle(s) supprimée(s), 0 restante(s) »
+(N = bulles réellement empilées, le journal le dira), puis
+une seule bulle recréée par run.
 
 ## §300 — Purge « supprime les cotes » : supprimer aussi les bulles (directive utilisateur) — terrain à refaire (2026-12-21)
 

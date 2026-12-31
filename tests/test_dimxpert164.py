@@ -5469,4 +5469,41 @@ assert any("0/1 bulle(s) supprimée(s), 1 restante(s)" in _l for _l in _j300d.li
 print("AR88 OK §300 : la purge supprime aussi les bulles (re-listage, "
       "zéro-cote déroulé, échecs visibles)")
 
+# §301 (terrain §300 : purge « 0 bulle(s) » sur test 1/test 6 alors
+# qu'une bulle §296 était enregistrée) : le listage passe par
+# IView.GetAnnotations + GetSpecificAnnotation, et IsBomBalloon
+# se lit en propriété OU méthode (_val) — fake ci-dessous en
+# propriété booléenne, que l'ancien _call rendait None.
+class _Note301:
+    IsBomBalloon = True
+
+    def GetCompoundTextAtIndex(self, i):
+        return "UPE 140" if i == 0 else ""
+
+    def GetText(self):
+        return "UPE 140"
+
+    def GetAnnotation(self):
+        return _Ann301()
+
+
+class _Ann301:
+    def GetSpecificAnnotation(self):
+        return _Note301()
+
+    def GetNext3(self):
+        return None
+
+
+class _Vue301:
+    def GetAnnotations(self):
+        return [_Ann301()]
+
+
+_b301 = dx._bulles_vue300({"obj": _Vue301()})
+assert len(_b301) == 1 and _b301[0][2] == "UPE 140", _b301
+assert dx._bulle_deja296({"obj": _Vue301()}, "UPE 140") is True
+print("AR89 OK §301 : bulles lues via GetAnnotations/GetSpecificAnnotation, "
+      "IsBomBalloon propriété ou méthode")
+
 print("OK dimxpert164")
