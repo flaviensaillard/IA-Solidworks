@@ -391,3 +391,28 @@ Journaux utilisateur reçus :
   recréé en plan1), désormais lançable avec la case purge
   cochée sur le plan déjà coté. Protocole et arbre de décision :
   §6. Prochain numéro de section : §281.
+
+## 13. §281 : jambe coin-brisé lue en dirigé (doc) + recours silhouettes — terrain test 5 à refaire
+
+- **Terrain §275 (post-§280)** : purge 28/28, R3 de pli recréé
+  en plan1 OK, terminé 28/28 — **seuls manquants : les 2
+  chanfreins type10 plan4** (schéma : 3× « sans distance
+  exploitable » malgré les jambes 3/5 mm visibles dans les
+  imports gardés).
+- **Recherche §281 (demandée : internet/forums)** : doc
+  officielle — `BreakCorner`/`CornerTrim` →
+  `IBreakCornerFeatureData` via `GetDefinition` ; `Distance`
+  = jambe (BreakType=2) ou rayon (=1, `swBreakCornerTypes_e`
+  : Fillet=1, Chamfer=2) ; pas de propriété `Angle`.
+- **Code §281** : lecture dirigée `Distance`/`BreakType`
+  (arrondi → `fillets`, aucun spec chanfrein ; chanfrein →
+  `Distance_mm` prioritaire, angle type3 sinon 45°) ;
+  `try_planar_chamfer` : extrémités de lignes reconstruites
+  depuis les sommets (journalisées) + dernier recours
+  silhouettes muettes (`_silh_muets`, ≤8/vues, vérification
+  système stricte). Rejeu AR73, suite verte.
+- **Terrain à refaire : test 5 §281** (case purge cochée) —
+  attendu : 2 specs émis, poses 5×45°/1×45° en plan4. Si refus,
+  lire au journal : candidates retenues plan4, lignes
+  reconstruites §281, tentatives « silhouette muette §281 ».
+- Prochain numéro de section : §282.

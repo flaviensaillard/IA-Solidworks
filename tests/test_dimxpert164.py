@@ -4723,4 +4723,93 @@ assert _ok280 is True, (_ok280, _det280)
 assert _sw280.appels and len(_sw280.appels[0]) == 4, _sw280.appels
 print("AR72 OK §280 : ActivateDoc3 4 paramètres avant STEP")
 
+# §281 (recherche doc IBreakCornerFeatureData) : jambe coin-brisé
+# lue en dirigé via GetDefinition (Distance + BreakType) :
+# BreakType=2 chanfrein -> spec 5 × 45° (params prioritaire sur
+# les cotes affichées), BreakType=1 arrondi -> fillets, jamais
+# de spec chanfrein (la cote R importée reste gérée §§248/251).
+assert dx._DEFS_PAR_INTERFACE["IBreakCornerFeatureData"] == ("Distance", "BreakType")
+assert dx._TYPE_VERS_INTERFACE["BreakCorner"] == ("IBreakCornerFeatureData",)
+assert dx._TYPE_VERS_INTERFACE["CornerTrim"] == ("IBreakCornerFeatureData",)
+assert "Distance" in dx._CLES_MM
+_f281 = dx.faits_arbre([
+    {"type": "BreakCorner", "name": "Coin-brisé3",
+     "params": {"Distance_mm": 5.0, "BreakType": 2},
+     "display_dimensions": [{"type2": 2, "system_value": 0.003}]},
+    {"type": "BreakCorner", "name": "Coin-brisé1",
+     "params": {"Distance_mm": 3.0, "BreakType": 1},
+     "display_dimensions": []},
+])
+assert _f281["break_corners"] == [
+    {"distance_mm": 5.0, "angle_deg": 45.0,
+     "source_feature": "Coin-brisé3", "break_type": 2}], _f281["break_corners"]
+assert _f281["fillets"] == [
+    {"radius_mm": 3.0, "source_feature": "Coin-brisé1"}], _f281["fillets"]
+_s281, _n281 = dx._specs_chanfrein_plan(_f281, set())
+assert len(_s281) == 1 and _s281[0]["leg_mm"] == 5.0 \
+    and _s281[0]["label"] == "5 × 45°", _s281
+
+
+# §281 recours silhouettes muettes (terrain §274 plan4 : arête
+# diagonale absente des lignes récoltées, 1 silhouette sans
+# courbe) : la muette sélectionnée donne 5 × 45° système ->
+# posée ; 3 mm -> refusée et supprimée (re-scan du double).
+class _DimSysAR281:
+    def __init__(self, jambe_m):
+        self._j = jambe_m
+
+    def GetSystemChamferValues(self, lv, av):
+        import ctypes as _ct281
+
+        _ct281.cast(lv, _ct281.POINTER(_ct281.c_double)).contents.value = self._j
+        _ct281.cast(av, _ct281.POINTER(_ct281.c_double)).contents.value = math.pi / 4
+        return True
+
+
+class _DimNatAR281(FakeDim):
+    def __init__(self, jambe_m, nom):
+        super().__init__(jambe_m, textes={0: f"{jambe_m * 1000:g} × 45°"}, name=nom)
+        self._j281 = jambe_m
+
+    def GetDimension2(self, i):
+        return _DimSysAR281(self._j281)
+
+
+def _geoms_muettes281(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 1,
+        "sommets": [{"ent": object(), "point": (0.0, 0.0, 0.0)}],
+        "lignes": [_ligne(object(), (0.0, 0.0, 0.0), (1.0, 0.0, 0.0),
+                          ends=((0.0, 0.0, 0.0), (42.91, 0.0, 0.0)),
+                          silh=False)],
+        "_silh_muets": [object()]}}
+
+
+_spec281 = {"kind": "chamfer", "planar": True, "leg_mm": 5.0,
+            "angle_deg": 45.0, "label": "5 × 45°"}
+_m281 = FakeModel()
+_vue281 = _mkvue(_m281, "Vue de mise en plan4")
+_m281.specific_dim = _DimNatAR281(0.005, "D281")
+_m281.specific_dim.model = _m281
+_j281 = JournalCap()
+_ok281, _vo281, _ref281 = dx.try_planar_chamfer(
+    _m281, _spec281, [_vue281], _geoms_muettes281(_vue281), _j281, "5 × 45°")
+assert _ok281 is True and _vo281 is _vue281, (_ok281, _ref281, _j281.lignes)
+assert any("silhouette muette §281" in l and "natif posé" in l
+           for l in _j281.lignes), _j281.lignes
+_m281n = FakeModel()
+_vue281n = _mkvue(_m281n, "Vue de mise en plan4")
+_m281n.specific_dim = _DimNatAR281(0.003, "D281N")
+_m281n.specific_dim.model = _m281n
+_j281n = JournalCap()
+_ok281n, _vo281n, _ref281n = dx.try_planar_chamfer(
+    _m281n, _spec281, [_vue281n], _geoms_muettes281(_vue281n), _j281n, "5 × 45°")
+assert _ok281n is False and _vo281n is None, (_ok281n, _ref281n, _j281n.lignes)
+assert _m281n.current is _vue281n["obj"] and _m281n.current.dims == [], \
+    _m281n.current.dims
+assert any("[muette §281]" in r and "supprimée=True" in r
+           for r in _ref281n), _ref281n
+print("AR73 OK §281 : jambe dirigée IBreakCornerFeatureData (arrondi écarté) "
+      "+ recours silhouette muette vérifié système")
+
 print("OK dimxpert164")

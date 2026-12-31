@@ -8175,6 +8175,25 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §281 — Jambe coin-brisé via `IBreakCornerFeatureData` (doc) + recours silhouettes muettes
+
+Terrain §275 post-§280 : tout validé (purge 28/28, R3 de pli
+recréé en plan1, 28/28 terminé) sauf les chanfreins plan4 de
+la pièce test 5 — schéma 3× « sans distance exploitable »,
+aucun spec émis (la lecture arbre §273 est muette en réel
+malgré les jambes 3/5 mm visibles dans les imports gardés).
+Doc officielle : `BreakCorner`/`CornerTrim` →
+`IBreakCornerFeatureData` via `GetDefinition` ; `Distance`
+(jambe si `BreakType`=2, rayon si =1 — `swBreakCornerTypes_e`
+Fillet=1/Chamfer=2) ; pas de propriété `Angle`. §281 :
+lecture dirigée `Distance`/`BreakType` (arrondi → `fillets`,
+aucun spec ; chanfrein → `Distance_mm` prioritaire, angle
+type3 sinon 45°) ; `try_planar_chamfer` : extrémités de
+lignes reconstruites depuis les sommets (journalisées) et
+dernier recours silhouettes muettes vérifié système
+(l'arête 7,07 mm est absente des lignes plan4 au terrain
+§274). Rejeu AR73 ; suite verte. Terrain test 5 à refaire.
+
 ## §280 — Terrain §279 VALIDÉ : export 5/5 plans, purge 18/18 ; `ActivateDoc3` à 4 paramètres
 
 Terrain §279 : export PDF+DXF+STEP validé sur les 5 pièces

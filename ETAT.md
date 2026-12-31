@@ -1558,6 +1558,53 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §281 — Jambe coin-brisé lue via `IBreakCornerFeatureData` (doc officielle) + recours silhouettes muettes au chanfrein plan — terrain test 5 à refaire (2026-12-21)
+
+**Terrain §275 (post-§280, journal complet)** : purge 28/28
+(plan1=8, plan2=14, plan3=6, plan4=0), terminé **28/28** ;
+R3 de pli **recréé en plan1** (`AddRadialDimension2`, 3,00 mm
+relue, copie importée supprimée), pli 90° écarté — mais
+**3× « chanfrein plan Coin-brisé1/2/3 sans distance
+exploitable »** au schéma : aucun spec émis, les 2 chanfreins
+type10 de plan4 (5×45°, 1×45°) jamais posés, alors que les
+imports gardés montrent les jambes (3 et 5 mm). La lecture
+arbre §273 (sous-features esquisse) ne trouve rien sur
+l'arbre réel. Utilisateur : « tout est bon sauf les chanfreins
+de la vue de mise en plan4 » + recherche internet/forums
+demandée.
+
+**Recherche §281 (doc officielle)** : `BreakCorner` et
+`CornerTrim` → interface **`IBreakCornerFeatureData`** via
+`GetDefinition` ; propriété **`Distance`** (« chamfer length
+or fillet radius, depending on the break corner type ») ;
+propriété **`BreakType`** (énumération
+`swBreakCornerTypes_e` : **Fillet=1, Chamfer=2**) — pas de
+propriété `Angle`. Le PropertyManager confirme : type
+Chamfer → Distance (jambe), type Fillet → Radius.
+
+**§281 implémenté** : lecture dirigée
+(`_TYPE_VERS_INTERFACE["BreakCorner"/"CornerTrim"]` +
+`_DEFS_PAR_INTERFACE["IBreakCornerFeatureData"]`) produisant
+`Distance_mm`/`BreakType` ; branche BreakCorner :
+BreakType=1 → `fillets` (arrondi, aucun spec — la cote R
+importée reste gérée §§248/251), sinon jambe = `Distance_mm`
+prioritaire (repli cotes affichées/esquisse inchangé),
+angle type3 ou 45°. De plus, dans `try_planar_chamfer` :
+extrémités reconstruites depuis les sommets pour les lignes
+sans extrémités (borné au patron, journalisé) et **dernier
+recours silhouettes muettes** (`_silh_muets` §203, ≤8/vues,
+type10 vérifié système stricte, suppression si faux) — au
+terrain §274 plan4, l'arête diagonale 5 mm (7,07) est absente
+des lignes récoltées et « 1 silhouette sans courbe » est
+journalisée. Rejeu AR73 (dirigé + arrondi écarté + muette
+posée/refusée-supprimée) ; suite 6 fichiers + golden verte.
+
+**Prochaine étape : terrain test 5 §281** (case purge
+cochée) — attendu : schéma sans « sans distance », specs
+5×45°/1×45°, pose en plan4 (candidate 7,07 reconstruite ou
+silhouette muette). Si refus persiste, le journal dira quelle
+voie a été tentée (« §281 » + diag lignes plan4).
+
 ## §280 — Terrain §279 VALIDÉ : export PDF+DXF+STEP 5/5 plans, purge 18/18 pièce test 3 ; activation STEP corrigée (`ActivateDoc3` 4 paramètres) — terrain test 5 §275 suivant (2026-12-21)
 
 **Terrain §279 (journaux utilisateur)** :
