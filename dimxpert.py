@@ -1484,11 +1484,20 @@ def faits_arbre(arbre):
             # du coin-brisé, référence test 5 : « 1 x 45° »).
             _dist_bc272 = _nombre(params.get("Distance_mm"))
             _ang_bc272 = _angle_depuis_brut(params.get("Angle"))
-            for _d_bc272 in rec.get("display_dimensions") or []:
+            _cands_bc272 = list(rec.get("display_dimensions") or [])
+            for _sf_bc272 in rec.get("subfeatures") or []:  # §273 : esquisse de la feature
+                _cands_bc272 += list(_sf_bc272.get("sketch_dimensions") or [])
+                _cands_bc272 += list(_sf_bc272.get("display_dimensions") or [])
+            for _d_bc272 in _cands_bc272:
                 if _dist_bc272 is None and _nombre(_d_bc272.get("type2")) == 2:
                     _dist_bc272 = _valeur_cote_mm(_d_bc272)
                 if _ang_bc272 is None and _nombre(_d_bc272.get("type2")) == 3:
                     _ang_bc272 = _angle_depuis_brut(_nombre(_d_bc272.get("system_value")))
+            if _dist_bc272 is None:  # §273 : repli params (clé *_mm numérique)
+                for _k_bc272, _v_bc272 in (params or {}).items():
+                    if str(_k_bc272).endswith("_mm") and isinstance(_v_bc272, (int, float)):
+                        _dist_bc272 = float(_v_bc272)
+                        break
             break_corners.append({"distance_mm": _dist_bc272,
                                   "angle_deg": _ang_bc272 if _ang_bc272 else 45.0,
                                   "source_feature": nom})
@@ -3851,6 +3860,9 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         for L in g["lignes"]:
             if L.get("dir") is None or not L.get("ends"):
                 continue
+            _lgmod271 = math.sqrt(sum((float(L["ends"][1][k])
+                                       - float(L["ends"][0][k])) ** 2
+                                      for k in range(3)))
             _p0 = sheet_point_m(vue, tuple(L["ends"][0]))
             _p1 = sheet_point_m(vue, tuple(L["ends"][1]))
             if _p0 is None or _p1 is None:
@@ -3858,26 +3870,31 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             _dx271 = (_p1[0] - _p0[0]) * 1000.0
             _dy271 = (_p1[1] - _p0[1]) * 1000.0
             _lg271 = math.hypot(_dx271, _dy271)
-            if _lg271 <= 0.01:
+            if _lgmod271 <= 0.01:
                 continue
             _angl271 = math.degrees(math.atan2(abs(_dy271), abs(_dx271)))
-            _diag271.append((round(_lg271, 2), round(_angl271, 1)))
-            if _angl271 < 8.0 or _angl271 > 82.0:
+            _diag271.append((round(_lgmod271, 2), round(_lg271, 2),
+                             round(_angl271, 1)))
+            # §273 : longueur MODÈLE vraie — les vues auxiliaires
+            # apparentent en feuille (terrain §272 : candidat
+            # 6,5 mm feuille / 50° pour une arête de 7,07 mm) ;
+            # l'angle feuille ne sert que de garde-fou non axial.
+            if _angl271 < 10.0 or _angl271 > 80.0:
                 continue  # alignée axe : pas l'arête de chanfrein
-            if ang and min(abs(_angl271 - float(ang)),
-                           abs(_angl271 - (90.0 - float(ang)))) > 5.0:
-                continue
-            if not any(abs(_lg271 - _w271) <= max(0.6, 0.08 * _w271)
+            if not any(abs(_lgmod271 - _w271) <= max(0.5, 0.06 * _w271)
                        for _w271 in _largeurs):
                 continue
-            _cands271.append((L, (_p0, _p1), _lg271, _angl271))
+            _cands271.append((L, (_p0, _p1), _lgmod271, _angl271))
+        journal.append(f"[dimxpert maison] chanfrein plan diag « {vue.get('nom')} » : "
+                       f"(longueur modèle, longueur feuille, angle°)={_diag271[:14]}")  # §273
         if _cands271:  # §272 : diagnostic systématique des candidats retenus
             journal.append(f"[dimxpert maison] chanfrein plan candidats « {vue.get('nom')} » : "
+                           f"(longueur modèle, angle° feuille)="
                            f"{[(round(_lg_c271, 2), round(_ag_c271, 1)) for _l_c271, _se_c271, _lg_c271, _ag_c271 in _cands271]}")
         if not _cands271:
             journal.append(f"[dimxpert maison] chanfrein plan natif refusé : aucun segment diagonal "
                            f"(jambe {leg}, angle {ang}) en « {vue.get('nom')} » "
-                           f"(lignes={len(g['lignes'])}, (longueur,angle°)={_diag271[:12]})")
+                           f"(lignes={len(g['lignes'])}, (longueur modèle, longueur feuille, angle°)={_diag271[:12]})")
             continue
         for _diag_l271, (_sp0, _sp1), _lg_c271, _ag_c271 in _cands271:
             _adj271 = []
@@ -6143,8 +6160,9 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                                    *(_t252.get("cosmetic_names") or [])]:
                         if _nm252:
                             _sup252.add(str(_nm252))
-    _srcs_bc272 = {str(_b.get("source_feature") or "")  # §272 : coins-brisés
-                   for _b in ((faits or {}).get("break_corners") or [])}
+    _srcs_bc272 = {str(_b.get("source_feature") or "")  # §272/§273 : specs émis seulement
+                   for _b in ((faits or {}).get("break_corners") or [])
+                   if _nombre(_b.get("distance_mm"))}
     _gardees248 = 0
     _suppr248 = 0
     for _base248, _copies248 in _groupe248.items():

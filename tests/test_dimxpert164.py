@@ -4524,4 +4524,19 @@ assert dx._pli90_272("Pli d'arête1", 3, 2443.460952792067) is False
 assert dx._pli90_272("Pli d'arête1", 2, 90.0) is False
 print("AR62 OK §272 : coin-brisé -> spec plan « 1 × 45° », pli 90° détecté (pli seul, type3 seul)")
 
+# §273 (terrain §272 test 5) : jambe coin-brisé lue dans
+# l'esquisse de sous-feature quand la feature n'a ni params ni
+# display_dimensions propres (Coin-brisé2 réel : « sans distance
+# exploitable » au terrain §272).
+_f273 = dx.faits_arbre([
+    {"type": "BreakCorner", "name": "Coin-brisé2", "params": {},
+     "display_dimensions": [],
+     "subfeatures": [{"type": "Sketch", "name": "EsquisseCB", "params": {},
+                      "sketch_dimensions": [{"type2": 2, "system_value": 0.001}],
+                      "display_dimensions": [], "subfeatures": []}]},
+])
+assert _f273["break_corners"][0]["distance_mm"] == 1.0, _f273["break_corners"]
+assert _f273["break_corners"][0]["angle_deg"] == 45.0, _f273["break_corners"]
+print("AR63 OK §273 : jambe coin-brisé relue en sous-feature esquisse")
+
 print("OK dimxpert164")

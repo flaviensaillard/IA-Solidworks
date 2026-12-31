@@ -1503,6 +1503,50 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §273 — Terrain §272 test 5 : pli 90° ✓, mais jambe coin-brisé illue (spec non émis, jambe écartée à tort) et candidat feuille trompeur — lectures modèle (§273) — terrain à refaire (2026-12-21)
+
+**Terrain §272 (test 5)** : pli 90° écarté au §248 (« angle de
+pli 90° par défaut écarté (§272) ») ✓ ; schéma journalise «
+chanfrein plan Coin-brisé1/2 sans distance exploitable : ignoré
+» — **aucun spec coin-brisé émis**, mais la jambe linéaire
+`D1@Coin-brisé2` est quand même écartée ×3 (« coin-brisé
+remplacé… ») : ni linéaire ni chanfrein au plan. Pose 5×45° :
+diagnostic §272 « candidats plan4 : [(6.5, 50.0)] » (feuille) →
+système lu 9,19 mm (= 6,5√2) refusé proprement ; **22/23**.
+
+**Causes** : (1) `BreakCorner` sans interface dirigée dans
+`_TYPE_VERS_INTERFACE` et `GetFirstDisplayDimension` muet →
+params vides, display_dimensions propres vides ; la jambe (1 mm,
+`D1@Coin-brisé2` importée) n'est lue nulle part. (2) Le matching
+candidat sur longueur **feuille** est trompeur en vue auxiliaire
+(6,5 mm apparents à 50° pour une arête modèle de 7,07 mm
+attendue).
+
+**§273** : (a) branche BreakCorner — jambe cherchée aussi dans
+les `sketch_dimensions`/`display_dimensions` des **sous-features**
+(esquisse de la coupe), repli toute clé `params *_mm` numérique ;
+(b) nettoyage — jambe coin-brisé écartée **seulement si distance
+exploitable** (spec réellement émis ; sinon linéaire gardée,
+jamais perdue) ; (c) `try_planar_chamfer` — matching sur
+**longueur modèle** des segments (tolérance max(0,5, 6 %)),
+angle feuille en garde-fou non-axial seul (10-80°), diagnostic
+complet `(longueur modèle, longueur feuille, angle°)` journalisé
+par vue. Rejeu AR63 (jambe relue en sous-feature) ; suite verte.
+**Terrain à refaire (test 5)** : schéma sans note Coin-brisé2
+(spec « 1 × 45° » émis ; Coin-brisé1 = arrondi R3, aucun spec
+attendu), diag plan4 montrant l'arête modèle ~7,07 si récoltée,
+« chanfrein plan natif posé » ×2 en plan4, 22 gardées + 2
+créées = **24/24** ; si la jambe reste illue, gate §273 garde la
+linéaire 1 mm (23 gardées) au lieu de la perdre.
+
+**R3 de pli (remarque utilisateur §272)** : « le rayon de 3 sur
+la mise en plan 1 ne désigne pas grand chose, il serait mieux
+sur la mise en plan 2 » — l'arc de pli n'existe comme entité
+qu'en plan1 (profil) ; en plan2 (vue de face) le pli n'est qu'une
+ligne, aucune arête d'arc à coter : migration impossible
+proprement. Laissé en plan1 (conforme à la référence
+utilisateur elle-même : RD3 R3 en plan1 post-analyse).
+
 ## §272 — Test 5 tôlerie : 24/25, pli 90° écarté (directive), coin-brisé émis en spec plan, diagnostic candidats — terrain à refaire (2026-12-21)
 
 **Terrain test 5 (tôlerie, 1er run)** : arbre lu —

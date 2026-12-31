@@ -8160,6 +8160,20 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §273 — Lectures modèle : jambe coin-brisé en sous-feature, candidats sur longueur vraie
+
+Terrain §272 : pli 90° écarté ✓, mais les specs coin-brisé ne
+sont pas émis (« sans distance exploitable » — BreakCorner sans
+interface dirigée ni cotes propres lues) alors que la jambe
+linéaire est écartée quand même ; candidat chanfrein plan4
+6,5 mm/50° en feuille (arête modèle attendue 7,07) → système
+9,19 mm refusé. Correctifs : jambe coin-brisé cherchée dans
+l'esquisse des sous-features (+ params *_mm), écart de la jambe
+seulement si spec émis, matching candidat sur longueur modèle
+avec diagnostic complet par vue. AR63 vert ; suite verte.
+Terrain test 5 à refaire : spec « 1 × 45° » émis, diag plan4 en
+longueurs modèle, attendus 5×45° + 1×45° posés en plan4.
+
 ## §272 — Tôlerie test 5 : pli 90° écarté, coin-brisé en spec chanfrein plan, candidats diagnostiqués
 
 Premier run tôlerie (SMBaseFlange + EdgeFlange + BreakCorner) :
