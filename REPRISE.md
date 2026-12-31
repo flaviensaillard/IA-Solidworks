@@ -705,3 +705,23 @@ Journaux utilisateur reçus :
   purge) — attendu 9/9 ; lire le diag récolte par vue.
   Référentiel test 1 = 9 cotes (plan juste de l’utilisateur).
 - Prochain numéro de section : §296.
+
+## 28. §296 : 9/9 terrain §295 validé — bulle du profilé ajoutée
+
+- **Terrain §295 (test 1)** : **9/9 cotes** — écartement
+  profil §295 validé (5 `@IPE 1201` supprimées au motif).
+  Récoltes vides persistantes (diag : enveloppes IView
+  typées OK, `GetVisibleComponents` None, `_dynamique` None)
+  — sans impact via l’import.
+- **Demande utilisateur** : bulle du profilé sur pièces
+  soudées (capture : « UPE 140 », sans forme, leader).
+- **Code §296** : `cutlists`/`weld_members` dans
+  `faits_arbre` ; `_pose_bulles_profiles296` après l’import
+  (branche normale) : désignation CutListFolder décomptée,
+  picking au centre projeté (FACE→EDGE→vide),
+  `InsertBOMBalloon2` (None/Custom) + `SetBomBalloonText`
+  (Custom INote=1, relecture journalisée). AR85 ; suite verte.
+- **Terrain à refaire : test 1 §296** — attendu 9/9 + bulle
+  « UPE 140 » (texte relu au journal). Si « ? » : corriger
+  la valeur Custom INote.
+- Prochain numéro de section : §297.

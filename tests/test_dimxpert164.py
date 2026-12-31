@@ -5257,4 +5257,84 @@ assert _s295_b[0] not in _sup48, _sup48  # sans noms d'arbre : gardée (garde)
 print("AR84 OK §295 : cotes d'esquisse de profil externe écartées au §248 "
       "(feature absente de l'arbre), garde arbre non lu")
 
+# §296 (demande utilisateur terrain §295 : bulle du profilé sur
+# pièce soudée — capture « UPE 140 » sans forme, leader sur le
+# membre) : désignation = nom du CutListFolder sans compteur ;
+# bulle créée par InsertBOMBalloon2 (Style None, texte Custom),
+# texte posé après création (SetBomBalloonText), accrochage au
+# centre projeté. Sans membre weldment : aucune bulle.
+assert dx._designation_cutlist296("UPE 140<1>") == "UPE 140"
+assert dx._designation_cutlist296("HEA 200<12>") == "HEA 200"
+assert dx._designation_cutlist296("Plat 100x10") == "Plat 100x10"
+
+
+class _Opts296:
+    pass
+
+
+class _Ann296:
+    def __init__(self):
+        self.positions = []
+    def GetPosition(self):
+        return (0.1, 0.2, 0.0)
+    def SetPosition(self, x, y, z):
+        self.positions.append((x, y, z))
+        return True
+
+
+class _Note296:
+    def __init__(self):
+        self.textes = []
+        self._ann = _Ann296()
+    def SetBomBalloonText(self, *a):
+        self.textes.append(a)
+        return True
+    def GetBomBalloonText(self):
+        return (self.textes[-1][1] if self.textes else "", "")
+    def GetAnnotation(self):
+        return self._ann
+
+
+class _Ext296:
+    def __init__(self):
+        self.notes = []
+        self.opts = []
+    def SelectByID2(self, *a):
+        return len(a) > 1 and a[1] == "FACE"
+    def CreateBalloonOptions(self):
+        o = _Opts296()
+        self.opts.append(o)
+        return o
+    def InsertBOMBalloon2(self, opts):
+        n = _Note296()
+        self.notes.append(n)
+        return n
+
+
+_vue296 = {"nom": "Vue de mise en plan1", "coupe": False,
+           "proj": lambda p: (p[0] / 1000.0, p[1] / 1000.0)}
+_doc296 = types.SimpleNamespace(Extension=_Ext296(),
+                                ClearSelection2=lambda *a: None)
+_data296 = {"bbox_min_mm": [0.0, 0.0, 0.0], "bbox_max_mm": [210.0, 140.0, 70.0]}
+_j296 = []
+_nb296 = dx._pose_bulles_profiles296(
+    _doc296, [_vue296], _j296,
+    {"cutlists": ["UPE 140<1>", "UPE 140<1>"],
+     "weld_members": ["Poutrelle upe 140(1)"]}, _data296)
+assert _nb296 == 1, (_nb296, _j296)
+assert len(_doc296.Extension.notes) == 1, _doc296.Extension.notes
+_note296 = _doc296.Extension.notes[0]
+assert _note296.textes and _note296.textes[0][1] == "UPE 140", _note296.textes
+_opts296 = _doc296.Extension.opts[0]
+assert _opts296.Style == 0 and _opts296.UpperTextContent == 0, vars(_opts296)
+assert _note296._ann.positions, _note296._ann.positions
+assert any("bulle profilé posée" in _l and "UPE 140" in _l for _l in _j296), _j296
+_j296b = []
+_nb296b = dx._pose_bulles_profiles296(
+    _doc296, [_vue296], _j296b,
+    {"cutlists": ["UPE 140<1>"], "weld_members": []}, _data296)
+assert _nb296b == 0 and len(_doc296.Extension.notes) == 1, (_nb296b, _j296b)
+print("AR85 OK §296 : bulle profilé (désignation CutListFolder décomptée, "
+      "texte Custom après création), aucune sans membre weldment")
+
 print("OK dimxpert164")

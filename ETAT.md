@@ -5,7 +5,7 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§295**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§296**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
@@ -15,7 +15,7 @@ test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §295,
+- Suite de tests unitaires **6/6 verte** au §296,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,48 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §296 — Terrain §295 : profil écarté VALIDÉ (9/9) ; bulle du profilé ajoutée (demande utilisateur) (2026-12-21)
+
+**Terrain §295 (test 1)** : **9/9 cotes posées** — les 5
+`@IPE 1201` supprimées au motif « cote d’esquisse de profil
+externe écartée (§294/§295) », plan conforme au plan juste.
+Récoltes toujours vides (diag §295 : `obj=IView` typé des
+deux côtés, `GetVisibleComponents` None partout,
+`_dynamique(obj)` rend None → TypeError — cause non
+tranchée, sans impact tant que l’import suffit).
+
+**Demande utilisateur (§296)** : « pour les pièces soudées,
+il manque juste une bulle qui indique le profilé » (capture :
+bulle texte libre « UPE 140 » sans forme, leader sur le
+membre, panneau Bulle SW `Style=<AUCUN>`, texte = propriété
+personnalisée Description).
+
+**§296 implémenté** :
+- `faits_arbre` collecte `cutlists` (CutListFolder) et
+  `weld_members` (WeldMemberFeat).
+- `_pose_bulles_profiles296` (branche normale, après l’import
+  §247, jamais en postanalyse) : désignation = nom du dossier
+  de liste de coupe sans compteur (« UPE 140<1> » → « UPE 140 »,
+  dédupliquée, ≤4) ; accrochage au centre projeté de la bbox
+  modèle dans la première vue pleine (picking FACE→EDGE→vide,
+  patron §292) ; bulle par `InsertBOMBalloon2`
+  (`CreateBalloonOptions` : Style swBS_None=0,
+  UpperTextContent swBalloonTextCustom=0, Size Tightest) ;
+  texte posé après création par `SetBomBalloonText` (valeur
+  Custom côté INote = 1, décalage documenté vs
+  swBalloonTextContent_e — relecture `GetBomBalloonText` au
+  journal) ; position décalée (+50/+20 mm feuille) via
+  `IAnnotation.SetPosition`. Échec = journal seulement.
+  La bulle n’est **pas** comptée dans les cotes.
+- AR85 (désignation décomptée, texte Custom, aucune bulle
+  sans membre weldment) ; suite 6 fichiers verte.
+
+**Prochaine étape : terrain test 1 §296** (exe reconstruit,
+case purge) — attendu : 9/9 cotes + « §296 bulle profilé
+posée « UPE 140 » » (accrochage, texte relu, position). Si
+le texte relu est « ? »/vide : la valeur Custom INote (1)
+sera corrigée selon la relecture.
 
 ## §295 — Première passe pièce test 1 (mécano-soudée) : import 14/14 dont 5 cotes de profil à écarter ; récoltes vides à diagnostiquer (2026-12-21)
 

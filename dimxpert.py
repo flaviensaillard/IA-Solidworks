@@ -1333,12 +1333,17 @@ def faits_arbre(arbre):
         threads.append(entree)
 
     feature_names = set()  # §295 : tous les noms de l'arbre (profil externe)
+    cutlists, weld_members = [], []  # §296 : listes de coupe + membres weldment
 
     def visite(rec, parent=None):
         typ = str(rec.get("type") or "")
         nom = str(rec.get("name") or "")
         if nom:  # §295 : feature du modèle (une esquisse de profil de
             feature_names.add(nom)  # bibliothèque, absente ici, n'y est pas)
+        if typ == "CutListFolder" and nom:  # §296 : bulle profilé (désignation)
+            cutlists.append(nom)
+        elif typ == "WeldMemberFeat" and nom:  # §296 : membre profilé soudé
+            weld_members.append(nom)
         if _est_esquisse(rec) and nom:  # §255 : vue d'attache (Q1/Q2)
             sketches.append(nom)
             for _d258 in rec.get("sketch_dimensions") or []:  # §258
@@ -1640,7 +1645,9 @@ def faits_arbre(arbre):
             "holes": _holes256,  # §256
             "break_corners": break_corners,  # §272
             "break_corner_notes": break_corner_notes,  # §282
-            "feature_names": feature_names}  # §295 : noms de toutes les features
+            "feature_names": feature_names,  # §295 : noms de toutes les features
+            "cutlists": cutlists,  # §296 : dossiers de liste de coupe
+            "weld_members": weld_members}  # §296 : membres profilés weldment
 
 
 # ---------------------------------------------------------------------------
@@ -6398,6 +6405,108 @@ def _repositionne_angle259(res, vue, nom, journal):
                    f"(avant={pos!r} -> ({tx:.4f}, {ty:.4f}, 0) m)")
 
 
+def _designation_cutlist296(nom):
+    """§296 : désignation affichée d'une liste de coupe weldment —
+    le nom du dossier (« UPE 140<1> ») sans son compteur final."""
+    n = str(nom or "").strip()
+    if "<" in n and n.endswith(">"):
+        tete, suffixe = n.rsplit("<", 1)
+        if suffixe[:-1].strip().isdigit() and tete.strip():
+            return tete.strip()
+    return n
+
+
+def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
+    """§296 (demande utilisateur terrain §295, pièce test 1
+    mécano-soudée : « il manque juste une bulle qui indique le
+    profilé » — capture : texte libre « UPE 140 » sans forme,
+    leader sur le membre) : une bulle par liste de coupe
+    weldment distincte, accrochée au centre projeté du modèle
+    dans la première vue pleine (picking FACE puis EDGE puis
+    vide), créée par InsertBOMBalloon2 (Style swBS_None=0,
+    UpperTextContent swBalloonTextCustom=0), texte posé après
+    création par SetBomBalloonText (aide officielle : le texte
+    d'une bulle BOM ne se règle qu'après insertion via INote).
+    Valeur Custom côté INote : 1 (décalage documenté face à
+    swBalloonTextContent_e — relecture GetBomBalloonText au
+    journal pour trancher au terrain). Échec = journal
+    seulement : les cotes sont déjà posées. Borné ≤4 bulles."""
+    cutlists = (faits or {}).get("cutlists") or []
+    membres = (faits or {}).get("weld_members") or []
+    if not cutlists or not membres:
+        return 0
+    bmin, bmax = (data or {}).get("bbox_min_mm"), (data or {}).get("bbox_max_mm")
+    if not bmin or not bmax:
+        journal.append("[dimxpert maison] §296 bulle profilé : boîte "
+                       "englobante illisible, bulle non posée")
+        return 0
+    centre296 = tuple((float(bmin[k]) + float(bmax[k])) / 2.0 for k in range(3))
+    vue_cible = next((v for v in vues if not v.get("coupe")), None) \
+        or (vues[0] if vues else None)
+    if vue_cible is None:
+        return 0
+    pt296 = sheet_point_m(vue_cible, centre296)
+    if pt296 is None:
+        journal.append("[dimxpert maison] §296 bulle profilé : projection "
+                       "du centre illisible, bulle non posée")
+        return 0
+    ext296 = _val(doc_plan, "Extension")
+    posees296, vus296 = 0, set()
+    for nom296 in cutlists:
+        des296 = _designation_cutlist296(nom296)
+        if not des296 or des296 in vus296:
+            continue
+        vus296.add(des296)
+        if len(vus296) > 4:
+            break
+        _activate_view(doc_plan, vue_cible.get("nom"))
+        _clear_sel(doc_plan)
+        accroche296 = None
+        for kind296 in ("FACE", "EDGE", ""):
+            if _pick_exact(ext296, pt296[0], pt296[1], False, kind296):
+                accroche296 = kind296 or "vide"
+                break
+        if accroche296 is None:
+            journal.append(f"[dimxpert maison] §296 bulle « {des296} » non "
+                           f"posée : aucun accrochage au centre projeté "
+                           f"(FACE/EDGE/vide refusés)")
+            continue
+        note296 = None
+        for env296 in (_ext_typee(ext296), _dynamique(ext296), ext296):
+            if env296 is None:
+                continue
+            opts296 = _call(env296, "CreateBalloonOptions")
+            if opts296 is None:
+                continue
+            for _prop296, _val296 in (("Style", 0), ("Size", 0),
+                                      ("UpperTextContent", 0),
+                                      ("ShowQuantity", False)):
+                try:
+                    setattr(opts296, _prop296, _val296)
+                except Exception:
+                    pass
+            note296 = _call(env296, "InsertBOMBalloon2", opts296)
+            if note296 is not None:
+                break
+        if note296 is None:
+            journal.append(f"[dimxpert maison] §296 bulle « {des296} » non "
+                           f"posée : InsertBOMBalloon2 sans note "
+                           f"(accrochage {accroche296})")
+            continue
+        _ok_txt296 = _call(note296, "SetBomBalloonText", 1, des296, 1, "")
+        _relu296 = _call(note296, "GetBomBalloonText")
+        ann296 = _call(note296, "GetAnnotation")
+        _pos296 = _call(ann296, "GetPosition")
+        _call(ann296, "SetPosition",
+              float(pt296[0]) + 0.05, float(pt296[1]) + 0.02, 0.0)
+        journal.append(f"[dimxpert maison] §296 bulle profilé posée "
+                       f"« {des296} » dans « {vue_cible.get('nom')} » "
+                       f"(accrochage {accroche296}, texte posé={_ok_txt296!r}, "
+                       f"relu={_decrit(_relu296)}, position avant={_decrit(_pos296)})")
+        posees296 += 1
+    return posees296
+
+
 def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
@@ -7659,6 +7768,13 @@ def _main_run(argv=None):
             journal.append("[dimxpert maison] §247 : import seul appliqué (copie de la "
                            "référence gardée) — créations RD désactivées en normal "
                            "(§250 : chanfreins créés).")
+        # §296 : bulles des profilés soudés (demande utilisateur
+        # terrain §295) — annotations ajoutées après les cotes,
+        # jamais comptées dans les cotes posées.
+        _bulles296 = _pose_bulles_profiles296(doc_plan, vues, journal, faits, data)
+        if _bulles296:
+            journal.append(f"[dimxpert maison] §296 : {_bulles296} bulle(s) "
+                           f"profilé(s) posée(s)")
     # §231 d'abord (insert blanket retiré §230 : doublons), puis
     # §247 : l'import sélectif-total de la référence gardée fait
     # foi en normal ; créations RD ci-dessous en repli si vide.

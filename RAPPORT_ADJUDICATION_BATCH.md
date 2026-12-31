@@ -8175,6 +8175,19 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §296 — Terrain §295 : 9/9 validé ; bulle du profilé ajoutée
+
+Terrain §295 test 1 : **9/9**, les 5 cotes `@IPE 1201`
+écartées au motif profil — plan conforme au plan juste.
+Récoltes toujours vides (cause non tranchée, sans impact
+via l’import). Demande utilisateur : bulle du profilé
+(capture « UPE 140 »). §296 : `cutlists`/`weld_members`
+dans `faits_arbre` ; `_pose_bulles_profiles296` — désignation
+sans compteur, picking au centre projeté, `InsertBOMBalloon2`
+(Style None, Custom) + `SetBomBalloonText` après création
+(relecture au journal), jamais comptée en cote ; AR85 ;
+suite verte. Terrain test 1 §296.
+
 ## §295 — Première passe test 1 : écartement des cotes de profil ; récoltes vides diagnostiquées
 
 Terrain §294 (weldment UPE 140, 1 profilé + 2 enlèvements) :
