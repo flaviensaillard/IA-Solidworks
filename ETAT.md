@@ -15,7 +15,7 @@ test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §292,
+- Suite de tests unitaires **6/6 verte** au §293,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,29 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §293 — Test 5 mis en PAUSE (décision utilisateur) ; nouveau chantier : pièce mécano-soudée (2026-12-21)
+
+**Décision utilisateur** : test 5 mis en pause — le terrain
+§292 (picking au point milieu) **n’a pas été effectué** ;
+les chanfreins plan 5×45°/3×45° restent ouverts à **26/28**.
+Le code §292 est poussé (`a653d7b`) et prêt à builder si on
+y revient. Réserve consignée : piste 4 §289 (silhouette
+« sans courbe » jamais décodée).
+
+**Nouveau chantier** : pièce **mécano-soudée** (weldment).
+État du moteur vérifié au §293 : **zéro gestion weldment**
+(aucune occurrence de soud/weld/structural dans
+`dimxpert.py`/`alice_app.py`) — les familles connues sont
+prismatique (test 2), chanfrein plan (test 3), tôlerie
+(test 5). Le chantier part de zéro : reconnaissance des
+features weldment (profilés, plaques, cordons), familles
+de cotes cibles, lecture du modèle 3D.
+
+**Aucun code au §293** (cadrage seul). Prochaine étape :
+recevoir le fichier de la pièce mécano-soudée et son
+journal de première passe (schéma/récolte/import), puis
+définir les familles de cotes à poser.
 
 ## §292 — Terrain §291 lu (26/28, points enrichis sans effet) ; voie paires par picking au point milieu (2026-12-21)
 

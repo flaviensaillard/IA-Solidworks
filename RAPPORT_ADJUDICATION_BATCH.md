@@ -8175,6 +8175,14 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §293 — Test 5 en pause ; chantier pièce mécano-soudée ouvert
+
+Décision utilisateur : pause du test 5 (terrain §292
+non effectué, chanfreins plan ouverts à 26/28, code §292
+poussé et prêt). Nouveau chantier : pièce mécano-soudée
+(weldment) — le moteur n’a aujourd’hui **aucune** gestion
+weldment (grep vérifié). §293 = cadrage seul, aucun code.
+
 ## §292 — Terrain §291 (26/28, enrichissement sans effet) ; picking au point milieu
 
 Terrain §291 test 5 : toujours 26/28 ; **aucune reconstruction

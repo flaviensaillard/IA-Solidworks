@@ -653,3 +653,20 @@ Journaux utilisateur reçus :
   échec total : piste 4 §289 (silhouette « sans courbe » :
   GetCurve/GetStartPoint/GetStartVertex tous muets).
 - Prochain numéro de section : §293.
+
+## 25. §293 : test 5 en pause — chantier pièce mécano-soudée
+
+- **Décision utilisateur** : test 5 mis en pause avant le
+  terrain §292 (non effectué) ; chanfreins plan
+  5×45°/3×45° ouverts à 26/28 ; code §292 poussé (`a653d7b`)
+  prêt à builder pour une reprise ultérieure. Réserve
+  piste 4 §289 (silhouette « sans courbe »).
+- **Nouveau chantier : pièce mécano-soudée** (weldment).
+  Moteur : zéro gestion weldment aujourd’hui (grep §293).
+  Familles connues : prismatique, chanfrein plan, tôlerie.
+- **§293 = cadrage seul**, aucun code. À recevoir : fichier
+  de la pièce + journal de première passe (schéma, récolte,
+  import des cotes marquées) pour définir les familles.
+- Pièces : test 5 = pause 26/28 ; test 3 = 18/18 ;
+  test 2 = 13/13 ; test 4 = standby 27/31.
+- Prochain numéro de section : §294.
