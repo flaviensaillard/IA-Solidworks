@@ -15,7 +15,7 @@ test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au HEAD `c9e8422` (§275),
+- Suite de tests unitaires **6/6 verte** au §292,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
