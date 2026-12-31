@@ -369,3 +369,25 @@ Journaux utilisateur reçus :
 - **Terrain à refaire** : (a) export pièce test 2 ; (b) purge
   pièce test 3 sur le fichier sauvé (case cochée) ; (c) test 5
   §275. Prochain numéro de section : §280.
+
+## 12. Terrain §279 VALIDÉ (§280 : activation STEP corrigée) — retour au test 5 §275
+
+- **Export §277 : VALIDÉ terrain sur les 5 pièces** (test 1 à 5,
+  en une passe dossier) — PDF, DXF et STEP OK partout via la
+  première voie (`SaveAs typé+entiers`), fichiers déposés à côté
+  des plans, bilans `pdf=OK, dxf=OK, step=OK`.
+- **Purge §277 : VALIDÉE terrain sur la pièce test 3** —
+  « 18 cote(s) existante(s)… (plan1=11, plan3=6, coupe A-A=1) »,
+  « 18/18 supprimée(s), 0 restante(s) (re-scan) », puis cotation
+  repartie de vierge et terminée **18/18**. Les « 0 cote » des
+  runs §277-278 étaient des copies vierges relancées.
+- **§280** : l'activation du modèle avant STEP (« Paramètre non
+  facultatif » au terrain : `ActivateDoc3` exige 4 paramètres,
+  nous n'en passions que 3 — le STEP passait quand même) passe
+  par `_active_doc277` (typé+entiers puis dynamique+byref,
+  best-effort journalisé). Rejeu AR72, suite verte.
+- **Prochaine étape : terrain test 5 §275** — cotation de la
+  pièce tôlerie (chanfreins 5×45°/1×45° en plan4, R3 de pli
+  recréé en plan1), désormais lançable avec la case purge
+  cochée sur le plan déjà coté. Protocole et arbre de décision :
+  §6. Prochain numéro de section : §281.

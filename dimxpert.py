@@ -6566,6 +6566,27 @@ def _restaure_chemin277(doc, chemin_avant, journal, etiquette):
     return True
 
 
+def _active_doc277(sw, titre):
+    """§280 : active le document du modèle avant l'export STEP
+    (remarque doc officielle §279). ActivateDoc3 prend 4
+    paramètres (nom, préférences utilisateur, options, erreurs) :
+    l'essai §279 à 3 arguments rendait « Paramètre non facultatif »
+    au terrain — le STEP passait quand même, les documents
+    fraîchement ouverts étant déjà actifs. Tentatives : enveloppe
+    typée + entiers, puis dynamique + byref. Best-effort :
+    retourne (ok, détail journalisé)."""
+    app_t = _app_typee(sw)
+    detail = []
+    if app_t is not None:
+        r, err = _essai(app_t, "ActivateDoc3", titre, False, 0, 0)
+        detail.append(f"typé -> {str(r)[:60]!r} err={err}")
+        if err is None:
+            return (True, " ; ".join(detail))
+    r, err = _essai(sw, "ActivateDoc3", titre, False, 0, _byref_int())
+    detail.append(f"dynamique -> {str(r)[:60]!r} err={err}")
+    return (err is None, " ; ".join(detail))
+
+
 def _exporte_plan277(sw, chemin_plan, journal):
     """§277 : exporte UN plan en PDF + DXF (depuis le plan) et STEP
     (depuis le modèle référencé par ses vues, seul document
@@ -6610,9 +6631,9 @@ def _exporte_plan277(sw, chemin_plan, journal):
             if doc_mod is not None:
                 _titre_act = _texte(_val(doc_mod, "GetTitle"))
                 if _titre_act:  # §279 doc : STEP exige le document actif
-                    _act279, _err_act279 = _essai(sw, "ActivateDoc3", _titre_act, False, 0)
+                    _ok_act280, _det_act280 = _active_doc277(sw, _titre_act)
                     journal.append(f"[export Alice] STEP : activation du modèle "
-                                   f"« {_titre_act} » -> {str(_act279)[:80]!r} err={_err_act279}")
+                                   f"« {_titre_act} » -> ok={_ok_act280} ({_det_act280})")
                 _avant_mod = _texte(_val(doc_mod, "GetPathName")) or str(chemin_modele)
                 _titre_mod = _texte(_val(doc_mod, "GetTitle"))
                 ok, det = _sauve_export277(doc_mod, dest_step)

@@ -20,6 +20,11 @@ test 5 tôlerie 🔧 en cours, code §275 poussé (`c9e8422`),
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
   créé). Verrous rejeu : AR48 (test 2), AR61 (test 3).
+- **Export PDF+DXF+STEP (§277) et purge des cotes existantes
+  avant cotation (§277) VALIDÉS terrain §279** : 5/5 plans
+  exportés (bilan OK partout, voie `SaveAs typé+entiers`), purge
+  18/18 sur pièce test 3 (détail par vue 11+6+1, re-scan à 0)
+  suivie d'une cotation 18/18 repartie de vierge.
 - Affichage gardé : le texte du modèle (Ollama) est validé par
   `alice_guard.py` contre le rapport avant affichage ; tout élément absent
   du rapport (cote, filetage, datum, vue, code) écarte le texte et affiche
@@ -1552,6 +1557,37 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §280 — Terrain §279 VALIDÉ : export PDF+DXF+STEP 5/5 plans, purge 18/18 pièce test 3 ; activation STEP corrigée (`ActivateDoc3` 4 paramètres) — terrain test 5 §275 suivant (2026-12-21)
+
+**Terrain §279 (journaux utilisateur)** :
+- **Export validé sur les 5 pièces** (test 1→5, dossier) :
+  `PDF : OK`, `DXF : OK`, `STEP : OK` partout, première voie
+  `SaveAs typé+entiers -> (True, 0, 0)` pour les trois formats,
+  bilan `pdf=OK, dxf=OK, step=OK`, fichiers déposés à côté des
+  plans. Seul bruit : l'activation du modèle avant STEP
+  (« Paramètre non facultatif » — `ActivateDoc3` à 3 arguments
+  au lieu de 4) alors que le STEP passait (documents fraîchement
+  ouverts = actifs).
+- **Purge validée pièce test 3** : « §277 purge demandée :
+  18 cote(s) existante(s) à enlever avant la cotation (Vue de
+  mise en plan1=11, Vue de mise en plan3=6, Vue en coupe A-A=1) »
+  puis « purge terminée : 18/18 supprimée(s), 0 restante(s)
+  (re-scan) » ; la cotation repart d'un plan vierge (imports
+  §267C 15/12, nouveautés 20 = patron plan vierge) et finit
+  **18/18, plan enregistré**. L'ambiguïté §279 est tranchée :
+  les « 0 cote » des runs précédents étaient des copies vierges
+  relancées ; le fichier sauvé à 18 cotes est bien compté par
+  la purge multi-enveloppes.
+
+**§280 implémenté** : `_active_doc277` — `ActivateDoc3` à
+**4 paramètres** (nom, préférences, options, erreurs), enveloppe
+typée+entiers d'abord puis dynamique+byref, best-effort
+journalisé ; utilisé avant le STEP. Rejeu AR72 ; suite 6 fichiers
+verte. Les deux fonctions §277 sont closes côté terrain.
+**Prochaine étape inchangée : terrain test 5 §275** (chanfreins
+plan4 + R3 recréé plan1) — désormais lançable avec la case purge
+cochée sur le plan déjà coté de la pièce test 5.
 
 ## §279 — Terrain §278 : `SaveAs2` a 8 paramètres (doc officielle) — voies `SaveAs`/`SaveAs2` 8-args/`SaveAs3`, activation du modèle avant STEP ; purge multi-enveloppes avec détail par vue — terrain à refaire (2026-12-21)
 

@@ -8175,6 +8175,20 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §280 — Terrain §279 VALIDÉ : export 5/5 plans, purge 18/18 ; `ActivateDoc3` à 4 paramètres
+
+Terrain §279 : export PDF+DXF+STEP validé sur les 5 pièces
+(via dossier) — première voie `SaveAs typé+entiers` pour les
+trois formats, bilan OK partout ; purge validée sur pièce
+test 3 (18 cotes comptées par vue 11+6+1, 18/18 supprimées,
+re-scan à 0, cotation 18/18 repartie de vierge) — les « 0 cote »
+antérieurs étaient des copies vierges. Seul défaut : activation
+du modèle avant STEP à 3 arguments (« Paramètre non
+facultatif » ; STEP OK quand même). §280 : `_active_doc277`
+(ActivateDoc3 4 paramètres, typé puis dynamique, best-effort
+journalisé). Rejeu AR72 ; suite verte. Les fonctions §277 sont
+closes terrain ; reprise du terrain test 5 §275.
+
 ## §279 — Signatures officielles `SaveAs`/`SaveAs2`/`SaveAs3` : voies réécrites (SaveAs 6p d'abord, SaveAs2 8p), STEP après `ActivateDoc3` ; purge multi-enveloppes
 
 Terrain §278 : toutes les voies `SaveAs2` à 6 arguments en

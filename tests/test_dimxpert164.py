@@ -4705,4 +4705,22 @@ assert (_s279, _r279) == (2, 0), (_s279, _r279)
 assert any("V1=2" in _l for _l in _j279.lignes), _j279.lignes
 print("AR71 OK §279 : cotes par meilleure enveloppe + détail par vue à la purge")
 
+# §280 : activation du modèle avant STEP — ActivateDoc3 à 4
+# paramètres (terrain §279 : 3 arguments -> « Paramètre non
+# facultatif », STEP OK quand même sur documents frais).
+class _Sw280:
+    def __init__(self):
+        self.appels = []
+
+    def ActivateDoc3(self, *a):
+        self.appels.append(a)
+        return "DOC-ACTIF"
+
+
+_sw280 = _Sw280()
+_ok280, _det280 = dx._active_doc277(_sw280, "Modele")
+assert _ok280 is True, (_ok280, _det280)
+assert _sw280.appels and len(_sw280.appels[0]) == 4, _sw280.appels
+print("AR72 OK §280 : ActivateDoc3 4 paramètres avant STEP")
+
 print("OK dimxpert164")
