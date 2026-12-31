@@ -573,3 +573,24 @@ Journaux utilisateur reçus :
   cours sur le build §286+§287). Au build §288 : reverrouiller
   le §287 + vérifier la pièce refermée après un STEP.
 - Prochain numéro de section : §289.
+
+## 21. §289 : terrain §287 lu, §288 validé — arrêt du jour (chanfreins test 5 ouverts)
+
+- **Terrain §287 (test 5, 26/28)** : diag plan1 complet sans
+  4,24/7,07 (diagonale non récoltée comme ligne) ; aucune
+  reconstruction §287A ; voie paires §271 — plan1 muet
+  (`None`), plan2/plan3 créent des cotes **fausses**
+  (supprimées proprement). **§288 validé terrain** (pièce
+  refermée après STEP) — export §286+§288 clos.
+- **Décision utilisateur** : arrêt du jour ; pas de mise à
+  jour ni de test aujourd’hui. **Aucun correctif codé au
+  §289** (consignation seule) ; repo prêt à builder (HEAD
+  §288 poussé, arbre propre hors non-suivis habituels).
+- **État pièces** : test 5 = 26/28 (manquent 5×45° + 3×45°) ;
+  test 3 = 18/18 ; test 2 = 13/13 ; test 4 = standby 27/31.
+- **Pistes §290** : (1) journaliser support+adjacente choisis
+  par paire ; (2) support joignant les DEUX sommets exigé ;
+  (3) récolte sommets plan4 (feuille brute §237/§238 ?absents ?) ;
+  (4) silhouette « sans courbe » plan1/2/4/6 jamais décodée.
+  Commencer par l’instrumentation (1)+(3), trancher au terrain.
+- Prochain numéro de section : §290.

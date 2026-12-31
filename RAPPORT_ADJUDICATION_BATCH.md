@@ -8175,6 +8175,21 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §289 — Terrain §287 lu + §288 validé : arrêt du jour, chanfreins test 5 ouverts
+
+Terrain §287 test 5 (26/28) : diag plan1 complet toujours
+sans 4,24/7,07 (la diagonale n'est pas une ligne récoltée) ;
+aucune reconstruction §287A (coïncidentes restantes telles
+quelles) ; voie paires §271 — plan1 toujours None, plan2/3
+créent mais avec des valeurs fausses (supprimées proprement) :
+les supports choisis ne sont pas l'arête du Coin-brisé2.
+§288 (fermeture pièce après STEP) validé terrain par
+l'utilisateur. Décision utilisateur : arrêt du jour sans
+correctif — pistes §290 consignées dans ETAT.md (nommer les
+supports choisis, exiger un support joignant les deux
+sommets, inspecter les sommets plan4, silhouette sans
+courbe). Repo prêt à builder (HEAD §288).
+
 ## §288 — Export §286 validé ; pièce 3D refermée après le STEP
 
 Retour terrain §286 : « les exports c'est nickel », sauf la

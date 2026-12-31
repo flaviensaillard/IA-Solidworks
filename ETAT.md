@@ -1558,6 +1558,47 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §289 — Terrain §287 test 5 lu, §288 validé terrain ; arrêt du jour — chanfreins test 5 toujours ouverts (26/28), pistes §290 consignées (2026-12-21)
+
+**Terrain §287 (test 5, journal complet, 26/28 inchangé)** :
+- **Diag plan1 complet** (28 entrées) : toujours **ni 4,24 ni
+  7,07** — la diagonale n’est pas une ligne récoltée, en
+  plan1 comme ailleurs. **Aucune reconstruction §287A** : les
+  coïncidentes plan2/3/4/6 restent exclues telles quelles
+  (10/12/6) — dir/point absents ou sommets hors droite.
+- **Voie paires au patron §271** : en plan1, toujours
+  `AddSpecificDimension=None err=0` (arête+entrée comprise) ;
+  en **plan2/plan3, la création répond enfin** mais avec des
+  **valeurs fausses** — plan2 : système (1,86 mm, 69,6°) ;
+  plan3 : (0,93 mm, 83,5°) puis (25,3 mm, 180°) — supprimées
+  proprement (`supprimée=True`, aucun résidu). Les supports
+  choisis ne sont donc pas l’arête du Coin-brisé2 (ou la vue
+  ne la présente pas sous cet angle de sélection).
+- **§288 validé terrain** : « pour la fermeture de la pièce
+  après création du step, c’est bon » — la pièce 3D se
+  referme bien après le STEP. Export §286 (cases) + §288
+  (fermeture) : **clos**.
+
+**État des lieux (arrêt du jour, décision utilisateur)** :
+test 5 = **26/28** (manquent les deux chanfreins plan
+5×45°/3×45°) ; test 3 = 18/18 ; test 2 = 13/13 ; test 4 =
+standby 27/31 ; export = validé. Repo prêt à builder
+(HEAD §288 poussé) ; **aucun correctif codé ce soir** — pas
+de test avant la reprise.
+
+**Pistes §290 (à l’aveugle sinon)** : (1) journaliser le
+support et l’adjacente **choisis** pour chaque paire (le
+journal §287 ne les nomme pas) ; (2) exiger un support
+joignant les **deux** sommets de la paire (≈0,05 mm des deux
+côtés), pas un seul ; (3) inspecter la récolte **sommets
+plan4** (18 sommets, aucune paire 7,07/4,24 : points lus en
+feuille brute §237/§238 mal projetés ? sommets de la
+diagonale réellement absents ?) ; (4) la **silhouette
+« sans courbe »** de plan1/2/4/6, jamais décodée — si la
+diagonale du chanfrein est une silhouette de sa face en vue
+tournée, c’est elle. Trancher au prochain terrain avec
+l’instrumentation (1)+(3) d’abord.
+
 ## §288 — Export §286 validé terrain (« c’est nickel ») ; la pièce 3D est refermée après le STEP — terrain §287 chanfrein toujours en cours (2026-12-21)
 
 **Terrain §286 (retour utilisateur pendant son test §287)** :
