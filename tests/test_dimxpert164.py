@@ -5145,4 +5145,45 @@ assert _ok290 is False and _vo290 is None, (_ok290, _ref290, _j290.lignes)
 assert any("paires écartées" in l and "3.54" in l for l in _j290.lignes), _j290.lignes
 print("AR81 OK §290 : paire ≈ cible×0,5 consignée au diag « paires écartées »")
 
+# §291 (terrain §290 : en plan4, aucun sommet type-2 aux
+# extrémités de la diagonale alors que ses sommets sont aussi
+# les ends des arêtes d'entrée adjacentes, bien décodées — même
+# chaîne de conversion §238) : la reconstruction des coïncidentes
+# utilise les points géométriques enrichis (sommets ∪ ends) —
+# ici AUCUN sommet type-2 sur la diagonale, seuls les ends des
+# deux entrées la portent ; la ligne reconstruite devient
+# candidate normale du patron §271 et se pose.
+def _geoms_enrichis291(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0,
+        "sommets": [{"point": (10.0, 0.0, 0.0)}],
+        "lignes": [
+            {"ent": object(), "point": (0.0, 0.0, 0.0),
+             "dir": (0.7071067811865476, 0.7071067811865476, 0.0),
+             "ends": ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
+             "silh": False},
+            {"ent": object(), "point": (0.0, 0.0, 0.0),
+             "dir": (0.0, 0.0, 1.0),
+             "ends": ((0.0, 0.0, 0.0), (0.0, 0.0, 10.0)),
+             "silh": False},
+            {"ent": object(), "point": (5.0, 5.0, 0.0),
+             "dir": (0.0, 0.0, 1.0),
+             "ends": ((5.0, 5.0, 0.0), (5.0, 5.0, 10.0)),
+             "silh": False}],
+        "_silh_muets": []}}
+
+
+_m291 = FakeModel()
+_vue291 = _mkvue(_m291, "Vue de mise en plan4")
+_m291.specific_dim = _DimNatAR281(0.005, "D291")
+_m291.specific_dim.model = _m291
+_j291 = JournalCap()
+_ok291, _vo291, _ref291 = dx.try_planar_chamfer(
+    _m291, _spec281, [_vue291], _geoms_enrichis291(_vue291), _j291, "5 × 45°")
+assert _ok291 is True and _vo291 is _vue291, (_ok291, _ref291, _j291.lignes)
+assert any("reconstruite(s) depuis les sommets (§281/§287)" in l for l in _j291.lignes), _j291.lignes
+assert any("natif posé" in l for l in _j291.lignes), _j291.lignes
+print("AR82 OK §291 : diagonale reconstruite depuis les ends des entrées "
+      "(aucun sommet type-2), candidate §271 posée")
+
 print("OK dimxpert164")

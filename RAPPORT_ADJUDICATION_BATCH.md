@@ -8175,6 +8175,24 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §291 — Terrain §290 (26/28, créations fausses éliminées) ; points enrichis sommets ∪ ends
+
+Terrain §290 test 5 : toujours 26/28, mais **plus aucune
+création fausse** (les poses plan2/plan3 §287 ont disparu) ;
+aucun support bi-sommets dans les lignes récoltées pour les
+paires candidates (refus plan1 6,71 mm et 4,24 mm) ; diag
+« paires écartées » plan4/plan6 = une seule paire (2.0, 50.0),
+**pas la signature « 3,54 »** attendue — hypothèse échelle
+feuille brute §238 non confirmée. Audit §291 : sommets et
+ends partagent la même chaîne de conversion (rotation+
+translation à échelle 1, distances conservées) ; en plan4
+les sommets de la diagonale sont vraisemblablement absents
+de la récolte type-2 mais portés par les ends des entrées.
+§291 : `_points_geo291` (sommets ∪ ends dédupliqués) pour la
+reconstruction §287A et la voie paires, repli support-droite
+(droite dir+point contenant les deux sommets) ; AR82, suite
+verte. Terrain test 5 §291.
+
 ## §290 — Reprise : support bi-sommets exigé + diag paires écartées
 
 §290 : la voie paires n'accepte plus que les supports

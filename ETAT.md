@@ -5,13 +5,13 @@
 
 ## Famille en cours
 
-Cotation automatique multi-familles — moteur `dimxpert.py`, au **§276**
+Cotation automatique multi-familles — moteur `dimxpert.py`, au **§291**
 (branche PR #4). **État consolidé de reprise : voir `REPRISE.md`**
 (état par pièce, directives, voies mortes, protocole terrain).
 Pièces : test 2 ✅ validée 13/13 (§254/§265) ; test 3 ✅ validée
 18/18 (§271) ; test 4 ⏸ stand by explicite 27/31 (§269) ;
-test 5 tôlerie 🔧 en cours, code §275 poussé (`c9e8422`),
-**terrain à refaire**.
+test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
+5×45°/3×45° ouverts (§291, terrain à refaire).
 
 ## Ce qui marche
 
@@ -1557,6 +1557,61 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §291 — Terrain §290 lu (26/28, plus de création fausse) ; points géométriques enrichis sommets ∪ ends + repli support-droite (2026-12-21)
+
+**Terrain §290 (test 5, 26/28 inchangé)** :
+- **Plus aucune création fausse** : le durcissement bi-sommets
+  a éliminé les poses plan2/plan3 du §287 (rejets (0,00186 m,
+  69,6°), (0,00093 m, 83,5°), (0,0253 m, 180°) disparus).
+  Purge §277 OK (26/26 supprimées), export inchangé.
+- **Aucun support bi-sommets trouvé** dans les lignes
+  récoltées pour les paires candidates : refus explicites
+  plan1 « aucun support joignant les deux sommets pour la
+  paire 6.71 mm » (5×45°, ×3) et « paire 4.24 mm » (3×45°, ×3).
+- Diag « paires écartées » : plan1 5×45° `[(3.33, 25.8)]×2` ;
+  plan2 `[(7.41, 90.0)]×2` ; plan3 série (3,33/25,8°, 7,41/90°,
+  3,29-3,5/24-31°) ; plan4/plan6 une seule paire `(2.0, 50.0)`
+  (3×45°) — **pas la signature nette « 3,54 »** (cible×0,5)
+  attendue : l’hypothèse échelle feuille brute (§238) n’est
+  **pas confirmée**.
+
+**Audit conversion (§291, lecture de code)** : `_lignes_rotation`,
+`_estime_t_raw`, `_modele_depuis_raw`/`_feuille`, `_vertex_point`
+et la conversion à la récolte (`_conv_brut` §238) relus :
+sommets type-2 et extrémités (« ends ») des lignes partagent
+la **même chaîne** (rotation+translation du repère brut à
+échelle 1) — une erreur de translation/rotation **conserve
+les distances** entre points convertis. Les distances entre
+sommets convertis sont donc justes ; explication retenue
+pour plan4 : les sommets de la diagonale sont **absents de
+la récolte type-2**, mais leurs positions sont portées par
+les ends des arêtes d’entrée adjacentes, bien décodées.
+
+**§291 implémenté** :
+- `_points_geo291(g)` : points géométriques de la vue =
+  sommets récoltés ∪ extrémités converties des lignes,
+  dédupliqués à 0,01 mm.
+- La reconstruction des coïncidentes (§287A, patron §271) et
+  la voie paires (§285) utilisent ces points enrichis au
+  lieu des seuls sommets type-2.
+- Repli « support-droite » dans `_essaie_paires285` : à
+  défaut de support joignant les deux sommets par ses ends,
+  une ligne dont la droite (dir+point) contient les deux
+  sommets à <0,05 mm sert de support.
+- Rejeu AR82 (diagonale reconstruite depuis les ends des
+  entrées, aucun sommet type-2 sur la diagonale → candidate
+  §271 posée) ; AR79 inchangé (refus mono-sommet conservé :
+  la droite d’un support mono-sommet ne contient pas l’autre
+  sommet) ; suite 6 fichiers verte.
+
+**Prochaine étape : terrain test 5 §291** (exe reconstruit,
+case purge) — à lire : reconstructions §287A en plan1/
+plan4/plan6 (« reconstruite(s) depuis les sommets
+(§281/§287) »), supports-droite éventuels, poses
+5×45°/3×45°. Si les diagonales restent introuvables :
+piste 4 §289 (silhouette « sans courbe » jamais décodée
+en plan1/2/4/6).
 
 ## §290 — Reprise : voie paires durcie (support bi-sommets exigé) + diag « paires écartées » (signature échelle) — terrain à refaire (2026-12-21)
 

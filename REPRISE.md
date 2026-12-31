@@ -610,3 +610,27 @@ Journaux utilisateur reçus :
   5×45°/3×45°. Silhouette « sans courbe » (piste 4) toujours
   en réserve si la diagonale reste introuvable.
 - Prochain numéro de section : §291.
+
+## 23. §291 : terrain §290 lu ; points enrichis sommets ∪ ends + support-droite
+
+- **Terrain §290 (test 5, 26/28)** : plus aucune création
+  fausse (durcissement bi-sommets efficace) ; aucun support
+  bi-sommets trouvé pour les paires candidates (refus plan1
+  6,71 mm ×3 et 4,24 mm ×3) ; diag « paires écartées » plan4/
+  plan6 = `(2.0, 50.0)` seule — signature échelle « 3,54 »
+  **non confirmée**, hypothèse §238 écartée comme cause.
+- **Audit conversion** : sommets type-2 et ends de lignes =
+  même chaîne §238 (rotation+translation à échelle 1,
+  distances conservées) ; en plan4 les sommets de la
+  diagonale sont absents de la récolte type-2 mais portés
+  par les ends des arêtes d’entrée adjacentes.
+- **Code §291** : `_points_geo291(g)` (sommets ∪ ends,
+  dédup 0,01 mm) utilisé par la reconstruction §287A et la
+  voie paires §285 ; repli support-droite (dir+point
+  contenant les deux sommets à <0,05 mm). AR82 ; AR79
+  inchangé ; suite 6 fichiers verte.
+- **Terrain à refaire : test 5 §291** (exe reconstruit, case
+  purge) — lire : reconstructions §287A plan1/plan4/plan6,
+  supports-droite, poses 5×45°/3×45°. Réserve si échec :
+  piste 4 §289 (silhouette « sans courbe »).
+- Prochain numéro de section : §292.

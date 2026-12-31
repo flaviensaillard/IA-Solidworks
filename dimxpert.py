@@ -4096,6 +4096,32 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                 return True
         return False
 
+    def _points_geo291(g):
+        # §291 (terrain §290 : en plan4, aucun sommet type-2 aux
+        # extrémités de la diagonale alors que ses sommets sont
+        # aussi les ends des arêtes d'entrée adjacentes, bien
+        # décodées — même chaîne de conversion §238) : points
+        # géométriques de la vue = sommets récoltés ∪ extrémités
+        # converties des lignes, dédupliqués à 0,01 mm.
+        _pts291, _vus291 = [], set()
+        for _S291 in g.get("sommets") or []:
+            _pv291 = _S291.get("point")
+            if _pv291 is None:
+                continue
+            _cle291 = tuple(round(float(_pv291[k]), 2) for k in range(3))
+            if _cle291 not in _vus291:
+                _vus291.add(_cle291)
+                _pts291.append(tuple(float(_pv291[k]) for k in range(3)))
+        for _L291 in g.get("lignes") or []:
+            for _e291 in _L291.get("ends") or []:
+                if _e291 is None:
+                    continue
+                _cle291 = tuple(round(float(_e291[k]), 2) for k in range(3))
+                if _cle291 not in _vus291:
+                    _vus291.add(_cle291)
+                    _pts291.append(tuple(float(_e291[k]) for k in range(3)))
+        return _pts291
+
     def _essaie_paires285(vue, g):
         # §285 (terrain §284 test 5 : filtre dir levé sans effet,
         # diag plan4/plan6 inchangé, aucun « sdir ») : les lignes
@@ -4110,10 +4136,7 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         # (les deux à <0,05 mm, §290), patron §282,
         # vérification système stricte. Borné ≤8/vues.
         _pts285 = []
-        for _S285 in g.get("sommets") or []:
-            _pv285 = _S285.get("point")
-            if _pv285 is None:
-                continue
+        for _pv285 in _points_geo291(g):  # §291 : sommets ∪ ends de lignes
             _ps285 = sheet_point_m(vue, tuple(_pv285))
             if _ps285 is None:
                 continue
@@ -4168,6 +4191,26 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                     _sup285 = _L285
                     _supd285 = (round(_d0_290, 3), round(_d1_290, 3))
                     break
+            if _sup285 is None:  # §291 : repli support-droite (ligne coïncidente)
+                for _L291 in g.get("lignes") or []:
+                    if _L291.get("dir") is None or _L291.get("point") is None:
+                        continue
+                    _ok291 = True
+                    for _pm291 in (_pm0, _pm1):
+                        _rel291 = tuple(float(_pm291[k]) - float(_L291["point"][k])
+                                        for k in range(3))
+                        _t291 = sum(_rel291[k] * float(_L291["dir"][k]) for k in range(3))
+                        _ec291 = math.sqrt(sum(
+                            (_pm291[k] - (float(_L291["point"][k])
+                                          + _t291 * float(_L291["dir"][k]))) ** 2
+                            for k in range(3)))
+                        if _ec291 >= 0.05:
+                            _ok291 = False
+                            break
+                    if _ok291:
+                        _sup285 = _L291
+                        _supd285 = ("droite",)
+                        break
             if _sup285 is None:
                 refus.append(f"{vue.get('nom')}[paires sommets §290]: aucun support "
                              f"joignant les deux sommets pour la paire {round(_d285, 2)} mm")
@@ -4347,10 +4390,7 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
             if _lgmod271 <= 0.01 and L.get("dir") is not None \
                     and L.get("point") is not None:
                 _sur287 = []
-                for _S287 in g.get("sommets") or []:
-                    _pv287 = _S287.get("point")
-                    if _pv287 is None:
-                        continue
+                for _pv287 in _points_geo291(g):  # §291 : sommets ∪ ends de lignes
                     _rel287 = tuple(float(_pv287[k]) - float(L["point"][k])
                                     for k in range(3))
                     _t287 = sum(_rel287[k] * float(L["dir"][k]) for k in range(3))
