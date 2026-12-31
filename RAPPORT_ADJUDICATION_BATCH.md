@@ -8160,6 +8160,18 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §274 — R3 de pli migré (création d'abord) ; candidat chanfrein = modèle × ratio feuille
+
+Retour utilisateur sur zooms : R3 de pli en plan1 désigne une
+ligne d'extension (rien), en plan2 il désigne l'arc → migration
+implémentée en création-d'abord avec rollback (`_migre_rayon_pli274` :
+arc de même rayon dans une autre vue pleine via `_cands_rayon`,
+valeur+texte vérifiés, source supprimée seulement ensuite).
+Chanfreins plan4 (auxiliaire de plan1) toujours absents :
+prédicat candidat factorisé `_cand_chamfrein_plan274` — longueur
+modèle attendue ET feuille ≥ 55 % du modèle. AR64 vert ; suite
+verte. Terrain test 5 à refaire avec journal collé (diag plan4).
+
 ## §273 — Lectures modèle : jambe coin-brisé en sous-feature, candidats sur longueur vraie
 
 Terrain §272 : pli 90° écarté ✓, mais les specs coin-brisé ne

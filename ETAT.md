@@ -1503,6 +1503,41 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §274 — R3 de pli migré en vue de face (création d'abord, rollback) + prédicat candidat chanfrein modèle×ratio — terrain à refaire (2026-12-21)
+
+**Retour utilisateur §273 (images zoomées, journal non collé)** :
+(1) R3 `D1@Tôlerie` en plan1 : leader sur la ligne d'extension,
+« ne désigne rien » ; en plan2 il désigne l'arc — migration
+demandée (ma note §273 « impossible » était trop rapide : des
+arcs de rayon égal existent en plan2). (2) « toujours pas les
+chanfreins sur la vue de mise en plan 4 » (vue auxiliaire faite
+depuis plan1).
+
+**§274 implémenté** :
+(a) `_migre_rayon_pli274` — pour la copie gardée type5 de
+feature `Tôlerie` : recréation du rayon dans la première autre
+vue pleine via `_cands_rayon` (arc de même rayon), vérification
+valeur relue + texte (`apply_text` spec radius) ; copie source
+supprimée **seulement après** création vérifiée, rollback
+complet (créée supprimée, source gardée) sinon ; journal « §274
+rayon de pli R3 migré de « plan1 » vers « plan2 » » ou ligne
+d'échec détaillée.
+(b) Prédicat candidat chanfrein plan factorisé
+`_cand_chamfrein_plan274(lgmod, lgfeuille, largeurs)` : longueur
+**modèle** ≈ largeur de face ET feuille ≥ 55 % du modèle (arête
+bien vue dans la vue ; le segment terrain §272 — 13 mm modèle /
+6,5 mm feuille — est rejeté des deux côtés). L'ordre des vues
+reste la liste (plan1 d'abord : non-régression test 3).
+Rejeu AR64 (prédicat : 7,07/6,5 ✓, 7,07/2,0 ✗, 13/6,5 ✗,
+14,142/14,142 ✓, 1,414/1,3 ✓) ; suite 6 fichiers verte.
+**Terrain à refaire (test 5)** : coller le journal — lignes
+attendues « §274 rayon de pli R3 migré … vers « Vue de mise en
+plan2 » », diag plan4 (longueurs modèle) montrant l'arête
+7,07 récoltée ou non, candidats/posés chanfrein en plan4 ;
+si l'arête n'est pas récoltée en plan4, le diag le prouvera
+et la pose devra passer par une autre voie (sélection
+d'entités modèle projetées).
+
 ## §273 — Terrain §272 test 5 : pli 90° ✓, mais jambe coin-brisé illue (spec non émis, jambe écartée à tort) et candidat feuille trompeur — lectures modèle (§273) — terrain à refaire (2026-12-21)
 
 **Terrain §272 (test 5)** : pli 90° écarté au §248 (« angle de

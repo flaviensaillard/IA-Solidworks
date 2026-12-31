@@ -4539,4 +4539,15 @@ assert _f273["break_corners"][0]["distance_mm"] == 1.0, _f273["break_corners"]
 assert _f273["break_corners"][0]["angle_deg"] == 45.0, _f273["break_corners"]
 print("AR63 OK §273 : jambe coin-brisé relue en sous-feature esquisse")
 
+# §274 (terrain test 5 plan4 auxiliaire) : candidat chanfrein
+# plan = longueur modèle attendue ET arête bien vue (ratio
+# feuille/modèle) — le segment de 13 mm modèle / 6,5 mm feuille
+# du terrain §272 est rejeté des deux côtés.
+assert dx._cand_chamfrein_plan274(7.07, 6.5, [7.071]) is True
+assert dx._cand_chamfrein_plan274(7.07, 2.0, [7.071]) is False
+assert dx._cand_chamfrein_plan274(13.0, 6.5, [7.071]) is False
+assert dx._cand_chamfrein_plan274(14.142, 14.142, [14.142]) is True
+assert dx._cand_chamfrein_plan274(1.414, 1.3, [1.414]) is True
+print("AR64 OK §274 : prédicat candidat chanfrein plan (modèle + ratio feuille)")
+
 print("OK dimxpert164")
