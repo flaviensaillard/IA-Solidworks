@@ -4649,13 +4649,13 @@ print("AR69 OK §277 : plan PDF/DXF/STEP + export_main dossier premier niveau")
 # §278 (terrain export §277 : typé+VARIANT refusé, ExportData=""
 # en type mismatch) : la boucle de voies essaie les enveloppes
 # dans l'ordre et ne déclare le succès que sur fichier produit.
-class _Ext277:
-    def SaveAs2(self, dest, v, o, data, e1, e2):
-        raise TypeError("type mismatch (jeu de test §278)")
-
-    def SaveAs(self, dest, v, o, e1, e2):
+class _Ext277:  # signatures officielles §279 : SaveAs 6p, SaveAs2 8p
+    def SaveAs(self, dest, v, o, data, e1, e2):
         _Path277(dest).write_bytes(b"export-test")
         return True
+
+    def SaveAs2(self, dest, v, o, data, txt, pref, e1, e2):
+        raise TypeError("type mismatch (jeu de test §278)")
 
 
 class _Doc277:
@@ -4663,10 +4663,10 @@ class _Doc277:
 
 
 class _Ext277b:
-    def SaveAs2(self, *a):
+    def SaveAs(self, *a):
         raise TypeError("non (jeu de test §278)")
 
-    def SaveAs(self, *a):
+    def SaveAs2(self, *a):
         raise TypeError("non (jeu de test §278)")
 
 
@@ -4681,5 +4681,28 @@ with _tf277.TemporaryDirectory() as _d277b:
     _ok277b, _det277b = dx._sauve_export277(_Doc277b(), _dest277)
     assert _ok277b is False and _det277b, (_ok277b, _det277b)
 print("AR70 OK §278 : voies d'export (succès sur fichier produit, échec détaillé)")
+
+# §279 : cotes d'une vue sur la meilleure enveloppe (purge §277 :
+# un scan vide sur une enveloppe ne doit pas conclure « 0 ») et
+# détail par vue au journal de la purge.
+class _VueVide279:
+    def GetDisplayDimensions(self):
+        return []
+
+
+_vrai279 = _Vue277("V", ["D1", "D2"])
+_orig_dyn279 = dx._dynamique
+dx._dynamique = lambda o: _vrai279
+try:
+    _dims279 = dx._dims_vue277({"obj": _VueVide279(), "nom": "V"})
+finally:
+    dx._dynamique = _orig_dyn279
+assert len(_dims279) == 2, _dims279
+_j279 = _J277()
+_vues279 = [{"obj": _Vue277("V1", ["D1", "D2"]), "nom": "V1"}]
+_s279, _r279 = dx._purge_cotes_existantes(None, _vues279, _j279, supprimeur=_sup277)
+assert (_s279, _r279) == (2, 0), (_s279, _r279)
+assert any("V1=2" in _l for _l in _j279.lignes), _j279.lignes
+print("AR71 OK §279 : cotes par meilleure enveloppe + détail par vue à la purge")
 
 print("OK dimxpert164")

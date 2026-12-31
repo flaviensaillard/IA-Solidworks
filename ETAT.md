@@ -1553,6 +1553,51 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §279 — Terrain §278 : `SaveAs2` a 8 paramètres (doc officielle) — voies `SaveAs`/`SaveAs2` 8-args/`SaveAs3`, activation du modèle avant STEP ; purge multi-enveloppes avec détail par vue — terrain à refaire (2026-12-21)
+
+**Terrain §278 (export pièce test 2, 2e essai)** : les 4 voies
+`SaveAs2` à 6 arguments échouent toutes en
+`(-2147352571, 'Le type ne correspond pas.')` (arg 7 typée /
+arg 4 dynamique, PDF comme DXF comme STEP) et `SaveAs typé` à
+5 arguments en « cannot be converted to a COM object » sur
+l'ExportData. **Doc officielle consultée (§279)** :
+`IModelDocExtension.SaveAs(Nom, Version, Options, ExportData,
+Errors, Warnings)` — 6 paramètres, ExportData nul = toutes les
+feuilles en PDF ; `SaveAs2` = SaveAs + `ReferencePrefixOrSuffixText`
++ `AddTextAsPrefix` avant Errors/Warnings — **8 paramètres** :
+nos 6 arguments tombaient sur le paramètre texte. `SaveAs3`
+(+ `AdvancedSaveAsOptions`) existe aussi. Remarque doc pour le
+STEP : le document à convertir doit être **actif**
+(`ActivateDoc3` puis `ActiveDoc`).
+**Purge pièce test 3 (§278, 2e journal)** : à nouveau « 0 cote »
+avec cotation 18/18 enregistrée — soit la copie relancée était
+vierge, soit l'enveloppe d'énumération unique rend un scan vide
+(terrain §175). Ambiguïté à trancher au journal §279.
+
+**§279 implémenté** :
+- `_sauve_export277` : voies dans l'ordre `SaveAs` typé+entiers
+  (données PDF typées via `_app_typee`) → `SaveAs` dynamique+byref
+  (données PDF dynamiques) → `SaveAs2` **8 arguments**
+  (`""`, False) typé puis dynamique → `SaveAs3` (options avancées
+  None) typé puis dynamique → replis PDF sans données. Succès
+  toujours = fichier non vide.
+- STEP : `ActivateDoc3` du modèle avant l'export, résultat
+  journalisé (`_essai`).
+- Purge : `_dims_vue277` collecte les DisplayDimensions sur la
+  **meilleure enveloppe** par vue (dynamique/brute/cast IView,
+  patron `_dim_sources`) pour la collecte ET le re-scan final ;
+  le journal de demande affiche le détail par vue
+  (« (Vue1=2, Vue2=0…) ») — si le fichier relancé contient des
+  cotes, le détail ne peut plus être à 0 partout sans que ce
+  soit visible.
+Rejeu : AR70 réaccordé aux signatures officielles (doubles
+`SaveAs` 6p/`SaveAs2` 8p), AR71 (`_dims_vue277` meilleure
+enveloppe + détail par vue à la purge) ; suite 6 fichiers verte.
+**Terrain à refaire** : export pièce test 2 (bilan pdf/dxf/step
+OK ou voies au journal) ; purge pièce test 3 case cochée sur le
+fichier sauvé à 18 cotes (détail par vue + « 18/18 supprimée(s),
+0 restante(s) » attendus) ; puis terrain test 5 §275.
+
 ## §277 — Deux ajouts Alice demandés avant reprise : bouton Export PDF+DXF+STEP du plan/du dossier sélectionné + case « Effacer toutes les cotes existantes avant la cotation » (purge) — terrain à refaire (2026-12-21)
 
 **Demande utilisateur** : « 1) un bouton permettant d'exporter en

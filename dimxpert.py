@@ -6363,6 +6363,26 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                    f"{_suppr248} supprimée(s) (règle : pas de doublons entre les vues ; "
                    f"en coupe uniquement l'intérieur ; enlèvements de matière en coupe (§253))")
     return (_gardees248 > 0, _gardees248)
+def _dims_vue277(vue):
+    """§279 : DisplayDimensions de la vue sur l'enveloppe la plus
+    complète (dynamique, brute, cast IView — patron de
+    _dim_sources). Terrain §175 : une enveloppe peut rendre un
+    re-scan vide alors que les cotes sont présentes ; la purge
+    (§277) ne doit pas conclure « 0 cote » sur une seule
+    enveloppe muette."""
+    meilleur = []
+    vus = []
+    for cand in (_dynamique(vue.get("obj")), vue.get("obj"),
+                 _cast_typed(vue.get("obj"), "IView")):
+        if cand is None or any(cand is v for v in vus):
+            continue
+        vus.append(cand)
+        dims = _seq(_call(cand, "GetDisplayDimensions"))
+        if len(dims) > len(meilleur):
+            meilleur = dims
+    return meilleur
+
+
 def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None):
     """§277 (demande utilisateur) : enlever TOUTES les cotes déjà
     présentes sur le plan AVANT de commencer sa cotation — fini
@@ -6380,12 +6400,15 @@ def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None):
     if supprimeur is None:
         supprimeur = delete_dim
     paires = []
+    _detail_vues = []
     for vue in vues or []:
-        for res in _seq(_call(vue.get("obj"), "GetDisplayDimensions")):
-            paires.append((vue, res))
+        _dims_v = _dims_vue277(vue)  # §279 : meilleure enveloppe par vue
+        paires.extend((vue, res) for res in _dims_v)
+        _detail_vues.append(f"{vue.get('nom')}={len(_dims_v)}")
     total = len(paires)
     journal.append(f"[dimxpert maison] §277 purge demandée : {total} cote(s) "
-                   f"existante(s) à enlever avant la cotation…")
+                   f"existante(s) à enlever avant la cotation "
+                   f"({', '.join(_detail_vues)})…")
     if not total:
         journal.append("[dimxpert maison] §277 purge : plan déjà sans cote, "
                        "rien à enlever.")
@@ -6408,8 +6431,7 @@ def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None):
                 echecs.append(f"{vue.get('nom')}:{_dim_name(res) or '?'}")
     finally:
         POSE_TOUT = _etait_pose
-    restantes = sum(len(_seq(_call(v.get("obj"), "GetDisplayDimensions")))
-                    for v in vues or [])
+    restantes = sum(len(_dims_vue277(v)) for v in vues or [])
     journal.append(f"[dimxpert maison] §277 purge terminée : {supprimees}/{total} "
                    f"cote(s) supprimée(s), {restantes} restante(s) (re-scan) ; "
                    f"la cotation repart d'un plan vierge de cotes.")
@@ -6431,22 +6453,27 @@ def _plan_export277(chemin_plan, chemin_modele=None):
 
 
 def _sauve_export277(doc, dest, sw=None, pdf=False, retirer=True):
-    """§277+§278 : enregistre doc vers dest (PDF/DXF/STEP) et
-    vérifie le fichier produit. Terrain §278 (1er essai export,
-    pièce test 2) : l'enveloppe typée refuse les VARIANT byref
-    (« int() argument ... not 'VARIANT' »), les données PDF
-    dynamiques dans l'enveloppe typée sont irrecevables, et la
-    chaîne vide comme ExportData donne DISP_E_TYPEMISMATCH
-    (« Le type ne correspond pas »). D'où la matrice de voies
-    ci-dessous, patrons éprouvés du dépôt : enveloppe typée +
-    entiers simples (comme le Save3 qui enregistre le plan),
-    puis liaison dynamique + byref VARIANT ; ExportData=None
-    hors PDF, données PDF de l'enveloppe correspondante pour le
-    PDF (typées pour la voie typée, dynamiques pour l'autre).
-    Succès = fichier présent non vide après coup (retirer=True :
-    l'ancien fichier est retiré d'abord, vérification probante ;
-    retirer=False, restauration du chemin : le premier appel
-    sans exception fait foi). Retourne (ok, détail)."""
+    """§277+§278+§279 : enregistre doc vers dest (PDF/DXF/STEP) et
+    vérifie le fichier produit. Terrains §277-278 (pièce test 2,
+    3 échecs) : l'enveloppe typée refuse les VARIANT byref
+    (« int() argument ... not 'VARIANT' »), la chaîne vide comme
+    ExportData donne DISP_E_TYPEMISMATCH, et surtout SaveAs2 a
+    8 paramètres (ReferencePrefixOrSuffixText/AddTextAsPrefix
+    entre ExportData et Errors — doc officielle SolidWorks
+    §279) : nos 6 arguments tombaient sur le paramètre texte.
+    Signatures officielles : SaveAs(Nom, Version, Options,
+    ExportData, Errors, Warnings) ; SaveAs2 = SaveAs + (texte,
+    préfixe) avant Errors/Warnings ; SaveAs3 = SaveAs +
+    AdvancedSaveAsOptions. D'où la matrice de voies ci-dessous :
+    SaveAs d'abord (typé+entiers simples comme le Save3 prouvé,
+    puis dynamique+byref VARIANT ; ExportData=None hors PDF —
+    nul = toutes les feuilles en PDF — données PDF de
+    l'enveloppe correspondante), puis SaveAs2 8 arguments, puis
+    SaveAs3. Succès = fichier présent non vide après coup
+    (retirer=True : l'ancien fichier est retiré d'abord,
+    vérification probante ; retirer=False, restauration du
+    chemin : le premier appel sans exception fait foi).
+    Retourne (ok, détail des tentatives)."""
     dest = Path(dest)
     if retirer:
         try:
@@ -6488,24 +6515,35 @@ def _sauve_export277(doc, dest, sw=None, pdf=False, retirer=True):
 
     _voies = []
     if ext_t is not None:
-        _voies.append(("SaveAs2 typé+entiers",
-                       lambda: ext_t.SaveAs2(_chaine, 0, 1, pdf_t if pdf else None, 0, 0)))
+        _voies.append(("SaveAs typé+entiers",
+                       lambda: ext_t.SaveAs(_chaine, 0, 1, pdf_t if pdf else None, 0, 0)))
     if ext_d is not None:
-        _voies.append(("SaveAs2 dynamique+byref",
+        _voies.append(("SaveAs dynamique+byref",
+                       lambda: ext_d.SaveAs(_chaine, 0, 1, pdf_d if pdf else None,
+                                            _byref_int(), _byref_int())))
+    if ext_t is not None:  # SaveAs2 = 8 parametres (doc officielle §279)
+        _voies.append(("SaveAs2 typé 8args",
+                       lambda: ext_t.SaveAs2(_chaine, 0, 1, pdf_t if pdf else None,
+                                             "", False, 0, 0)))
+    if ext_d is not None:
+        _voies.append(("SaveAs2 dynamique 8args",
                        lambda: ext_d.SaveAs2(_chaine, 0, 1, pdf_d if pdf else None,
-                                             _byref_int(), _byref_int())))
-    if pdf and ext_t is not None:
-        _voies.append(("SaveAs2 typé sans données",
-                       lambda: ext_t.SaveAs2(_chaine, 0, 1, None, 0, 0)))
-    if pdf and ext_d is not None:
-        _voies.append(("SaveAs2 dynamique sans données",
-                       lambda: ext_d.SaveAs2(_chaine, 0, 1, None, _byref_int(), _byref_int())))
-    if ext_t is not None:
-        _voies.append(("SaveAs typé",
-                       lambda: ext_t.SaveAs(_chaine, 0, 1, 0, 0)))
+                                             "", False, _byref_int(), _byref_int())))
+    if ext_t is not None:  # SaveAs3 (2023+) : AdvancedSaveAsOptions=None
+        _voies.append(("SaveAs3 typé",
+                       lambda: ext_t.SaveAs3(_chaine, 0, 1, pdf_t if pdf else None,
+                                             None, 0, 0)))
     if ext_d is not None:
-        _voies.append(("SaveAs2 dynamique chaîne vide",
-                       lambda: ext_d.SaveAs2(_chaine, 0, 1, "", _byref_int(), _byref_int())))
+        _voies.append(("SaveAs3 dynamique",
+                       lambda: ext_d.SaveAs3(_chaine, 0, 1, pdf_d if pdf else None,
+                                             None, _byref_int(), _byref_int())))
+    if pdf and ext_t is not None:  # ExportData nul = toutes les feuilles (doc)
+        _voies.append(("SaveAs typé sans données",
+                       lambda: ext_t.SaveAs(_chaine, 0, 1, None, 0, 0)))
+    if pdf and ext_d is not None:
+        _voies.append(("SaveAs dynamique sans données",
+                       lambda: ext_d.SaveAs(_chaine, 0, 1, None,
+                                            _byref_int(), _byref_int())))
     for _etiquette, _appel in _voies:
         if _essaye(_etiquette, _appel):
             return (True, " ; ".join(tentatives[-2:]))
@@ -6570,6 +6608,11 @@ def _exporte_plan277(sw, chemin_plan, journal):
                 doc_mod = _ouvrir_doc(sw, chemin_modele, _type_mod, journal)
                 ouvert_mod = doc_mod is not None
             if doc_mod is not None:
+                _titre_act = _texte(_val(doc_mod, "GetTitle"))
+                if _titre_act:  # §279 doc : STEP exige le document actif
+                    _act279, _err_act279 = _essai(sw, "ActivateDoc3", _titre_act, False, 0)
+                    journal.append(f"[export Alice] STEP : activation du modèle "
+                                   f"« {_titre_act} » -> {str(_act279)[:80]!r} err={_err_act279}")
                 _avant_mod = _texte(_val(doc_mod, "GetPathName")) or str(chemin_modele)
                 _titre_mod = _texte(_val(doc_mod, "GetTitle"))
                 ok, det = _sauve_export277(doc_mod, dest_step)

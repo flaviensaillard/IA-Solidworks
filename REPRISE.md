@@ -345,3 +345,27 @@ Journaux utilisateur reçus :
   `pdf=OK dxf=OK step=OK` ou détail des voies au journal ;
   (b) purge pièce test 3 ci-dessus ; (c) terrain test 5 §275
   (inchangé). Prochain numéro de section : §279.
+
+## 11. Terrain §278 (§279 : signatures officielles, STEP actif, purge multi-enveloppes)
+
+- **Export (2e essai pièce test 2)** : toutes les voies
+  `SaveAs2` à 6 arguments en « Le type ne correspond pas ».
+  **Cause trouvée dans la doc officielle** : `SaveAs2` a **8
+  paramètres** (texte de préfixe/suffixe + booléen entre
+  ExportData et Errors) ; `SaveAs` en a 6 avec ExportData ;
+  `SaveAs3` ajoute les options avancées. **§279** réécrit les
+  voies : `SaveAs` d'abord (typé+entiers / dynamique+byref,
+  données PDF de l'enveloppe), puis `SaveAs2` 8 arguments, puis
+  `SaveAs3` ; le modèle est **activé** (`ActivateDoc3`, exigé
+  par la doc pour le STEP) avant export, résultat au journal.
+- **Purge (pièce test 3, 2e journal)** : toujours « 0 cote »,
+  cotation 18/18 enregistrée. Deux lectures possibles : copie
+  vierge relancée, ou enveloppe d'énumération muette (§175).
+  **§279** : la purge collecte et recompte sur la **meilleure
+  enveloppe par vue** et affiche le détail par vue au journal
+  (« (Vue de mise en plan1=N, …) »). Si le fichier relancé
+  contient ses 18 cotes, le détail le prouvera ; s'il est à 0
+  partout sur les 3 enveloppes, la copie était vierge.
+- **Terrain à refaire** : (a) export pièce test 2 ; (b) purge
+  pièce test 3 sur le fichier sauvé (case cochée) ; (c) test 5
+  §275. Prochain numéro de section : §280.

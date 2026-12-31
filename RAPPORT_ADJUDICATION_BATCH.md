@@ -8175,6 +8175,23 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §279 — Signatures officielles `SaveAs`/`SaveAs2`/`SaveAs3` : voies réécrites (SaveAs 6p d'abord, SaveAs2 8p), STEP après `ActivateDoc3` ; purge multi-enveloppes
+
+Terrain §278 : toutes les voies `SaveAs2` à 6 arguments en
+DISP_E_TYPEMISMATCH (arg 7 typée/4 dynamique) — la doc officielle
+consultée tranche : `SaveAs2` a 8 paramètres
+(ReferencePrefixOrSuffixText/AddTextAsPrefix entre ExportData et
+Errors), `SaveAs` en a 6 avec ExportData (nul = toutes les
+feuilles PDF), `SaveAs3` ajoute AdvancedSaveAsOptions ; pour le
+STEP le document doit être actif (ActivateDoc3). §279 réécrit
+les voies dans cet ordre (typé+entiers/dynamique+byref, données
+PDF de l'enveloppe correspondante), active le modèle avant le
+STEP (journalisé), et rend la purge multi-enveloppes
+(`_dims_vue277`, meilleure enveloppe par vue, détail par vue au
+journal) — le « 0 cote » persistant de la pièce test 3 sera
+tranché au prochain journal (copie vierge vs enveloppe muette).
+Rejeu AR70 (signatures officielles) + AR71 ; suite verte.
+
 ## §277 — Export PDF+DXF+STEP (bouton Alice) + purge des cotes existantes avant cotation (case Alice)
 
 Deux demandes utilisateur avant reprise des terrains :
