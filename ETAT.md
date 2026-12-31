@@ -1558,6 +1558,32 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §286 — UI : cases à cocher PDF/DXF/STEP à côté d’Exporter (choix des formats exportés) — terrain §285 chanfrein toujours en cours (2026-12-21)
+
+**Demande utilisateur** : pouvoir choisir les formats
+exportés (combinaisons PDF, DXF, STEP, PDF+DXF, …) via des
+cases à cocher à côté du bouton Exporter.
+
+**§286 implémenté** : `alice_app.py` — trois `CTkCheckBox`
+PDF/DXF/STEP (toutes cochées par défaut = comportement §277)
+juste avant le bouton, renommé « Exporter » ; `_start_export`
+valide (au moins un format, sinon statut d’erreur sans rien
+lancer), transmet `--formats=PDF,DXF` au sous-processus ;
+statuts et titre de journal dynamiques (« Export PDF+STEP ») ;
+cases désactivées pendant cotation/post-analyse/export comme
+le bouton (`_set_export_checks`). `dimxpert.py` —
+`_exporte_plan277(..., formats=)` ne tente que les formats
+demandés (non demandé = ni produit ni en échec ; vide =
+abandon journalisé) ; `_formats_export286` parse `--formats=`
+(défaut les 3). Rejeu AR78 (parsing + filtrage fonctionnel) ;
+verrou UI `test_pose82` mis à jour (ancien libellé mort) ;
+suite 6 fichiers + golden verte.
+
+**Terrain §285 chanfrein : toujours en attente** (test lancé
+par l’utilisateur sur l’exe §285, sans rapport avec ce §286).
+Au prochain build : vérifier les cases (combinaisons) en
+même temps que le journal §285.
+
 ## §285 — Terrain §284 : test 3 18/18 reverrouillé ; hypothèse « sans direction » fausse — exclusions instrumentées + voie paires de sommets — terrain à refaire (2026-12-21)
 
 **Terrain §284** : test 3 **18/18 confirmé** (le 10×45° se pose

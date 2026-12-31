@@ -519,3 +519,22 @@ Journaux utilisateur reçus :
   5×45°/3×45°. Contrôle test 3 seulement si le journal §285
   pose ailleurs qu’en plan1.
 - Prochain numéro de section : §286.
+
+## 18. §286 : UI — choix des formats d'export (cases PDF/DXF/STEP)
+
+- **Demande utilisateur** (pendant son terrain §285) :
+  cases à cocher à côté d’« Exporter » pour choisir les
+  formats (PDF, DXF, STEP et combinaisons).
+- **Code §286** : `alice_app.py` — 3 cases (défaut toutes
+  cochées = §277), bouton « Exporter », validation ≥1 format
+  (sinon rien ne lance), `--formats=` au sous-processus,
+  statuts dynamiques (« Export PDF+STEP »), cases
+  désactivées pendant les opérations. `dimxpert.py` —
+  `_exporte_plan277(formats=)` filtré, `_formats_export286`
+  (parsing, défaut les 3). Rejeu AR78, verrou test_pose82
+  à jour, suite verte.
+- **Terrain §285 chanfrein : toujours en attente** du journal
+  (test lancé sur l’exe §285). Au prochain build (§286 inclus) :
+  reverrouiller le terrain §285 + essayer les combinaisons
+  de formats.
+- Prochain numéro de section : §287.

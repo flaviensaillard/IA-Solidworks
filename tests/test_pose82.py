@@ -71,7 +71,10 @@ print("sélecteur « Dossier… » branché sur la liste non récursive OK")
 assert "Effacer toutes les cotes existantes avant la cotation" in _src_txt
 assert '"--purge-cotes"' in _src_txt
 assert "--alice-export" in _src_txt
-assert "Exporter PDF + DXF + STEP" in _src_txt
+assert 'text="Exporter"' in _src_txt  # §286 : bouton générique + cases de formats
+assert "_fmt286" in _src_txt  # §286 : cases de formats à côté du bouton
+assert "--formats=" in _src_txt  # §286 : flag transmis au sous-processus
+assert "Exporter PDF + DXF + STEP" not in _src_txt  # §286 : ancien libellé mort
 assert "def _run_export" in _src_txt
 print("§277 : case purge + bouton export branchés OK")
 

@@ -7012,13 +7012,24 @@ def _active_doc277(sw, titre):
     return (err is None, " ; ".join(detail))
 
 
-def _exporte_plan277(sw, chemin_plan, journal):
+def _exporte_plan277(sw, chemin_plan, journal, formats=("PDF", "DXF", "STEP")):
     """§277 : exporte UN plan en PDF + DXF (depuis le plan) et STEP
     (depuis le modèle référencé par ses vues, seul document
     exportable en STEP). Les documents ouverts par l'export sont
     refermés sans enregistrement ; un document déjà ouvert est
-    ramené à son chemin d'origine. Retourne True si les trois
-    exports ont produit leur fichier."""
+    ramené à son chemin d'origine. Retourne True si tous les
+    exports demandés ont produit leur fichier.
+    §286 : `formats` = sous-ensemble de (PDF, DXF, STEP) — cases
+    à cocher de l'UI Alice ; seuls les formats demandés sont
+    tentés (un format non demandé n'est ni produit ni en échec)."""
+    if isinstance(formats, str):  # §286 : tolérance "PDF,STEP"
+        formats = formats.split(",")
+    formats = tuple(str(f).strip().upper() for f in formats
+                    if str(f).strip().upper() in ("PDF", "DXF", "STEP"))
+    if not formats:
+        journal.append(f"[export Alice] {Path(chemin_plan).name} : aucun format "
+                       f"demandé (PDF/DXF/STEP) — export abandonné (§286).")
+        return False
     plan = Path(chemin_plan)
     journal.append(f"[export Alice] {plan.name} : ouverture…")
     doc = _trouver_doc(sw, plan)
@@ -7035,53 +7046,56 @@ def _exporte_plan277(sw, chemin_plan, journal):
     dests = _plan_export277(plan)
     bilan = {}
     try:
-        ok, det = _sauve_export277(doc, dests["pdf"], sw=sw, pdf=True)
-        bilan["pdf"] = ok
-        journal.append(f"[export Alice] PDF : {'OK' if ok else 'ÉCHEC'} -> "
-                       f"{dests['pdf']} ({det})")
-        ok, det = _sauve_export277(doc, dests["dxf"])
-        bilan["dxf"] = ok
-        journal.append(f"[export Alice] DXF : {'OK' if ok else 'ÉCHEC'} -> "
-                       f"{dests['dxf']} ({det})")
-        vues = _vues_du_plan(doc, journal)
-        chemin_modele, ref_doc = _modele_depuis_vues(vues)
-        if chemin_modele:
-            dest_step = _plan_export277(plan, chemin_modele)["step"]
-            doc_mod = ref_doc if ref_doc is not None else _trouver_doc(sw, chemin_modele)
-            ouvert_mod = False
-            if doc_mod is None:
-                _type_mod = 2 if str(chemin_modele).lower().endswith(".sldasm") else 1
-                doc_mod = _ouvrir_doc(sw, chemin_modele, _type_mod, journal)
-                ouvert_mod = doc_mod is not None
-            if doc_mod is not None:
-                _titre_act = _texte(_val(doc_mod, "GetTitle"))
-                if _titre_act:  # §279 doc : STEP exige le document actif
-                    _ok_act280, _det_act280 = _active_doc277(sw, _titre_act)
-                    journal.append(f"[export Alice] STEP : activation du modèle "
-                                   f"« {_titre_act} » -> ok={_ok_act280} ({_det_act280})")
-                _avant_mod = _texte(_val(doc_mod, "GetPathName")) or str(chemin_modele)
-                _titre_mod = _texte(_val(doc_mod, "GetTitle"))
-                ok, det = _sauve_export277(doc_mod, dest_step)
-                bilan["step"] = ok
-                journal.append(f"[export Alice] STEP (modèle {Path(chemin_modele).name}) : "
-                               f"{'OK' if ok else 'ÉCHEC'} -> {dest_step} ({det})")
-                _restaure_chemin277(doc_mod, _avant_mod, journal, "modèle")
-                if ouvert_mod and _titre_mod:
-                    try:
-                        _call(sw, "CloseDoc", _titre_mod)
-                    except Exception:
-                        pass
+        if "PDF" in formats:  # §286 : seuls les formats cochés sont tentés
+            ok, det = _sauve_export277(doc, dests["pdf"], sw=sw, pdf=True)
+            bilan["pdf"] = ok
+            journal.append(f"[export Alice] PDF : {'OK' if ok else 'ÉCHEC'} -> "
+                           f"{dests['pdf']} ({det})")
+        if "DXF" in formats:  # §286
+            ok, det = _sauve_export277(doc, dests["dxf"])
+            bilan["dxf"] = ok
+            journal.append(f"[export Alice] DXF : {'OK' if ok else 'ÉCHEC'} -> "
+                           f"{dests['dxf']} ({det})")
+        if "STEP" in formats:  # §286 : bloc STEP seulement si demandé
+            vues = _vues_du_plan(doc, journal)
+            chemin_modele, ref_doc = _modele_depuis_vues(vues)
+            if chemin_modele:
+                dest_step = _plan_export277(plan, chemin_modele)["step"]
+                doc_mod = ref_doc if ref_doc is not None else _trouver_doc(sw, chemin_modele)
+                ouvert_mod = False
+                if doc_mod is None:
+                    _type_mod = 2 if str(chemin_modele).lower().endswith(".sldasm") else 1
+                    doc_mod = _ouvrir_doc(sw, chemin_modele, _type_mod, journal)
+                    ouvert_mod = doc_mod is not None
+                if doc_mod is not None:
+                    _titre_act = _texte(_val(doc_mod, "GetTitle"))
+                    if _titre_act:  # §279 doc : STEP exige le document actif
+                        _ok_act280, _det_act280 = _active_doc277(sw, _titre_act)
+                        journal.append(f"[export Alice] STEP : activation du modèle "
+                                       f"« {_titre_act} » -> ok={_ok_act280} ({_det_act280})")
+                    _avant_mod = _texte(_val(doc_mod, "GetPathName")) or str(chemin_modele)
+                    _titre_mod = _texte(_val(doc_mod, "GetTitle"))
+                    ok, det = _sauve_export277(doc_mod, dest_step)
+                    bilan["step"] = ok
+                    journal.append(f"[export Alice] STEP (modèle {Path(chemin_modele).name}) : "
+                                   f"{'OK' if ok else 'ÉCHEC'} -> {dest_step} ({det})")
+                    _restaure_chemin277(doc_mod, _avant_mod, journal, "modèle")
+                    if ouvert_mod and _titre_mod:
+                        try:
+                            _call(sw, "CloseDoc", _titre_mod)
+                        except Exception:
+                            pass
+                else:
+                    bilan["step"] = False
+                    journal.append(f"[export Alice] STEP : modèle "
+                                   f"{Path(chemin_modele).name} inouvrable, échec.")
             else:
-                bilan["step"] = False
-                journal.append(f"[export Alice] STEP : modèle "
-                               f"{Path(chemin_modele).name} inouvrable, échec.")
-        else:
-            journal.append("[export Alice] STEP : aucun modèle référencé par les "
-                           "vues — tentative depuis le plan.")
-            ok, det = _sauve_export277(doc, dests["step"])
-            bilan["step"] = ok
-            journal.append(f"[export Alice] STEP (plan) : {'OK' if ok else 'ÉCHEC'} "
-                           f"-> {dests['step']} ({det})")
+                journal.append("[export Alice] STEP : aucun modèle référencé par les "
+                               "vues — tentative depuis le plan.")
+                ok, det = _sauve_export277(doc, dests["step"])
+                bilan["step"] = ok
+                journal.append(f"[export Alice] STEP (plan) : {'OK' if ok else 'ÉCHEC'} "
+                               f"-> {dests['step']} ({det})")
         _restaure_chemin277(doc, chemin_avant, journal, "plan")
     finally:
         if ouvert and titre:
@@ -7096,13 +7110,30 @@ def _exporte_plan277(sw, chemin_plan, journal):
     return all(bilan.values())
 
 
+def _formats_export286(argv):  # §286 : --formats=PDF,DXF,STEP (défaut les 3)
+    """Retourne (formats, argv restant) : retire --export et
+    --formats=... de la liste, normalise les formats en
+    majuscules et ne garde que PDF/DXF/STEP."""
+    _reste, _fmts = [], ("PDF", "DXF", "STEP")
+    for _a in argv:
+        if _a == "--export":
+            continue
+        if _a.startswith("--formats="):
+            _fmts = tuple(x.strip().upper()
+                          for x in _a.split("=", 1)[1].split(",") if x.strip())
+        else:
+            _reste.append(_a)
+    return (tuple(f for f in _fmts if f in ("PDF", "DXF", "STEP")), _reste)
+
+
 def export_main(argv=None):
-    """§277 : mode export PDF+DXF+STEP (bouton Alice « Exporter
-    PDF + DXF + STEP », ou `dimxpert.py <plan|dossier> --export`).
+    """§277 : mode export (bouton Alice « Exporter », ou
+    `dimxpert.py <plan|dossier> --export [--formats=PDF,DXF]`).
     Un dossier = tous ses .SLDDRW au premier niveau, triés par nom
-    (sous-dossiers ignorés, §82). Code retour 0 = tout exporté."""
-    argv = [str(a) for a in (list(sys.argv[1:] if argv is None else argv))
-            if a != "--export"]
+    (sous-dossiers ignorés, §82). Code retour 0 = tout exporté.
+    §286 : --formats choisit les formats (défaut PDF+DXF+STEP)."""
+    _fmts286, argv = _formats_export286(
+        [str(a) for a in (list(sys.argv[1:] if argv is None else argv))])
     if not argv:
         print("Usage : dimxpert.py <plan.sldrw|dossier> --export", flush=True)
         return 2
@@ -7122,7 +7153,7 @@ def export_main(argv=None):
     else:
         journal.append(f"[export Alice] introuvable : {cible}")
         return 1
-    journal.append(f"[export Alice] §277 démarrage — PDF + DXF + STEP pour "
+    journal.append(f"[export Alice] §286 démarrage — {' + '.join(_fmts286)} pour "
                    f"{len(plans)} plan(s) ; fichiers déposés à côté de chaque plan.")
     sw = _connecter_sw()
     if sw is None:
@@ -7130,7 +7161,7 @@ def export_main(argv=None):
     resultats = []
     for plan in plans:
         try:
-            ok = _exporte_plan277(sw, plan, journal)
+            ok = _exporte_plan277(sw, plan, journal, _fmts286)  # §286
         except _SwMort:
             raise
         except Exception as exc:

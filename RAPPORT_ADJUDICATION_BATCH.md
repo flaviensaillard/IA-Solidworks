@@ -8175,6 +8175,17 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §286 — UI export : choix des formats (cases PDF/DXF/STEP)
+
+Demande utilisateur pendant le terrain §285 : choisir les
+formats exportés. §286 : cases PDF/DXF/STEP (défaut toutes
+cochées) à côté du bouton « Exporter » de l'UI ;
+`--formats=` transmis au sous-processus ; `_exporte_plan277`
+ne tente que les formats demandés ; statuts dynamiques ;
+validation « au moins un format » sans lancement si vide.
+Rejeu AR78 ; verrou test_pose82 mis à jour ; suite verte.
+Terrain §285 chanfrein toujours en cours (indépendant).
+
 ## §285 — Terrain §284 : test 3 18/18 reverrouillé ; exclusions instrumentées + paires de sommets
 
 Terrain §284 : test 3 18/18 confirmé (critère « dir », aucune

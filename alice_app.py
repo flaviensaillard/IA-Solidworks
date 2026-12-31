@@ -401,9 +401,20 @@ class AliceApp(ctk.CTk):
         )
         self.version_btn.pack(side="left", padx=(4, 0), pady=10)
 
-        # §277 : export PDF + DXF + STEP du plan (ou du dossier) sélectionné.
+        # §277 : export du plan (ou du dossier) sélectionné ;
+        # §286 : cases à cocher des formats à exporter (PDF/DXF/STEP),
+        # toutes cochées par défaut = comportement §277.
+        self.export_vars = {}
+        self.export_checks = {}
+        for _fmt286 in ("PDF", "DXF", "STEP"):
+            _var286 = ctk.BooleanVar(value=True)
+            self.export_vars[_fmt286] = _var286
+            _cb286 = ctk.CTkCheckBox(
+                footer, text=_fmt286, variable=_var286, width=64)
+            _cb286.pack(side="left", padx=(6, 0), pady=10)
+            self.export_checks[_fmt286] = _cb286
         self.export_btn = ctk.CTkButton(
-            footer, text="Exporter PDF + DXF + STEP", width=210, state="disabled",
+            footer, text="Exporter", width=110, state="disabled",
             fg_color="#0369a1", hover_color="#075985", command=self._start_export,
         )
         self.export_btn.pack(side="left", padx=(8, 0), pady=10)
@@ -427,6 +438,7 @@ class AliceApp(ctk.CTk):
         self.dimxpert_btn.configure(state="normal")
         self.postanalyse_btn.configure(state="normal")
         self.export_btn.configure(state="normal")
+        self._set_export_checks("normal")  # §286
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -450,6 +462,7 @@ class AliceApp(ctk.CTk):
         self.dimxpert_btn.configure(state="normal")
         self.postanalyse_btn.configure(state="normal")
         self.export_btn.configure(state="normal")
+        self._set_export_checks("normal")  # §286
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name} (sous-dossiers ignorés)")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -604,6 +617,7 @@ class AliceApp(ctk.CTk):
         self.postanalyse_btn.configure(state="disabled")
         self.analyze_btn.configure(state="disabled")
         self.export_btn.configure(state="disabled")
+        self._set_export_checks("disabled")  # §286
         self._set_status("Cotation par Alice : schéma du modèle puis import dans les vues…",
                          "DimXpert…", "#7c3aed")
         threading.Thread(target=self._run_dimxpert,
@@ -620,6 +634,7 @@ class AliceApp(ctk.CTk):
         self.postanalyse_btn.configure(state="disabled")
         self.analyze_btn.configure(state="disabled")
         self.export_btn.configure(state="disabled")
+        self._set_export_checks("disabled")  # §286
         self._set_status("Post-analyse : énumération des cotes présentes sur le plan…",
                          "Post-analyse", "#0f766e")
         threading.Thread(target=self._run_dimxpert,
@@ -719,20 +734,37 @@ class AliceApp(ctk.CTk):
             self.after(0, lambda: (self.dimxpert_btn.configure(state="normal"),
                                    self.analyze_btn.configure(state="normal"),
                                    self.postanalyse_btn.configure(state="normal"),
-                                   self.export_btn.configure(state="normal")))
+                                   self.export_btn.configure(state="normal"),
+                                   self._set_export_checks("normal")))
 
-    def _start_export(self) -> None:  # §277 : PDF + DXF + STEP du plan/du dossier sélectionné
+    def _set_export_checks(self, etat: str) -> None:  # §286 : (dés)active les cases de formats
+        for _cb in getattr(self, "export_checks", {}).values():
+            try:
+                _cb.configure(state=etat)
+            except Exception:
+                pass
+
+    def _start_export(self) -> None:  # §277 ; §286 : formats cochés (cases PDF/DXF/STEP)
         if not getattr(self, "selected_files", None):
+            return
+        _fmts286 = [_f for _f in ("PDF", "DXF", "STEP")
+                    if self.export_vars[_f].get()]
+        if not _fmts286:
+            self._set_status("Export : coche au moins un format (PDF, DXF ou STEP).",
+                             "Export", "#dc2626")
             return
         self.dimxpert_btn.configure(state="disabled")
         self.postanalyse_btn.configure(state="disabled")
         self.analyze_btn.configure(state="disabled")
         self.export_btn.configure(state="disabled")
-        self._set_status("Export PDF + DXF + STEP du plan sélectionné…",
+        self._set_export_checks("disabled")
+        self._set_status(f"Export {' + '.join(_fmts286)} du plan sélectionné…",
                          "Export…", "#0369a1")
-        threading.Thread(target=self._run_export, daemon=True).start()
+        threading.Thread(target=self._run_export,
+                         args=(",".join(_fmts286),), daemon=True).start()
 
-    def _run_export(self) -> None:  # §277 : même patron de lecture que _run_dimxpert
+    def _run_export(self, formats_csv: str = "PDF,DXF,STEP") -> None:  # §277 ; §286 : formats_csv
+        _label286 = formats_csv.replace(",", "+")  # §286 : libellés dynamiques
         sections: list[str] = []
         try:
             drawings: list[Path] = list(getattr(self, "selected_files", []))
@@ -747,7 +779,7 @@ class AliceApp(ctk.CTk):
                     else [py_exe, str(APP_DIR / "dimxpert.py")]
                 )
                 sections.append(f"=== {drawing.name} ===")
-                self._set_status(f"{prefix}Export PDF+DXF+STEP : {drawing.name}…",
+                self._set_status(f"{prefix}Export {_label286} : {drawing.name}…",
                                  "Export…", "#0369a1")
                 try:
                     import queue as _queue
@@ -766,7 +798,7 @@ class AliceApp(ctk.CTk):
                         q.put(None)
 
                     proc = subprocess.Popen(
-                        cmd + [str(drawing), "--export"], stdout=subprocess.PIPE,
+                        cmd + [str(drawing), "--export", f"--formats={formats_csv}"], stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, errors="replace")
                     threading.Thread(target=_reader, args=(proc,), daemon=True).start()
                     deadline = time.time() + 900
@@ -792,7 +824,7 @@ class AliceApp(ctk.CTk):
                     except Exception:
                         pass
                     if proc.returncode == 0:
-                        sections.append(f"[{drawing.name}] export terminé (PDF + DXF + STEP déposés à côté du plan).")
+                        sections.append(f"[{drawing.name}] export terminé ({_label286} déposé(s) à côté du plan).")
                     else:
                         sections.append(f"[{drawing.name}] export incomplet — voir le journal ci-dessus.")
                 except Exception as exc:
@@ -803,11 +835,12 @@ class AliceApp(ctk.CTk):
             self._set_status("Erreur pendant l'export.", "Erreur", "#dc2626")
         finally:
             texte = "\n\n".join(sections) if sections else "Aucun plan traité."
-            self.after(0, lambda: self._show_journal(texte, "Export PDF + DXF + STEP — journal"))
+            self.after(0, lambda: self._show_journal(texte, f"Export {_label286} — journal"))
             self.after(0, lambda: (self.dimxpert_btn.configure(state="normal"),
                                    self.analyze_btn.configure(state="normal"),
                                    self.postanalyse_btn.configure(state="normal"),
-                                   self.export_btn.configure(state="normal")))
+                                   self.export_btn.configure(state="normal"),
+                                   self._set_export_checks("normal")))
 
     def _show_journal(self, texte: str, titre: str = "Cotation par Alice — journal") -> None:  # §277 : titre (export)
         win = ctk.CTkToplevel(self)

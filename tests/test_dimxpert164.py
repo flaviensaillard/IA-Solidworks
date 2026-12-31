@@ -4623,7 +4623,7 @@ assert _plan277["step"].name == "Boitier.step", _plan277
 assert dx._plan_export277("C:/plans/Piece1.SLDDRW")["step"].name == "Piece1.step"
 
 
-def _fake_exp277(sw, chemin, journal):
+def _fake_exp277(sw, chemin, journal, formats=("PDF", "DXF", "STEP")):  # §286 : formats
     _exports277.append(_Path277(chemin).name)
     return True
 
@@ -4649,6 +4649,52 @@ try:
 finally:
     dx._connecter_sw, dx._exporte_plan277 = _orig_conn277, _orig_exp277
 print("AR69 OK §277 : plan PDF/DXF/STEP + export_main dossier premier niveau")
+
+# §286 (demande utilisateur) : cases à cocher PDF/DXF/STEP dans
+# l'UI — --formats= au sous-processus, _exporte_plan277 ne tente
+# que les formats demandés (non demandé = ni produit ni échec).
+_f286, _r286 = dx._formats_export286(
+    ["p.SLDDRW", "--export", "--formats=pdf,step"])
+assert _f286 == ("PDF", "STEP") and _r286 == ["p.SLDDRW"], (_f286, _r286)
+_f286b, _r286b = dx._formats_export286(["p.SLDDRW", "--export"])
+assert _f286b == ("PDF", "DXF", "STEP") and _r286b == ["p.SLDDRW"], (_f286b, _r286b)
+_fmts286_cap = []
+
+
+def _fake_exp286(sw, chemin, journal, formats=("PDF", "DXF", "STEP")):
+    _fmts286_cap.append(formats)
+    return True
+
+
+_orig_exp286, _orig_conn286 = dx._exporte_plan277, dx._connecter_sw
+dx._exporte_plan277 = _fake_exp286
+dx._connecter_sw = lambda: object()
+try:
+    with _tf277.TemporaryDirectory() as _d286:
+        _un286 = _Path277(_d286) / "p.SLDDRW"
+        _un286.write_bytes(b"x")
+        assert dx.export_main([str(_un286), "--export", "--formats=DXF"]) == 0
+        assert _fmts286_cap == [("DXF",)], _fmts286_cap
+finally:
+    dx._exporte_plan277, dx._connecter_sw = _orig_exp286, _orig_conn286
+_dests286 = []
+_orig_tdoc286, _orig_sauve286 = dx._trouver_doc, dx._sauve_export277
+dx._trouver_doc = lambda sw, p: object()
+dx._sauve_export277 = lambda doc, dest, sw=None, pdf=False, retirer=True: (
+    _dests286.append(str(dest)), (True, "test"))[1]
+try:
+    _j286 = _J277()
+    _ok286 = dx._exporte_plan277(object(), "C:/plans/Piece1.SLDDRW", _j286, ("PDF",))
+    assert _ok286 is True, (_ok286, _j286.lignes)
+    assert [_Path277(_d).name for _d in _dests286] == ["Piece1.pdf"], _dests286
+    assert any("PDF : OK" in _l for _l in _j286.lignes), _j286.lignes
+    assert not any("DXF" in _l or "STEP" in _l for _l in _j286.lignes), _j286.lignes
+    _j286b = _J277()
+    assert dx._exporte_plan277(object(), "C:/plans/Piece1.SLDDRW", _j286b, ()) is False
+    assert any("aucun format demandé" in _l for _l in _j286b.lignes), _j286b.lignes
+finally:
+    dx._trouver_doc, dx._sauve_export277 = _orig_tdoc286, _orig_sauve286
+print("AR78 OK §286 : --formats parsé (défaut les 3) + export limité aux formats demandés")
 
 # §278 (terrain export §277 : typé+VARIANT refusé, ExportData=""
 # en type mismatch) : la boucle de voies essaie les enveloppes
