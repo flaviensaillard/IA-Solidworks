@@ -445,3 +445,32 @@ Journaux utilisateur reçus :
   plan4 (distances sommet-droite) et les voies de sélection
   des muettes au journal des refus.
 - Prochain numéro de section : §283.
+
+## 15. §283 : terrain §282 lu — BreakType terrain (0/1), lignes dégradées, renommages UI
+
+- **Terrain §282 (journal complet)** : notes §282 au schéma —
+  CB1 arrondi (`BreakType=0.0`) ✓ ; CB2 chanfrein 3 mm lu
+  `BreakType=1.0` mais classé arrondi (règle doc §281) ;
+  **cotes propres arbre vides** (« cotes=[] ») — le
+  recoupement §282 ne peut pas fonctionner sur ce modèle.
+  L’utilisateur a remplacé Coin-brisé3 par `Chamfer:Chanfrein1`
+  entre-temps : spec 5×45° tenté (27/28), refusé partout ;
+  aucun journal « lignes sans extrémités » (les 6 lignes sans
+  ends plan4 sont dégradées dir/point) ; muettes None même
+  en Select4+View. R3 recréé, pli écarté inchangés.
+- **Code §283** : règle BreakType sur les valeurs terrain
+  (0 → arrondi, 1/2 → chanfrein ; type2/type5 en priorité) ;
+  voie sans-extrémités étendue à toutes les lignes sans
+  extrémités, dégradées comprises, catégories comptées au
+  diag (dir+pt/dir/pt/aucun). Rejeu AR75 ; suite verte.
+- **Renommages UI (demande utilisateur)** : fenêtre/en-tête
+  « Alice: Assistante IA Solidworks », bouton « Cotation par
+  Alice » (+ statuts, titre de journal), « Analyse de
+  cotation » ; verrou G mis à jour. **Reconstruire l’exe
+  Alice pour les voir.**
+- **Terrain à refaire : test 5 §283** (exe reconstruit, case
+  purge) — attendu : CB2 chanfrein 3 mm tenté, Chanfrein1
+  5×45° tenté ; plan4 : diag « catégories=… » + tentatives
+  sur lignes dégradées. Si refus : lire catégories et refus
+  par entité au journal.
+- Prochain numéro de section : §284.

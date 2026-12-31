@@ -435,18 +435,22 @@ _j = JournalCap()
 assert dx._enregistrer(_DocSave(), "x.SLDDRW", _j) is True
 print("F OK enregistrement Save3")
 
-# G) UI §154/§164 : Cotation DimXpert (procédure maison), Analyser, MAJ, IA conservés.
+# G) UI §154/§164 : Cotation par Alice (procédure maison §283),
+# Analyse de cotation, MAJ, IA conservés.
 _gui = open("alice_app.py", encoding="utf-8").read()
 for _mort in ("Cotation 1", "Cotation 2", "Cotation 3", "PNG des plans",
               "Exporter le rapport", "alice-cotation", "Repartir propre",
               "cotation_pose", "cotation_plan", "pose_zero152", "amont_zero153",
-              "pose_dimxpert", "cotation_extraction", "export_png"):
+              "pose_dimxpert", "cotation_extraction", "export_png",
+              "Alice SolidWorks Assistante", "Cotation DimXpert", '"Analyser"'):
     assert _mort not in _gui, f"reste de l'ancien monde dans l'UI : {_mort}"
-for _vivant in ("Cotation DimXpert", "--alice-dimxpert", "Mettre à jour Alice",
+for _vivant in ("Cotation par Alice", "Alice: Assistante IA Solidworks",
+                "Analyse de cotation", "--alice-dimxpert", "Mettre à jour Alice",
                 "Modèle IA (Ollama local)", "def _run_pipeline", "Vérification MAJ"):
     assert _vivant in _gui, f"élément conservé manquant dans l'UI : {_vivant}"
 assert "import time\n" in _gui
-print("G OK UI conservée ; bouton unique Cotation DimXpert")
+print("G OK UI conservée ; bouton unique Cotation par Alice ; "
+      "titre Alice: Assistante IA Solidworks ; Analyse de cotation")
 
 # H) Document ouvert retrouvé par titre malgré un chemin différent (§156).
 class _DocFake:
@@ -4737,7 +4741,7 @@ _f281 = dx.faits_arbre([
      "params": {"Distance_mm": 5.0, "BreakType": 2},
      "display_dimensions": [{"type2": 2, "system_value": 0.003}]},
     {"type": "BreakCorner", "name": "Coin-brisé1",
-     "params": {"Distance_mm": 3.0, "BreakType": 1},
+     "params": {"Distance_mm": 3.0, "BreakType": 0},  # §283 : valeur terrain arrondi
      "display_dimensions": []},
 ])
 assert _f281["break_corners"] == [
@@ -4820,7 +4824,7 @@ _f282 = dx.faits_arbre([
      "params": {"BreakType": 1},
      "display_dimensions": [{"type2": 2, "system_value": 0.005}]},
     {"type": "BreakCorner", "name": "Coin-brisé1",
-     "params": {"BreakType": 1},
+     "params": {"BreakType": 0},  # §283 : valeur terrain arrondi
      "display_dimensions": [{"type2": 5, "system_value": 0.003}]},
 ])
 assert _f282["break_corners"] == [
@@ -4874,5 +4878,54 @@ assert any("[ligne sans extrémités §282]" in r and "supprimée=True" in r
            for r in _ref282n), _ref282n
 print("AR74 OK §282 : décision coin-brisé recoupée par cotes propres "
       "+ voie ligne sans extrémités vérifiée système")
+
+# §283 (terrain §282 test 5) : valeurs RÉELLES BreakType lues —
+# arrondi R3 = 0.0, chanfrein 3 mm = 1.0, cotes propres vides
+# (« cotes=[] ») ; règle : 0 -> arrondi, 1/2 -> chanfrein.
+_f283 = dx.faits_arbre([
+    {"type": "BreakCorner", "name": "Coin-brisé1",
+     "params": {"BreakType": 0.0, "Distance_mm": 3.0},
+     "display_dimensions": []},
+    {"type": "BreakCorner", "name": "Coin-brisé2",
+     "params": {"BreakType": 1.0, "Distance_mm": 3.0},
+     "display_dimensions": []},
+])
+assert _f283["break_corners"] == [
+    {"distance_mm": 3.0, "angle_deg": 45.0,
+     "source_feature": "Coin-brisé2", "break_type": 1.0}], _f283["break_corners"]
+assert _f283["fillets"] == [
+    {"radius_mm": 3.0, "source_feature": "Coin-brisé1"}], _f283["fillets"]
+assert any("Coin-brisé2" in _n and "-> chanfrein jambe=3.0" in _n
+           for _n in _f283["break_corner_notes"]), _f283["break_corner_notes"]
+assert any("Coin-brisé1" in _n and "-> arrondi R=3.0" in _n
+           for _n in _f283["break_corner_notes"]), _f283["break_corner_notes"]
+
+
+# §283 voie étendue : ligne DÉGRADÉE sans ends ni dir ni point
+# (catégorie « aucun » du terrain §282 plan4) — entité réelle
+# sélectionnable, point de pose = 1er sommet projeté ; vérifié
+# système 5 × 45° -> posée, catégories journalisées.
+def _geoms_degradee283(vue):
+    return {id(vue): {
+        "cercles": [], "_brut": {}, "_silh_sans": 0,
+        "sommets": [{"ent": object(), "point": (0.5, 0.5, 0.5)}],
+        "lignes": [{"ent": object(), "point": None, "dir": None,
+                    "ends": None, "silh": False}],
+        "_silh_muets": []}}
+
+
+_m283 = FakeModel()
+_vue283 = _mkvue(_m283, "Vue de mise en plan4")
+_m283.specific_dim = _DimNatAR281(0.005, "D283")
+_m283.specific_dim.model = _m283
+_j283 = JournalCap()
+_ok283, _vo283, _ref283 = dx.try_planar_chamfer(
+    _m283, _spec281, [_vue283], _geoms_degradee283(_vue283), _j283, "5 × 45°")
+assert _ok283 is True and _vo283 is _vue283, (_ok283, _ref283, _j283.lignes)
+assert any("catégories={'aucun': 1}" in l for l in _j283.lignes), _j283.lignes
+assert any("ligne sans extrémités §282" in l and "natif posé" in l
+           for l in _j283.lignes), _j283.lignes
+print("AR75 OK §283 : BreakType terrain (0 arrondi / 1 chanfrein) "
+      "+ voie ligne dégradée sans extrémités")
 
 print("OK dimxpert164")

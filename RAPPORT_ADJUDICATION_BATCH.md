@@ -8175,6 +8175,24 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §283 — Terrain §282 : BreakType réel (0/1), cotes propres vides ; lignes dégradées + renommages UI
+
+Terrain §282 test 5 : les notes §282 prouvent les faits —
+Coin-brisé1 (arrondi R3) BreakType=0.0, Coin-brisé2
+(chanfrein 3 mm) BreakType=1.0, cotes propres arbre vides
+sur les deux (« cotes=[] ») : la doc .NET (Fillet=1/
+Chamfer=2) ne correspond pas à la lecture réelle. L'utilisateur
+a remplacé Coin-brisé3 par une vraie feature Chamfer
+(Chanfrein1) : spec 5×45° tenté (bilan 27/28), refusé partout ;
+aucune ligne sans extrémités dir+point (les 6 de plan4 sont
+dégradées), muettes toujours None. §283 : règle BreakType
+terrain (0 arrondi, 1/2 chanfrein, recoupement type2/type5 en
+priorité) ; voie sans-extrémités étendue aux lignes dégradées
+(catégories dir+pt/dir/pt/aucun au diag). Renommages UI
+demandés : « Alice: Assistante IA Solidworks », « Cotation par
+Alice », « Analyse de cotation » (+ statuts/journaux, verrou G).
+Rejeu AR75 ; suite verte. Terrain test 5 à refaire (exe reconstruit).
+
 ## §282 — Terrain §281 : BreakType contredit pour Coin-brisé3 ; décision recoupée + lignes sans extrémités
 
 Terrain §281 test 5 : lecture dirigée OK (spec « 3 × 45° »

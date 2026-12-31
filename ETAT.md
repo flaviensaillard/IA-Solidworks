@@ -1558,6 +1558,49 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §283 — Terrain §282 test 5 : BreakType réel lu (0=arrondi, 1=chanfrein), cotes propres vides ; règle terrain + lignes dégradées essayées ; renommages UI — terrain à refaire (2026-12-21)
+
+**Terrain §282 (journal complet)** : notes §282 au schéma —
+`Coin-brisé1 : BreakType=0.0 … -> arrondi R=3.0` ✓ ;
+`Coin-brisé2 : BreakType=1.0 … -> arrondi R=3.0` ✗ (chanfrein
+3 mm réel, son import type2=3.0 reste gardé en plan2) ;
+**cotes propres arbre vides (`cotes=[]`) sur les deux** — le
+recoupement §282 par type2 ne peut pas fonctionner sur ce
+modèle. Entre §281 et §282, l’utilisateur a remplacé
+Coin-brisé3 par une vraie feature `Chamfer:Chanfrein1`
+(imports D1/D2 écartés §250 ✓) : le spec tenté est le
+**5×45° de Chanfrein1** (bilan 27/28), refusé partout —
+aucune candidate longueur, **aucun journal « lignes sans
+extrémités »** (les 6 lignes sans ends de plan4 sont
+dégradées : dir et/ou point absents), muettes toujours
+`None` même en Select4+View (retombée SelectEntity
+journalisée). R3 recréé, pli écarté, 27 gardées inchangés.
+
+**§283 implémenté** : (a) règle BreakType sur les **valeurs
+terrain** (0 → arrondi ; 1/2 → chanfrein ; recoupement
+type2/type5 conservé en priorité ; la doc .NET Fillet=1/
+Chamfer=2 ne correspond pas à la lecture réelle — faits
+terrain priment, décisions toujours journalisées) ;
+(b) voie sans-extrémités étendue à **toutes** les lignes
+sans extrémités, dégradées comprises (entité sélectionnable,
+point de pose = 1er sommet projeté si la ligne n’a ni point
+ni droite proche), **catégories comptées au diag**
+(dir+pt/dir/pt/aucun). Rejeu AR75 (valeurs terrain + ligne
+dégradée), AR73/AR74 ajustés aux valeurs terrain ; suite
+verte. (c) **Renommages UI** (demande utilisateur) :
+« Alice Solidworks Assistante » → **« Alice: Assistante IA
+Solidworks »** (titre, en-tête), « Cotation Dimxpert » →
+**« Cotation par Alice »** (bouton + statuts + journaux),
+« Analyser » → **« Analyse de cotation »** ; verrou G mis
+à jour (anciens libellés en morts).
+
+**Prochaine étape : terrain test 5 §283** (exe reconstruit,
+case purge) — attendu : CB1 arrondi / CB2 chanfrein 3 mm
+tenté / Chanfrein1 5×45° tenté ; en plan4, diag « catégories »
++ tentatives sur les lignes dégradées (l’arête diagonale
+5 mm y est probablement). Si refus persiste, les catégories
+et les refus par entité diront exactement ce qui est vu.
+
 ## §282 — Terrain §281 test 5 : jambe lue mais Coin-brisé3 classé arrondi à tort ; décision recoupée par les cotes propres + voie « lignes sans extrémités » — terrain à refaire (2026-12-21)
 
 **Terrain §281 (journal complet)** : schéma **sans aucun

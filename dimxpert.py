@@ -1517,8 +1517,18 @@ def faits_arbre(arbre):
                         _nombre(_d_bc272.get("system_value")))
             _types_bc282 = sorted({_nombre(_d.get("type2"))
                                    for _d in _cands_bc272} - {None})
-            if _jambe_t2_282 is not None or _btype282 == 2 \
-                    or _btype282 is None:
+            # §283 (terrain §282 test 5) : valeurs RÉELLES lues —
+            # Coin-brisé1 arrondi R3 : BreakType=0.0 ; Coin-brisé2
+            # chanfrein 3 mm : BreakType=1.0 ; cotes propres arbre
+            # vides (« cotes=[] ») sur les deux. La doc .NET
+            # annonce Fillet=1/Chamfer=2 — probablement un autre
+            # membre lu en dynamique ; les faits terrain priment.
+            # Règle : type2 propre -> chanfrein ; sinon BreakType
+            # ∈ {1,2} -> chanfrein ; BreakType=0 -> arrondi ;
+            # absent -> arrondi si type5 seul, sinon chanfrein
+            # tenté (vérification système stricte à la pose).
+            if _jambe_t2_282 is not None or _btype282 in (1.0, 2.0) \
+                    or (_btype282 is None and _rayon_t5_282 is None):
                 _dist_bc272 = _dist_bc281 if _dist_bc281 is not None \
                     else _jambe_t2_282
                 _ang_bc272 = _ang_bc281 if _ang_bc281 is not None \
@@ -4011,13 +4021,26 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         # vérification système stricte ; borné ≤8/vues, diag
         # sommets proches journalisé.
         _cands282 = []
+        _cats283 = {}
         for _L282 in g.get("lignes") or []:
-            if _L282.get("dir") is None or _L282.get("point") is None \
-                    or _L282.get("ends"):
+            if _L282.get("ends"):
                 continue
+            # §283 (terrain §282 : aucun journal « lignes sans
+            # extrémités » malgré 6 lignes sans ends en plan4) :
+            # candidates = TOUTES les lignes sans extrémités,
+            # dégradées comprises (dir et/ou point absents) —
+            # l'entité reste sélectionnable. Catégories comptées
+            # au diag pour trancher au terrain.
+            _a_dir283 = _L282.get("dir") is not None
+            _a_pt283 = _L282.get("point") is not None
+            _cat283 = ("dir+pt" if _a_dir283 and _a_pt283
+                       else "dir" if _a_dir283
+                       else "pt" if _a_pt283 else "aucun")
+            _cats283[_cat283] = _cats283.get(_cat283, 0) + 1
             _dmin282 = _pst282 = None
             _npro282 = 0
-            for _S282 in g.get("sommets") or []:
+            for _S282 in (g.get("sommets") or []) \
+                    if (_a_dir283 and _a_pt283) else []:
                 _pv282 = _S282.get("point")
                 if _pv282 is None:
                     continue
@@ -4039,13 +4062,18 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
                     for _l, _d, _n, _p in _cands282[:8]]
         journal.append(f"[dimxpert maison] chanfrein plan §282 lignes sans "
                        f"extrémités en « {vue.get('nom')} » : "
-                       f"{len(_cands282)} candidat(es) — {_diag282} "
+                       f"{len(_cands282)} candidat(es) catégories={_cats283} — {_diag282} "
                        f"(dist. min sommet-droite mm, sommets <0,05)")
         for _L282, _dmin282, _npro282, _pst282 in _cands282[:8]:
             _pt282 = sheet_point_m(vue, tuple(_pst282)) \
                 if _pst282 is not None else None
-            if _pt282 is None:
+            if _pt282 is None and _L282.get("point") is not None:
                 _pt282 = sheet_point_m(vue, tuple(_L282["point"]))
+            if _pt282 is None:  # §283 : ligne dégradée — 1er sommet de la vue
+                for _S282 in g.get("sommets") or []:
+                    if _S282.get("point") is not None:
+                        _pt282 = sheet_point_m(vue, tuple(_S282["point"]))
+                        break
             if _pt282 is None:
                 refus.append(f"{vue.get('nom')}[ligne sans extrémités §282]: "
                              f"aucun point de pose projetable")

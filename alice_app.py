@@ -1,4 +1,4 @@
-"""Alice SolidWorks Assistante - Desktop GUI (v1).
+"""Alice: Assistante IA Solidworks - Desktop GUI (v1).
 
 Single-drawing workflow:
 1. Runs ``solidworks_extractor.py --include-model-geometry`` (read-only)
@@ -275,7 +275,7 @@ class AliceApp(ctk.CTk):
         ctk.set_appearance_mode("system")
         ctk.set_default_color_theme("blue")
 
-        self.title(f"Alice SolidWorks Assistante — {_ALICE_VERSION}")
+        self.title(f"Alice: Assistante IA Solidworks — {_ALICE_VERSION}")
         self.geometry("820x660")
         self.minsize(700, 560)
         # Icône native de la fenêtre (barre des tâches / Alt+Tab) : logo Alice.
@@ -303,7 +303,7 @@ class AliceApp(ctk.CTk):
         # §154 : UNE seule cotation — la méthode DimXpert officielle
         # (schéma DimXpert du modèle importé dans les vues du plan).
         self.dimxpert_btn = ctk.CTkButton(
-            header, text="Cotation DimXpert", width=150, state="disabled",
+            header, text="Cotation par Alice", width=150, state="disabled",
             command=self._start_dimxpert,
             fg_color="#7c3aed", hover_color="#6d28d9",
         )
@@ -325,7 +325,7 @@ class AliceApp(ctk.CTk):
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
-            title_box, text="Alice SolidWorks Assistante", font=ctk.CTkFont(size=22, weight="bold")
+            title_box, text="Alice: Assistante IA Solidworks", font=ctk.CTkFont(size=22, weight="bold")
         ).pack(anchor="w")
         ctk.CTkLabel(
             title_box,
@@ -355,7 +355,7 @@ class AliceApp(ctk.CTk):
         ).pack(side="left", padx=(0, 6), pady=10)
 
         self.analyze_btn = ctk.CTkButton(
-            ctrl, text="Analyser", width=110, state="disabled", command=self._start_analysis
+            ctrl, text="Analyse de cotation", width=150, state="disabled", command=self._start_analysis
         )
         self.analyze_btn.pack(side="left", padx=(6, 12), pady=10)
 
@@ -594,7 +594,7 @@ class AliceApp(ctk.CTk):
             self.after(0, lambda: self.analyze_btn.configure(state="normal"))
 
     # ------------------------------------------------------------------
-    # Cotation DimXpert (méthode officielle, §154 — seul mode de cotation)
+    # Cotation par Alice (méthode officielle, §154 — seul mode de cotation)
     # ------------------------------------------------------------------
 
     def _start_dimxpert(self) -> None:
@@ -604,7 +604,7 @@ class AliceApp(ctk.CTk):
         self.postanalyse_btn.configure(state="disabled")
         self.analyze_btn.configure(state="disabled")
         self.export_btn.configure(state="disabled")
-        self._set_status("Cotation DimXpert : schéma du modèle puis import dans les vues…",
+        self._set_status("Cotation par Alice : schéma du modèle puis import dans les vues…",
                          "DimXpert…", "#7c3aed")
         threading.Thread(target=self._run_dimxpert,
                          args=("cotation", bool(self.pose_tout_var.get()),
@@ -648,7 +648,7 @@ class AliceApp(ctk.CTk):
                 if purge and mode == "cotation":  # §277 : case « Effacer les cotes existantes »
                     _args_plan.append("--purge-cotes")
                 sections.append(f"=== {drawing.name} ===")
-                self._set_status(f"{prefix}{'Post-analyse' if mode == 'postanalyse' else 'Cotation DimXpert'} : {drawing.name}…",
+                self._set_status(f"{prefix}{'Post-analyse' if mode == 'postanalyse' else 'Cotation par Alice'} : {drawing.name}…",
                                  "Post-analyse…" if mode == "postanalyse" else "DimXpert…",
                                  "#0f766e" if mode == "postanalyse" else "#7c3aed")
                 try:
@@ -695,7 +695,7 @@ class AliceApp(ctk.CTk):
                     (raw_dir / _nom_journal).write_text(
                         "\n".join(lignes_plan), encoding="utf-8")
                     if proc.returncode == 0:
-                        sections.append(f"[{drawing.name}] {'post-analyse terminée (second journal ci-dessus).' if mode == 'postanalyse' else 'cotation DimXpert terminée (voir journal ci-dessus).'}")
+                        sections.append(f"[{drawing.name}] {'post-analyse terminée (second journal ci-dessus).' if mode == 'postanalyse' else 'cotation par Alice terminée (voir journal ci-dessus).'}")
                     else:
                         sections.append(f"[{drawing.name}] échec ou import sans gain — voir le journal ci-dessus.")
                 except Exception as exc:
@@ -707,7 +707,7 @@ class AliceApp(ctk.CTk):
                 except Exception:
                     pass
             self._set_status("Post-analyse terminée." if mode == "postanalyse"
-                             else "Cotation DimXpert terminée.",
+                             else "Cotation par Alice terminée.",
                              "Post-analyse" if mode == "postanalyse" else "DimXpert",
                              "#0f766e" if mode == "postanalyse" else "#7c3aed")
         except Exception as exc:
@@ -809,7 +809,7 @@ class AliceApp(ctk.CTk):
                                    self.postanalyse_btn.configure(state="normal"),
                                    self.export_btn.configure(state="normal")))
 
-    def _show_journal(self, texte: str, titre: str = "Cotation DimXpert — journal") -> None:  # §277 : titre (export)
+    def _show_journal(self, texte: str, titre: str = "Cotation par Alice — journal") -> None:  # §277 : titre (export)
         win = ctk.CTkToplevel(self)
         win.title(titre)
         win.geometry("720x560")
