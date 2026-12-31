@@ -8175,6 +8175,15 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §294 — Cadrage mécano-soudée : profilés seuls, usinages + longueurs, zéro cote de profil
+
+Décisions utilisateur : fichier prêt ; profilés seuls
+soudés (sans plaques) ; cible = usinages (§251) + longueur
+de chaque profilé créée ; **aucune cote d’esquisse de
+profil** (écartement à l’import si présentes). Première
+passe d’observation sur le fichier fourni, puis lecture
+des longueurs d’éléments.
+
 ## §293 — Test 5 en pause ; chantier pièce mécano-soudée ouvert
 
 Décision utilisateur : pause du test 5 (terrain §292

@@ -15,7 +15,7 @@ test 5 tôlerie 🔧 en cours, 26/28 — chanfreins plan
 
 ## Ce qui marche
 
-- Suite de tests unitaires **6/6 verte** au §293,
+- Suite de tests unitaires **6/6 verte** au §294,
   vérifiée le 21/12/2026 (voir bloc ci-dessous).
 - Pièce test 2 validée terrain 13/13 (§254, reconfirmée §265) ;
   pièce test 3 validée terrain 18/18 (§271, chanfrein plan type10
@@ -1557,6 +1557,30 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 **Terrain à refaire** : export pièce test 2 (bilan
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
+
+## §294 — Cadrage pièce mécano-soudée (utilisateur) : profilés seuls, usinages + longueurs, zéro cote d’esquisse de profil (2026-12-21)
+
+**Décisions utilisateur (§294)** :
+- Le fichier de la pièce **existe** (à fournir) ; construction
+  en **profilés seuls** soudés (pas de plaques/goussets pour
+  commencer).
+- **Cible de cotation** : « aucune des cotes de l’esquisse du
+  profilé, seulement les usinages et la longueur du profilé ».
+  → (a) **écarter** toute cote issue de l’esquisse de profil
+  (bibliothèque `.sldlfp` référencée par le StructuralMember)
+  si elle arrive à l’import §247 ; (b) **usinages** sur les
+  profilés par la procédure §251 existante ; (c) **longueur
+  de chaque profilé créée** (nouvelle famille, comme les
+  longueurs DimXpert sur weldment). Pas de symboles de
+  soudure (hors moteur).
+
+**Prochaine étape : première passe d’observation** sur le
+fichier fourni (exe actuel, sans nouveau code) — à lire dans
+le journal : arbre des features (comment les StructuralMember
+apparaissent), schéma lu, import §247 (origine des cotes
+marquées : esquisses de profil présentes ou non), récoltes.
+Puis §295 : lecture 3D des longueurs d’éléments + règle
+d’écartement des cotes de profil.
 
 ## §293 — Test 5 mis en PAUSE (décision utilisateur) ; nouveau chantier : pièce mécano-soudée (2026-12-21)
 

@@ -670,3 +670,18 @@ Journaux utilisateur reçus :
 - Pièces : test 5 = pause 26/28 ; test 3 = 18/18 ;
   test 2 = 13/13 ; test 4 = standby 27/31.
 - Prochain numéro de section : §294.
+
+## 26. §294 : cadrage pièce mécano-soudée (décidé par l’utilisateur)
+
+- **Pièce** : fichier prêt (à fournir par l’utilisateur) ;
+  **profilés seuls** soudés, sans plaques/goussets au départ.
+- **Cible** : usinages sur les profilés (procédure §251) +
+  **longueur de chaque profilé créée** (nouvelle famille) ;
+  **aucune cote d’esquisse de profil** (`.sldlfp`) — à écarter
+  à l’import §247 si elles y figurent. Pas de symboles de
+  soudure.
+- **Prochaine étape** : première passe d’observation (exe
+  actuel) sur le fichier — journal à lire : arbre (noms des
+  StructuralMember), schéma, origine des cotes marquées
+  importées, récoltes. Puis lecture 3D des longueurs.
+- Prochain numéro de section : §295.
