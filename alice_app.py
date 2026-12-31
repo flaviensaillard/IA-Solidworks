@@ -28,7 +28,7 @@ from pathlib import Path
 # Modes enfants de l'exe PyInstaller (« gele ») : la GUI relance sa propre
 # copie pour l'extraction COM et l'analyse. Place AVANT les imports GUI :
 # aucun tkinter/customtkinter n'est charge dans ces modes.
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-dimxpert", "--alice-postanalyse"):
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-extract", "--alice-analyze", "--alice-dimxpert", "--alice-postanalyse", "--alice-export"):
     if sys.argv[1] == "--alice-extract":
         from solidworks_probe import main as _extract_main
 
@@ -41,6 +41,10 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("--alice-ext
         from dimxpert import main as _dimxpert_main
 
         raise SystemExit(_dimxpert_main(sys.argv[2:] + ["--postanalyse"]))
+    if sys.argv[1] == "--alice-export":  # §277 : export PDF + DXF + STEP du plan
+        from dimxpert import main as _dimxpert_main
+
+        raise SystemExit(_dimxpert_main(sys.argv[2:] + ["--export"]))
     from analyze_drawing import main as _analyze_main
 
     raise SystemExit(_analyze_main(sys.argv[2:]))
@@ -355,6 +359,17 @@ class AliceApp(ctk.CTk):
         )
         self.analyze_btn.pack(side="left", padx=(6, 12), pady=10)
 
+        # §277 : case « enlever toutes les cotes déjà présentes avant
+        # la cotation » — la cotation repart d'un plan sans aucune
+        # cote (fini les suppressions manuelles entre deux essais).
+        opts = ctk.CTkFrame(self, fg_color="transparent")
+        opts.pack(fill="x", padx=20, pady=(0, 2))
+        self.purge_var = ctk.BooleanVar(value=False)
+        ctk.CTkCheckBox(
+            opts, text="Effacer toutes les cotes existantes avant la cotation",
+            variable=self.purge_var,
+        ).pack(side="left", padx=12, pady=2)
+
         # Status bar
         status_row = ctk.CTkFrame(self, fg_color="transparent")
         status_row.pack(fill="x", padx=20, pady=(4, 4))
@@ -386,6 +401,13 @@ class AliceApp(ctk.CTk):
         )
         self.version_btn.pack(side="left", padx=(4, 0), pady=10)
 
+        # §277 : export PDF + DXF + STEP du plan (ou du dossier) sélectionné.
+        self.export_btn = ctk.CTkButton(
+            footer, text="Exporter PDF + DXF + STEP", width=210, state="disabled",
+            fg_color="#0369a1", hover_color="#075985", command=self._start_export,
+        )
+        self.export_btn.pack(side="left", padx=(8, 0), pady=10)
+
         self._start_update_check()
 
     def _pick_file(self) -> None:
@@ -404,6 +426,7 @@ class AliceApp(ctk.CTk):
         self.analyze_btn.configure(state="normal")
         self.dimxpert_btn.configure(state="normal")
         self.postanalyse_btn.configure(state="normal")
+        self.export_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser : {self.selected_file.name}")
 
     def _pick_folder(self) -> None:
@@ -426,6 +449,7 @@ class AliceApp(ctk.CTk):
         self.analyze_btn.configure(state="normal")
         self.dimxpert_btn.configure(state="normal")
         self.postanalyse_btn.configure(state="normal")
+        self.export_btn.configure(state="normal")
         self.status_label.configure(text=f"Prête à analyser {len(files)} plans dans {folder.name} (sous-dossiers ignorés)")
 
     def _set_status(self, text: str, badge_text: str | None = None, color: str | None = None) -> None:
@@ -579,10 +603,12 @@ class AliceApp(ctk.CTk):
         self.dimxpert_btn.configure(state="disabled")
         self.postanalyse_btn.configure(state="disabled")
         self.analyze_btn.configure(state="disabled")
+        self.export_btn.configure(state="disabled")
         self._set_status("Cotation DimXpert : schéma du modèle puis import dans les vues…",
                          "DimXpert…", "#7c3aed")
         threading.Thread(target=self._run_dimxpert,
-                         args=("cotation", bool(self.pose_tout_var.get())),
+                         args=("cotation", bool(self.pose_tout_var.get()),
+                               bool(self.purge_var.get())),
                          daemon=True).start()
 
     def _start_postanalyse(self) -> None:
@@ -593,12 +619,13 @@ class AliceApp(ctk.CTk):
         self.dimxpert_btn.configure(state="disabled")
         self.postanalyse_btn.configure(state="disabled")
         self.analyze_btn.configure(state="disabled")
+        self.export_btn.configure(state="disabled")
         self._set_status("Post-analyse : énumération des cotes présentes sur le plan…",
                          "Post-analyse", "#0f766e")
         threading.Thread(target=self._run_dimxpert,
                          args=("postanalyse", False), daemon=True).start()
 
-    def _run_dimxpert(self, mode="cotation", pose_tout=False) -> None:
+    def _run_dimxpert(self, mode="cotation", pose_tout=False, purge=False) -> None:  # §277 : purge
         sections: list[str] = []
         try:
             drawings: list[Path] = list(getattr(self, "selected_files", []))
@@ -618,6 +645,8 @@ class AliceApp(ctk.CTk):
                     _args_plan.append("--postanalyse")
                 elif pose_tout:
                     _args_plan.append("--pose-tout")
+                if purge and mode == "cotation":  # §277 : case « Effacer les cotes existantes »
+                    _args_plan.append("--purge-cotes")
                 sections.append(f"=== {drawing.name} ===")
                 self._set_status(f"{prefix}{'Post-analyse' if mode == 'postanalyse' else 'Cotation DimXpert'} : {drawing.name}…",
                                  "Post-analyse…" if mode == "postanalyse" else "DimXpert…",
@@ -662,7 +691,7 @@ class AliceApp(ctk.CTk):
                     _nom_journal = (f"{drawing.stem}_postanalyse_journal.txt"
                                     if mode == "postanalyse"
                                     else f"{drawing.stem}_dimxpert_journal"
-                                    f"{'_posetout' if pose_tout else ''}.txt")
+                                    f"{'_posetout' if pose_tout else ''}{'_purge' if purge else ''}.txt")
                     (raw_dir / _nom_journal).write_text(
                         "\n".join(lignes_plan), encoding="utf-8")
                     if proc.returncode == 0:
@@ -689,11 +718,100 @@ class AliceApp(ctk.CTk):
             self.after(0, lambda: self._show_journal(texte))
             self.after(0, lambda: (self.dimxpert_btn.configure(state="normal"),
                                    self.analyze_btn.configure(state="normal"),
-                                   self.postanalyse_btn.configure(state="normal")))
+                                   self.postanalyse_btn.configure(state="normal"),
+                                   self.export_btn.configure(state="normal")))
 
-    def _show_journal(self, texte: str) -> None:
+    def _start_export(self) -> None:  # §277 : PDF + DXF + STEP du plan/du dossier sélectionné
+        if not getattr(self, "selected_files", None):
+            return
+        self.dimxpert_btn.configure(state="disabled")
+        self.postanalyse_btn.configure(state="disabled")
+        self.analyze_btn.configure(state="disabled")
+        self.export_btn.configure(state="disabled")
+        self._set_status("Export PDF + DXF + STEP du plan sélectionné…",
+                         "Export…", "#0369a1")
+        threading.Thread(target=self._run_export, daemon=True).start()
+
+    def _run_export(self) -> None:  # §277 : même patron de lecture que _run_dimxpert
+        sections: list[str] = []
+        try:
+            drawings: list[Path] = list(getattr(self, "selected_files", []))
+            py_exe = sys.executable
+            raw_dir = APP_DIR / "raw_json"
+            raw_dir.mkdir(exist_ok=True)
+            for idx, drawing in enumerate(drawings, start=1):
+                prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
+                cmd = (
+                    [py_exe, "--alice-export"]
+                    if getattr(sys, "frozen", False)
+                    else [py_exe, str(APP_DIR / "dimxpert.py")]
+                )
+                sections.append(f"=== {drawing.name} ===")
+                self._set_status(f"{prefix}Export PDF+DXF+STEP : {drawing.name}…",
+                                 "Export…", "#0369a1")
+                try:
+                    import queue as _queue
+
+                    file_q: _queue.Queue = _queue.Queue()
+
+                    def _reader(proc, q=file_q):
+                        try:
+                            while True:
+                                ligne = proc.stdout.readline()
+                                if not ligne:
+                                    break
+                                q.put(ligne)
+                        except Exception:
+                            pass
+                        q.put(None)
+
+                    proc = subprocess.Popen(
+                        cmd + [str(drawing), "--export"], stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, text=True, errors="replace")
+                    threading.Thread(target=_reader, args=(proc,), daemon=True).start()
+                    deadline = time.time() + 900
+                    lignes_plan: list[str] = []
+                    while True:
+                        try:
+                            item = file_q.get(timeout=1.0)
+                        except _queue.Empty:
+                            if time.time() > deadline:
+                                proc.kill()
+                                lignes_plan.append("Export interrompu (délai dépassé).")
+                                break
+                            continue
+                        if item is None:
+                            break
+                        lignes_plan.append(item.rstrip("\n"))
+                        self._set_output("\n\n".join(sections + ["\n".join(lignes_plan)]))
+                    proc.wait()
+                    sections.append("\n".join(lignes_plan))
+                    try:
+                        (raw_dir / f"{drawing.stem}_export_journal.txt").write_text(
+                            "\n".join(lignes_plan), encoding="utf-8")
+                    except Exception:
+                        pass
+                    if proc.returncode == 0:
+                        sections.append(f"[{drawing.name}] export terminé (PDF + DXF + STEP déposés à côté du plan).")
+                    else:
+                        sections.append(f"[{drawing.name}] export incomplet — voir le journal ci-dessus.")
+                except Exception as exc:
+                    sections.append(f"[{drawing.name}] erreur de lancement : {exc}")
+            self._set_status("Export terminé.", "Export", "#0369a1")
+        except Exception as exc:
+            sections.append(f"Erreur pendant l'export : {exc}")
+            self._set_status("Erreur pendant l'export.", "Erreur", "#dc2626")
+        finally:
+            texte = "\n\n".join(sections) if sections else "Aucun plan traité."
+            self.after(0, lambda: self._show_journal(texte, "Export PDF + DXF + STEP — journal"))
+            self.after(0, lambda: (self.dimxpert_btn.configure(state="normal"),
+                                   self.analyze_btn.configure(state="normal"),
+                                   self.postanalyse_btn.configure(state="normal"),
+                                   self.export_btn.configure(state="normal")))
+
+    def _show_journal(self, texte: str, titre: str = "Cotation DimXpert — journal") -> None:  # §277 : titre (export)
         win = ctk.CTkToplevel(self)
-        win.title("Cotation DimXpert — journal")
+        win.title(titre)
         win.geometry("720x560")
         win.minsize(520, 380)
         try:

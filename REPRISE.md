@@ -294,3 +294,29 @@ l'UI (plan9 manuel). En attendant : test 4 figé à 27/31.
 - Les éditions de code se font par ancres uniques assertées :
   toute exception dans un script de patch avant écriture =
   fichier inchangé (cas §275, 1er essai avorté proprement).
+
+## 9. Ajout §277 (lendemain de la pause — avant reprise des terrains)
+
+À la demande de l'utilisateur, deux fonctions Alice ajoutées
+(code §277, rejeu AR68/AR69, suite verte) :
+
+1. **Bouton « Exporter PDF + DXF + STEP »** (pied de fenêtre,
+   actif dès qu'un plan/dossier est sélectionné) : exporte le
+   plan sélectionné — ou chaque plan du dossier — en PDF et DXF
+   depuis le plan, STEP depuis le modèle référencé ; fichiers
+   déposés **à côté du plan(x)** ; journal détaillé à l'écran
+   (`Bilan … pdf=OK dxf=OK step=OK`) et dans
+   `raw_json/<plan>_export_journal.txt`. Aussi lançable en CLI :
+   `dimxpert.py <plan|dossier> --export`.
+2. **Case « Effacer toutes les cotes existantes avant la
+   cotation »** (ligne d'options) : quand elle est cochée, la
+   cotation commence par enlever **toutes les cotes déjà
+   présentes** sur le plan (journal « §277 purge terminée :
+   X/Y supprimée(s) ») — plus besoin de rouvrir le plan et de
+   tout supprimer à la main entre deux essais. Décochée :
+   comportement inchangé. En lot (dossier), purge plan par plan.
+
+**Terrain à refaire avec §275** : tester ces deux fonctions en
+même temps que le run test 5 (export d'un plan, puis cotation
+avec purge cochée sur un plan déjà coté). Le prochain numéro de
+section sera §278.

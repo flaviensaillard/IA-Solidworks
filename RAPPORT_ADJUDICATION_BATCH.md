@@ -8160,6 +8160,25 @@ repositionnée sous le contour de sa vue via `IAnnotation.SetPosition2` (doc
 officielle), journalisée avant→après. Rejeu S9/AR55 ; terrain à refaire. Chanfreins
 (8 specs, 4 posées) : chantier suivant.
 
+## §277 — Export PDF+DXF+STEP (bouton Alice) + purge des cotes existantes avant cotation (case Alice)
+
+Deux demandes utilisateur avant reprise des terrains :
+(1) bouton « Exporter PDF + DXF + STEP » du plan/du dossier
+sélectionné → mode `export_main` (PDF via `GetExportPdfData`,
+DXF depuis le plan, STEP depuis le modèle référencé — seul
+document exportable en STEP ; fichiers à côté du plan, succès =
+fichier présent non vide, documents déjà ouverts ramenés à leur
+chemin d'origine, journal `*_export_journal.txt`) ;
+(2) case « Effacer toutes les cotes existantes avant la
+cotation » → flag `--purge-cotes` : `_purge_cotes_existantes`
+supprime toutes les DisplayDimensions (patron `delete_dim`
+prouvé) avant lecture/pose, re-scan final journalisé ; levée
+temporaire de POSE-TOUT en EXP, ignorée en post-analyse ; case
+décochée = comportement inchangé. Rejeu AR68/AR69 + verrous
+source `test_pose82` ; suite 6 fichiers verte. Terrain à
+refaire : export d'un plan (3 fichiers + bilan), cotation avec
+purge sur plan déjà coté (journal « §277 purge terminée »).
+
 ## §276 — Consignation de reprise (docs seuls) : REPRISE.md + état par pièce rafraîchi
 
 Pause du soir (21/12/2026) à la demande de l'utilisateur

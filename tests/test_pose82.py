@@ -65,4 +65,14 @@ assert "files = lister_plans_dossier(folder)" in _src_txt
 assert "sous-dossiers ignorés" in _src_txt
 print("sélecteur « Dossier… » branché sur la liste non récursive OK")
 
+# §277 : case « Effacer toutes les cotes existantes avant la
+# cotation » (flag --purge-cotes au sous-processus) et bouton
+# d'export PDF+DXF+STEP (mode --alice-export, un plan par appel).
+assert "Effacer toutes les cotes existantes avant la cotation" in _src_txt
+assert '"--purge-cotes"' in _src_txt
+assert "--alice-export" in _src_txt
+assert "Exporter PDF + DXF + STEP" in _src_txt
+assert "def _run_export" in _src_txt
+print("§277 : case purge + bouton export branchés OK")
+
 print("test_pose82 OK")

@@ -1517,6 +1517,70 @@ motif, chanfrein exclu) ; AR48-suite intacts. Suite 6 fichiers verte.
 Reste le chantier chanfreins : 8 specs tentées, 4 posées (1×785 + 3×2356), 4 « non posée »
 — dédupliquer les specs par feature/position si le plan montre des doublons.
 
+## §277 — Deux ajouts Alice demandés avant reprise : bouton Export PDF+DXF+STEP du plan/du dossier sélectionné + case « Effacer toutes les cotes existantes avant la cotation » (purge) — terrain à refaire (2026-12-21)
+
+**Demande utilisateur** : « 1) un bouton permettant d'exporter en
+PDF + DXF + STEP le plan ou le dossier de plan sélectionné ;
+2) une case à cocher qui permet à Alice d'enlever toutes les
+cotes déjà présentes du/des plans avant de commencer sa
+cotation (j'en ai marre de rouvrir chaque plan et supprimer
+toutes les cotes avant de pouvoir faire de nouveaux essais) ».
+
+**1) Export (§277)** : bouton « Exporter PDF + DXF + STEP »
+(footer Alice, activé dès qu'un plan ou un dossier est
+sélectionné) → sous-processus `--alice-export` par plan
+(**mode `export_main` dans `dimxpert.py`**, aussi lançable en
+CLI : `dimxpert.py <plan|dossier> --export`) :
+- **PDF** = `GetExportPdfData` + `SaveAs2` depuis le plan
+  (`ViewPdfAfterSaving=False`) ; **DXF** = `SaveAs2` depuis le
+  plan ; fichiers déposés **à côté du plan**, au nom du plan.
+- **STEP** = depuis le **modèle référencé** par les vues
+  (`_modele_depuis_vues`, seul document exportable en STEP), au nom
+  du modèle, à côté du plan ; repli « depuis le plan » seulement
+  si aucun modèle référencé.
+- Succès = fichier présent non vide après retrait de l'ancien
+  (jamais un simple retour API) ; tentatives typée/dynamique
+  journalisées. Les documents ouverts pour l'export sont
+  refermés sans enregistrement ; un document **déjà ouvert**
+  est ramené à son chemin d'origine si le SaveAs l'avait
+  réassocé à l'export (`_restaure_chemin277`) — un
+  enregistrement ultérieur de l'utilisateur ne peut pas écrire
+  dans le PDF/DXF/STEP. Journal par plan + bilan
+  `pdf=OK dxf=OK step=OK`, fichier
+  `{plan}_export_journal.txt` dans `raw_json/`.
+
+**2) Purge des cotes existantes (§277)** : case « Effacer toutes
+les cotes existantes avant la cotation » (ligne d'options sous
+les boutons Plan/Dossier) → flag `--purge-cotes` au
+sous-processus de cotation. Dans `_main_run`, juste après la
+récolte des vues et **avant toute lecture/pose** :
+`_purge_cotes_existantes` supprime **toutes les
+DisplayDimensions de toutes les vues** via `delete_dim`
+(prouvé terrain §§248-275, revérifié par re-scan), compte le
+reste par re-scan global et journalise « §277 purge terminée :
+X/Y supprimée(s), Z restante(s) ». En EXP POSE-TOUT, `delete_dim`
+refuse (§222) : la purge explicite lève le drapeau le temps de
+l'opération puis le restaure ; en post-analyse (lecture seule)
+la purge est ignorée avec note. **Case décochée = comportement
+inchangé** (l'avertissement « cotes déjà affichées » d'avant
+reste). Dossier : la purge s'applique plan par plan comme le
+reste de la cotation de lot.
+
+**Rejeu** : AR68 (purge : 3/3 supprimées, re-scan à 0, échec
+visible compté en restantes, POSE_TOUT restauré), AR69
+(plan d'export pdf/dxf/step + `export_main` sur dossier premier
+niveau, `~$` et sous-dossiers exclus), verrous source §277 dans
+`test_pose82` (case, flag, mode export, bouton). Suite 6 fichiers
+verte. **Terrain à refaire** : (a) bouton Export sur un plan →
+3 fichiers à côté du plan + bilan OK au journal ; (b) case
+cochée sur un plan **déjà coté** → « §277 purge terminée :
+N/N supprimée(s), 0 restante(s) » puis cotation qui repart de
+zéro ; (c) les deux en dossier. Point de vigilance : une cote
+manuelle type10 à leader (note) n'est peut-être pas énumérée par
+`GetDisplayDimensions` (cf. écart post-analyse §271) — le
+compteur « restantes » du journal le montrera si elle survit ;
+auquel cas la purge devra aussi balayer les annotations.
+
 ## §276 — Pause du soir : consignation complète de reprise (docs seuls, aucun code) — 21/12/2026
 
 Demande utilisateur : « on reprend demain ; consigne bien tout,

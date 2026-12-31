@@ -4558,4 +4558,92 @@ _s275, _n275 = dx._specs_chanfrein_plan(
 assert _s275 == [] and _n275, (_s275, _n275)
 print("AR65 OK §275 : jambe incohérente 1000 mm ignorée avec note")
 
+# §277 (demande utilisateur) : purge des cotes existantes avant
+# cotation — toutes les DisplayDimensions enlevées via le
+# supprimeur injecté, comptage par re-scan, POSE_TOUT restauré.
+class _Res277:
+    def __init__(self, nom):
+        self._nom = nom
+
+    def GetNameForSelection(self):
+        return self._nom
+
+
+class _Vue277:
+    def __init__(self, nom, noms):
+        self._dims = [_Res277(n) for n in noms]
+
+    def GetDisplayDimensions(self):
+        return list(self._dims)
+
+
+class _J277:
+    def __init__(self):
+        self.lignes = []
+
+    def append(self, t):
+        self.lignes.append(t)
+
+
+def _sup277(doc, vue, res):
+    vue["obj"]._dims.remove(res)
+    return (True, "test")
+
+
+_vues277 = [{"obj": _Vue277("V1", ["D1", "D2"]), "nom": "V1"},
+            {"obj": _Vue277("V2", ["D3"]), "nom": "V2"}]
+_j277 = _J277()
+_garde_pose277 = dx.POSE_TOUT
+dx.POSE_TOUT = True  # la purge doit lever le drapeau puis le restaurer
+_sup277_n, _reste277 = dx._purge_cotes_existantes(None, _vues277, _j277,
+                                                  supprimeur=_sup277)
+assert dx.POSE_TOUT is True, "POSE_TOUT non restauré après purge"
+dx.POSE_TOUT = _garde_pose277
+assert (_sup277_n, _reste277) == (3, 0), (_sup277_n, _reste277)
+assert any("§277 purge terminée : 3/3" in _l for _l in _j277.lignes), _j277.lignes
+# Échec de suppression : compté en restantes au re-scan, jamais masqué.
+_vues277b = [{"obj": _Vue277("V1", ["D1"]), "nom": "V1"}]
+_j277b = _J277()
+_sup_b, _reste_b = dx._purge_cotes_existantes(
+    None, _vues277b, _j277b, supprimeur=lambda d, v, r: (False, "test"))
+assert (_sup_b, _reste_b) == (0, 1), (_sup_b, _reste_b)
+assert any("échecs de suppression" in _l for _l in _j277b.lignes), _j277b.lignes
+print("AR68 OK §277 : purge toutes cotes (re-scan, échecs visibles, POSE_TOUT restauré)")
+
+# §277 : plan d'export PDF/DXF (plan) + STEP (modèle), et mode
+# export sur dossier (premier niveau seul, ~$ exclus, tri par nom).
+_plan277 = dx._plan_export277("C:/plans/Piece1.SLDDRW", "C:/modeles/Boitier.sldprt")
+assert _plan277["pdf"].name == "Piece1.pdf", _plan277
+assert _plan277["dxf"].name == "Piece1.dxf", _plan277
+assert _plan277["step"].name == "Boitier.step", _plan277
+assert dx._plan_export277("C:/plans/Piece1.SLDDRW")["step"].name == "Piece1.step"
+
+
+def _fake_exp277(sw, chemin, journal):
+    _exports277.append(_Path277(chemin).name)
+    return True
+
+
+import tempfile as _tf277
+from pathlib import Path as _Path277
+
+_exports277 = []
+_orig_conn277, _orig_exp277 = dx._connecter_sw, dx._exporte_plan277
+dx._connecter_sw = lambda: object()
+dx._exporte_plan277 = _fake_exp277
+try:
+    with _tf277.TemporaryDirectory() as _d277:
+        _rac277 = _Path277(_d277)
+        (_rac277 / "b.SLDDRW").write_bytes(b"x")
+        (_rac277 / "a.slddrw").write_bytes(b"x")
+        (_rac277 / "~$a.SLDDRW").write_bytes(b"x")
+        (_rac277 / "sous").mkdir()
+        (_rac277 / "sous" / "c.SLDDRW").write_bytes(b"x")
+        _rc277 = dx.export_main([str(_rac277), "--export"])
+        assert _rc277 == 0, _rc277
+        assert _exports277 == ["a.slddrw", "b.SLDDRW"], _exports277
+finally:
+    dx._connecter_sw, dx._exporte_plan277 = _orig_conn277, _orig_exp277
+print("AR69 OK §277 : plan PDF/DXF/STEP + export_main dossier premier niveau")
+
 print("OK dimxpert164")

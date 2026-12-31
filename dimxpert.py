@@ -6363,6 +6363,272 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                    f"{_suppr248} supprimée(s) (règle : pas de doublons entre les vues ; "
                    f"en coupe uniquement l'intérieur ; enlèvements de matière en coupe (§253))")
     return (_gardees248 > 0, _gardees248)
+def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None):
+    """§277 (demande utilisateur) : enlever TOUTES les cotes déjà
+    présentes sur le plan AVANT de commencer sa cotation — fini
+    les réouvertures manuelles et suppressions à la main entre
+    deux essais (« j'en ai marre de rouvrir chaque plan et
+    supprimer toutes les cotes avant de pouvoir faire de nouveaux
+    essais »). Suppression une à une via le patron éprouvé
+    delete_dim (revérifiée par re-scan de la vue), comptage final
+    par re-scan global des vues. En POSE-TOUT (EXP), delete_dim
+    refuse toute suppression (§222) : la purge est la demande
+    explicite et prioritaire de l'utilisateur — le drapeau est
+    levé le temps de la purge puis restauré. Retourne
+    (supprimées, restantes au re-scan)."""
+    global POSE_TOUT
+    if supprimeur is None:
+        supprimeur = delete_dim
+    paires = []
+    for vue in vues or []:
+        for res in _seq(_call(vue.get("obj"), "GetDisplayDimensions")):
+            paires.append((vue, res))
+    total = len(paires)
+    journal.append(f"[dimxpert maison] §277 purge demandée : {total} cote(s) "
+                   f"existante(s) à enlever avant la cotation…")
+    if not total:
+        journal.append("[dimxpert maison] §277 purge : plan déjà sans cote, "
+                       "rien à enlever.")
+        return (0, 0)
+    _etait_pose = POSE_TOUT
+    POSE_TOUT = False
+    supprimees = 0
+    echecs = []
+    try:
+        for vue, res in paires:
+            try:
+                ok, _det = supprimeur(doc_plan, vue, res)
+            except _SwMort:
+                raise
+            except Exception:
+                ok = False
+            if ok:
+                supprimees += 1
+            else:
+                echecs.append(f"{vue.get('nom')}:{_dim_name(res) or '?'}")
+    finally:
+        POSE_TOUT = _etait_pose
+    restantes = sum(len(_seq(_call(v.get("obj"), "GetDisplayDimensions")))
+                    for v in vues or [])
+    journal.append(f"[dimxpert maison] §277 purge terminée : {supprimees}/{total} "
+                   f"cote(s) supprimée(s), {restantes} restante(s) (re-scan) ; "
+                   f"la cotation repart d'un plan vierge de cotes.")
+    if echecs:
+        journal.append("[dimxpert maison] §277 purge : échecs de suppression : "
+                       + ", ".join(echecs[:10]))
+    return (supprimees, restantes)
+
+
+def _plan_export277(chemin_plan, chemin_modele=None):
+    """§277 : destinations d'export à côté du plan — PDF+DXF au nom
+    du plan, STEP au nom du modèle référencé (le STEP ne s'exporte
+    que depuis le document 3D, pas depuis le plan)."""
+    plan = Path(chemin_plan)
+    nom_step = Path(chemin_modele).stem if chemin_modele else plan.stem
+    return {"pdf": plan.parent / (plan.stem + ".pdf"),
+            "dxf": plan.parent / (plan.stem + ".dxf"),
+            "step": plan.parent / (nom_step + ".step")}
+
+
+def _sauve_export277(doc, dest, export_data=None, retirer=True):
+    """§277 : SaveAs2/SaveAs vers dest (PDF/DXF/STEP). Succès =
+    fichier présent et non vide après coup (un retour favorable
+    sans fichier ne suffit pas). Avec retirer=True, l'ancien
+    fichier d'export est retiré d'abord (vérification probante) ;
+    avec retirer=False (restauration du chemin d'origine), le
+    premier appel sans exception fait foi. Retourne (ok, détail)."""
+    dest = Path(dest)
+    if retirer:
+        try:
+            if dest.is_file():
+                dest.unlink()
+        except Exception:
+            pass
+    ext = _val(doc, "Extension")
+    cibles = []
+    for _lab, _c in (("extension typée", _ext_typee(ext)), ("extension", ext)):
+        if _c is not None and all(_c is not _x for _x in cibles):
+            cibles.append(_c)
+    _datas = []
+    for _d in (export_data, ""):
+        if all(_d is not _x for _x in _datas):
+            _datas.append(_d)
+    tentatives = []
+    for _c in cibles:
+        for _data in _datas:
+            try:
+                r = _c.SaveAs2(str(dest), 0, 1, _data, _byref_int(), _byref_int())
+                tentatives.append(f"SaveAs2 -> {r!r}")
+            except Exception as _exc:
+                tentatives.append(f"SaveAs2 : {type(_exc).__name__} : {_exc}")
+                continue
+            if not retirer:
+                return (True, " ; ".join(tentatives[-1:]))
+            if dest.is_file() and dest.stat().st_size > 0:
+                return (True, " ; ".join(tentatives[-1:]))
+    for _c in cibles:  # dernier repli : SaveAs classique (5 arguments)
+        try:
+            r = _c.SaveAs(str(dest), 0, 1, _byref_int(), _byref_int())
+            tentatives.append(f"SaveAs -> {r!r}")
+        except Exception as _exc:
+            tentatives.append(f"SaveAs : {type(_exc).__name__} : {_exc}")
+            continue
+        if not retirer:
+            return (True, " ; ".join(tentatives[-1:]))
+        if dest.is_file() and dest.stat().st_size > 0:
+            return (True, " ; ".join(tentatives[-1:]))
+    return (False, " ; ".join(tentatives[-4:])[:600])
+
+
+def _restaure_chemin277(doc, chemin_avant, journal, etiquette):
+    """§277 : un SaveAs d'export (PDF/DXF/STEP) peut réassocier le
+    document au fichier exporté — si le document était déjà ouvert
+    dans la session de l'utilisateur, on le ramène à son fichier
+    d'origine pour ne pas piéger la suite (un enregistrement
+    ultérieur écrirait dans l'export). Sans effet si le chemin
+    n'a pas bougé."""
+    apres = _texte(_val(doc, "GetPathName"))
+    if apres and chemin_avant and _norm_chemin(apres) != _norm_chemin(chemin_avant):
+        ok, det = _sauve_export277(doc, chemin_avant, retirer=False)
+        journal.append(f"[export Alice] {etiquette} : le document avait été "
+                       f"réassocié à « {Path(apres).name} » par l'export — "
+                       f"ramené à « {Path(chemin_avant).name} » (ok={ok} ; {det})")
+        return ok
+    return True
+
+
+def _exporte_plan277(sw, chemin_plan, journal):
+    """§277 : exporte UN plan en PDF + DXF (depuis le plan) et STEP
+    (depuis le modèle référencé par ses vues, seul document
+    exportable en STEP). Les documents ouverts par l'export sont
+    refermés sans enregistrement ; un document déjà ouvert est
+    ramené à son chemin d'origine. Retourne True si les trois
+    exports ont produit leur fichier."""
+    plan = Path(chemin_plan)
+    journal.append(f"[export Alice] {plan.name} : ouverture…")
+    doc = _trouver_doc(sw, plan)
+    ouvert = False
+    if doc is None:
+        doc = _ouvrir_doc(sw, plan, 3, journal)
+        ouvert = doc is not None
+    if doc is None:
+        journal.append(f"[export Alice] {plan.name} : ouverture impossible, "
+                       f"export abandonné.")
+        return False
+    titre = _texte(_val(doc, "GetTitle"))
+    chemin_avant = _texte(_val(doc, "GetPathName")) or str(plan)
+    dests = _plan_export277(plan)
+    bilan = {}
+    try:
+        pdf_data = _call(sw, "GetExportPdfData")
+        if pdf_data is not None:
+            try:
+                pdf_data.ViewPdfAfterSaving = False
+            except Exception:
+                pass
+        ok, det = _sauve_export277(doc, dests["pdf"], pdf_data)
+        bilan["pdf"] = ok
+        journal.append(f"[export Alice] PDF : {'OK' if ok else 'ÉCHEC'} -> "
+                       f"{dests['pdf']} ({det})")
+        ok, det = _sauve_export277(doc, dests["dxf"])
+        bilan["dxf"] = ok
+        journal.append(f"[export Alice] DXF : {'OK' if ok else 'ÉCHEC'} -> "
+                       f"{dests['dxf']} ({det})")
+        vues = _vues_du_plan(doc, journal)
+        chemin_modele, ref_doc = _modele_depuis_vues(vues)
+        if chemin_modele:
+            dest_step = _plan_export277(plan, chemin_modele)["step"]
+            doc_mod = ref_doc if ref_doc is not None else _trouver_doc(sw, chemin_modele)
+            ouvert_mod = False
+            if doc_mod is None:
+                _type_mod = 2 if str(chemin_modele).lower().endswith(".sldasm") else 1
+                doc_mod = _ouvrir_doc(sw, chemin_modele, _type_mod, journal)
+                ouvert_mod = doc_mod is not None
+            if doc_mod is not None:
+                _avant_mod = _texte(_val(doc_mod, "GetPathName")) or str(chemin_modele)
+                _titre_mod = _texte(_val(doc_mod, "GetTitle"))
+                ok, det = _sauve_export277(doc_mod, dest_step)
+                bilan["step"] = ok
+                journal.append(f"[export Alice] STEP (modèle {Path(chemin_modele).name}) : "
+                               f"{'OK' if ok else 'ÉCHEC'} -> {dest_step} ({det})")
+                _restaure_chemin277(doc_mod, _avant_mod, journal, "modèle")
+                if ouvert_mod and _titre_mod:
+                    try:
+                        _call(sw, "CloseDoc", _titre_mod)
+                    except Exception:
+                        pass
+            else:
+                bilan["step"] = False
+                journal.append(f"[export Alice] STEP : modèle "
+                               f"{Path(chemin_modele).name} inouvrable, échec.")
+        else:
+            journal.append("[export Alice] STEP : aucun modèle référencé par les "
+                           "vues — tentative depuis le plan.")
+            ok, det = _sauve_export277(doc, dests["step"])
+            bilan["step"] = ok
+            journal.append(f"[export Alice] STEP (plan) : {'OK' if ok else 'ÉCHEC'} "
+                           f"-> {dests['step']} ({det})")
+        _restaure_chemin277(doc, chemin_avant, journal, "plan")
+    finally:
+        if ouvert and titre:
+            try:
+                _call(sw, "CloseDoc", titre)
+                journal.append(f"[export Alice] {plan.name} fermé (ouvert pour "
+                               f"l'export, sans enregistrement).")
+            except Exception:
+                pass
+    journal.append("[export Alice] bilan " + plan.name + " : "
+                   + ", ".join(f"{k}={'OK' if v else 'ÉCHEC'}" for k, v in bilan.items()))
+    return all(bilan.values())
+
+
+def export_main(argv=None):
+    """§277 : mode export PDF+DXF+STEP (bouton Alice « Exporter
+    PDF + DXF + STEP », ou `dimxpert.py <plan|dossier> --export`).
+    Un dossier = tous ses .SLDDRW au premier niveau, triés par nom
+    (sous-dossiers ignorés, §82). Code retour 0 = tout exporté."""
+    argv = [str(a) for a in (list(sys.argv[1:] if argv is None else argv))
+            if a != "--export"]
+    if not argv:
+        print("Usage : dimxpert.py <plan.sldrw|dossier> --export", flush=True)
+        return 2
+    journal = Journal()
+    cible = Path(argv[0])
+    if cible.is_dir():
+        plans = sorted((p for p in cible.iterdir()
+                        if p.is_file() and p.suffix.lower() == ".slddrw"
+                        and not p.name.startswith("~$")),
+                       key=lambda p: p.name.lower())
+        if not plans:
+            journal.append(f"[export Alice] aucun .SLDDRW au premier niveau de "
+                           f"{cible} : rien à exporter.")
+            return 1
+    elif cible.is_file():
+        plans = [cible]
+    else:
+        journal.append(f"[export Alice] introuvable : {cible}")
+        return 1
+    journal.append(f"[export Alice] §277 démarrage — PDF + DXF + STEP pour "
+                   f"{len(plans)} plan(s) ; fichiers déposés à côté de chaque plan.")
+    sw = _connecter_sw()
+    if sw is None:
+        return 1
+    resultats = []
+    for plan in plans:
+        try:
+            ok = _exporte_plan277(sw, plan, journal)
+        except _SwMort:
+            raise
+        except Exception as exc:
+            journal.append(f"[export Alice] {plan.name} : erreur inattendue "
+                           f"{type(exc).__name__} : {exc}")
+            ok = False
+        resultats.append((plan.name, ok))
+    journal.append("[export Alice] terminé : "
+                   + ", ".join(f"{n}={'OK' if ok else 'ÉCHEC'}" for n, ok in resultats))
+    return 0 if all(ok for _n, ok in resultats) else 1
+
+
 def _main_run(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if len(argv) < 1:
@@ -6382,6 +6648,7 @@ def _main_run(argv=None):
     _flg_run = [str(a) for a in argv[1:]]
     POSE_TOUT = "--pose-tout" in _flg_run
     _postanalyse = "--postanalyse" in _flg_run
+    _purge_cotes = "--purge-cotes" in _flg_run  # §277 : case Alice « Effacer les cotes existantes »
     if POSE_TOUT:
         journal.append("[dimxpert maison] mode expérimental POSE-TOUT (§222) : "
                        "toute cote créée est gardée (tri manuel ensuite, "
@@ -6428,7 +6695,12 @@ def _main_run(argv=None):
                 pass
         return 0
     deja = sum(len(_seq(_call(v["obj"], "GetDisplayDimensions"))) for v in vues)
-    if deja:
+    if _purge_cotes and _postanalyse:
+        journal.append("[dimxpert maison] §277 : purge demandée mais ignorée en "
+                       "post-analyse (lecture seule, §222).")
+    elif _purge_cotes:  # §277 : repartir d'un plan sans aucune cote existante
+        _purge_cotes_existantes(doc_plan, vues, journal)
+    elif deja:
         journal.append(f"[dimxpert maison] attention : {deja} cote(s) déjà affichée(s) — "
                        "aucun nettoyage automatique, les nouvelles cotes s'ajoutent.")
     chemin_modele, ref_doc = _modele_depuis_vues(vues)
@@ -6689,6 +6961,15 @@ def main(argv=None):
     # §194 : SolidWorks mort en cours de run (crash terrain §193,
     # deux fois de suite) — arrêt net avec message clair au lieu
     # d'un run zombie bouclant sur des appels RPC morts.
+    _argv277 = list(sys.argv[1:] if argv is None else argv)
+    if "--export" in _argv277:  # §277 : export PDF+DXF+STEP du plan/du dossier
+        try:
+            return export_main(_argv277)
+        except _SwMort as exc:
+            print(f"[export Alice] arrêt brutal : SolidWorks est mort pendant "
+                  f"l'export ({exc}) — les fichiers déjà exportés sont "
+                  f"conservés, relancez SolidWorks puis l'export.", flush=True)
+            return 1
     try:
         return _main_run(argv)
     except _SwMort as exc:
