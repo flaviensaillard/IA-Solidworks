@@ -5240,6 +5240,7 @@ dx._import_modele_247(_Doc48(), [_v295], _j295,
      "sketches": ["Esquisse1", "Esquisse13"],
      "feature_names": {"Esquisse1", "Esquisse13", "Esquisse14",
                        "Enlèv. mat.-Extru.1", "Poutrelle upe 140(1)"},
+     "weld_members": ["Poutrelle upe 140(1)"],  # §299 : contexte weldment requis
      "holes": []},
     {id(_v295): {}}, {})
 _gardees295 = [_c.GetNameForSelection() for _c in _s295_a if _c not in _sup48]
@@ -5336,5 +5337,64 @@ _nb296b = dx._pose_bulles_profiles296(
 assert _nb296b == 0 and len(_doc296.Extension.notes) == 1, (_nb296b, _j296b)
 print("AR85 OK §296 : bulle profilé (désignation CutListFolder décomptée, "
       "texte Custom après création), aucune sans membre weldment")
+
+# §299 (campagne §298 : la règle §295 écartait à tort les callouts
+# RD — test 3 18->17, test 4 27->23 — et les features absentes de
+# l'arbre hors weldment — test 5 Epaisseur@Tôlerie perdue) :
+# (a) un callout RD suit §257, jamais le motif profil ;
+# (b) sans weld_members, la règle profil est inactive même avec
+# feature_names présent.
+dx.delete_dim = _delete48
+_sup48.clear()
+_s299a = [_c48("RD1", "pr", 10.0, 6, "", True)]
+_v299a = {"nom": "pr", "obj": _Vue48bis([], [], _s299a), "coupe": False}
+_j299a = []
+dx._import_modele_247(_Doc48(), [_v299a], _j299a,
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": ["Esquisse1"],
+     "feature_names": {"Esquisse1"},
+     "weld_members": ["Poutrelle upe 140(1)"],
+     "holes": []},
+    {id(_v299a): {}}, {})
+assert _s299a[0] in _sup48, _sup48  # supprimée par §257 (hors signatures)
+assert not any("profil externe" in _l for _l in _j299a), _j299a
+_sup48.clear()
+_s299b = [_c48("D1@IPE 1201", "pr", 140.0, 2),
+          _c48("Epaisseur@Tôlerie", "pr", 3.0, 2)]
+_v299b = {"nom": "pr", "obj": _Vue48bis([], [], _s299b), "coupe": False}
+dx._import_modele_247(_Doc48(), [_v299b], [],
+    {"threads": [], "chamfers": [], "removals": [],
+     "sketches": ["Esquisse1"],
+     "feature_names": {"Esquisse1"},
+     "holes": []},
+    {id(_v299b): {}}, {})
+assert all(_c not in _sup48 for _c in _s299b), _sup48  # hors weldment : gardées
+print("AR86 OK §299 : callouts RD hors règle profil (§257), "
+      "règle inactive hors weldment")
+
+# §299 : anti-doublon bulle (la purge §277 ne supprime que les
+# cotes : au 2e run test 6, la bulle §296 s'empilait).
+class _Ann299:
+    def __init__(self, texte):
+        self._texte = texte
+    def IsBomBalloon(self):
+        return True
+    def GetCompoundTextAtIndex(self, i):
+        return self._texte if i == 0 else ""
+    def GetNext3(self):
+        return None
+
+
+class _Vue299:
+    def __init__(self, ann):
+        self._ann = ann
+    def GetFirstAnnotation3(self):
+        return self._ann
+
+
+assert dx._bulle_deja296({"obj": _Vue299(_Ann299("UPE 140"))}, "UPE 140") is True
+assert dx._bulle_deja296({"obj": _Vue299(_Ann299("UPE 140"))}, "HEA 200") is False
+assert dx._bulle_deja296({"obj": _Vue299(None)}, "UPE 140") is False
+print("AR87 OK §299 : bulle existante détectée (pas de doublon entre runs)")
 
 print("OK dimxpert164")

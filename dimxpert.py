@@ -6416,6 +6416,39 @@ def _designation_cutlist296(nom):
     return n
 
 
+def _bulle_deja296(vue, designation):
+    """§299 : True si une bulle BOM portant déjà `designation`
+    existe dans la vue (anti-doublon entre runs : la purge §277
+    ne supprime que les cotes, les bulles §296 s'empilaient —
+    terrain §298 test 6, 2e run). Liste officielle :
+    IView.GetFirstAnnotation3 + IAnnotation.GetNext3 ; bulle =
+    INote.IsBomBalloon ; texte = GetCompoundTextAtIndex(0).
+    Borné ≤200 annotations ; tout échec -> False (on pose)."""
+    vobj = vue.get("obj") if isinstance(vue, dict) else None
+    if vobj is None:
+        return False
+    ann = None
+    for cand in (_cast_typed(vobj, "IView") or vobj, _dynamique(vobj), vobj):
+        if cand is None:
+            continue
+        ann = _call(cand, "GetFirstAnnotation3")
+        if ann is not None:
+            break
+    garde = 0
+    while ann is not None and garde < 200:
+        garde += 1
+        note = _cast_typed(ann, "INote") or _dynamique(ann) or ann
+        if _call(note, "IsBomBalloon"):
+            if (_texte(_call(note, "GetCompoundTextAtIndex", 0)) or "") \
+                    .strip() == designation:
+                return True
+        suiv = _call(ann, "GetNext3")
+        if suiv is None or suiv is ann:
+            break
+        ann = suiv
+    return False
+
+
 def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
     """§296 (demande utilisateur terrain §295, pièce test 1
     mécano-soudée : « il manque juste une bulle qui indique le
@@ -6459,6 +6492,10 @@ def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
         vus296.add(des296)
         if len(vus296) > 4:
             break
+        if _bulle_deja296(vue_cible, des296):  # §299 : pas de doublon entre runs
+            journal.append(f"[dimxpert maison] §296 bulle « {des296} » déjà "
+                           f"présente dans « {vue_cible.get('nom')} » — non doublée")
+            continue
         _activate_view(doc_plan, vue_cible.get("nom"))
         _clear_sel(doc_plan)
         accroche296 = None
@@ -6990,11 +7027,18 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         # aucune cote d'esquisse du profilé) : la feature parente
         # est absente de l'arbre du modèle -> esquisse de profil
         # de bibliothèque (.sldlfp) référencée par un
-        # StructuralMember -> écartée partout. Garde : arbre non
-        # lu (ensemble vide) -> règle inactive.
+        # StructuralMember -> écartée partout. Gardes : arbre non
+        # lu (ensemble vide) -> inactive ; §299 (campagne §298 :
+        # test 3 18->17, test 4 27->23, test 5 Epaisseur@Tôlerie
+        # perdue) : les callouts RD obéissent à §257 (leur segment
+        # [1] est le nom de la VUE, jamais une feature) et la
+        # règle ne s'applique qu'en contexte weldment avéré
+        # (weld_members présents) — hors weldment, « Tôlerie »
+        # absent de l'arbre ne suffit pas à écarter.
         _noms_feat295 = (faits or {}).get("feature_names") or set()
         _profil_ext295 = bool(_feat252) and bool(_noms_feat295) \
-            and _feat252 not in _noms_feat295
+            and _feat252 not in _noms_feat295 and not _est_call257 \
+            and bool((faits or {}).get("weld_members"))
         _remplacee252 = _feat252 in _sup252 and not _est_call257
         _enlev253 = _feat252 in _noms_coupe253 or _est_nom_enlevement(_feat252)
         _est_pli90_272 = _pli90_272(_feat252, _copies248[0][4], _copies248[0][3])  # §272
