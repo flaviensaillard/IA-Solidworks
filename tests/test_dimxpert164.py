@@ -3702,10 +3702,10 @@ print("AR39 OK §245 : slots de la référence recopiés (Ø token, M6 nu, M4 pr
 # le normal applique ça à la lettre — import types=32768 tel
 # quel, créations RD seulement si l'import rend vide.
 _src247 = open("dimxpert.py", encoding="utf-8").read()
-assert "def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):" in _src247, "fonction import §247 absente"
+assert "def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None, sw=None):" in _src247, "fonction import §247 absente"
 assert '_call(_dd, "InsertModelAnnotations3", 0, _types257, True, False, False, False)' in _src247 \
     and "32768 | 1048576" in _src247, "arguments import §247/§257 absents"
-assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251)" in _src247, "branche import §247 absente"
+assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw)" in _src247, "branche import §247 absente"
 assert '_s.get("kind") == "chamfer" and not _s.get("double_chamfer")' in _src247, "filtre chanfrein §250 (AR40 amendé)"
 assert "créations RD désactivées en normal" in _src247, "journal §247 absent"
 print("AR40 OK §247 : normal = import des annotations du modèle tel quel (référence gardée), RD en repli si vide")
@@ -5662,3 +5662,58 @@ assert _diag304 and "vide" in _diag304[0] and "∅" not in _diag304[0], _diag304
 _diag304[0].encode("cp1252")
 print("AR92 OK §304 : journal cp1252-safe (jamais de crash d'encodage), "
       "diag bulles sans symbole hors cp1252")
+
+# §305 (terrain §303/§304 + analyse Alice post-cotation) :
+# (a) test 5 — GetAttachedEntities3 rend [] partout (count3=0,
+#     doc 2021 : annotation sans géométrie associée) mais le
+#     leader est lisible : capture leader seul au §248, puis
+#     picking exact §305 au point désigné par la copie importée
+#     (vérification système stricte inchangée).
+# (b) test 4 — §302B app=None via le document sur les 6 pièces :
+#     l'app déjà connectée du run est passée à _import_modele_247.
+# (c) test 6 — analyse Alice : bulle « Bosch 30×30L » répétée 2× :
+#     re-listage post-pose et suppression des doublons (§305).
+class _Ann305:
+    def GetAttachedEntities3(self):
+        return []
+
+    def GetAttachedEntityCount3(self):
+        return 0
+
+    def GetLeaderCount(self):
+        return 1
+
+    def GetLeaderPointsAtIndex(self, i):
+        return [0.12, 0.22, 0.0]
+
+    def GetPosition(self):
+        return [0.32, 0.32, 0.0]
+
+
+_att305 = dx._attache_chamfrein302(_Res302(_Ann305()))
+assert _att305 is not None and _att305[0] == [] and _att305[1] == (0.12, 0.22) \
+    and _att305[2] == (0.32, 0.32), _att305
+_m305 = FakeModel()
+_vue305 = _mkvue(_m305, "Vue de mise en plan2")
+_m305.specific_dim = _DimNatAR281(0.005, "D305")
+_m305.specific_dim.model = _m305
+_m305.Extension.SelectByID2 = lambda *a: len(a) > 1 and a[1] == "EDGE"
+_j305 = JournalCap()
+_g305 = {id(_vue305): {"cercles": [], "_brut": {}, "_silh_sans": 0,
+                      "sommets": [], "lignes": [], "_silh_muets": []},
+         ("attaches302", id(_vue305)):
+             [{"feature": "Coin-brisé2", "ents": [],
+               "pt": (0.12, 0.22), "pos": (0.32, 0.32)}]}
+_ok305, _vo305, _ref305 = dx.try_planar_chamfer(
+    _m305, _spec281, [_vue305], _g305, _j305, "5 × 45°")
+assert _ok305 is True and _vo305 is _vue305, (_ok305, _ref305, _j305.lignes)
+assert any("§305 leader" in l for l in _j305.lignes), _j305.lignes
+_src305 = open("dimxpert.py", encoding="utf-8").read()
+assert "interieurs=None, sw=None" in _src305, "paramètre sw §305 absent"
+assert "_app302 = sw if sw is not None" in _src305, "app connectée §305 absente"
+assert "_import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw)" in _src305, "site d'appel §305 absent"
+_bloc305 = _src305.split("def _pose_bulles_profiles296")[1].split("def _attache_chamfrein302")[0]
+assert "_bulles_vue300(vue_cible)" in _bloc305 and "_supprime_bulle300" in _bloc305, \
+    "dédoublonnage bulle §305 absent"
+print("AR93 OK §305 : leader seul (attaches vides) -> picking exact ; "
+      "app connectée §302B ; bulle dédoublonnée post-pose")

@@ -4449,6 +4449,70 @@ def try_planar_chamfer(model, spec, vues, geoms, journal, label):
         for _cap302 in caps302:
             _ents302 = [e for e in (_cap302.get("ents") or []) if e is not None]
             if not _ents302:
+                # §305 (terrain §303/§304 : attaches vides partout,
+                # count3=0 — doc 2021 : annotation sans géométrie
+                # associée) : picking exact au point de leader de
+                # la copie importée (EDGE puis vide), séquence
+                # seule puis + arête d'entrée adjacente la plus
+                # proche du leader en feuille. Borné : ≤2 points
+                # × ≤2 kinds × ≤2 séquences ; vérification système
+                # stricte inchangée (§282).
+                _ext305 = _val(model, "Extension")
+                _pts305 = [tuple(_cap302[_c305][:2]) for _c305 in ("pt", "pos")
+                           if _cap302.get(_c305) is not None]
+                if not _pts305:
+                    continue
+                _adj305 = None
+                _g305 = geoms.get(id(vue)) if isinstance(geoms, dict) else None
+                if _g305:
+                    _dmin305 = None
+                    for _L305 in _g305.get("lignes") or []:
+                        for _e305 in _L305.get("ends") or []:
+                            if _e305 is None:
+                                continue
+                            _pf305 = sheet_point_m(vue, tuple(_e305))
+                            if _pf305 is None:
+                                continue
+                            _d305 = sum((_pf305[k] - _pts305[0][k]) ** 2
+                                        for k in range(2)) ** 0.5
+                            if _dmin305 is None or _d305 < _dmin305:
+                                _dmin305, _adj305 = _d305, _L305
+                    if _dmin305 is None or _dmin305 > 0.05:
+                        _adj305 = None  # >50 mm feuille du leader : pas adjacente
+                journal.append(f"[dimxpert maison] chanfrein plan §305 "
+                               f"leader seul {_cap302.get('feature')} en "
+                               f"« {vue.get('nom')} » : points={_pts305} "
+                               f"— picking exact borné")
+                for _pt305 in _pts305:
+                    _sel305 = False
+                    for _kind305 in ("EDGE", ""):
+                        for _av305 in (False, True):
+                            if _av305 and _adj305 is None:
+                                continue
+                            _activate_view(model, vue.get("nom"))
+                            _clear_sel(model)
+                            if not _pick_exact(_ext305, _pt305[0], _pt305[1],
+                                               False, _kind305):
+                                continue
+                            _sel305 = True
+                            if _av305 and not _select_ent(
+                                    vue, _adj305["ent"], True, model):
+                                continue
+                            res, _brut305, _err305 = _cree_type10_282(_pt305)
+                            if res is None:
+                                refus.append(f"{vue.get('nom')}[§305 leader"
+                                             f"{_kind305 or ' vide'}"
+                                             f"{' +arête' if _av305 else ''}]: "
+                                             f"AddSpecificDimension sans cote "
+                                             f"(pt={_pt305}, "
+                                             f"brut={_decrit(_brut305)}, "
+                                             f"err={_byref_val(_err305, 'int')!r})")
+                                continue
+                            if _verifie_type10_282(vue, res, "§305 leader",
+                                                   "§305 leader"):
+                                return True
+                        if _sel305:
+                            break
                 continue
             _pts302 = []
             for _cle302 in ("pt", "pos"):
@@ -6744,6 +6808,21 @@ def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
                        f"« {des296} » dans « {vue_cible.get('nom')} » "
                        f"(accrochage {accroche296}, texte posé={_ok_txt296!r}, "
                        f"relu={_decrit(_relu296)}, position avant={_decrit(_pos296)})")
+        # §305 (analyse Alice terrain §304 test 6 : note « Bosch
+        # 30×30L » répétée 2× dans la même vue — bulle préexistante
+        # non vue au contrôle §299) : re-listage après pose ;
+        # doublons au-delà du premier supprimés (patron §300,
+        # revérifiés par l'appelant au run suivant).
+        _dups305 = [b for b in _bulles_vue300(vue_cible) if b[2] == des296]
+        _supp305 = 0
+        for _ann305, _note305, _txt305 in _dups305[1:]:
+            if _supprime_bulle300(doc_plan, vue_cible, _ann305, _note305):
+                _supp305 += 1
+        if len(_dups305) > 1:
+            journal.append(f"[dimxpert maison] §305 bulle « {des296} » "
+                           f"en doublon dans « {vue_cible.get('nom')} » : "
+                           f"{len(_dups305)} exemplaire(s) relu(s), "
+                           f"{_supp305} supprimé(s) — 1 seule conservée (§305)")
         posees296 += 1
     return posees296
 
@@ -6789,13 +6868,6 @@ def _attache_chamfrein302(res, diag=None):
                 break
         if ents:
             break
-    if not ents:
-        if diag is not None:
-            _nb3 = _val(ann, "GetAttachedEntityCount3")
-            diag.append(f"ann={_decrit(ann)} count3={_nb3!r} | "
-                        + " ; ".join(_diag303[:6]))
-        return None
-
     def _pt302(val):
         vals = _floats(val, 2)
         return (vals[0], vals[1]) if vals else None
@@ -6803,11 +6875,27 @@ def _attache_chamfrein302(res, diag=None):
     pt_leader = None
     if _val(ann, "GetLeaderCount"):
         pt_leader = _pt302(_call(ann, "GetLeaderPointsAtIndex", 0))
+    if pt_leader is None:  # §305 : compteur muet — essai direct borné
+        pt_leader = _pt302(_call(ann, "GetLeaderPointsAtIndex", 0))
     pt_pos = _pt302(_call(ann, "GetPosition"))
+    if not ents:
+        # §305 (terrain §303/§304 tests 5/4 : GetAttachedEntities3
+        # rend [] partout, count3=0 — doc 2021 : tableau vide si
+        # l'annotation n'est associée à aucune géométrie) : le
+        # point de leader reste exploitable par picking exact
+        # (§292 borné au point désigné par la copie importée
+        # elle-même). Ni entités ni points -> diag + None (§303).
+        if pt_leader is None and pt_pos is None:
+            if diag is not None:
+                _nb3 = _val(ann, "GetAttachedEntityCount3")
+                diag.append(f"ann={_decrit(ann)} count3={_nb3!r} | "
+                            + " ; ".join(_diag303[:6]))
+            return None
+        return ([], pt_leader, pt_pos)
     return (ents, pt_leader, pt_pos)
 
 
-def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None):
+def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None, sw=None):
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
     D@Esquisse1/Chanfrein/Filetage/Congé, Ø en type6, angle du
@@ -6958,7 +7046,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             # pièces, ShowNamedView2 jamais tenté) : le membre
             # réel est la propriété Application — « GetApplication »
             # n'existe pas et rendait toujours None.
-            _app302 = _val(doc_plan, "Application")
+            # §305 (terrain §303/§304 : app=None via le document
+            # sur les 6 pièces malgré §303) : l'app DÉJÀ CONNECTÉE
+            # du run (_connecter_sw) est passée en paramètre —
+            # même enveloppe que tous les autres appels du run.
+            _app302 = sw if sw is not None else _val(doc_plan, "Application")
             if _app302 is None:
                 _app302 = _val(doc_plan, "GetApplication")
             _mod302 = _trouver_doc(_app302, _chemin268) \
@@ -7490,6 +7582,12 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                                    f"{_feat252} en « {_vue248.get('nom')} » : "
                                    f"{len(_att302[0])} entité(s), leader={_att302[1]!r}, "
                                    f"position={_att302[2]!r} (création §302)")
+                    if not _att302[0]:  # §305 : leader seul, picking exact
+                        journal.append(f"[dimxpert maison] §305 attache "
+                                       f"chanfrein {_feat252} en "
+                                       f"« {_vue248.get('nom')} » : aucune "
+                                       f"entité attachée, leader seul "
+                                       f"capturé (picking §305)")
             _sup248, _det248 = delete_dim(doc_plan, _vue248, _res248)
             _suppr248 += 1
             journal.append(f"[dimxpert maison] §248 supprimée {_nom248} dans "
@@ -8171,7 +8269,7 @@ def _main_run(argv=None):
                                 if _nm251:
                                     _int251[_nm251] = _info251
         try:
-            _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251)
+            _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw)
         except PoseAbort:
             journal.append("[dimxpert maison] arrêt §248 : une cote importée en doublon ou "
                            "hors de sa vue n'a pas pu être supprimée — plan NON enregistré "
