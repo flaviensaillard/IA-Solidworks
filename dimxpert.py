@@ -6290,7 +6290,7 @@ def exploration_auto(doc_plan, doc_modele, vues, journal):
             if _mgr is not None:
                 break
         if _mgr is None:  # §229 : voie application (GetAddInObject)
-            _app_dx = _call(doc_modele, "GetApplication")
+            _app_dx = _val(doc_modele, "Application") or _call(doc_modele, "GetApplication")
             for _nom_app in ("DimXpert", "SldWorks.DimXpert"):
                 _obj_app = _call(_app_dx, "GetAddInObject", _nom_app)
                 journal.append(f"[dimxpert maison] EXP §229 GetAddInObject({_nom_app!r}) : "
@@ -6482,8 +6482,8 @@ def _designation_cutlist296(nom):
     return n
 
 
-def _bulles_vue300(vue):
-    """§300+§301 : bulles BOM présentes dans la vue, [(annotation,
+def _bulles_vue300(vue, diag=None):
+    """§300+§301+§303 : bulles BOM présentes dans la vue, [(annotation,
     note, texte)]. §301 (terrain §300 : purge « 0 bulle(s) » sur
     test 1/test 6 alors qu'une bulle §296 était enregistrée) :
     la chaîne GetFirstAnnotation3/GetNext3 donne des annotations
@@ -6496,7 +6496,13 @@ def _bulles_vue300(vue):
     illisible. Texte : GetCompoundTextAtIndex(0), replis
     GetBomBalloonText puis GetText. On garde l'enveloppe la plus
     complète (dynamique, brute, typée IView — patron
-    _dims_vue277), borné ≤200 annotations."""
+    _dims_vue277), borné ≤200 annotations.
+    §303 (terrain §§300-302 : purge « 0 bulle(s) » malgré bulle
+    §296 présente et sauvée) : `diag` reçoit une ligne résumant,
+    par enveloppe, le nombre d'annotations vues, les `GetType`
+    et le verdict `_note_bulle` (est-bulle ou non) — journalisée
+    uniquement par la purge, une seule fois. Aucun de ces
+    appels ne modifie quoi que ce soit."""
     vobj = vue.get("obj") if isinstance(vue, dict) else None
     if vobj is None:
         return []
@@ -6530,13 +6536,16 @@ def _bulles_vue300(vue):
         return texte
 
     meilleur = []
+    _res303 = []  # §303 : résumé de diagnostic par enveloppe
     for cand in (_dynamique(vobj), vobj, _cast_typed(vobj, "IView")):
         if cand is None:
             continue
         anns = _call(cand, "GetAnnotations")  # §301 : voie modifiable
+        _via = "annotations"
         if anns is not None:
             seq_ann = _seq(anns)
         else:  # repli chaîne lecture seule (§299/§300)
+            _via = "chaine"
             seq_ann = []
             ann = _call(cand, "GetFirstAnnotation3")
             garde = 0
@@ -6548,14 +6557,24 @@ def _bulles_vue300(vue):
                     break
                 ann = suiv
         bulles = []
+        _types303 = {}
         for ann in seq_ann[:200]:
             if ann is None:
                 continue
             note = _note_bulle(ann)
+            if diag is not None:  # §303 : pas d'appels COM de diag hors demande explicite
+                _type303 = _val(ann, "GetType")
+                _types303[_type303] = _types303.get(_type303, 0) + 1
             if note is not None:
                 bulles.append((ann, note, _texte_bulle(note)))
+        if diag is not None:
+            _res303.append(f"{_decrit(cand)}: {len(seq_ann)} ann "
+                           f"({', '.join(f'{k}x{v}' for k, v in _types303.items()) or '∅'}) "
+                           f"via {_via}, {len(bulles)} bulle(s)")
         if len(bulles) > len(meilleur):
             meilleur = bulles
+    if diag is not None and _res303:
+        diag.append(" ; ".join(_res303))
     return meilleur
 
 
@@ -6718,13 +6737,19 @@ def _pose_bulles_profiles296(doc_plan, vues, journal, faits, data):
     return posees296
 
 
-def _attache_chamfrein302(res):
+def _attache_chamfrein302(res, diag=None):
     """§302 (reprise test 5, stand-by levé) : entités attachées à
     une cote chanfrein importée + point de leader, lus AVANT sa
     suppression §248 — la copie importée prouve que la diagonale
     est dimensionnable dans sa vue ; ses attaches désignent les
-    arêtes exactes pour la création type10 (§271). Voies :
-    IAnnotation.GetAttachedEntities2 (repli GetAttachedEntities),
+    arêtes exactes pour la création type10 (§271). §303 (terrain
+    §302 test 5 : capture muette, aucune ligne au journal) : la
+    doc 2023 dit GetAttachedEntities2 OBSOLÈTE, remplacé par
+    GetAttachedEntities3 (+ GetAttachedEntityCount3) — l'appel
+    obsolète seul rendait None en silence. Ordre 3 → 2 → legacy,
+    chaque essai via _essai ; si rien ne rend, `diag` (liste)
+    reçoit une ligne de diagnostic bornée (enveloppe ann,
+    compteurs, erreurs par méthode) que l'appelant journalise.
     GetLeaderPointsAtIndex(0) (1er point = bout de flèche sur la
     géométrie), GetPosition en repli. Retourne (ents, pt_leader,
     pt_position) ou None si aucune entité attachée n'est lisible.
@@ -6739,16 +6764,25 @@ def _attache_chamfrein302(res):
     if ann is None:
         ann = _cast_typed(res, "IAnnotation") or _dynamique(res) or res
     ents = []
+    _diag303 = []
     for cand in (ann, _cast_typed(ann, "IAnnotation"), _dynamique(ann), res):
         if cand is None:
             continue
-        brut = _call(cand, "GetAttachedEntities2")
-        if brut is None:
-            brut = _call(cand, "GetAttachedEntities")
-        ents = [e for e in _seq(brut) if e is not None]
+        for _meth302 in ("GetAttachedEntities3", "GetAttachedEntities2",
+                         "GetAttachedEntities"):
+            brut, _err302 = _essai(cand, _meth302)
+            _nb302 = len([e for e in _seq(brut) if e is not None])
+            _diag303.append(f"{_meth302}@{_decrit(cand)}={_nb302} err={_err302!r}")
+            if _nb302:
+                ents = [e for e in _seq(brut) if e is not None]
+                break
         if ents:
             break
     if not ents:
+        if diag is not None:
+            _nb3 = _val(ann, "GetAttachedEntityCount3")
+            diag.append(f"ann={_decrit(ann)} count3={_nb3!r} | "
+                        + " ; ".join(_diag303[:6]))
         return None
 
     def _pt302(val):
@@ -6909,12 +6943,30 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             # ouvert : ShowNamedView2 sur le modèle (via l'app du
             # plan), puis création à deux positions (historique
             # 0.05,0.05 puis 0.15,0.15). Journal §302B par essai.
-            _app302 = _val(doc_plan, "GetApplication")
+            # §303 (terrain §302 : « modèle : None » sur les 6
+            # pièces, ShowNamedView2 jamais tenté) : le membre
+            # réel est la propriété Application — « GetApplication »
+            # n'existe pas et rendait toujours None.
+            _app302 = _val(doc_plan, "Application")
+            if _app302 is None:
+                _app302 = _val(doc_plan, "GetApplication")
             _mod302 = _trouver_doc(_app302, _chemin268) \
                 if _app302 is not None else None
             journal.append(f"[dimxpert maison] §302B modèle de la vue "
                            f"temporaire : {_decrit(_mod302)} "
-                           f"(chemin={_chemin268!r})")
+                           f"(app={_decrit(_app302)}, chemin={_chemin268!r})")
+            if _mod302 is None and _app302 is not None:  # §303 : ouvrir puis re-chercher
+                _titres303 = [t for _d, t, _c in _docs_ouverts(_app302)][:8]
+                journal.append(f"[dimxpert maison] §303 docs ouverts : "
+                               f"{_titres303 or 'aucun'}")
+                # Patron éprouvé _ouvrir_doc (typé → byref → simple),
+                # plutôt qu'un OpenDoc6 direct à entiers seuls.
+                _r303 = _ouvrir_doc(_app302, _chemin268, 1, journal)
+                journal.append(f"[dimxpert maison] §303 OpenDoc6 modèle "
+                               f"-> {_decrit(_r303)}")
+                _mod302 = _r303 or _trouver_doc(_app302, _chemin268)
+                journal.append(f"[dimxpert maison] §303 modèle après "
+                               f"tentative d'ouverture : {_decrit(_mod302)}")
             if _mod302 is not None:
                 for _cand302 in (_mod302, _dynamique(_mod302)):
                     if _cand302 is None:
@@ -6946,6 +6998,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             journal.append(f"[dimxpert maison] §268E vue temporaire créée "
                            f"{_orient268} -> {_tnom268!r}")
             if _tvue268 is None:
+                if _mod302 is None:  # §303 : balayage inutile, rien ne changera aux autres orientations
+                    journal.append(f"[dimxpert maison] §303 orientations "
+                                   f"suivantes sautées (modèle introuvable, "
+                                   f"création {_orient268} muette)")
+                    break
                 continue
             _activate_view(doc_plan, _tnom268)  # §302B : vue temporaire active avant import
             _selt268 = _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
@@ -7408,7 +7465,12 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
             else:
                 _mot248 = "extérieur : rien d'autre en coupe"
             if (_est_chamf248 or _bc_leg272) and isinstance(geoms, dict):  # §302
-                _att302 = _attache_chamfrein302(_res248)
+                _diag302 = []
+                _att302 = _attache_chamfrein302(_res248, _diag302)
+                if _att302 is None and _diag302:  # §303 : jamais muet
+                    journal.append(f"[dimxpert maison] §303 attache chanfrein "
+                                   f"{_feat252} en « {_vue248.get('nom')} » "
+                                   f"ILLISIBLE : {_diag302[0]}")
                 if _att302 is not None:
                     geoms.setdefault(("attaches302", id(_vue248)), []).append(
                         {"feature": _feat252, "ents": _att302[0],
@@ -7479,7 +7541,11 @@ def _purge_cotes_existantes(doc_plan, vues, journal, supprimeur=None,
         _dims_v = _dims_vue277(vue)  # §279 : meilleure enveloppe par vue
         paires.extend((vue, res) for res in _dims_v)
         _detail_vues.append(f"{vue.get('nom')}={len(_dims_v)}")
-        total_bulles += len(_bulles_vue300(vue))  # §300
+        _diag300 = []  # §303 : diag bulles, une seule ligne au journal
+        total_bulles += len(_bulles_vue300(vue, _diag300))  # §300
+        if _diag300:
+            journal.append(f"[dimxpert maison] §303 bulles vue "
+                           f"« {vue.get('nom')} » : {_diag300[0]}")
     total = len(paires)
     journal.append(f"[dimxpert maison] §277 purge demandée : {total} cote(s) "
                    f"et {total_bulles} bulle(s) existante(s) à enlever "

@@ -8810,3 +8810,11 @@ centres de trous stockés dans les faits (`EdgeCentre_mm`) et doublon ciblé : u
 linéaire d'esquisse à vue d'attache coupe dont la valeur égale une composante de
 centre garde aussi sa copie en vue pleine (D1@Esquisse2=10 en plan5+coupe, D5=11 non).
 Rejeu AR56/AR57/S10 ; terrain à refaire ; chanfreins ensuite.
+
+## §303 — Croisement 3 campagnes : 3 voies aveugles corrigées (2026-12-21)
+
+Validé par le code et par la doc officielle 2023 :
+- `_attache_chamfrein302` : `GetAttachedEntities2` est OBSOLÈTE au profit de `GetAttachedEntities3` (+`GetAttachedEntityCount3`) — ordre 3→2→legacy via `_essai`, diag borné journalisé si illisible (« §303 attache chanfrein … ILLISIBLE »). Test 5 terrain §302 : capture muette, aucune ligne.
+- `Application` est une propriété, pas `GetApplication` : la voie §302B (test 4) n'a jamais trouvé le modèle (`_val` rendait None) ; `ShowNamedView2` jamais tenté. Correction + `OpenDoc6` silencieux si modèle non ouvert + saut d'orientations si introuvable. Même correction §229 EXP.
+- Purge bulles §§300-301 : « 0 bulle(s) » malgré bulle §296 sauvée (tests 1/6) — diag §303 en lecture seule à la purge (annotations par enveloppe, types, verdict `_note_bulle`), sans changer le tri.
+Rejeu AR91 ; suite complète verte. Terrain à refaire : test 5 (« §302 attache »), test 4 (« §302B modèle app=… » + ShowNamedView2), tests 1/6 (« §303 bulles vue … »). Contradictions analyse↔normal (t2 M4/profondeur, t4 positions X/Y et Ø6 mesuré, t5 hors-tout non entiers) : à vérifier sur le plan réel par l'utilisateur.

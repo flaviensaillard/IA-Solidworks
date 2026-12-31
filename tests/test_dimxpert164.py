@@ -5488,6 +5488,9 @@ class _Note301:
 
 
 class _Ann301:
+    def GetType(self):
+        return 6
+
     def GetSpecificAnnotation(self):
         return _Note301()
 
@@ -5571,4 +5574,48 @@ assert any("§302 attaches" in l for l in _j302.lignes), _j302.lignes
 assert any("natif posé" in l and "§302" in l for l in _j302.lignes), _j302.lignes
 print("AR90 OK §302 : attaches importées (entités+leader) -> type10 créé vérifié")
 
-print("OK dimxpert164")
+# §303 (terrain des 3 campagnes : croisement normal / « tout
+# poser » / analyse) : trois voies jamais exercées au terrain.
+# (a) test 5 — _attache_chamfrein302 n'appelait que
+# GetAttachedEntities2 (doc 2023 : OBSOLÈTE, remplacé par …3) et
+# rendait None en silence ; chemin §303 = …3 d'abord, diag
+# journalisé par l'appelant.
+# (b) test 4 — _val(doc, "GetApplication") rend toujours None
+# (membre réel = propriété Application) : ShowNamedView2 jamais
+# tenté, « modèle None » sur les 6 pièces.
+# (c) tests 1/6 — purge « 0 bulle(s) » malgré une bulle §296
+# présente et sauvée : diag §303 borné à la purge.
+class _Ann303:
+    def GetAttachedEntities3(self):
+        return [_e302a, _e302b]
+
+    def GetAttachedEntityCount3(self):
+        return 2
+
+    def GetLeaderCount(self):
+        return 1
+
+    def GetLeaderPointsAtIndex(self, i):
+        return [0.11, 0.21, 0.0, 0.16, 0.26, 0.0]
+
+    def GetPosition(self):
+        return [0.31, 0.31, 0.0]
+
+
+class _Ann302bis2:  # aucune méthode d'attaches : diag exigé, jamais muet
+    pass
+
+
+_att303 = dx._attache_chamfrein302(_Res302(_Ann303()))
+assert _att303 is not None and _att303[0] == [_e302a, _e302b] \
+    and _att303[1] == (0.11, 0.21) and _att303[2] == (0.31, 0.31), _att303
+_diag303 = []
+assert dx._attache_chamfrein302(_Res302(_Ann302bis2()), _diag303) is None
+assert _diag303 and "GetAttachedEntities3" in _diag303[0], _diag303
+_b301d = []
+assert len(dx._bulles_vue300({"obj": _Vue301()}, _b301d)) == 1
+assert _b301d and "1 bulle(s)" in _b301d[0], _b301d
+
+
+print("AR91 OK §303 : GetAttachedEntities3 (diag si illisible), "
+      "diag bulles borné à la purge")
