@@ -8175,6 +8175,16 @@ la pièce test 3 (0 cote), cotation revalidée 18/18 et plan
 enregistré — le fichier contient désormais 18 cotes, terrain
 naturel de la purge au prochain run. Rejeu AR70 ; suite verte.
 
+## §288 — Export §286 validé ; pièce 3D refermée après le STEP
+
+Retour terrain §286 : « les exports c'est nickel », sauf la
+pièce 3D qui restait ouverte après le STEP (refermeture
+limitée aux modèles ouverts par l'export). §288 : CloseDoc
+systématique du modèle après le STEP + restauration de
+chemin, journalisée ; échec de fermeture journalisé sans
+invalider le STEP. Rejeu AR80 ; suite verte. Terrain §287
+chanfrein toujours en cours.
+
 ## §287 — Terrain §285 : coïncidentes confirmées ; paire 4,24/45° en plan1, arête seule refusée
 
 Terrain §285 test 5 (26/28) : exclues = « ends coïncidentes »

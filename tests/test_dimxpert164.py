@@ -4696,6 +4696,64 @@ finally:
     dx._trouver_doc, dx._sauve_export277 = _orig_tdoc286, _orig_sauve286
 print("AR78 OK §286 : --formats parsé (défaut les 3) + export limité aux formats demandés")
 
+# §288 (demande utilisateur, terrain §286 « les exports c'est
+# nickel ») : la pièce 3D est refermée après l'export STEP même
+# si elle était déjà ouverte dans la session (ref_doc) — avant,
+# seul un modèle ouvert par l'export était refermé. Un échec de
+# fermeture ne doit pas invalider le STEP produit.
+class _DocMod288:
+    def GetTitle(self):
+        return "modele.SLDPRT"
+
+    def GetPathName(self):
+        return "C:/modeles/modele.sldprt"
+
+
+class _Sw288:
+    def __init__(self):
+        self.fermes288 = []
+
+    def CloseDoc(self, titre):
+        self.fermes288.append(titre)
+
+    def ActivateDoc3(self, *a):
+        return (0, 0)
+
+
+class _Sw288b(_Sw288):
+    def CloseDoc(self, titre):
+        raise RuntimeError("fermeture refusée (jeu de test §288)")
+
+
+_dests288 = []
+_orig_tdoc288 = dx._trouver_doc
+_orig_vues288 = dx._vues_du_plan
+_orig_mod288 = dx._modele_depuis_vues
+_orig_sauve288 = dx._sauve_export277
+_doc288 = _DocMod288()
+dx._trouver_doc = lambda sw, p: object()
+dx._vues_du_plan = lambda doc, journal: []
+dx._modele_depuis_vues = lambda vues: ("C:/modeles/modele.sldprt", _doc288)
+dx._sauve_export277 = lambda doc, dest, sw=None, pdf=False, retirer=True: (
+    _dests288.append(str(dest)), (True, "test"))[1]
+try:
+    _sw288 = _Sw288()
+    _j288 = _J277()
+    _ok288 = dx._exporte_plan277(_sw288, "C:/plans/Piece1.SLDDRW", _j288, ("STEP",))
+    assert _ok288 is True, (_ok288, _j288.lignes)
+    assert [_Path277(_d).name for _d in _dests288] == ["modele.step"], _dests288
+    assert _sw288.fermes288 == ["modele.SLDPRT"], _sw288.fermes288
+    assert any("refermé après l'export (§288)" in _l for _l in _j288.lignes), _j288.lignes
+    _j288b = _J277()
+    _ok288b = dx._exporte_plan277(_Sw288b(), "C:/plans/Piece1.SLDDRW", _j288b, ("STEP",))
+    assert _ok288b is True, (_ok288b, _j288b.lignes)  # STEP valide malgré la fermeture refusée
+finally:
+    dx._trouver_doc = _orig_tdoc288
+    dx._vues_du_plan = _orig_vues288
+    dx._modele_depuis_vues = _orig_mod288
+    dx._sauve_export277 = _orig_sauve288
+print("AR80 OK §288 : pièce 3D refermée après le STEP (déjà ouverte ou non)")
+
 # §278 (terrain export §277 : typé+VARIANT refusé, ExportData=""
 # en type mismatch) : la boucle de voies essaie les enveloppes
 # dans l'ordre et ne déclare le succès que sur fichier produit.

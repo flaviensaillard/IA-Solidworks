@@ -7080,7 +7080,9 @@ def _exporte_plan277(sw, chemin_plan, journal, formats=("PDF", "DXF", "STEP")):
     (depuis le modèle référencé par ses vues, seul document
     exportable en STEP). Les documents ouverts par l'export sont
     refermés sans enregistrement ; un document déjà ouvert est
-    ramené à son chemin d'origine. Retourne True si tous les
+    ramené à son chemin d'origine — sauf la pièce 3D, refermée
+    après le STEP même si elle était déjà ouverte (§288).
+    Retourne True si tous les
     exports demandés ont produit leur fichier.
     §286 : `formats` = sous-ensemble de (PDF, DXF, STEP) — cases
     à cocher de l'UI Alice ; seuls les formats demandés sont
@@ -7125,11 +7127,9 @@ def _exporte_plan277(sw, chemin_plan, journal, formats=("PDF", "DXF", "STEP")):
             if chemin_modele:
                 dest_step = _plan_export277(plan, chemin_modele)["step"]
                 doc_mod = ref_doc if ref_doc is not None else _trouver_doc(sw, chemin_modele)
-                ouvert_mod = False
                 if doc_mod is None:
                     _type_mod = 2 if str(chemin_modele).lower().endswith(".sldasm") else 1
                     doc_mod = _ouvrir_doc(sw, chemin_modele, _type_mod, journal)
-                    ouvert_mod = doc_mod is not None
                 if doc_mod is not None:
                     _titre_act = _texte(_val(doc_mod, "GetTitle"))
                     if _titre_act:  # §279 doc : STEP exige le document actif
@@ -7143,11 +7143,21 @@ def _exporte_plan277(sw, chemin_plan, journal, formats=("PDF", "DXF", "STEP")):
                     journal.append(f"[export Alice] STEP (modèle {Path(chemin_modele).name}) : "
                                    f"{'OK' if ok else 'ÉCHEC'} -> {dest_step} ({det})")
                     _restaure_chemin277(doc_mod, _avant_mod, journal, "modèle")
-                    if ouvert_mod and _titre_mod:
+                    # §288 (demande utilisateur) : la pièce 3D est
+                    # refermée après l'export STEP, qu'elle ait été
+                    # ouverte pour l'export ou déjà ouverte dans la
+                    # session — sinon elle reste ouverte à l'écran.
+                    # Un échec de fermeture est journalisé sans
+                    # invalider le STEP déjà produit.
+                    if _titre_mod:
                         try:
                             _call(sw, "CloseDoc", _titre_mod)
-                        except Exception:
-                            pass
+                            journal.append(f"[export Alice] STEP : modèle "
+                                           f"« {_titre_mod} » refermé après l'export (§288).")
+                        except Exception as _exc288:
+                            journal.append(f"[export Alice] STEP : modèle "
+                                           f"« {_titre_mod} » non refermé ({_exc288}) — "
+                                           f"le STEP produit reste valide (§288).")
                 else:
                     bilan["step"] = False
                     journal.append(f"[export Alice] STEP : modèle "

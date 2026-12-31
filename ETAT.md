@@ -1558,6 +1558,30 @@ fichier présent non vide. Rejeu AR70 (boucle de voies sur doubles
 `pdf=OK dxf=OK step=OK` ou détail des voies au journal) ; purge
 pièce test 3 case cochée (18/18) ; puis terrain test 5 §275.
 
+## §288 — Export §286 validé terrain (« c’est nickel ») ; la pièce 3D est refermée après le STEP — terrain §287 chanfrein toujours en cours (2026-12-21)
+
+**Terrain §286 (retour utilisateur pendant son test §287)** :
+les cases PDF/DXF/STEP fonctionnent — « pour les exports
+c’est nickel ». Seule réserve : la pièce 3D restait ouverte
+après l’export STEP. Cause : `_exporte_plan277` ne refermait
+le modèle que s’il avait été ouvert **par** l’export
+(`ouvert_mod`) — un modèle déjà ouvert dans la session
+(cas nominal : référencé par les vues) restait ouvert.
+
+**§288 implémenté** : après l’export STEP (et la restauration
+de chemin §277), le document modèle est **toujours** refermé
+(`CloseDoc`), qu’il ait été ouvert pour l’export ou déjà
+ouvert ; la fermeture est journalisée (« refermé après
+l’export (§288) ») et un échec de fermeture est journalisé
+sans invalider le STEP produit. Rejeu AR80 (modèle déjà
+ouvert refermé + fermeture refusée non bloquante) ; suite
+6 fichiers + golden verte.
+
+**Terrain §287 chanfrein : toujours en attente** du journal
+(test en cours chez l’utilisateur sur le build §286+§287).
+Au prochain build (§288 inclus) : reverrouiller le §287 +
+vérifier la fermeture de la pièce après un STEP.
+
 ## §287 — Terrain §285 test 5 : exclues = « ends coïncidentes » confirmées ; paire (4,24 mm, 45°) trouvée en plan1 mais arête seule refusée — reconstruction des coïncidentes + paires au patron §271 — terrain à refaire (2026-12-21)
 
 **Terrain §285 (test 5, 26/28 inchangé)** : le journal

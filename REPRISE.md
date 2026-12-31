@@ -557,3 +557,19 @@ Journaux utilisateur reçus :
   purge) — attendu : poses 5×45°/3×45° (plan1 espéré), diag
   plan1 complet. Essayer aussi les cases d’export §286.
 - Prochain numéro de section : §288.
+
+## 20. §288 : export §286 validé — pièce 3D refermée après le STEP
+
+- **Terrain §286** : cases d’export validées (« c’est
+  nickel ») ; réserve unique = la pièce 3D restait ouverte
+  après le STEP (refermeture réservée aux modèles ouverts
+  par l’export).
+- **Code §288** : `CloseDoc` systématique du modèle après
+  STEP + restauration de chemin, qu’il soit déjà ouvert ou
+  ouvert pour l’export ; journal « refermé après l’export
+  (§288) » ; échec de fermeture journalisé, STEP valide.
+  Rejeu AR80, suite verte.
+- **Terrain §287 chanfrein : toujours en attente** (test en
+  cours sur le build §286+§287). Au build §288 : reverrouiller
+  le §287 + vérifier la pièce refermée après un STEP.
+- Prochain numéro de section : §289.
