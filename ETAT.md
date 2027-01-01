@@ -3161,3 +3161,17 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 - t5 : « §305 attache chanfrein … leader seul capturé » (leader=(x, y) non-None dans la ligne §302) puis « chanfrein plan §305 leader seul … natif posé ».
 - t2/t3/t4 : « §302B ShowNamedView2 … err=… » visible ; « §306 création booléenne … » si le pointeur échoue encore — dire si `True` (vue récupérée par re-scan) ou `False`/err.
 - Contradictions t2 (M4/profondeur), t4 (positions, Ø6 mesuré), t5 (hors-tout) : toujours non tranchées, captures postanalyse bienvenues ; aucun changement de schéma §306.
+
+## §307 — Campagne multi-pièces : bilan compact incrémental par pièce (2026-12-21)
+
+**Demande utilisateur** : lancer une campagne sur plus de pièces en une fois pour détecter d'autres bugs et chercher d'autres solutions. L'infrastructure existait (bouton « Dossier… » §82 non récursif, une pièce = un sous-processus isolé, journal par pièce dans `raw_json/`, timeout 15 min/pièce avec kill, la campagne continue après un échec, `bilan_dimxpert_dossier.txt` concaténé) — mais le bilan était illisible à renvoyer (tous les journaux concaténés) et rien n'était écrit avant la fin du lot.
+
+**Correction §307** (`alice_app.py`, bornée) :
+
+- `_resume_campagne(nom, lignes, retour, timeout, durée, erreur)` (fonction module, testée par extraction AST comme `lister_plans_dossier`) : une ligne par pièce — statut (`OK` / `ÉCHEC(n)` / `TIMEOUT` / `ERREUR`), durée, `X/Y cotes` (ou comptage postanalyse), `§248 gardées/supprimées`, `bulle(s)`, compteurs `ILLISIBLE` et `non posée`, alertes SW injoignable / Traceback, et — en échec — la fin du journal (3 dernières lignes) pour signer le crash sans ouvrir le fichier complet.
+- `_run_dimxpert` écrit `raw_json/bilan_campagne.txt` (ou `bilan_postanalyse.txt`) **au fil de l'eau** : en-tête (mode, purge, date, nombre de plans) réécrit après chaque pièce — si Alice ou SolidWorks meurt en pleine campagne, le bilan des pièces déjà traitées est sur disque.
+- Badge final « Campagne X/N OK » quand le lot a plus d'une pièce ; aucun autre comportement changé (journaux par pièce et bilan concaténé inchangés).
+
+**Rejeu** : bloc §307 de `test_pose82.py` (résumés OK/ÉCHEC+Traceback/TIMEOUT/ERREUR lancement/journal vide, asserts source bilan) ; suite 5 fichiers + tournage 6/6 verte.
+
+**Campagne à lancer** : bouton MAJ (récupère §306+§307 en un rebuild), plans dans UN dossier plat (sous-dossiers ignorés) avec leurs modèles référencés accessibles, **sur des copies** (la cotation enregistre le plan modifié), SolidWorks ouvert, purge cochée recommandée (plan vierge = comparable), bouton « Dossier… » puis Cotation. Renvoyer `bilan_campagne.txt` + les journaux des pièces en échec/TIMEOUT/avec ILLISIBLE.

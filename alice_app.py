@@ -269,6 +269,65 @@ def lister_plans_dossier(folder: Path) -> list[Path]:
     return plans
 
 
+def _resume_campagne(nom, lignes, retour, timeout=False, duree_s=0.0, erreur=""):
+    """§307 : résumé compact d'une pièce de campagne (une ligne).
+
+    Marqueurs stables du journal dimxpert : « terminé : X/Y »,
+    §248 gardées/supprimées, §296 bulles posées, comptages
+    ILLISIBLE / non posée, Traceback, SolidWorks injoignable.
+    Écrit au fil de l'eau dans raw_json/bilan_campagne.txt : si la
+    campagne s'interrompt à la pièce n, les n-1 premiers résumés
+    sont déjà sur disque. Aucun champ n'est obligatoire — seuls le
+    statut et le nom sont garantis."""
+    import re as _re307
+
+    lignes = list(lignes or [])
+    if timeout:
+        statut = "TIMEOUT"
+    elif retour == 0:
+        statut = "OK"
+    elif retour is None:
+        statut = "ERREUR"
+    else:
+        statut = f"ÉCHEC({retour})"
+    morceaux = [f"[{statut}] {nom} — {int(duree_s)}s"]
+
+    def _cherche(patron):
+        trouve = None
+        for _l307 in lignes:
+            _trouve = _re307.search(patron, _l307)
+            if _trouve:
+                trouve = _trouve
+        return trouve
+
+    _m = _cherche(r"terminé : (\d+)/(\d+)")
+    if _m:
+        morceaux.append(f"{_m.group(1)}/{_m.group(2)} cotes")
+    else:
+        _m = _cherche(r"postanalyse terminée : (\d+) cote")
+        if _m:
+            morceaux.append(f"{_m.group(1)} cotes (postanalyse)")
+    _m = _cherche(r"§248 : (\d+) cote\(s\) gardée\(s\), (\d+) supprimée\(s\)")
+    if _m:
+        morceaux.append(f"§248 {_m.group(1)}/{_m.group(2)}")
+    _m = _cherche(r"§296 : (\d+) bulle\(s\) profilé\(s\) posée\(s\)")
+    if _m:
+        morceaux.append(f"bulle(s) {_m.group(1)}")
+    morceaux.append(f"ILLISIBLE {sum(1 for _l307 in lignes if 'ILLISIBLE' in _l307)}")
+    morceaux.append(f"non posée {sum(1 for _l307 in lignes if 'non posée :' in _l307)}")
+    if erreur:
+        morceaux.append(f"erreur lancement : {str(erreur)[:100]}")
+    if any("SolidWorks injoignable" in _l307 for _l307 in lignes):
+        morceaux.append("⚠ SW injoignable")
+    if any(_l307.startswith("Traceback") for _l307 in lignes):
+        morceaux.append("⚠ Traceback")
+    if statut != "OK":
+        _tail307 = [_l307.strip() for _l307 in lignes if _l307.strip()]
+        if _tail307:
+            morceaux.append("fin: " + " | ".join(_tail307[-3:])[:220])
+    return " · ".join(morceaux)
+
+
 class AliceApp(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
@@ -643,11 +702,26 @@ class AliceApp(ctk.CTk):
 
     def _run_dimxpert(self, mode="cotation", pose_tout=False, purge=False) -> None:  # §277 : purge
         sections: list[str] = []
+        resumes307: list[str] = []  # §307 : bilan compact de campagne
         try:
             drawings: list[Path] = list(getattr(self, "selected_files", []))
             py_exe = sys.executable
             raw_dir = APP_DIR / "raw_json"
             raw_dir.mkdir(exist_ok=True)
+            _bilan307 = raw_dir / ("bilan_postanalyse.txt" if mode == "postanalyse"
+                                   else "bilan_campagne.txt")  # §307
+            _entete307 = (f"Campagne {'post-analyse' if mode == 'postanalyse' else 'cotation'}"
+                          f"{' tout poser' if pose_tout else ''}{' avec purge' if purge else ''} — "
+                          f"{time.strftime('%Y-%m-%d %H:%M:%S')} — {len(drawings)} plan(s)\n")
+
+            def _ecrit_bilan307():
+                try:
+                    _bilan307.write_text(_entete307 + "\n".join(resumes307) + "\n",
+                                         encoding="utf-8")
+                except Exception:
+                    pass
+
+            _ecrit_bilan307()  # §307 : bilan présent dès la première pièce
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""
                 _mode_arg = "--alice-postanalyse" if mode == "postanalyse" else "--alice-dimxpert"
@@ -683,6 +757,8 @@ class AliceApp(ctk.CTk):
                             pass
                         q.put(None)
 
+                    _t0_307 = time.time()  # §307 : durée + timeout de la pièce
+                    _timeout307 = False
                     proc = subprocess.Popen(
                         cmd + _args_plan, stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -695,6 +771,7 @@ class AliceApp(ctk.CTk):
                         except _queue.Empty:
                             if time.time() > deadline:
                                 proc.kill()
+                                _timeout307 = True  # §307
                                 lignes_plan.append("Cotation interrompue (délai dépassé).")
                                 break
                             continue
@@ -714,17 +791,27 @@ class AliceApp(ctk.CTk):
                         sections.append(f"[{drawing.name}] {'post-analyse terminée (second journal ci-dessus).' if mode == 'postanalyse' else 'cotation par Alice terminée (voir journal ci-dessus).'}")
                     else:
                         sections.append(f"[{drawing.name}] échec ou import sans gain — voir le journal ci-dessus.")
+                    resumes307.append(_resume_campagne(  # §307
+                        drawing.name, lignes_plan, proc.returncode,
+                        _timeout307, time.time() - _t0_307))
+                    _ecrit_bilan307()
                 except Exception as exc:
                     sections.append(f"[{drawing.name}] erreur de lancement : {exc}")
+                    resumes307.append(_resume_campagne(  # §307
+                        drawing.name, [], None, False,
+                        time.time() - _t0_307, str(exc)))
+                    _ecrit_bilan307()
             if len(drawings) > 1:
                 try:
                     (raw_dir / "bilan_dimxpert_dossier.txt").write_text(
                         "\n\n".join(sections), encoding="utf-8")
                 except Exception:
                     pass
+            _nok307 = sum(1 for _r307 in resumes307 if _r307.startswith("[OK]"))  # §307
             self._set_status("Post-analyse terminée." if mode == "postanalyse"
                              else "Cotation par Alice terminée.",
-                             "Post-analyse" if mode == "postanalyse" else "DimXpert",
+                             (f"Campagne {_nok307}/{len(drawings)} OK" if len(drawings) > 1
+                              else "Post-analyse" if mode == "postanalyse" else "DimXpert"),
                              "#0f766e" if mode == "postanalyse" else "#7c3aed")
         except Exception as exc:
             sections.append(f"Erreur pendant la cotation DimXpert : {exc}")
