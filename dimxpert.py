@@ -4174,6 +4174,63 @@ def _essaie_attaches302_conique(model, spec, face, vues, geoms, journal, label):
                                 return (True, vue, refus)
                         if _sel308:
                             break
+                # §310 (terrain §309 : leader seul au point d'attache ->
+                # AddSpecificDimension sans cote sur 3511/3521/4101... —
+                # le point d'attache n'est PAS sur l'arête du chanfrein) :
+                # picking au point PROJETÉ sur les 3 lignes récoltées les
+                # plus proches (distance au segment <= 50 mm feuille),
+                # appariées à l'entité pickée dans les deux ordres ;
+                # vérification système stricte inchangée (faux -> supprimée).
+                if _g308:
+                    def _dist_seg310(pt, a, b):
+                        vx, vy = b[0] - a[0], b[1] - a[1]
+                        wx, wy = pt[0] - a[0], pt[1] - a[1]
+                        _den = vx * vx + vy * vy
+                        _t = 0.0 if not _den else max(
+                            0.0, min(1.0, (wx * vx + wy * vy) / _den))
+                        _px, _py = a[0] + _t * vx, a[1] + _t * vy
+                        return (((_px - pt[0]) ** 2 + (_py - pt[1]) ** 2) ** 0.5,
+                                (_px, _py))
+                    _cands310 = []
+                    for _L310 in _g308.get("lignes") or []:
+                        _ends310 = _L310.get("ends") or []
+                        if len(_ends310) < 2 or _L310.get("ent") is None:
+                            continue
+                        _sa = sheet_point_m(vue, tuple(_ends310[0]))
+                        _sb = sheet_point_m(vue, tuple(_ends310[1]))
+                        if _sa is None or _sb is None:
+                            continue
+                        _d310, _pp310 = _dist_seg310(_pts308[0], _sa[:2], _sb[:2])
+                        if _d310 <= 0.05:
+                            _cands310.append((_d310, _pp310, _L310))
+                    _cands310.sort(key=lambda _c: _c[0])
+                    for _d310, _pp310, _L310 in _cands310[:3]:
+                        for _ordre310 in ("pick+ligne", "ligne+pick"):
+                            _activate_view(model, vue.get("nom"))
+                            _clear_sel(model)
+                            if _ordre310 == "pick+ligne":
+                                if not _pick_exact(_ext308, _pp310[0],
+                                                   _pp310[1], False, "EDGE"):
+                                    continue
+                                if not _select_ent(vue, _L310["ent"], True, model):
+                                    continue
+                            else:
+                                if not _select_ent(vue, _L310["ent"], False, model):
+                                    continue
+                                if not _pick_exact(_ext308, _pp310[0],
+                                                   _pp310[1], True, "EDGE"):
+                                    continue
+                            res, _brut308, _err308 = _cree308(_pp310)
+                            if res is None:
+                                refus.append(
+                                    f"{vue.get('nom')}[§310 bord {_ordre310}]: "
+                                    f"AddSpecificDimension sans cote "
+                                    f"(pt={_pp310}, d={_d310:.4f}, "
+                                    f"brut={_decrit(_brut308)}, "
+                                    f"err={_byref_val(_err308, 'int')!r})")
+                                continue
+                            if _verifie308(vue, res, f"bord §310 {_ordre310}"):
+                                return (True, vue, refus)
     return (False, None, refus)
 
 
@@ -7581,35 +7638,43 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 if _ratt268:
                     _marquees258.add(_bs268)
                     _fait268 = True
-            # §309 (terrain §308 : « EditDelete=None DeleteSelection2(0)=False
-            # nom_après=… » sur les 3 orientations — les vues temporaires
-            # plan4/5/6 SURVIVENT et partent dans le plan enregistré) :
-            # vue temporaire ACTIVÉE d'abord (contexte de sélection),
-            # résultat de sélection journalisé, second essai borné via
-            # _dd si la vue est toujours là après le 1er.
+            # §310 (terrain §309 : 120 suppressions tentées, AUCUNE vue
+            # partie — « nom_après » via GetName2 ne prouve rien sur un
+            # objet COM orphelin ; 2e sélection toujours False après le
+            # 1er essai) : vérité terrain = RE-LISTAGE des vues du plan ;
+            # plan RÉACTIVÉ avant suppression (le modèle a pu devenir le
+            # document actif après ShowNamedView2 §302B — contexte de
+            # sélection) ; 2e essai via l'extension de _dd si présente.
+            if sw is not None:
+                _titre310 = _texte(_val(doc_plan, "GetTitle"))
+                if _titre310:
+                    _active_doc277(sw, _titre310)
             _activate_view(doc_plan, _tnom268)
             _call(doc_plan, "ClearSelection2", True)
-            _rsel309 = _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
+            _rsel310 = _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
                              0.0, 0.0, 0.0, False, 0, None, 0) \
                 if _ext265 is not None else None
-            _rdel268a = _call(doc_plan, "EditDelete")
-            _rdel268b = _call(_ext265, "DeleteSelection2", 0)
-            _rdel309 = None
-            _nom_apres309 = _texte(_call(_tobj268, "GetName2"))
-            if _nom_apres309 == _tnom268:  # §309 : toujours là -> 2e essai
+            _rdel310a = _call(doc_plan, "EditDelete")
+            _rdel310b = _call(_ext265, "DeleteSelection2", 0)
+            _noms310 = [_v310.get("nom")
+                        for _v310 in _vues_du_plan(doc_plan, journal=None)]
+            _rdel310c = _rdel310d = None
+            _rsel310b = None
+            if _tnom268 in _noms310:  # §310 : toujours là -> 2e essai via _dd
+                _ext310 = _val(_dd, "Extension")
                 _call(doc_plan, "ClearSelection2", True)
-                _rsel309b = _call(_ext265, "SelectByID2", _tnom268,
+                _rsel310b = _call(_ext310, "SelectByID2", _tnom268,
                                   "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0,
-                                  None, 0) if _ext265 is not None else None
-                _rdel309 = _call(_dd, "EditDelete")
-                _rdel268b = _call(_ext265, "DeleteSelection2", 0) or _rdel268b
-                _nom_apres309 = _texte(_call(_tobj268, "GetName2"))
-                _rsel309 = f"{_rsel309!r}/{_rsel309b!r}"
+                                  None, 0) if _ext310 is not None else None
+                _rdel310c = _call(_dd, "EditDelete")
+                _rdel310d = _call(_ext310, "DeleteSelection2", 0)
+                _noms310 = [_v310.get("nom")
+                            for _v310 in _vues_du_plan(doc_plan, journal=None)]
             journal.append(f"[dimxpert maison] §268E suppression vue temporaire "
-                           f"« {_tnom268} » : sel={_rsel309!r} "
-                           f"EditDelete={_rdel268a!r}/{_rdel309!r} "
-                           f"DeleteSelection2(0)={_rdel268b!r} "
-                           f"nom_après={_nom_apres309!r} (§309)")
+                           f"« {_tnom268} » : sel={_rsel310!r}/{_rsel310b!r} "
+                           f"EditDelete={_rdel310a!r}/{_rdel310c!r} "
+                           f"DeleteSelection2(0)={_rdel310b!r}/{_rdel310d!r} "
+                           f"vue_présente_après={_tnom268 in _noms310} (§310)")
             if _fait268:
                 break
 

@@ -3211,3 +3211,26 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 - 3511 : plus de NameError ; « chanfrein … attaches §308 » enfin exercé sur le conique 1,5 × 60° (position §302 capturée des deux vues) ; borne anti-répétition visible.
 - §302B : « §308 vue *Front : repli nom localisé '*Face' » (ou « résolue en … (rotation) » si les casts typés débloquent la rotation — le diag rotations_named tranchera) ; suppression : `nom_après=None` attendu.
 - Bilan : le journal de campagne commence par « [bilan §307] récap incrémental : <chemin> » ; si le fichier reste vieux, la ligne « [bilan §309] écriture impossible … » dira pourquoi.
+
+## §310 — Terrain §309 : §302B OK (noms FR), suppression vues temporaires toujours en échec, attaches coniques 0 posé (2026-12-21)
+
+**Terrain §309** (campagne complète 17 pièces + t1..t6, rejeu journal 15 433 lignes + analyse post-pose) :
+
+- **§302B RÉSOLU** : « §308 vue *Front : repli nom localisé '*Face' (§309) » ×54, `*Dessus` ×37, `*Droite` ×29 ; diag rotations : cible lue, rotations nommées toutes `[0.0]*9` via CDispatch même avec casts typés (0 « résolue en ») — le repli littéral FR fait le travail, les vues temporaires sont créées dans la bonne orientation.
+- **Suppression vues temporaires : 0/120 partie** — `nom_après=None` jamais vu ; les 2e tentatives §309 (`sel='True/False'`) prouvent que le 1er essai n'a rien supprimé (vue encore là). `GetName2` sur l'objet COM orphelin survivait de toute façon comme preuve : verdict non fiable.
+- **Attaches coniques §308 : 0 « posé »** (0 refusé avec cote non nulle non plus) — les variantes leader-seul échouent toutes en « AddSpecificDimension sans cote (brut=None, err=0) » : le point d'attache (position d'annotation) n'est pas sur l'arête du chanfrein. La borne anti-répétition fonctionne (3511 : 1 essai complet du 1,5 × 60° puis « répétition sautée » ×9 ; 4101, 4121, 4123, 4125 idem). Les natifs refusés avec création rendant une valeur aberrante (3141.59 rad, textes vides) sont bien supprimés au profit des variantes suivantes — comportement sain et nécessaire.
+- **Bilan §307 OK** : ligne 1 du journal « [bilan §307] récap incrémental : C:\Users\flavien.saillard\IA-Solidworks-303\dist\Alice\raw_json\bilan_campagne.txt » — écritures incrémentales au bon chemin pendant la campagne.
+- **Comptes §309** (aucun crash, aucun NameError) : 4101 6/7, 4111 20/21, 4112 16/16, 4116 5/5, 4117 20/20, 4118 8/8, 4121 21/22, 4122 19/20, 4123 20/22, 4125 10/11, 3501 34/34, 3502 18/18, 3503 5/5, 3504 6/6, 3505 6/6, 3506 16/16, 3507 10/10, 3511 5/6, 3512 20/20, 3521 5/6, 3522 22/22, 3531 5/5, 3532 8/8, 3533 8/8 (schéma vide -> import-seul OK), 3541 19/19, 3542 18/18, 3551 8/8, t1 9/9, t2 13/13, t3 18/18, t4 23/24, t5 26/28, t6 1/1. Les manques restants sont les chanfreins coniques (attaches) et, en analyse post-pose, des hors-tout (BBOX_DIM_MISSING) et positions de perçage — hors du périmètre de la pose.
+- **t4** : 23/24 en import-seul ; l'analyse post-pose confirme le seul manque = chanfrein C1 (+ positions Ø4.5/G1/4 hors pose). Le 27/31 du terrain §305 n'est pas comparable (état des copies différent, autre régime de comptage des specs).
+- **t6** : la note « Bosch 30×30L » ×4 est toujours vue par l'analyse alors que la purge §303/§300 journalise « 0 bulle(s) » — écart de détection §300 sur cette pièce, noté sans correctif aveugle.
+
+**Corrections §310** (bornées) :
+- Suppression vue temporaire §268E : plan **réactivé** (`_active_doc277`) avant suppression (contexte de sélection — le modèle a pu devenir le document actif après `ShowNamedView2`), vérité terrain par **re-listage** des vues du plan (`_vues_du_plan`) au lieu de `GetName2` sur l'objet COM, second essai via l'extension du document dessin ; journal « vue_présente_après=True/False (§310) ».
+- Attaches coniques leader-seul : après l'échec du picking au point brut, picking au point **projeté** sur les 3 lignes récoltées les plus proches (distance au segment ≤ 50 mm feuille via `_dist_seg310`), appariées dans les deux ordres (`pick+ligne`, `ligne+pick`) ; vérification système stricte (§218/§220) inchangée — toute cote fausse est supprimée vérifiée, échec bruyant sinon.
+
+**Rejeu** : AR97 (verrous source réactivation/re-listage/`vue_présente_après`/`_dist_seg310`/borne 3 lignes ; AR96 ajusté au mécanisme §310) ; suite 5 fichiers + tournage 6/6 verte.
+
+**À refaire au terrain (copies FRAÎCHES impératif — les vues temporaires §268E s'accumulent toujours dans les plans §309 enregistrés)** :
+- Suppression : « vue_présente_après=False » attendu ; si True persiste, le journal donnera sel/EditDelete des deux essais pour trancher.
+- Chanfreins coniques : « attaches §308 bord §310 … posé » ou refus journalisés par ligne candidate (« §310 bord pick+ligne »).
+- §302B : inchangé (§309 validé au terrain).

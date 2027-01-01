@@ -5903,11 +5903,36 @@ assert "_echoues308[_sig308] = _echoues308.get(_sig308, 0) + 1" in _src309, \
     "§309 : enregistrement d'échec chanfrein absent"
 assert "_activate_view(doc_plan, _tnom268)" in _src309, \
     "§309 : activation vue temporaire avant suppression absente"
-assert "2e essai" in _src309 and "_nom_apres309" in _src309, \
-    "§309 : second essai de suppression absent"
+assert "2e essai" in _src309 and ("_nom_apres309" in _src309
+                                 or "_noms310" in _src309), \
+    "§309/§310 : second essai de suppression absent (re-listage §310)"
 assert "rotations nommées=" in _src309, "§309 : diag rotations absent"
 assert "[bilan §309]" in open("alice_app.py", encoding="utf-8").read(), \
     "§309 : échec d'écriture du bilan non journalisé"
 print("AR96 OK §309 : _echoues308 initialisé+alimenté (NameError corrigé) ; "
       "§302B repli noms FR + diag rotations ; suppression vue temporaire "
       "activée+2e essai ; bilan visible")
+
+# §310 (terrain §309 : 120 suppressions de vues temporaires tentées,
+# AUCUNE partie — GetName2 sur l'objet COM survit à la suppression ;
+# §302B OK via replis FR (*Face/*Dessus/*Droite ×120, rotations lues
+# toutes nulles via CDispatch malgré les casts) ; attaches coniques
+# leader-seul : picking au point d'attache -> AddSpecificDimension
+# sans cote partout (0 posé) ; bilan §307 écrit au chemin annoncé) :
+# (a) suppression vue temporaire : plan réactivé + vérité terrain par
+#     RE-LISTAGE des vues (_vues_du_plan), « vue_présente_après » ;
+# (b) attaches coniques leader-seul : picking au point PROJETÉ sur les
+#     lignes récoltées les plus proches (_dist_seg310, « bord §310 »).
+_src310 = open("dimxpert.py", encoding="utf-8").read()
+assert "_active_doc277(sw, _titre310)" in _src310, \
+    "§310 : plan non réactivé avant suppression vue temporaire"
+assert "_noms310 = [_v310.get(\"nom\")" in _src310, \
+    "§310 : vérité terrain de suppression par re-listage absente"
+assert "vue_présente_après=" in _src310, \
+    "§310 : journal de suppression sans verdict re-listage"
+assert "_dist_seg310" in _src310 and "bord §310" in _src310, \
+    "§310 : picking projeté sur ligne proche (attaches coniques) absent"
+assert "_cands310[:3]" in _src310, \
+    "§310 : variantes bord d'attaches non bornées à 3 lignes"
+print("AR97 OK §310 : suppression vue temporaire (plan réactivé + "
+      "re-listage) ; attaches coniques picking projeté borné")
