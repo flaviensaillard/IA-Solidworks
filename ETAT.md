@@ -3251,3 +3251,22 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 **Rejeu** : AR98 (faux modèle FR à rotations muettes comptées : repli `*Face` avec ≤3 appels de sonde, journal §311 ; verrous source registre/marques ; AR95 rotation saine inchangé) ; suite 5 fichiers + tournage 6/6 verte.
 
 **Attendu au terrain** : journaux §302B allégés d'environ 480 essais `ShowNamedView2` par campagne (120 orientations × 6, sauvées ~4/6 par pièce après la 1re orientation en échec) et de ~10 lectures de rotation par orientation ; lignes « §311 … en sommeil » visibles ; comptes inchangés.
+
+## §312 — Pré-vol campagne finale : version figée (2026-12-21)
+
+**Version livrée pour le test propre** : code = `c3f593c` (§311) ; §312 n'ajoute que cette documentation. Pré-vol sandbox sur cet arbre exact : suite 5 fichiers verte (AR95–AR98 inclus), `TOURNAGE 6/6 identiques`, compilation OK des 7 modules livrés (`dimxpert`, `alice_app`, `alice_guard`, `analyze_drawing`, `solidworks_extractor`, `solidworks_model_geometry`, `solidworks_probe` — tous présents dans `alice.spec`), aucun marqueur TODO/inachevé dans le code livré. **Aucun correctif de code au pré-vol** : rien de cassé n'a été trouvé ; les implements restent le rejeu terrain §310/§311.
+
+**Protocole impératif** : bouton MAJ, puis campagne sur **copies FRAÎCHES** — les copies §309 contiennent toujours les vues temporaires §268E non supprimées (plan4/5/6…) et ne doivent pas être réutilisées.
+
+**À contrôler dans le journal (par ordre)** :
+1. Ligne 1 : « [bilan §307] récap incrémental : …\dist\Alice\raw_json\bilan_campagne.txt » (§309 validé, doit rester).
+2. §268E : « vue_présente_après=False (§310) » sur les suppressions de vues temporaires ; si True persiste, les `sel=/EditDelete=` des deux essais trancheront.
+3. §311 sommeils : « §311 rotation … muette (sonde) » puis « §311 ShowNamedView2 … en sommeil » visibles ; campagne plus courte qu'en §309.
+4. Chanfreins coniques : « attaches §308 bord §310 … posé » OU refus journalisés par ligne candidate (« §310 bord pick+ligne/ligne+pick ») — 3511/3521 à 6/6 si posé.
+5. **Non-régression** : comptes identiques au §309 sauf chanfreins coniques (§309 : 4101 6/7, 4111 20/21, 4112 16/16, 4116 5/5, 4117 20/20, 4118 8/8, 4121 21/22, 4122 19/20, 4123 20/22, 4125 10/11, 3501 34/34, 3502 18/18, 3503 5/5, 3504 6/6, 3505 6/6, 3506 16/16, 3507 10/10, 3511 5/6, 3512 20/20, 3521 5/6, 3522 22/22, 3531 5/5, 3532 8/8, 3533 8/8, 3541 19/19, 3542 18/18, 3551 8/8, t1 9/9, t2 13/13, t3 18/18, t4 23/24, t5 26/28, t6 1/1).
+
+**Imperfections connues, acceptées pour cette campagne (rien d'implanté à l'aveugle au pré-vol)** :
+- Hors-tout `BBOX_DIM_MISSING` en analyse (ex. t5 123,97/124,14 non entiers) : cotes dérivées de la boîte englobante, hors specs modèle — chantier dédié ultérieur si voulu.
+- `HOLE_POSITION_MISSING` (t4 Ø4.5 en X, G1/4 en Y) : le plan pose des positions d'esquisse ; écart analyse↔plan documenté depuis §305, pas un défaut de pose prouvé.
+- t6 : note « Bosch 30×30L » répétée ×4 toujours signalée par l'analyse — la purge §300 ne vise que les bulles BOM, pas les notes.
+- Attaches §302 : si le §310 « bord » échoue encore au terrain, sommeil de la capture/essais en §313 (registre `SOMMEIL_EXTRACTIONS` prêt, une clé à ajouter).
