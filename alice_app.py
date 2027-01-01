@@ -714,13 +714,24 @@ class AliceApp(ctk.CTk):
                           f"{' tout poser' if pose_tout else ''}{' avec purge' if purge else ''} — "
                           f"{time.strftime('%Y-%m-%d %H:%M:%S')} — {len(drawings)} plan(s)\n")
 
+            _bilan_err309 = []  # §309 : 1re erreur d'écriture du bilan (visible)
+
             def _ecrit_bilan307():
                 try:
                     _bilan307.write_text(_entete307 + "\n".join(resumes307) + "\n",
                                          encoding="utf-8")
-                except Exception:
-                    pass
+                except Exception as _exc309:
+                    # §309 (terrain §308 : bilan_campagne.txt « vieux »
+                    # dans dist\Alice\raw_json, échecs avalés en silence) :
+                    # l'erreur sort au journal de campagne une seule fois.
+                    if not _bilan_err309:
+                        _bilan_err309.append(str(_exc309)[:120])
+                        sections.append(
+                            f"[bilan §309] écriture impossible dans {_bilan307} : "
+                            f"{_bilan_err309[0]} — récap non tenu à jour "
+                            f"dans ce fichier.")
 
+            sections.append(f"[bilan §307] récap incrémental : {_bilan307}")  # §309 : chemin visible
             _ecrit_bilan307()  # §307 : bilan présent dès la première pièce
             for idx, drawing in enumerate(drawings, start=1):
                 prefix = f"[{idx}/{len(drawings)}] " if len(drawings) > 1 else ""

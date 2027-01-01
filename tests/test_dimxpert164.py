@@ -5872,3 +5872,42 @@ assert "return {}" in _src308, "garde crash filetage §308 absente"
 print("AR95 OK §308 : filetage illisible non fatal ; attaches coniques ; "
       "borne chanfreins ; schéma vide -> import-seul ; §302B noms localisés "
       "+ ShowNamedView2 (nom,id)")
+
+# §309 (terrain §308 : NameError '_echoues308' non défini sur 3511 —
+# l'initialisation ET l'enregistrement d'échec §308 avaient été
+# perdus par des éditions parallèles du même fichier, le test AR95
+# ne les verrouillait pas ; §302B : noms FR listés mais rotation
+# sans correspondance via CDispatch -> repli '*Normal à' partout ;
+# vues temporaires §268E non supprimées (plan4/5/6 sauvés dans les
+# plans) ; bilan_campagne.txt muet en cas d'échec d'écriture) :
+# (a) verrou source de l'initialisation + de l'enregistrement ;
+# (b) repli noms FR comportemental (rotations muettes) ;
+# (c) marqueurs suppression vue temporaire §309 ;
+# (d) bilan §309 visible dans alice_app.py.
+class _ModFr309:
+    def GetModelViewNames(self):
+        return ["*Normal à", "*Face", "*Arrière", "*Gauche", "*Droite",
+                "*Dessus", "*Dessous", "*Isométrique"]
+
+    def GetStandardViewRotation(self, vid):
+        return None
+
+
+_j309 = []
+assert dx._nom_vue_modele308(_ModFr309(), "*Front", 1, _j309) == "*Face", _j309
+assert dx._nom_vue_modele308(_ModFr309(), "*Top", 2, _j309) == "*Dessus", _j309
+assert dx._nom_vue_modele308(_ModFr309(), "*Right", 3, _j309) == "*Droite", _j309
+_src309 = open("dimxpert.py", encoding="utf-8").read()
+assert "_echoues308 = {}" in _src309, "§309 : init _echoues308 absente (NameError terrain)"
+assert "_echoues308[_sig308] = _echoues308.get(_sig308, 0) + 1" in _src309, \
+    "§309 : enregistrement d'échec chanfrein absent"
+assert "_activate_view(doc_plan, _tnom268)" in _src309, \
+    "§309 : activation vue temporaire avant suppression absente"
+assert "2e essai" in _src309 and "_nom_apres309" in _src309, \
+    "§309 : second essai de suppression absent"
+assert "rotations nommées=" in _src309, "§309 : diag rotations absent"
+assert "[bilan §309]" in open("alice_app.py", encoding="utf-8").read(), \
+    "§309 : échec d'écriture du bilan non journalisé"
+print("AR96 OK §309 : _echoues308 initialisé+alimenté (NameError corrigé) ; "
+      "§302B repli noms FR + diag rotations ; suppression vue temporaire "
+      "activée+2e essai ; bilan visible")

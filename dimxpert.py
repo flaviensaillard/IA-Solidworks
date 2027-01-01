@@ -7213,8 +7213,14 @@ def _nom_vue_modele308(mod_doc, orient, id_vue, journal):
     journal.append(f"[dimxpert maison] §308 vues du modèle : {_noms308}")
     if orient in _noms308:
         return orient
+    # §309 (terrain §308 : noms FR listés ['*Normal à', '*Face', …]
+    # mais AUCUNE rotation en correspondance via CDispatch -> repli
+    # '*Normal à' pour les 3 orientations) : casts typés d'abord
+    # (IModelDoc2 / IModelDocExtension), diag des rotations lues si
+    # échec, puis repli littéral localisé (noms FR observés terrain).
     _rot_cible308 = None
-    for _env308 in (mod_doc, _dynamique(mod_doc)):
+    for _env308 in (_cast_typed(mod_doc, "IModelDoc2"), mod_doc,
+                    _dynamique(mod_doc)):
         if _env308 is None:
             continue
         _flag(_env308, "GetStandardViewRotation")
@@ -7222,22 +7228,44 @@ def _nom_vue_modele308(mod_doc, orient, id_vue, journal):
                                       id_vue), 9)
         if _rot_cible308:
             break
+    _diag_rot309 = []
     if _rot_cible308:
         _rot_cible308 = _rot_cible308[:9]
-        for _env308 in (_ext308, _dynamique(_ext308)):
+        for _env308 in (_cast_typed(_ext308, "IModelDocExtension"), _ext308,
+                        _dynamique(_ext308)):
             if _env308 is None:
                 continue
             _flag(_env308, "GetNamedViewRotation")
             for _nm308 in _noms308:
                 _rot308 = _floats(_call(_env308, "GetNamedViewRotation",
                                         _nm308), 9)
-                if _rot308 and all(abs(_rot308[k] - _rot_cible308[k]) < 1e-4
-                                   for k in range(9)):
+                if not _rot308:
+                    continue
+                _rot308 = _rot308[:9]
+                if len(_diag_rot309) < 3:
+                    _diag_rot309.append(
+                        (_nm308, [round(_v, 3) for _v in _rot308]))
+                if all(abs(_rot308[k] - _rot_cible308[k]) < 1e-4
+                       for k in range(9)):
                     journal.append(f"[dimxpert maison] §308 vue {orient} "
                                    f"résolue en {_nm308!r} (rotation id={id_vue})")
                     return _nm308
+            if _diag_rot309:
+                break
         journal.append(f"[dimxpert maison] §308 aucune vue du modèle à la "
-                       f"rotation de {orient} (id={id_vue}) — repli littéral")
+                       f"rotation de {orient} (id={id_vue}, cible="
+                       f"{[round(_v, 3) for _v in _rot_cible308]}) — diag "
+                       f"rotations nommées={_diag_rot309} (§309)")
+    else:
+        journal.append(f"[dimxpert maison] §308 rotation cible illisible "
+                       f"(GetStandardViewRotation id={id_vue} muet) (§309)")
+    _fr309 = {"*Front": ("*Face", "*Avant"), "*Top": ("*Dessus",),
+              "*Right": ("*Droite",)}.get(orient) or ()
+    for _nm308 in _fr309:
+        if _nm308 in _noms308:
+            journal.append(f"[dimxpert maison] §308 vue {orient} : repli "
+                           f"nom localisé {_nm308!r} (§309)")
+            return _nm308
     for _nm308 in _noms308:
         if _nm308.startswith("*"):
             journal.append(f"[dimxpert maison] §308 vue {orient} : repli "
@@ -7553,16 +7581,35 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 if _ratt268:
                     _marquees258.add(_bs268)
                     _fait268 = True
+            # §309 (terrain §308 : « EditDelete=None DeleteSelection2(0)=False
+            # nom_après=… » sur les 3 orientations — les vues temporaires
+            # plan4/5/6 SURVIVENT et partent dans le plan enregistré) :
+            # vue temporaire ACTIVÉE d'abord (contexte de sélection),
+            # résultat de sélection journalisé, second essai borné via
+            # _dd si la vue est toujours là après le 1er.
+            _activate_view(doc_plan, _tnom268)
             _call(doc_plan, "ClearSelection2", True)
-            _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
-                  0.0, 0.0, 0.0, False, 0, None, 0) \
+            _rsel309 = _call(_ext265, "SelectByID2", _tnom268, "DRAWINGVIEW",
+                             0.0, 0.0, 0.0, False, 0, None, 0) \
                 if _ext265 is not None else None
             _rdel268a = _call(doc_plan, "EditDelete")
             _rdel268b = _call(_ext265, "DeleteSelection2", 0)
-            _nom_apres268 = _texte(_call(_tobj268, "GetName2"))
+            _rdel309 = None
+            _nom_apres309 = _texte(_call(_tobj268, "GetName2"))
+            if _nom_apres309 == _tnom268:  # §309 : toujours là -> 2e essai
+                _call(doc_plan, "ClearSelection2", True)
+                _rsel309b = _call(_ext265, "SelectByID2", _tnom268,
+                                  "DRAWINGVIEW", 0.0, 0.0, 0.0, False, 0,
+                                  None, 0) if _ext265 is not None else None
+                _rdel309 = _call(_dd, "EditDelete")
+                _rdel268b = _call(_ext265, "DeleteSelection2", 0) or _rdel268b
+                _nom_apres309 = _texte(_call(_tobj268, "GetName2"))
+                _rsel309 = f"{_rsel309!r}/{_rsel309b!r}"
             journal.append(f"[dimxpert maison] §268E suppression vue temporaire "
-                           f"« {_tnom268} » : EditDelete={_rdel268a!r} "
-                           f"DeleteSelection2(0)={_rdel268b!r} nom_après={_nom_apres268!r}")
+                           f"« {_tnom268} » : sel={_rsel309!r} "
+                           f"EditDelete={_rdel268a!r}/{_rdel309!r} "
+                           f"DeleteSelection2(0)={_rdel268b!r} "
+                           f"nom_après={_nom_apres309!r} (§309)")
             if _fait268:
                 break
 
@@ -8718,6 +8765,7 @@ def _main_run(argv=None):
     # §247 : l'import sélectif-total de la référence gardée fait
     # foi en normal ; créations RD ci-dessous en repli si vide.
     vue_par_filetage = {}
+    _echoues308 = {}  # §308/§309 : signatures chanfrein déjà en échec complet
     dernier_save = time.monotonic()
     # §233 (terrain §232 : profondeur jamais prise en coupe) : les
     # cotes segment (profondeur/longueur) se posent AVANT les
@@ -8769,6 +8817,8 @@ def _main_run(argv=None):
             return 1
         except PoseStop:
             ok, vue_ok = (False, None)
+        if not ok and _sig308 is not None:  # §308/§309 : échec complet mémorisé
+            _echoues308[_sig308] = _echoues308.get(_sig308, 0) + 1
         if ok and vue_ok is not None:
             posees += 1
             if kind == "thread":

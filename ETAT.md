@@ -3194,3 +3194,20 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 - 3511/3521 : « chanfrein … attaches §308 posé » attendu ; un chanfrein resté en échec ne se répètera plus qu'une fois (« répétition sautée »).
 - 3533 : « §308 schéma vide : repli import-seul §247 » puis cotes importées comptées.
 - §302B : « §308 vues du modèle : […] » + « §308 vue *Front résolue en … » puis « §268E vue temporaire créée » réelle ; si la création reste muette, la liste des noms du modèle tranchera.
+
+## §309 — Terrain §308 : NameError `_echoues308` (deux lignes §308 perdues), §302B noms FR réels vus au terrain, vues temporaires non supprimées, bilan muet (2026-12-21)
+
+**Terrain §308** (campagne relancée sur copies) : crash filetage corrigé (3512 lit son modèle et cotera), §302B débloqué en partie — `GetModelViewNames` liste les noms FR réels `['*Normal à', '*Face', '*Arrière', '*Gauche', '*Droite', '*Dessus', '*Dessous', '*Isométrique', '*Trimétrique', '*Dimétrique']`, la création §268E rend une vraie `IView` (« vue temporaire créée » réelle), mais : (1) **NameError `_echoues308`** sur 3511 dès la boucle de pose — l'initialisation `_echoues308 = {}` ET la ligne d'enregistrement d'échec §308 manquent au fichier commité `dc9989e` (éditions parallèles du même fichier enchevêtrées ; AR95 ne les verrouillait pas) ; (2) la correspondance par rotation échoue via CDispatch (« aucune vue du modèle à la rotation de *Front (id=1) ») → repli `*Normal à` pour les 3 orientations (création OK mais orientation unique, candidates §268E toujours « aucune ») ; (3) **suppression des vues temporaires en échec** (`EditDelete=None DeleteSelection2(0)=False nom_après='Vue de mise en plan4'`) — plan4/5/6 partent dans le plan enregistré des copies 3501…3507 ; (4) `bilan_campagne.txt` « vieux » dans `dist\Alice\raw_json` : les échecs d'écriture du bilan étaient avalés (`except: pass`). Comptes OK inchangés sur 3501 (34/34), 3502 (18/18), 3503 (5/5), 3504 (6/6), 3505 (6/6), 3506 (16/16), 3507 (10/10).
+
+**Corrections §309** (bornées) :
+- `_echoues308 = {}` ré-ajouté après `vue_par_filetage = {}` + ligne d'enregistrement `if not ok and _sig308 is not None` restaurée ; AR96 verrouille les deux lignes en source (anti-récurrence de la perte silencieuse).
+- `_nom_vue_modele308` : casts typés d'abord (`IModelDoc2`/`IModelDocExtension`) pour les rotations ; si toujours aucune correspondance, diag journalisé (cible + rotations nommées lues, borné à 3) puis **repli littéral FR** sur les noms standards observés au terrain (`*Front`→`*Face`, `*Top`→`*Dessus`, `*Right`→`*Droite`) avant le repli « 1er nom * » — fini le `*Normal à` partout.
+- Suppression vue temporaire §268E : vue ACTIVÉE avant sélection (`_activate_view`), résultat de sélection journalisé, second essai borné via `_dd` si `GetName2` montre la vue toujours présente.
+- Bilan §307 (`alice_app.py`) : chemin du fichier journalisé dès le départ de campagne (« [bilan §307] récap incrémental : … ») et première erreur d'écriture rendue visible au journal (« [bilan §309] écriture impossible dans … ») au lieu du `except: pass`.
+
+**Rejeu** : AR96 (repli FR comportemental rotations muettes → `*Face`/`*Dessus`/`*Droite` ; verrous source init/enregistrement/activation/diag ; bilan §309 dans `alice_app.py`) ; suite 5 fichiers + tournage 6/6 verte.
+
+**À refaire au terrain (bouton MAJ, copies FRAÎCHES — les copies §308 ont des vues temporaires plan4/5/6 sauvées dedans, à ne pas réutiliser)** :
+- 3511 : plus de NameError ; « chanfrein … attaches §308 » enfin exercé sur le conique 1,5 × 60° (position §302 capturée des deux vues) ; borne anti-répétition visible.
+- §302B : « §308 vue *Front : repli nom localisé '*Face' » (ou « résolue en … (rotation) » si les casts typés débloquent la rotation — le diag rotations_named tranchera) ; suppression : `nom_après=None` attendu.
+- Bilan : le journal de campagne commence par « [bilan §307] récap incrémental : <chemin> » ; si le fichier reste vieux, la ligne « [bilan §309] écriture impossible … » dira pourquoi.
