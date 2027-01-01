@@ -765,7 +765,20 @@ def _thread_edge_info(data_obj):
     # _val la lit directement ; repli méthode si elle rend un callable.
     edge = _val(data_obj, "Edge")
     if callable(edge):
-        edge = _call(data_obj, "Edge") or edge()
+        # §308 (terrain campagne §307, pièces 3512/3522 : l'appel nu
+        # edge() levait com_error « Membre introuvable » dès que
+        # _call rendait falsy — traceback NON rattrapé dans
+        # read_model, pièce ENTIÈRE perdue avant toute cotation) :
+        # un filetage cosmétique illisible ne tue jamais la lecture
+        # du modèle — repli {} (attache inconnue), jamais propagé.
+        _edge308 = _call(data_obj, "Edge")
+        if _edge308:
+            edge = _edge308
+        else:
+            try:
+                edge = edge()
+            except Exception:
+                return {}
     if edge is None:
         return {}
     cur = _cast_typed(_call(edge, "GetCurve"), "ICurve") or _call(edge, "GetCurve")
@@ -3941,6 +3954,229 @@ def try_native_chamfer(model, spec, face, vues, geoms, journal, label):
     return (False, None, refus)
 
 
+def _essaie_attaches302_conique(model, spec, face, vues, geoms, journal, label):
+    """§308 (terrain campagne §307, pièces 3511/3521 : chanfreins
+    coniques « non posée » — natif refusé faute de génératrice
+    récoltée au demi-angle, repli géométrique sans candidat) :
+    attaches §302 de la copie importée pour le chanfrein CONIQUE —
+    même patron que le chanfrein plan (§302/§305 : entités
+    attachées de SA cote importée, ou picking exact au leader/
+    position quand les attaches sont vides), vérification système
+    stricte du natif conique (jambe axiale + angle pilotés).
+    Retourne (ok, vue, refus)."""
+    if face is None:
+        return (False, None, [])
+    axe = _axis_of(spec, face)
+    _rmin308, _rmax308, leg_ax = _cone_band(spec, face, axe)
+    leg = _nombre(leg_ax) or _nombre(spec.get("leg_mm")) \
+        or _nombre(spec.get("value_mm"))
+    ang = _nombre(spec.get("angle_deg"))
+    if ang is None and isinstance(face.get("half_angle_rad"), (int, float)):
+        ang = math.degrees(float(face["half_angle_rad"]))
+    if leg is None or leg <= 0:
+        return (False, None, [])
+    refus = []
+    _call(model, "Save3", 1, _byref_int(), _byref_int())
+    journal.append(f"[dimxpert maison] chanfrein {label} : sauvegarde du plan "
+                   f"avant essai attaches §308")
+
+    def _cree308(pt):
+        # Patron §282 : extension typée, dynamique, document ; dép0/0,01.
+        res = None
+        _err308 = _byref_int()
+        _brut308 = None
+        for _off308 in (0.0, 0.01):
+            if res is not None:
+                break
+            for _env308 in (_ext_typee(_val(model, "Extension")),
+                            _dynamique(_val(model, "Extension")), model):
+                _err308 = _byref_int()
+                _brut308 = _call(_env308, "AddSpecificDimension",
+                                 pt[0] + _off308, pt[1] + _off308,
+                                 0.0, 10, _err308)
+                res = _flex_dim(_brut308)
+                if res is not None:
+                    break
+        return (res, _brut308, _err308)
+
+    def _verifie308(vue, res, etiquette):
+        # Même vérification que le natif conique (§218/§220) : valeurs
+        # système pilotées (jambe axiale, angle), sinon relue+texte ;
+        # suppression vérifiée, fausse cote insupprimable -> PoseAbort.
+        _dim308 = _call(res, "GetDimension2", 0)
+        if _dim308 is None:
+            _dim308 = _call(res, "GetDimension")
+        _l_sys308 = _a_sys308 = None
+        if _dim308 is not None:
+            _lv308 = _byref_double()
+            _av308 = _byref_double()
+            _raw308 = _call(_dim308, "GetSystemChamferValues", _lv308, _av308)
+            _l_sys308 = _byref_val(_lv308, "double")
+            _a_sys308 = _byref_val(_av308, "double")
+            if isinstance(_raw308, (list, tuple)) and _raw308:
+                _fl308 = [v for v in _raw308[1:]
+                          if isinstance(v, (int, float))]
+                if len(_fl308) >= 2:
+                    _l_sys308, _a_sys308 = _fl308[0], _fl308[1]
+                elif len(_fl308) == 1 and _a_sys308 is None:
+                    _l_sys308 = _fl308[0]
+            if isinstance(_a_sys308, (int, float)):
+                _a_sys308 = math.degrees(float(_a_sys308))
+        val = _dim_value(res)
+        nums = _numbers_in_text(res)
+        ok_val = val is not None and abs(val - float(leg)) <= TOL_LEC
+        ok_txt = any(abs(n - float(leg)) <= 0.05 for n in nums) and (
+            not ang or any(abs(n - float(ang)) <= 0.1 for n in nums))
+        ok_sys = isinstance(_l_sys308, (int, float)) \
+            and abs(float(_l_sys308) * 1000.0 - float(leg)) <= TOL_LEC \
+            and (not ang or (isinstance(_a_sys308, (int, float))
+                             and abs(float(_a_sys308) - float(ang)) <= 0.1))
+        if ok_sys or (ok_val and ok_txt):
+            journal.append(f"[dimxpert maison] chanfrein {label} attaches §308 "
+                           f"posé dans « {vue.get('nom')} » [{etiquette}, "
+                           f"système piloté={(_l_sys308, _a_sys308)}, "
+                           f"{val} relue fraction, textes={nums}]")
+            _clear_sel(model)
+            return True
+        sup, det_sup = delete_dim(model, vue, res)
+        _clear_sel(model)
+        refus.append(f"{vue.get('nom')}[§308 attaches {etiquette}]: valeur relue "
+                     f"{val}, textes {nums}, système={(_l_sys308, _a_sys308)} "
+                     f"(jambe {leg}, angle {ang}) ; supprimée={sup} ; {det_sup[:800]}")
+        journal.append(f"[dimxpert maison] chanfrein attaches §308 refusé : "
+                       f"{refus[-1]}")
+        if not sup:
+            journal.append(f"[dimxpert maison] arrêt chanfrein {label} : cote "
+                           f"attaches §308 fausse NON supprimable — {refus[-1]} "
+                           f"— arrêt global.")
+            raise PoseAbort
+        return False
+
+    def _sel_silh308(vue, ent):
+        # Silhouettes (patron §282) : Select4/Select2 avec SelectData.View.
+        seldata = _call(_val(model, "SelectionManager"), "CreateSelectData")
+        if seldata is not None:
+            try:
+                seldata.View = vue.get("obj")
+            except Exception:
+                pass
+            if bool(_call(ent, "Select4", False, seldata)):
+                return "Select4+View"
+            if bool(_call(ent, "Select2", False, seldata)):
+                return "Select2+View"
+        if _select_ent(vue, ent, False, model):
+            return "SelectEntity/_select_ent"
+        return None
+
+    for vue in _view_order(vues, bool(spec.get("interne")), axe):
+        _caps308 = (geoms.get(("attaches302", id(vue))) or []) \
+            if isinstance(geoms, dict) else []
+        _src308 = spec.get("source_feature")
+        if _src308:
+            _caps308 = [_c308 for _c308 in _caps308
+                        if _c308.get("feature") == _src308]
+        if not _caps308:
+            continue
+        for _cap308 in _caps308:
+            _ents308 = [e for e in (_cap308.get("ents") or []) if e is not None]
+            _pts308 = [tuple(_cap308[_c308][:2]) for _c308 in ("pt", "pos")
+                       if _cap308.get(_c308) is not None]
+            if not _pts308:
+                continue
+            if _ents308:
+                _seqs308 = [(_ents308, "attaches")]
+                if len(_ents308) > 1:
+                    _seqs308.append((list(reversed(_ents308)), "attaches-inv"))
+                for _e308 in _ents308:
+                    _seqs308.append(([_e308], "attache-seule"))
+                journal.append(f"[dimxpert maison] chanfrein {label} §308 attaches "
+                               f"{_cap308.get('feature')} en « {vue.get('nom')} » : "
+                               f"{len(_ents308)} entité(s), points={_pts308} — essais")
+                for _seq308, _lbl308 in _seqs308:
+                    for _pt308 in _pts308:
+                        _activate_view(model, vue.get("nom"))
+                        _clear_sel(model)
+                        _sel308 = True
+                        for _i308, _e308 in enumerate(_seq308):
+                            if _i308 == 0:
+                                _ok308 = _select_ent(vue, _e308, False, model) \
+                                    or bool(_sel_silh308(vue, _e308))
+                            else:
+                                _ok308 = _select_ent(vue, _e308, True, model)
+                            if not _ok308:
+                                _sel308 = False
+                                break
+                        if not _sel308:
+                            refus.append(f"{vue.get('nom')}[§308 {_lbl308}]: "
+                                         f"sélection entité(s) attachée(s) refusée "
+                                         f"({_cap308.get('feature')})")
+                            continue
+                        res, _brut308, _err308 = _cree308(_pt308)
+                        if res is None:
+                            refus.append(f"{vue.get('nom')}[§308 {_lbl308}]: "
+                                         f"AddSpecificDimension sans cote "
+                                         f"(pt={_pt308}, "
+                                         f"brut={_decrit(_brut308)}, "
+                                         f"err={_byref_val(_err308, 'int')!r})")
+                            continue
+                        if _verifie308(vue, res, _lbl308):
+                            return (True, vue, refus)
+            else:
+                # §305 leader seul : picking exact borné au pt/pos capturé.
+                _ext308 = _val(model, "Extension")
+                _adj308 = None
+                _g308 = geoms.get(id(vue)) if isinstance(geoms, dict) else None
+                if _g308:
+                    _dmin308 = None
+                    for _L308 in _g308.get("lignes") or []:
+                        for _e308 in _L308.get("ends") or []:
+                            if _e308 is None:
+                                continue
+                            _pf308 = sheet_point_m(vue, tuple(_e308))
+                            if _pf308 is None:
+                                continue
+                            _d308 = sum((_pf308[k] - _pts308[0][k]) ** 2
+                                        for k in range(2)) ** 0.5
+                            if _dmin308 is None or _d308 < _dmin308:
+                                _dmin308, _adj308 = _d308, _L308
+                    if _dmin308 is None or _dmin308 > 0.05:
+                        _adj308 = None  # >50 mm feuille du leader : pas adjacente
+                journal.append(f"[dimxpert maison] chanfrein {label} §308 leader "
+                               f"seul {_cap308.get('feature')} en "
+                               f"« {vue.get('nom')} » : points={_pts308} "
+                               f"— picking exact borné")
+                for _pt308 in _pts308:
+                    _sel308 = False
+                    for _kind308 in ("EDGE", ""):
+                        for _av308 in (False, True):
+                            if _av308 and _adj308 is None:
+                                continue
+                            _activate_view(model, vue.get("nom"))
+                            _clear_sel(model)
+                            if not _pick_exact(_ext308, _pt308[0], _pt308[1],
+                                               False, _kind308):
+                                continue
+                            _sel308 = True
+                            if _av308 and not _select_ent(
+                                    vue, _adj308["ent"], True, model):
+                                continue
+                            res, _brut308, _err308 = _cree308(_pt308)
+                            if res is None:
+                                refus.append(f"{vue.get('nom')}[§308 leader"
+                                             f"{_kind308 or ' vide'}"
+                                             f"{' +arête' if _av308 else ''}]: "
+                                             f"AddSpecificDimension sans cote "
+                                             f"(pt={_pt308}, "
+                                             f"brut={_decrit(_brut308)}, "
+                                             f"err={_byref_val(_err308, 'int')!r})")
+                                continue
+                            if _verifie308(vue, res, f"leader {_kind308 or 'vide'}"):
+                                return (True, vue, refus)
+                        if _sel308:
+                            break
+    return (False, None, refus)
+
+
 def try_planar_chamfer(model, spec, vues, geoms, journal, label):
     # §271 : vraie cote chanfrein (type10) pour un chanfrein
     # prismatique (faces planes) : l'arête diagonale de la face
@@ -4942,6 +5178,20 @@ def pose_spec(model, spec, face, vues, geoms, journal):
             if refus:
                 journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:3])})")
             return (True, vue_nat)
+        # §308 (terrain campagne §307, 3511/3521 : natif sans
+        # génératrice récoltée, repli sans candidat — position §302
+        # capturée mais leader=None) : attaches de la copie importée
+        # (§302 entités / §305 leader seul) AVANT le repli géométrique.
+        try:
+            ok_att, vue_att, refus_att = _essaie_attaches302_conique(
+                model, spec, face, vues, geoms, journal, label)
+        except PoseStop:
+            return (False, None)
+        refus.extend(refus_att)
+        if ok_att:
+            if refus:
+                journal.append(f"  (essais refusés pour {label} : {'; '.join(refus[:3])})")
+            return (True, vue_att)
         cands = _cands_chanfrein_fallback(spec, face, vues, geoms)
         if not cands:
             journal.append(f"[dimxpert maison] chanfrein repli {label} : aucun candidat "
@@ -6929,6 +7179,73 @@ def _attache_chamfrein302(res, diag=None):
     return (ents, pt_leader, pt_pos)
 
 
+def _nom_vue_modele308(mod_doc, orient, id_vue, journal):
+    """§308 (terrain campagne §307 : création §302B muette
+    res=None err=None sur *Front/*Top/*Right avec les 4 enveloppes)
+    : nom RÉEL de la vue standard dans le modèle — sur SolidWorks
+    localisé (FR), les vues standards ne s'appellent pas
+    *Front/*Top/*Right et CreateDrawViewFromModelView3 rend None
+    en silence (doc officielle : ViewName doit correspondre
+    EXACTEMENT au nom de la vue du modèle). GetModelViewNames
+    liste les noms du modèle ; l'orientation cible
+    (swStandardViews_e : 1=Front, 2=Top, 3=Right) est retrouvée
+    par égalité de matrice de rotation (GetNamedViewRotation sur
+    l'extension vs GetStandardViewRotation — 9 doubles chacun,
+    doc officielle). Repli : nom littéral si déjà présent
+    (installation EN), sinon 1er nom préfixé « * » journalisé.
+    None si illisible."""
+    if mod_doc is None:
+        return None
+    _ext308 = _val(mod_doc, "Extension")
+    _noms308 = []
+    for _env308 in (mod_doc, _dynamique(mod_doc)):
+        if _env308 is None:
+            continue
+        _flag(_env308, "GetModelViewNames", "GetStandardViewRotation")
+        _noms308 = [_n for _n in _seq(_call(_env308, "GetModelViewNames"))
+                    if isinstance(_n, str) and _n.strip()]
+        if _noms308:
+            break
+    if not _noms308:
+        journal.append(f"[dimxpert maison] §308 noms de vues du modèle "
+                       f"illisibles (GetModelViewNames muet) — littéral {orient!r}")
+        return None
+    journal.append(f"[dimxpert maison] §308 vues du modèle : {_noms308}")
+    if orient in _noms308:
+        return orient
+    _rot_cible308 = None
+    for _env308 in (mod_doc, _dynamique(mod_doc)):
+        if _env308 is None:
+            continue
+        _flag(_env308, "GetStandardViewRotation")
+        _rot_cible308 = _floats(_call(_env308, "GetStandardViewRotation",
+                                      id_vue), 9)
+        if _rot_cible308:
+            break
+    if _rot_cible308:
+        _rot_cible308 = _rot_cible308[:9]
+        for _env308 in (_ext308, _dynamique(_ext308)):
+            if _env308 is None:
+                continue
+            _flag(_env308, "GetNamedViewRotation")
+            for _nm308 in _noms308:
+                _rot308 = _floats(_call(_env308, "GetNamedViewRotation",
+                                        _nm308), 9)
+                if _rot308 and all(abs(_rot308[k] - _rot_cible308[k]) < 1e-4
+                                   for k in range(9)):
+                    journal.append(f"[dimxpert maison] §308 vue {orient} "
+                                   f"résolue en {_nm308!r} (rotation id={id_vue})")
+                    return _nm308
+        journal.append(f"[dimxpert maison] §308 aucune vue du modèle à la "
+                       f"rotation de {orient} (id={id_vue}) — repli littéral")
+    for _nm308 in _noms308:
+        if _nm308.startswith("*"):
+            journal.append(f"[dimxpert maison] §308 vue {orient} : repli "
+                           f"1er nom standard {_nm308!r}")
+            return _nm308
+    return None
+
+
 def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None, sw=None):
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
@@ -7104,18 +7421,50 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 _mod302 = _r303 or _trouver_doc(_app302, _chemin268)
                 journal.append(f"[dimxpert maison] §303 modèle après "
                                f"tentative d'ouverture : {_decrit(_mod302)}")
+            # §308 (terrain campagne §307 : ShowNamedView2 err =
+            # -2147352561 « Paramètre non facultatif » partout +
+            # création muette res=None err=None sur les 3
+            # orientations) : DEUX causes documentées — (1)
+            # ShowNamedView2 prend (VName, ViewId) : l'appel à 1
+            # argument §306 levait DISP_E_PARAMNOTOPTIONAL ;
+            # (2) sur SolidWorks localisé (FR), les vues standards
+            # du modèle ne s'appellent pas *Front/*Top/*Right et
+            # CreateDrawViewFromModelView3 rend None en silence.
+            # Résolution §308 ci-dessous : nom réel du modèle
+            # (_nom_vue_modele308) ; ShowNamedView2 essayé en
+            # (nom, id), ("", id) puis (nom, -1).
+            _ids308 = {"*Front": 1, "*Top": 2, "*Right": 3}
+            _id302 = _ids308.get(_orient268, 0)
+            _nomvue308 = _orient268
             if _mod302 is not None:
+                _nom_res308 = _nom_vue_modele308(_mod302, _orient268,
+                                                 _id302, journal)
+                if _nom_res308:
+                    _nomvue308 = _nom_res308
+                _vu302 = False
                 for _cand302 in (_mod302, _dynamique(_mod302)):
                     if _cand302 is None:
                         continue
                     _flag(_cand302, "ShowNamedView2")  # §306 CDispatch
-                    _r302, _err302b = _essai(_cand302, "ShowNamedView2",
-                                             _orient268)  # §306 : err journalisé
-                    journal.append(f"[dimxpert maison] §302B ShowNamedView2 "
-                                   f"{_orient268} ({_decrit(_cand302)}) -> {_r302!r} "
-                                   f"err={_err302b!r}")
-                    if _r302:
+                    for _args302 in ((_nomvue308, _id302), ("", _id302),
+                                     (_nomvue308, -1)):
+                        _r302, _err302b = _essai(_cand302, "ShowNamedView2",
+                                                 *_args302)  # §308 : (nom,id)
+                        journal.append(f"[dimxpert maison] §302B ShowNamedView2 "
+                                       f"{_orient268} nom={_nomvue308!r} id={_id302} "
+                                       f"args={_args302!r} ({_decrit(_cand302)}) "
+                                       f"-> {_r302!r} err={_err302b!r}")
+                        if _r302:
+                            _vu302 = True
+                            break
+                    if _vu302:
                         break
+            if sw is not None:  # §308 : plan actif avant création (le modèle a pu être activé/ouvert §303)
+                _titre308 = _texte(_val(doc_plan, "GetTitle"))
+                if _titre308:
+                    _ok308, _det308 = _active_doc277(sw, _titre308)
+                    journal.append(f"[dimxpert maison] §308 plan réactivé avant "
+                                   f"création {_orient268} : ok={_ok308} ({_det308[:80]})")
             if vues:  # §306 : vue du plan active avant création
                 _activate_view(doc_plan, vues[0].get("nom"))
             for _pos302 in ((0.05, 0.05), (0.15, 0.15)):
@@ -7126,7 +7475,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                     _flag(_cand268, "CreateDrawViewFromModelView3")  # §306
                     _res268, _err268 = _essai(
                         _cand268, "CreateDrawViewFromModelView3",
-                        _chemin268, _orient268, _pos302[0], _pos302[1], 0.0)
+                        _chemin268, _nomvue308, _pos302[0], _pos302[1], 0.0)
                     journal.append(f"[dimxpert maison] §302B création {_orient268} "
                                    f"pos={_pos302} enveloppe#{_n268} "
                                    f"({_decrit(_cand268)}) : "
@@ -7153,8 +7502,13 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                             break
             _tobj268 = _cast_typed(_tvue268, "IView") or _tvue268
             _tnom268 = _texte(_call(_tobj268, "GetName2")) or f"temp268{_orient268}"
-            journal.append(f"[dimxpert maison] §268E vue temporaire créée "
-                           f"{_orient268} -> {_tnom268!r}")
+            if _tvue268 is not None:
+                journal.append(f"[dimxpert maison] §268E vue temporaire créée "
+                               f"{_orient268} -> {_tnom268!r}")
+            else:  # §308 : ne plus affirmer « créée » sur un None (terrain §307)
+                journal.append(f"[dimxpert maison] §268E vue temporaire NON créée "
+                               f"{_orient268} (création muette — essais §302B/§306 "
+                               f"ci-dessus, résolution §308)")
             if _tvue268 is None:
                 if _mod302 is None:  # §303 : balayage inutile, rien ne changera aux autres orientations
                     journal.append(f"[dimxpert maison] §303 orientations "
@@ -7211,6 +7565,17 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                            f"DeleteSelection2(0)={_rdel268b!r} nom_après={_nom_apres268!r}")
             if _fait268:
                 break
+
+    # §308 : après le §268E, le modèle peut être le document actif
+    # (ShowNamedView2 §302B, OpenDoc6 §303) — réactiver le plan
+    # avant les imports §257 (InsertModelAnnotations3 sur _dd ;
+    # patron officiel : plan actif, vue sélectionnée).
+    if sw is not None:
+        _titre308b = _texte(_val(doc_plan, "GetTitle"))
+        if _titre308b:
+            _ok308b, _det308b = _active_doc277(sw, _titre308b)
+            journal.append(f"[dimxpert maison] §308 plan réactivé avant imports "
+                           f"§257 : ok={_ok308b} ({_det308b[:80]})")
 
     # §257 (doc officielle swInsertAnnotation_e + méthode) :
     # 32768 = cotes marquées pour le plan ; 1048576 = hole
@@ -8208,10 +8573,16 @@ def _main_run(argv=None):
                    + (", ".join(t.get("designation") or "?" for t in faits.get("threads") or []) or "(aucun)"))
     for _dt in _diag_threads(data.get("feature_tree")):
         journal.append(f"[dimxpert maison] arbre filetage : {_dt}")
-    if not schema["dimensions"] and not POSE_TOUT:
-        journal.append("[dimxpert maison] schéma vide : arrêt, rien n'est inventé.")
-        return 1
-    if not schema["dimensions"]:  # §227 EXP : cotes imaginées seules
+    _schema_vide308 = not schema["dimensions"]
+    if _schema_vide308 and not POSE_TOUT:
+        # §308 (terrain campagne §307, pièce 3533 : « schéma vide »
+        # -> arrêt AVANT l'import §247, pièce pourtant purgée et
+        # cosmétiques M6 lus) : repli import-seul — le flux continue,
+        # _specs_pose sera vide, seul l'import §247 (copie de la
+        # référence gardée) cote la pièce ; aucune création RD.
+        journal.append("[dimxpert maison] §308 schéma vide : repli import-seul §247 "
+                       "(aucune création RD inventée).")
+    if _schema_vide308 and POSE_TOUT:  # §227 EXP : cotes imaginées seules
         journal.append("[dimxpert maison] EXP §227 : schéma vide — cotes imaginées seules tentées.")
 
     faces = {}
@@ -8363,6 +8734,23 @@ def _main_run(argv=None):
         journal.append("[dimxpert maison] §250 : cotes chanfrein créées (jambe×angle "
                        "type10 comme avant), importées écartées au §248.")
     for spec in _specs_pose:
+        # §308 (terrain campagne §307 : 3511 « non posée : 1,5 × 60° »
+        # répété 10×, 3521 idem 12×) : une spec chanfrein identique
+        # (label, jambe, angle, double/planar) déjà en échec complet
+        # (natif + attaches §308 + repli) échouera à l'identique —
+        # répétition sautée, journalisée une fois par spec sautée.
+        _sig308 = None
+        if str(spec.get("kind") or "") == "chamfer":
+            _sig308 = (str(spec.get("label") or ""), spec.get("leg_mm"),
+                       spec.get("angle_deg"),
+                       bool(spec.get("double_chamfer")),
+                       bool(spec.get("planar")))
+            if _sig308 in _echoues308 and _echoues308[_sig308] > 0:
+                _total247 = max(0, _total247 - 1)
+                journal.append(f"[dimxpert maison] §308 chanfrein "
+                               f"{_label_of(spec)} identique déjà en échec : "
+                               f"répétition sautée")
+                continue
         kind = str(spec.get("kind") or "")
         face = face_of(spec)
         try:

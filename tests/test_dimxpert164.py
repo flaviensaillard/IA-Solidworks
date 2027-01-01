@@ -5790,3 +5790,85 @@ assert '"CreateDrawViewFromModelView",' in _src306, "repli booléen §306 absent
 assert '_flag(_cand302, "ShowNamedView2")' in _src306, "flag ShowNamedView2 §306 absent"
 print("AR94 OK §306 : HasBalloon non sauté + GetBomBalloonText(bool) ; "
       "leader multi-enveloppes ; §302B flag/essai + repli booléen")
+
+# §308 (terrain campagne §307 : crashs 3512/3522 dans
+# _thread_edge_info — l'appel nu edge() levait com_error et
+# read_model mourait, pièce entière perdue ; chanfreins coniques
+# 3511/3521 « non posée » répétés 10×/12× faute de génératrice
+# récoltée ; pièce 3533 arrêtée « schéma vide » AVANT l'import ;
+# §302B muet : ShowNamedView2 à 1 argument + noms *Front
+# inexistants sur SolidWorks localisé FR) :
+# (a) un Edge illisible rend {} SANS exception propagée ;
+# (b) le chemin nominal reste fonctionnel (rayon lu) ;
+# (c) _nom_vue_modele308 résout *Front -> *Avant par rotation ;
+# (d) marqueurs source des replis §308.
+class _EdgeMort308:
+    _oleobj_ = object()
+
+    def __call__(self):
+        raise RuntimeError("com_error simulee (Membre introuvable)")
+
+
+class _DataMort308:
+    Edge = _EdgeMort308()
+
+
+assert dx._thread_edge_info(_DataMort308()) == {}, \
+    "§308 : Edge illisible doit rendre {} sans lever"
+
+
+class _Arete308:
+    def GetCurve(self):
+        return None
+
+    def GetCurveParams2(self):
+        return [0.001, 0.002, 0.003, 0.0, 0.0, 1.0, 0.004]
+
+
+class _EdgeOk308:
+    _oleobj_ = object()
+
+    def __call__(self):
+        return _Arete308()
+
+
+class _DataOk308:
+    Edge = _EdgeOk308()
+
+
+_info308 = dx._thread_edge_info(_DataOk308())
+assert _info308.get("EdgeRadius_mm") == 4.0, _info308
+
+
+class _Ext308:
+    def GetNamedViewRotation(self, nom):
+        return {"*Avant": [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                "*Dessus": [1, 0, 0, 0, 0, 1, 0, -1, 0]}.get(nom)
+
+
+class _Mod308:
+    def __init__(self):
+        self.Extension = _Ext308()
+
+    def GetModelViewNames(self):
+        return ["*Avant", "*Dessus", "*Droite"]
+
+    def GetStandardViewRotation(self, vid):
+        return {1: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                2: [1, 0, 0, 0, 0, 1, 0, -1, 0]}.get(vid)
+
+
+_j308 = []
+assert dx._nom_vue_modele308(_Mod308(), "*Front", 1, _j308) == "*Avant", _j308
+assert dx._nom_vue_modele308(_Mod308(), "*Top", 2, _j308) == "*Dessus", _j308
+assert dx._nom_vue_modele308(_Mod308(), "*Right", 3, _j308) is not None, _j308
+_src308 = open("dimxpert.py", encoding="utf-8").read()
+assert "repli import-seul §247" in _src308, "repli schéma vide §308 absent"
+assert "_essaie_attaches302_conique" in _src308, "attaches conique §308 absentes"
+assert "répétition sautée" in _src308, "borne répétitions chanfrein §308 absente"
+assert "(_nomvue308, _id302)" in _src308, "ShowNamedView2 (nom,id) §308 absent"
+assert "vue temporaire NON créée" in _src308, "journal création honnête §308 absent"
+assert "return {}" in _src308, "garde crash filetage §308 absente"
+print("AR95 OK §308 : filetage illisible non fatal ; attaches coniques ; "
+      "borne chanfreins ; schéma vide -> import-seul ; §302B noms localisés "
+      "+ ShowNamedView2 (nom,id)")
