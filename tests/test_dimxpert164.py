@@ -5936,3 +5936,45 @@ assert "_cands310[:3]" in _src310, \
     "§310 : variantes bord d'attaches non bornées à 3 lignes"
 print("AR97 OK §310 : suppression vue temporaire (plan réactivé + "
       "re-listage) ; attaches coniques picking projeté borné")
+
+# §311 (audit terrain §309 : ShowNamedView2 0 succès / 720 essais
+# mais création de vue 120/120 sans lui ; rotations nommées toutes
+# nulles via CDispatch sur install FR) : mises en sommeil
+# réversibles SOMMEIL_EXTRACTIONS — sonde rotation muette -> repli
+# littéral direct sans balayer les vues ; sommeil adaptatif
+# ShowNamedView2 après la 1re orientation en échec complet.
+# EXP §226 déjà inerte (POSE_TOUT=False) : rien à endormir.
+class _Ext311:
+    def __init__(self):
+        self.appels = 0
+
+    def GetNamedViewRotation(self, nom):
+        self.appels += 1
+        return [0.0] * 9
+
+
+class _Mod311:
+    def __init__(self):
+        self.Extension = _Ext311()
+
+    def GetModelViewNames(self):
+        return ["*Normal à", "*Face", "*Arrière", "*Gauche", "*Droite",
+                "*Dessus", "*Dessous", "*Isométrique"]
+
+    def GetStandardViewRotation(self, vid):
+        return [1, 0, 0, 0, 1, 0, 0, 0, 1]
+
+
+_m311 = _Mod311()
+_j311 = []
+assert dx._nom_vue_modele308(_m311, "*Front", 1, _j311) == "*Face", _j311
+assert _m311.Extension.appels <= 3, _m311.Extension.appels  # sonde bornée
+assert any("§311 rotation" in _l for _l in _j311), _j311
+_src311 = open("dimxpert.py", encoding="utf-8").read()
+assert "SOMMEIL_EXTRACTIONS" in _src311, "§311 : registre de sommeil absent"
+assert dx.SOMMEIL_EXTRACTIONS.get("show_named_view2") is True
+assert dx.SOMMEIL_EXTRACTIONS.get("rotation_vues302B") is True
+assert "_sonde311" in _src311 and "en sommeil (échecs" in _src311, \
+    "§311 : marqueurs de sommeil absents"
+print("AR98 OK §311 : sommeil rotation (sonde muette -> littéral "
+      "borné) ; sommeil adaptatif ShowNamedView2 ; registre réversible")

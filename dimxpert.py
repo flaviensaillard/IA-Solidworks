@@ -2934,6 +2934,34 @@ def _view_dim_names(vue):
 
 
 POSE_TOUT = False  # §222 : mode expérimental « tout poser »
+
+# §311 (audit terrain §309 : voies d'extraction utilisées mais dont
+# le produit n'est JAMAIS gardé — mises en sommeil réversibles, le
+# code reste, un drapeau le réveille ; chaque sommeil est journalisé
+# « §311 ... en sommeil » une fois par pièce) :
+#   "show_named_view2"    : pré-affichage §302B de la vue dans le
+#     modèle — 0 succès sur 720 essais au terrain §309, et la
+#     création de la vue temporaire aboutit sans lui dans 120/120
+#     cas -> sommeil ADAPTATIF par pièce (tenté sur la 1re
+#     orientation ; échec complet -> plus de tentatives ensuite).
+#   "rotation_vues302B"   : correspondance des vues standards par
+#     matrice de rotation (§308) — rotations nommées lues toutes
+#     nulles via CDispatch sur install FR (diag §309), le repli
+#     littéral localisé pose 120/120 -> sommeil par SONDE : la 1re
+#     rotation nommée muette (None/zéros) saute le balayage complet.
+#   Volontairement ACTIFS (produits gardés au terrain, ou verdict
+#   en attente) : vues temporaires §268E (89 attach=True au terrain
+#   §309, cotes retrouvées en « import gardé ») ; capture attaches
+#   §302 et ses essais (0 pose §305->§309, mais picking bord §310
+#   en attente de rejeu terrain) ; listage des bulles §303
+#   (nettoyage pré-cotation §300 des copies).
+#   Déjà inertes de fait (rien à endormir) : exploration EXP §226
+#   (exploration_auto gardée par POSE_TOUT=False, 0 ligne au
+#   journal §309).
+SOMMEIL_EXTRACTIONS = {
+    "show_named_view2": True,    # §302B : adaptatif par pièce (§311)
+    "rotation_vues302B": True,   # §308  : sonde rotation muette (§311)
+}
 _EXP_GARDEES = []  # §222 : cotes gardées en EXP (flush journal en fin de run)
 
 
@@ -7286,7 +7314,32 @@ def _nom_vue_modele308(mod_doc, orient, id_vue, journal):
         if _rot_cible308:
             break
     _diag_rot309 = []
-    if _rot_cible308:
+    # §311 sommeil rotation (terrain §309 : rotations nommées toutes
+    # nulles via CDispatch sur install FR — diag §309 [0.0]*9 partout —
+    # alors que le repli littéral localisé ci-dessous pose 120/120) :
+    # SONDE sur la 1re vue nommée ; muette (None ou zéros) -> balayage
+    # des rotations sauté, repli littéral direct. Une rotation saine
+    # (non nulle) relance le balayage complet (§308 inchangé).
+    _rot_muet311 = False
+    if _rot_cible308 and SOMMEIL_EXTRACTIONS.get("rotation_vues302B"):
+        _sonde311 = None
+        for _env311 in (_cast_typed(_ext308, "IModelDocExtension"),
+                        _ext308, _dynamique(_ext308)):
+            if _env311 is None:
+                continue
+            _flag(_env311, "GetNamedViewRotation")
+            _sonde311 = _floats(_call(_env311, "GetNamedViewRotation",
+                                      _noms308[0]), 9)
+            if _sonde311:
+                break
+        _rot_muet311 = (not _sonde311) or all(abs(_v) < 1e-9
+                                              for _v in _sonde311)
+        if _rot_muet311:
+            journal.append(f"[dimxpert maison] §311 rotation "
+                           f"{_noms308[0]!r} muette (sonde) — "
+                           f"correspondance par rotation en sommeil "
+                           f"pour {orient}, repli littéral direct")
+    if _rot_cible308 and not _rot_muet311:
         _rot_cible308 = _rot_cible308[:9]
         for _env308 in (_cast_typed(_ext308, "IModelDocExtension"), _ext308,
                         _dynamique(_ext308)):
@@ -7313,6 +7366,8 @@ def _nom_vue_modele308(mod_doc, orient, id_vue, journal):
                        f"rotation de {orient} (id={id_vue}, cible="
                        f"{[round(_v, 3) for _v in _rot_cible308]}) — diag "
                        f"rotations nommées={_diag_rot309} (§309)")
+    elif _rot_cible308:  # §311 : rotation muette (sonde) — déjà journalisé
+        pass
     else:
         journal.append(f"[dimxpert maison] §308 rotation cible illisible "
                        f"(GetStandardViewRotation id={id_vue} muet) (§309)")
@@ -7464,6 +7519,7 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                        f"chemin modèle={_chemin268!r})")
     else:
         _seldata268 = _call(_val(doc_plan, "SelectionManager"), "CreateSelectData")
+        _show_muet311 = False  # §311 : sommeil adaptatif ShowNamedView2
         for _orient268 in ("*Front", "*Top", "*Right"):
             # §269E (terrain §268E : création = None sur les 3
             # orientations via _dd seul, erreur avalée par _call) :
@@ -7527,23 +7583,41 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 if _nom_res308:
                     _nomvue308 = _nom_res308
                 _vu302 = False
-                for _cand302 in (_mod302, _dynamique(_mod302)):
-                    if _cand302 is None:
-                        continue
-                    _flag(_cand302, "ShowNamedView2")  # §306 CDispatch
-                    for _args302 in ((_nomvue308, _id302), ("", _id302),
-                                     (_nomvue308, -1)):
-                        _r302, _err302b = _essai(_cand302, "ShowNamedView2",
-                                                 *_args302)  # §308 : (nom,id)
-                        journal.append(f"[dimxpert maison] §302B ShowNamedView2 "
-                                       f"{_orient268} nom={_nomvue308!r} id={_id302} "
-                                       f"args={_args302!r} ({_decrit(_cand302)}) "
-                                       f"-> {_r302!r} err={_err302b!r}")
-                        if _r302:
-                            _vu302 = True
+                # §311 sommeil adaptatif ShowNamedView2 (terrain §309 :
+                # 0 succès / 720 essais §302B, création de la vue
+                # temporaire réussie sans lui dans 120/120 cas) : après
+                # une 1re orientation en échec complet sur cette pièce,
+                # plus de tentatives sur les suivantes (création directe
+                # ci-dessous, journalisée). Réveil : drapeau registre.
+                if _show_muet311 and SOMMEIL_EXTRACTIONS.get(
+                        "show_named_view2"):
+                    journal.append(f"[dimxpert maison] §311 ShowNamedView2 "
+                                   f"{_orient268} en sommeil (échecs "
+                                   f"complets §302B déjà journalisés sur "
+                                   f"cette pièce — création directe)")
+                else:
+                    for _cand302 in (_mod302, _dynamique(_mod302)):
+                        if _cand302 is None:
+                            continue
+                        _flag(_cand302, "ShowNamedView2")  # §306 CDispatch
+                        for _args302 in ((_nomvue308, _id302),
+                                         ("", _id302), (_nomvue308, -1)):
+                            _r302, _err302b = _essai(
+                                _cand302, "ShowNamedView2", *_args302)
+                            journal.append(
+                                f"[dimxpert maison] §302B ShowNamedView2 "
+                                f"{_orient268} nom={_nomvue308!r} "
+                                f"id={_id302} args={_args302!r} "
+                                f"({_decrit(_cand302)}) "
+                                f"-> {_r302!r} err={_err302b!r}")
+                            if _r302:
+                                _vu302 = True
+                                break
+                        if _vu302:
                             break
-                    if _vu302:
-                        break
+                    if not _vu302 and SOMMEIL_EXTRACTIONS.get(
+                            "show_named_view2"):
+                        _show_muet311 = True
             if sw is not None:  # §308 : plan actif avant création (le modèle a pu être activé/ouvert §303)
                 _titre308 = _texte(_val(doc_plan, "GetTitle"))
                 if _titre308:

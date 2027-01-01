@@ -3234,3 +3234,20 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 - Suppression : « vue_présente_après=False » attendu ; si True persiste, le journal donnera sel/EditDelete des deux essais pour trancher.
 - Chanfreins coniques : « attaches §308 bord §310 … posé » ou refus journalisés par ligne candidate (« §310 bord pick+ligne »).
 - §302B : inchangé (§309 validé au terrain).
+
+## §311 — Audit des extractions jamais gardées : mises en sommeil réversibles (2026-12-21)
+
+**Audit** (journal terrain §309, 15 433 lignes) des voies d'extraction dont le produit n'est jamais gardé dans le plan final :
+
+- **`ShowNamedView2` (§302B, pré-affichage de la vue dans le modèle)** : **0 succès sur 720 essais** (2 enveloppes × 3 jeux d'arguments × 120 orientations), alors que la création de la vue temporaire réussit sans lui dans 120/120 cas. → **Sommeil §311** : tenté sur la 1re orientation de chaque pièce ; échec complet → plus aucune tentative sur les suivantes (« §311 ShowNamedView2 … en sommeil … création directe »).
+- **Correspondance des vues par rotation (§308)** : rotations nommées lues toutes nulles via CDispatch sur install FR (diag §309 : `[0.0]*9` partout), le repli littéral localisé pose 120/120. → **Sommeil §311 par sonde** : lecture de la 1re rotation nommée ; muette (None/zéros) → balayage des rotations sauté, repli littéral direct (« §311 rotation … muette (sonde) »). Rotation saine (non nulle) → balayage §308 inchangé (contrôle AR95).
+- **Capture attaches §302 + essais attaches** : 153 captures au terrain §309, toutes « 0 entité, leader=None » (leader-seul), **0 pose** sur §305→§309. → **PAS de sommeil maintenant** : le picking bord §310 vient d'être livré pour ce chemin, verdict terrain §310 requis avant de trancher. Registre documenté, drapeau prêt.
+- **Vues temporaires §268E** : 120 créations, **89 `attach=True`**, noms retrouvés en « import gardé » (§248) — produit gardé, coût réel mais utile. Pas de sommeil ; un garde-fou « aucune cote marquée manquante » exigerait la liste des cotes marquées côté modèle, absente de `faits` (threads/chamfers/fillets/sketches/holes) — piste notée, non implémentée à l'aveugle.
+- **Listage bulles §303** : 244 listages de vues, « 0 bulle » partout sauf t1/t6 (gardées via §296) — nécessaire au nettoyage pré-cotation §300 des copies, coût faible. Actif.
+- **EXP §226 `exploration_auto`** : déjà inerte de fait (`POSE_TOUT = False`, 0 ligne au journal §309). Rien à endormir.
+
+**Mécanisme** : registre `SOMMEIL_EXTRACTIONS` (module `dimxpert.py`, près de `POSE_TOUT`) — clés `show_named_view2`, `rotation_vues302B` (True = sommeil actif). Aucune suppression de code : passer une clé à False réveille la voie. Chaque sommeil est journalisé une fois par pièce.
+
+**Rejeu** : AR98 (faux modèle FR à rotations muettes comptées : repli `*Face` avec ≤3 appels de sonde, journal §311 ; verrous source registre/marques ; AR95 rotation saine inchangé) ; suite 5 fichiers + tournage 6/6 verte.
+
+**Attendu au terrain** : journaux §302B allégés d'environ 480 essais `ShowNamedView2` par campagne (120 orientations × 6, sauvées ~4/6 par pièce après la 1re orientation en échec) et de ~10 lectures de rotation par orientation ; lignes « §311 … en sommeil » visibles ; comptes inchangés.
