@@ -5978,3 +5978,67 @@ assert "_sonde311" in _src311 and "en sommeil (échecs" in _src311, \
     "§311 : marqueurs de sommeil absents"
 print("AR98 OK §311 : sommeil rotation (sonde muette -> littéral "
       "borné) ; sommeil adaptatif ShowNamedView2 ; registre réversible")
+
+# §313 (demande utilisateur) : export PNG haute résolution — 4e
+# format OPT-IN (défaut inchangé PDF/DXF/STEP) : destination .png à
+# côté du plan ; préférences image « print capture » (slot 6 = 1) +
+# DPI (slot 9 = 300) réglées avant l'export via
+# Get/SetUserPreferenceIntegerValue (constantes type-lib
+# swTiffScreenOrPrintCapture/swTiffPrintDPI), valeurs d'origine
+# restaurées après ; dimensions du PNG relues dans l'IHDR.
+class _AppPrefs313:
+    def __init__(self):
+        self.store313 = {6: 0, 9: 96}
+
+    def GetUserPreferenceIntegerValue(self, slot):
+        return self.store313.get(slot)
+
+    def SetUserPreferenceIntegerValue(self, slot, val):
+        self.store313[slot] = val
+        return True
+
+
+_app313 = _AppPrefs313()
+_etat313 = dx._prefs_png313_pose(_app313, [])
+assert _app313.store313 == {6: 1, 9: 300}, _app313.store313
+dx._prefs_png313_restaure(_app313, _etat313, [])
+assert _app313.store313 == {6: 0, 9: 96}, _app313.store313  # restaurées
+assert dx._prefs_png313_pose(None, []) is None  # sw absent : pas d'exception
+_f313, _r313 = dx._formats_export286(
+    ["p.SLDDRW", "--export", "--formats=png,pdf"])
+assert _f313 == ("PNG", "PDF"), _f313  # §313 : PNG accepté, opt-in
+assert dx._plan_export277("C:/plans/Piece1.SLDDRW")["png"].name == "Piece1.png"
+with _tf277.TemporaryDirectory() as _d313:
+    _png313 = _Path277(_d313) / "x.png"
+    _png313.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR"
+                        + (4961).to_bytes(4, "big")
+                        + (3508).to_bytes(4, "big") + b"\x08\x02\x00\x00\x00")
+    assert dx._png_dimensions313(_png313) == (4961, 3508)
+    _png313.write_bytes(b"pas un png")
+    assert dx._png_dimensions313(_png313) is None
+_dests313 = []
+_orig_tdoc313, _orig_sauve313 = dx._trouver_doc, dx._sauve_export277
+dx._trouver_doc = lambda sw, p: object()
+dx._sauve_export277 = lambda doc, dest, sw=None, pdf=False, retirer=True: (
+    _dests313.append(str(dest)), (True, "test"))[1]
+try:
+    _app313b = _AppPrefs313()
+    _j313 = _J277()
+    _ok313 = dx._exporte_plan277(_app313b, "C:/plans/Piece1.SLDDRW",
+                                 _j313, ("PNG",))
+    assert _ok313 is True, (_ok313, _j313.lignes)
+    assert [_Path277(_d).name for _d in _dests313] == ["Piece1.png"], _dests313
+    assert _app313b.store313 == {6: 0, 9: 96}, _app313b.store313  # restaurées
+    assert any("PNG : OK" in _l for _l in _j313.lignes), _j313.lignes
+    assert any("PNG §313" in _l for _l in _j313.lignes), _j313.lignes
+    assert not any("DXF : OK" in _l or "STEP" in _l for _l in _j313.lignes), \
+        _j313.lignes  # PNG seul : aucun autre format tenté
+finally:
+    dx._trouver_doc, dx._sauve_export277 = _orig_tdoc313, _orig_sauve313
+_src313_app = open("alice_app.py", encoding="utf-8").read()
+assert '("PDF", "DXF", "STEP", "PNG")' in _src313_app, \
+    "§313 : case PNG absente de l'UI d'export"
+assert '_fmt286 != "PNG"' in _src313_app, \
+    "§313 : PNG doit rester décochée par défaut"
+print("AR99 OK §313 : export PNG opt-in (print capture 300 DPI "
+      "réglé+restauré), IHDR lu, défaut PDF/DXF/STEP inchangé")

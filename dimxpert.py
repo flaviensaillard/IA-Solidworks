@@ -8332,6 +8332,7 @@ def _plan_export277(chemin_plan, chemin_modele=None):
     nom_step = Path(chemin_modele).stem if chemin_modele else plan.stem
     return {"pdf": plan.parent / (plan.stem + ".pdf"),
             "dxf": plan.parent / (plan.stem + ".dxf"),
+            "png": plan.parent / (plan.stem + ".png"),  # §313
             "step": plan.parent / (nom_step + ".step")}
 
 
@@ -8432,6 +8433,103 @@ def _sauve_export277(doc, dest, sw=None, pdf=False, retirer=True):
             return (True, " ; ".join(tentatives[-2:]))
     return (False, " ; ".join(tentatives)[:700])
 
+# §313 (demande utilisateur) : export PNG haute résolution du plan.
+# Constantes swUserPreferenceIntegerValue_e (type-lib SolidWorks ;
+# aide API « System Options > Export > TIF/PSD/JPG/PNG ») : le
+# défaut « capture écran » limite l'image à la résolution du
+# moniteur ; « print capture » + DPI donne une vraie haute
+# résolution (dessins uniquement). On règle, on exporte, on RESTAURE
+# les valeurs d'origine — relectures journalisées à chaque étape.
+_SW_PREF_CAPTURE_IMG313 = 6   # swTiffScreenOrPrintCapture : 0 écran, 1 print
+_SW_PREF_DPI_IMG313 = 9       # swTiffPrintDPI (50..2880, print capture)
+_PNG_DPI313 = 300
+
+
+def _png_dimensions313(chemin):
+    """§313 : (largeur, hauteur) en pixels d'un PNG, via l'en-tête
+    IHDR (signature 8 o + uint32 BE aux octets 16..24). None si
+    illisible ou pas un PNG."""
+    try:
+        with open(chemin, "rb") as _f313:
+            _tete313 = _f313.read(24)
+        if len(_tete313) < 24 or _tete313[:8] != b"\x89PNG\r\n\x1a\n":
+            return None
+        _l313 = int.from_bytes(_tete313[16:20], "big")
+        _h313 = int.from_bytes(_tete313[20:24], "big")
+        return (_l313, _h313) if _l313 and _h313 else None
+    except Exception:
+        return None
+
+
+def _envs_app313(sw):
+    """§313 : enveloppes ISldWorks (typée puis dynamique) sans doublon."""
+    _envs313 = []
+    for _c313 in (_app_typee(sw), sw):
+        if _c313 is not None and all(_c313 is not _e313
+                                    for _e313 in _envs313):
+            _envs313.append(_c313)
+    return _envs313
+
+
+def _pref_img313(envs313, slot313):
+    """§313 : valeur entière d'une préférence image, None si illisible."""
+    for _env313 in envs313:
+        _v313 = _call(_env313, "GetUserPreferenceIntegerValue", slot313)
+        if isinstance(_v313, (int, float)):
+            return int(_v313)
+    return None
+
+
+def _prefs_png313_pose(sw, journal, dpi=_PNG_DPI313):
+    """§313 : bascule l'export image en print capture à `dpi` DPI le
+    temps de l'export PNG, avec relecture de contrôle journalisée.
+    Retourne {slot: valeur_avant} à restaurer (None = non lue), ou
+    None si sw est None. N'échoue jamais bruyamment."""
+    if sw is None:
+        journal.append("[export Alice] PNG §313 : préférences image "
+                       "non réglées (pas d'application) — résolution "
+                       "des réglages utilisateur.")
+        return None
+    _envs313 = _envs_app313(sw)
+    _avant313 = {s313: _pref_img313(_envs313, s313)
+                 for s313 in (_SW_PREF_CAPTURE_IMG313, _SW_PREF_DPI_IMG313)}
+    for _slot313, _cible313 in ((_SW_PREF_CAPTURE_IMG313, 1),
+                                (_SW_PREF_DPI_IMG313, int(dpi))):
+        for _env313 in _envs313:
+            if _call(_env313, "SetUserPreferenceIntegerValue",
+                     _slot313, _cible313):
+                break
+    journal.append(f"[export Alice] PNG §313 : capture (slot "
+                   f"{_SW_PREF_CAPTURE_IMG313}) "
+                   f"{_avant313.get(_SW_PREF_CAPTURE_IMG313)} -> "
+                   f"{_pref_img313(_envs313, _SW_PREF_CAPTURE_IMG313)} "
+                   f"(1=print) ; DPI (slot {_SW_PREF_DPI_IMG313}) "
+                   f"{_avant313.get(_SW_PREF_DPI_IMG313)} -> "
+                   f"{_pref_img313(_envs313, _SW_PREF_DPI_IMG313)} "
+                   f"(relecture)")
+    return _avant313
+
+
+def _prefs_png313_restaure(sw, etat313, journal):
+    """§313 : restaure les préférences image d'avant l'export PNG
+    (valeurs None = non lues d'origine, on n'y touche pas)."""
+    if not etat313 or sw is None:
+        return
+    _envs313 = _envs_app313(sw)
+    _fait313 = False
+    for _slot313, _val313 in etat313.items():
+        if _val313 is None:
+            continue
+        for _env313 in _envs313:
+            if _call(_env313, "SetUserPreferenceIntegerValue",
+                     _slot313, int(_val313)):
+                _fait313 = True
+                break
+    if _fait313:
+        journal.append("[export Alice] PNG §313 : préférences image "
+                       "restaurées.")
+
+
 def _restaure_chemin277(doc, chemin_avant, journal, etiquette):
     """§277 : un SaveAs d'export (PDF/DXF/STEP) peut réassocier le
     document au fichier exporté — si le document était déjà ouvert
@@ -8481,14 +8579,17 @@ def _exporte_plan277(sw, chemin_plan, journal, formats=("PDF", "DXF", "STEP")):
     exports demandés ont produit leur fichier.
     §286 : `formats` = sous-ensemble de (PDF, DXF, STEP) — cases
     à cocher de l'UI Alice ; seuls les formats demandés sont
-    tentés (un format non demandé n'est ni produit ni en échec)."""
+    tentés (un format non demandé n'est ni produit ni en échec).
+    §313 : PNG opt-in (jamais dans le défaut) — image haute
+    résolution du plan (print capture 300 DPI, préférences image
+    restaurées après coup)."""
     if isinstance(formats, str):  # §286 : tolérance "PDF,STEP"
         formats = formats.split(",")
     formats = tuple(str(f).strip().upper() for f in formats
-                    if str(f).strip().upper() in ("PDF", "DXF", "STEP"))
+                    if str(f).strip().upper() in ("PDF", "DXF", "STEP", "PNG"))
     if not formats:
         journal.append(f"[export Alice] {Path(chemin_plan).name} : aucun format "
-                       f"demandé (PDF/DXF/STEP) — export abandonné (§286).")
+                       f"demandé (PDF/DXF/STEP/PNG) — export abandonné (§286/§313).")
         return False
     plan = Path(chemin_plan)
     journal.append(f"[export Alice] {plan.name} : ouverture…")
@@ -8516,6 +8617,22 @@ def _exporte_plan277(sw, chemin_plan, journal, formats=("PDF", "DXF", "STEP")):
             bilan["dxf"] = ok
             journal.append(f"[export Alice] DXF : {'OK' if ok else 'ÉCHEC'} -> "
                            f"{dests['dxf']} ({det})")
+        if "PNG" in formats:  # §313 : image haute résolution (print capture)
+            _etat_png313 = _prefs_png313_pose(sw, journal)
+            try:
+                ok, det = _sauve_export277(doc, dests["png"])
+            finally:
+                _prefs_png313_restaure(sw, _etat_png313, journal)
+            bilan["png"] = ok
+            _dims313 = _png_dimensions313(dests["png"]) if ok else None
+            _extra313 = (f" ; {_dims313[0]}x{_dims313[1]} px" if _dims313
+                         else "")
+            _nfeuilles313 = len(_seq(_call(doc, "GetSheetNames")))
+            if _nfeuilles313 > 1:  # §313 v1 : feuille active seule en PNG
+                _extra313 += (f" ; {_nfeuilles313} feuilles — seule la "
+                              f"feuille active est exportée en PNG (§313)")
+            journal.append(f"[export Alice] PNG : {'OK' if ok else 'ÉCHEC'} -> "
+                           f"{dests['png']} ({det}{_extra313})")
         if "STEP" in formats:  # §286 : bloc STEP seulement si demandé
             vues = _vues_du_plan(doc, journal)
             chemin_modele, ref_doc = _modele_depuis_vues(vues)
@@ -8578,10 +8695,10 @@ def _exporte_plan277(sw, chemin_plan, journal, formats=("PDF", "DXF", "STEP")):
     return all(bilan.values())
 
 
-def _formats_export286(argv):  # §286 : --formats=PDF,DXF,STEP (défaut les 3)
+def _formats_export286(argv):  # §286 : --formats=… (défaut PDF/DXF/STEP ; §313 PNG opt-in)
     """Retourne (formats, argv restant) : retire --export et
     --formats=... de la liste, normalise les formats en
-    majuscules et ne garde que PDF/DXF/STEP."""
+    majuscules et ne garde que PDF/DXF/STEP/PNG (§313)."""
     _reste, _fmts = [], ("PDF", "DXF", "STEP")
     for _a in argv:
         if _a == "--export":
@@ -8591,7 +8708,7 @@ def _formats_export286(argv):  # §286 : --formats=PDF,DXF,STEP (défaut les 3)
                           for x in _a.split("=", 1)[1].split(",") if x.strip())
         else:
             _reste.append(_a)
-    return (tuple(f for f in _fmts if f in ("PDF", "DXF", "STEP")), _reste)
+    return (tuple(f for f in _fmts if f in ("PDF", "DXF", "STEP", "PNG")), _reste)
 
 
 def export_main(argv=None):

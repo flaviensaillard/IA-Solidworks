@@ -462,12 +462,13 @@ class AliceApp(ctk.CTk):
         self.version_btn.pack(side="left", padx=(4, 0), pady=10)
 
         # §277 : export du plan (ou du dossier) sélectionné ;
-        # §286 : cases à cocher des formats à exporter (PDF/DXF/STEP),
-        # toutes cochées par défaut = comportement §277.
+        # §286 : cases à cocher des formats à exporter (PDF/DXF/STEP) ;
+        # §313 : PNG (haute résolution) décochée par défaut = les
+        # exports habituels ne changent pas ; cocher pour l'image.
         self.export_vars = {}
         self.export_checks = {}
-        for _fmt286 in ("PDF", "DXF", "STEP"):
-            _var286 = ctk.BooleanVar(value=True)
+        for _fmt286 in ("PDF", "DXF", "STEP", "PNG"):
+            _var286 = ctk.BooleanVar(value=(_fmt286 != "PNG"))
             self.export_vars[_fmt286] = _var286
             _cb286 = ctk.CTkCheckBox(
                 footer, text=_fmt286, variable=_var286, width=64)
@@ -846,10 +847,10 @@ class AliceApp(ctk.CTk):
     def _start_export(self) -> None:  # §277 ; §286 : formats cochés (cases PDF/DXF/STEP)
         if not getattr(self, "selected_files", None):
             return
-        _fmts286 = [_f for _f in ("PDF", "DXF", "STEP")
+        _fmts286 = [_f for _f in ("PDF", "DXF", "STEP", "PNG")
                     if self.export_vars[_f].get()]
         if not _fmts286:
-            self._set_status("Export : coche au moins un format (PDF, DXF ou STEP).",
+            self._set_status("Export : coche au moins un format (PDF, DXF, STEP ou PNG).",
                              "Export", "#dc2626")
             return
         self.dimxpert_btn.configure(state="disabled")

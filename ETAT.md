@@ -3270,3 +3270,17 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 - `HOLE_POSITION_MISSING` (t4 Ø4.5 en X, G1/4 en Y) : le plan pose des positions d'esquisse ; écart analyse↔plan documenté depuis §305, pas un défaut de pose prouvé.
 - t6 : note « Bosch 30×30L » répétée ×4 toujours signalée par l'analyse — la purge §300 ne vise que les bulles BOM, pas les notes.
 - Attaches §302 : si le §310 « bord » échoue encore au terrain, sommeil de la capture/essais en §313 (registre `SOMMEIL_EXTRACTIONS` prêt, une clé à ajouter).
+
+## §313 — Export PNG haute résolution (print capture 300 DPI) (2026-12-21)
+
+**Demande utilisateur** : ajouter l'export PNG aux exports existants (PDF/DXF/STEP, §277/§286).
+
+**Implémentation** (`dimxpert.py` + `alice_app.py`, 4e format **opt-in** — le défaut reste PDF/DXF/STEP, la cotation n'est pas touchée) :
+- Destination : `<plan>.png` à côté du plan (`_plan_export277`), sauvegarde par la matrice §279 éprouvée (`_sauve_export277`, ExportData=None comme DXF/STEP).
+- **Haute résolution** : avant l'export, les préférences image SolidWorks sont basculées en « print capture » à **300 DPI** via `Get/SetUserPreferenceIntegerValue` (constantes `swUserPreferenceIntegerValue_e` de la type-lib : `swTiffScreenOrPrintCapture`=6 → 1, `swTiffPrintDPI`=9 → 300 ; aide API officielle « System Options > Export > TIF/PSD/JPG/PNG »), avec relecture de contrôle journalisée (« PNG §313 : capture … DPI … (relecture) »), puis **restauration des valeurs d'origine** (« PNG §313 : préférences image restaurées »). Le défaut « capture écran » (résolution du moniteur) n'est jamais utilisé.
+- Journal : « PNG : OK -> <chemin> (… ; 4961x3508 px) » avec les dimensions réelles relues dans l'en-tête IHDR du fichier produit (`_png_dimensions313`, sans nouvel import). Multi-feuilles : seule la feuille active est exportée (journalisé si >1 feuille) — v1 bornée.
+- UI Alice : case **PNG décochée par défaut** à côté de PDF/DXF/STEP (§286) ; `--formats=…PNG…` accepté en CLI (`_formats_export286`).
+
+**Rejeu** : AR99 (fausse application : pose capture=1/DPI=300 puis restauration exacte ; `_formats_export286` PNG ; destination `.png` ; IHDR synthétique lu/rejeté ; export PNG seul via `_exporte_plan277` forgé, aucun autre format tenté, préférences restaurées ; verrous UI). Suite 5 fichiers + tournage 6/6 verte.
+
+**À contrôler au terrain** : cocher PNG dans Alice → journal « PNG §313 : capture 0 -> 1 … DPI 96 -> 300 (relecture) » (les valeurs « avant » sont celles de ta machine), puis « PNG : OK -> …png (… ; WxH px) » — pour un A4 à 300 DPI, ≈ 3508×2480 px ; un A3 ≈ 4961×3508. Si la relecture DPI reste inchangée, les slots seront à revoir (diag complet au journal).
