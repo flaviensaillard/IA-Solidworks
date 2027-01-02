@@ -7430,7 +7430,7 @@ def _nom_vue_modele308(mod_doc, orient, id_vue, journal):
     return None
 
 
-def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None, sw=None):
+def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None, sw=None, diag_modele=None):  # §315 : diag_modele
     """§247 (postanalyse utilisateur après run EXP : seules les
     cotes IMPORTÉES du modèle ont survécu au tri manuel —
     D@Esquisse1/Chanfrein/Filetage/Congé, Ø en type6, angle du
@@ -8078,6 +8078,9 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     # les groupes numéro+valeur ci-dessus (§248).
     _rd_snap258 = {str(_m258).split("@")[0] for _m258 in _marquees258
                    if str(_m258).startswith("RD")}
+    if diag_modele:  # §315 : seuil de la garde Ø de construction
+        journal.append(f"[dimxpert maison] §315 diagonale modèle "
+                       f"{float(diag_modele):.2f} mm (garde Ø de construction)")
     _gardees248 = 0
     _suppr248 = 0
     for _base248, _copies248 in _groupe248.items():
@@ -8116,10 +8119,17 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         _enlev253 = _feat252 in _noms_coupe253 or _est_nom_enlevement(_feat252)
         _est_pli90_272 = _pli90_272(_feat252, _copies248[0][4], _copies248[0][3])  # §272
         _bc_leg272 = _feat252 in _srcs_bc272 and _copies248[0][4] == 2  # §272 jambe coin-brisé
+        # §315 (terrain run-312, 4111 : D4@Esquisse1 Ø300 gardé en
+        # coupe — cercle de construction de l'esquisse de base,
+        # Ø supérieur à la diagonale du modèle) : écarté.
+        _constr315 = False
+        if diag_modele and _copies248[0][4] == 6:
+            _vc315 = _nombre(_copies248[0][3])
+            _constr315 = _vc315 is not None and float(_vc315) > float(diag_modele) * 1.05
         _repli255 = False  # §255 Q4 : garde par repli (vue non récoltée)
         if _est_chamf248 or _hors_ref251 or _remplacee252 or _hors_snap257 \
                 or _call_sans_sig257 or _est_pli90_272 or _bc_leg272 \
-                or _profil_ext295:
+                or _profil_ext295 or _constr315:
             _garde248 = None
         elif _enlev253:  # §253 : enlèvement de matière — coupe systématique
             _pref248 = [_c for _c in _copies248 if _c[0].get("coupe")] or list(_copies248)
@@ -8200,6 +8210,8 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
                 continue
             if _profil_ext295:
                 _mot248 = "cote d'esquisse de profil externe écartée (§294/§295)"
+            elif _constr315:
+                _mot248 = "diamètre de construction > diagonale du modèle (§315)"
             elif _est_chamf248:
                 _mot248 = "chanfrein importé écarté (§250)"
             elif _est_pli90_272:
@@ -9059,7 +9071,17 @@ def _main_run(argv=None):
                                 if _nm251:
                                     _int251[_nm251] = _info251
         try:
-            _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw)
+            _diag247 = None  # §315 : diagonale du modèle (garde Ø construction)
+            try:
+                _bmin247 = data.get("bbox_min_mm")
+                _bmax247 = data.get("bbox_max_mm")
+                if len(_bmin247 or []) == 3 and len(_bmax247 or []) == 3:
+                    _diag247 = math.sqrt(sum(
+                        (float(_bmax247[_k]) - float(_bmin247[_k])) ** 2
+                        for _k in range(3)))
+            except (TypeError, ValueError):
+                _diag247 = None
+            _import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw, diag_modele=_diag247)
         except PoseAbort:
             journal.append("[dimxpert maison] arrêt §248 : une cote importée en doublon ou "
                            "hors de sa vue n'a pas pu être supprimée — plan NON enregistré "

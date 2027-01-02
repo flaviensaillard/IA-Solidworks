@@ -3305,4 +3305,18 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 - 4155 positions (34/17) : jamais importées (annotations du modèle absentes de l'import marqué) — rien à garder ; les Ø reviennent par le correctif 1.
 - Tableaux : noms de méthodes COM non vérifiables hors SolidWorks — si « drawing_tables » reste vide au terrain, le journal d'extraction aura le warning §314 qui le prouve.
 
-**À contrôler au terrain** : 4155 doit garder ses callouts Ø (« §247 import gardé RD… » ×2, plan complet) ; 3506 un seul RD1 Ø15 ; 4112 un seul « 1 × 45° » posé (les répétitions en « §314 … déjà posé ») ; 3511 « §310 bord … lointain » tenté ou refus explicite ; à la relecture, plus aucun « 2356.19 mm », et les plans gabarit sans « Ø17 manquant ». Si la relecture DPI reste inchangée, les slots seront à revoir (diag complet au journal).
+**À contrôler au terrain** : 4155 doit garder ses callouts Ø (« §247 import gardé RD… » ×2, plan complet) ; 3506 un seul RD1 Ø15 ; 4112 un seul « 1 × 45° » posé (les répétitions en « §314 … déjà posé ») ; 3511 « §310 bord … lointain » tenté ou refus explicite ; à la relecture, plus aucun « 2356.19 mm », et les plans gabarit sans « Ø17 manquant ».
+
+## §315 — Audit pièce par pièce des findings différés : centre de motif, ↧ en texte, Ø de construction, partie texte 0 (2026-12-21)
+
+Suite du chantier run-312 : chaque famille différée §314 a été tranchée par lecture PNG + journal. Verdicts : **4156 manuel est un plan SANS aucune cote** (vues nues) — ses findings sont de vrais positifs, l'analyseur a raison ; **4111** : pitch Ø59,1/120° de centre décalé de la boîte + un Ø300 de construction gardé par la pose ; **4123** : Ø94 dessiné à la main (jamais en item modèle — l'import ne peut pas le ramener, la création reste le chantier séparé) ; **3533** : « M6-6H ↧12 » dans le texte du callout.
+
+**Correctifs §315** :
+1. **Analyseur — centre de motif** (`analyze_drawing.py`) : le cercle primitif est accepté au centre du motif lui-même (extrémités équiradiales, circumcentre) adossé à une cote Ø/R, en plus du centre de boîte — « position en Y manquante » Ø4.2/M4 de 4111 disparaît des deux côtés.
+2. **Analyseur — profondeurs en texte de cote** : `_note_thread_profs118` tolère la classe (« M6**-6H** ↧12 ») et ↓ ; les textes des cotes (parties + preuves) alimentent la même recherche (`_dim_txts315`) → THREAD_LENGTH (3533 ×4) et MACHINING_DEPTH couverts par les callouts.
+3. **Extracteur** (`solidworks_probe.py`) : partie **texte 0** lue (`"text": 0` — « 0,62×45° » des chanfreins type10) ; **analyseur** : scans chanfrein (cône + plat) sur la partie 0, angles type3 **et type10** (supplément accepté), crédit type10 jambe×angle en texte (4192/4195/4198), notation jambe×angle en **note** créditée pour les chanfreins coniques (4161 « C0.5 » des deux côtés).
+4. **Pose — garde Ø de construction** (`dimxpert.py`) : tout Ø (type6) importé > diagonale du modèle ×1,05 est écarté (« diamètre de construction > diagonale du modèle (§315) », seuil journalisé) — le Ø300 de 4111 ne part plus sur les plans.
+
+**Rejeu** : H7 (motif à centre décalé + témoin négatif, regex ↧, chanfrein en note, partie 0 en source), AR101 (garde + appel `diag_modele`) ; deux verrous source AR247/§305 alignés sur la nouvelle signature. Suite complète verte (5 fichiers), tournage 6/6 inchangé.
+
+**Reste documenté** : Ø94/Ø74-class (diamètres extérieurs dessinés à la main, absents des items modèle — création de cotes Ø/hors-tout en mode import = chantier dédié, risque doublons) ; plans d'Alice à textes qui se chevauchent (4111 : placement des callouts importés, cosmétique) ; hors-tout non entiers des pièces inclinées (avertissements des deux côtés, acceptés). Si la relecture DPI reste inchangée, les slots seront à revoir (diag complet au journal).

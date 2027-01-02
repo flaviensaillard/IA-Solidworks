@@ -275,4 +275,72 @@ assert any(f.get("rule") == "CYLINDER_DIAMETER_MISSING"
 print("H6 OK §314 : angles ≠ mm, POSI 1 datum, Ø zone sur preuve vide "
       "tu, Ø en tableau = coté")
 
+# §315 (terrain run-312) : motif circulaire de centre décalé (4111 :
+# pitch Ø59,1/120°), profondeur de filetage en texte de callout
+# (3533 « M6-6H ↧12 »), notation chanfrein en note (4161 « C0.5 »).
+import math as _math315
+
+_ctr315 = (10.0, 5.0)
+_faces315 = []
+for _a315 in (0.4, 0.4 + 2 * _math315.pi / 3, 0.4 + 4 * _math315.pi / 3):
+    _faces315.append({
+        "diameter_mm": 4.2, "source_feature_name": "PerçageM4",
+        "source_feature_type": "HoleWzd",
+        "origin_mm": [_ctr315[0] + 29.55 * _math315.cos(_a315),
+                      _ctr315[1] + 29.55 * _math315.sin(_a315), 0.0],
+        "axis": [0.0, 0.0, 1.0]})
+_donnees315 = {
+    "dimensions": [{"system_value": 0.0591, "diametric": True,
+                    "dimension_type_code": 6,
+                    "display_text_parts": {"prefix": "Ø"}}],
+    "notes": [],
+    "model_geometry_evidence": {
+        "cylindrical_faces": _faces315,
+        "planar_faces": [], "toroidal_faces": [], "conical_faces": [],
+        "model_cosmetic_threads": [],
+        "bounding_box": {"min_mm": [-40.0, -46.0, 0.0],
+                         "max_mm": [40.0, 46.0, 14.0]},
+    },
+    "gdt_evidence": {"datums": [], "gtols": [], "drawing_tables": [],
+                     "sheet_format_notes": []},
+}
+_rep315 = _ad.analyze_drawing(_donnees315)
+assert not any(f.get("rule") == "HOLE_POSITION_MISSING"
+               for f in _rep315["findings"]), _rep315["findings"]
+_donnees315["dimensions"] = []
+_rep315 = _ad.analyze_drawing(_donnees315)
+assert any(f.get("rule") == "HOLE_POSITION_MISSING"
+           for f in _rep315["findings"]), _rep315["findings"]
+
+assert _ad._note_thread_profs118(
+    ["2 x Ø 5 ↧ 17 M6-6H ↧ 12"]).get("M6") == [12.0]
+
+_donnees315b = {
+    "dimensions": [], "notes": [{"text": "0,5 × 45° (tous les chanfreins)"}],
+    "model_geometry_evidence": {
+        "cylindrical_faces": [], "planar_faces": [], "toroidal_faces": [],
+        "conical_faces": [{
+            "source_feature_type": "Chamfer",
+            "source_feature_name": "Chanfrein1",
+            "axis": [0.0, 0.0, 1.0], "half_angle_rad": 0.7853981633974483,
+            "reference_radius_mm": 10.0,
+            "face_box_size_mm": [8.0, 8.0, 0.5]}],
+        "model_cosmetic_threads": [],
+    },
+    "gdt_evidence": {"datums": [], "gtols": [], "drawing_tables": [],
+                     "sheet_format_notes": []},
+}
+_rep315b = _ad.analyze_drawing(_donnees315b)
+assert not any(f.get("rule") == "CHAMFER_DIMENSION_MISSING"
+               for f in _rep315b["findings"]), _rep315b["findings"]
+_donnees315b["notes"] = []
+_rep315b = _ad.analyze_drawing(_donnees315b)
+assert any(f.get("rule") == "CHAMFER_DIMENSION_MISSING"
+           for f in _rep315b["findings"]), _rep315b["findings"]
+
+_probe315 = open("solidworks_probe.py", encoding="utf-8").read()
+assert '"text": 0' in _probe315, "§315 : partie texte 0 non lue par le probe"
+print("H7 OK §315 : centre de motif, ↧ en texte de cote, chanfrein en "
+      "note, partie texte 0 lue")
+
 print("OK alice_guard")

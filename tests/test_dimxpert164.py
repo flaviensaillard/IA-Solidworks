@@ -3702,10 +3702,10 @@ print("AR39 OK §245 : slots de la référence recopiés (Ø token, M6 nu, M4 pr
 # le normal applique ça à la lettre — import types=32768 tel
 # quel, créations RD seulement si l'import rend vide.
 _src247 = open("dimxpert.py", encoding="utf-8").read()
-assert "def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None, sw=None):" in _src247, "fonction import §247 absente"
+assert "def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=None, sw=None, diag_modele=None):" in _src247, "fonction import §247 absente"  # §315 : diag_modele ajouté
 assert '_call(_dd, "InsertModelAnnotations3", 0, _types257, True, False, False, False)' in _src247 \
     and "32768 | 1048576" in _src247, "arguments import §247/§257 absents"
-assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw)" in _src247, "branche import §247 absente"
+assert "_import247_ok, _nb247 = _import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw, diag_modele=_diag247)" in _src247, "branche import §247 absente"  # §315
 assert '_s.get("kind") == "chamfer" and not _s.get("double_chamfer")' in _src247, "filtre chanfrein §250 (AR40 amendé)"
 assert "créations RD désactivées en normal" in _src247, "journal §247 absent"
 print("AR40 OK §247 : normal = import des annotations du modèle tel quel (référence gardée), RD en repli si vide")
@@ -5712,7 +5712,7 @@ assert any("§305 leader" in l for l in _j305.lignes), _j305.lignes
 _src305 = open("dimxpert.py", encoding="utf-8").read()
 assert "interieurs=None, sw=None" in _src305, "paramètre sw §305 absent"
 assert "_app302 = sw if sw is not None" in _src305, "app connectée §305 absente"
-assert "_import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw)" in _src305, "site d'appel §305 absent"
+assert "_import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw, diag_modele=_diag247)" in _src305, "site d'appel §305 absent"  # §315
 _bloc305 = _src305.split("def _pose_bulles_profiles296")[1].split("def _attache_chamfrein302")[0]
 assert "_bulles_vue300(vue_cible)" in _bloc305 and "_supprime_bulle300" in _bloc305, \
     "dédoublonnage bulle §305 absent"
@@ -6072,3 +6072,15 @@ assert "_lointain310" in _src314 and "géométrie récoltée dans cette vue" in 
     "§314 : repli bord lointain / journal de géométrie absents"
 print("AR100 OK §314 : perçages simples signaturés, RD dédupliqué "
       "inter-vues, chanfrein posé mémorisé, bord §310 lointain journalisé")
+
+# §315 AR101 (terrain run-312, 4111 : D4@Esquisse1 Ø300 de construction
+# gardé en coupe B-B — cercle de l'esquisse de base sans rapport avec
+# la pièce de 92 mm) : la purge écarte tout Ø (type6) supérieur à la
+# diagonale du modèle ×1,05, seuil journalisé.
+_src315d = open("dimxpert.py", encoding="utf-8").read()
+assert "diag_modele" in _src315d and "_constr315" in _src315d, \
+    "§315 : garde Ø de construction absente"
+assert "diamètre de construction > diagonale du modèle (§315)" in _src315d
+assert "_import_modele_247(doc_plan, vues, journal, faits, geoms, _int251, sw, diag_modele=_diag247)" in _src315d
+print("AR101 OK §315 : garde Ø de construction (Ø > diagonale modèle "
+      "écarté, seuil journalisé)")

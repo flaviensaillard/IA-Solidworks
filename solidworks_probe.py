@@ -99,6 +99,7 @@ _SW_OBJECT_UNSUPPORTED = 2
 # is valid for SetText only. Preserve the four readable fragments without
 # reconstructing a complete display string.
 _TEXT_PARTS = {
+    "text": 0,  # §315 : valeur formatée complète (« 0,62×45° » des chanfreins)
     "prefix": 1,
     "suffix": 2,
     "callout_above": 3,

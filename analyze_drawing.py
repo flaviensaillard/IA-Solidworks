@@ -419,8 +419,10 @@ def _note_thread_profs118(notes_texts: list[str]) -> dict[str, list[float]]:
     alors que l'appel est écrit, simplement mal placé (pose §118)."""
     _out118: dict[str, list[float]] = {}
     for _t118 in notes_texts or []:
+        # §315 : classe de tolérance tolérée entre désignation et
+        # profondeur (« M6-6H ↧12 », terrain run-312 3533) + ↓.
         for _m118 in re.finditer(
-            r"(?<![A-Z0-9])M\s*(\d+(?:[.,]\d+)?)(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?\s*,?\s*(?:prof\.?|↧|depth)\s*(\d+(?:[.,]\d+)?)",
+            r"(?<![A-Z0-9])M\s*(\d+(?:[.,]\d+)?)(?:\s*[x×]\s*\d+(?:[.,]\d+)?)?(?:\s*-\s*[0-9][A-Z0-9]*)?\s*,?\s*(?:prof\.?|↧|↓|depth)\s*(\d+(?:[.,]\d+)?)",
             str(_t118), re.IGNORECASE,
         ):
             _nom118 = _norm_thread_nominal("M" + _m118.group(1))
@@ -1795,7 +1797,23 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         return ("POSITION X" in _up314 and "POSITION Y" in _up314
                 and _table_diam_covers314(_diam314))
 
-    _note_profs118 = _note_thread_profs118(_notes_txt118)
+    # §315 (terrain run-312, 3533 : « M6-6H ↧12 » porté par le TEXTE du
+    # callout, pas par une note — THREAD_LENGTH ×4 à tort des deux
+    # côtés) : les textes de cotes alimentent la même recherche.
+    _dim_txts315: list[str] = []
+    for _d315 in dims:
+        _tp315 = _d315.get("display_text_parts") or {}
+        if isinstance(_tp315, dict):
+            _dim_txts315.append(" ".join(
+                str(_tp315.get(_k315) or "")
+                for _k315 in ("prefix", "suffix", "callout_above",
+                              "callout_below", "text")))
+        _ev315 = _d315.get("display_text_part_evidence") or {}
+        if isinstance(_ev315, dict):
+            for _evv315 in _ev315.values():
+                if isinstance(_evv315, dict) and isinstance(_evv315.get("text"), str):
+                    _dim_txts315.append(_evv315["text"])
+    _note_profs118 = _note_thread_profs118(_notes_txt118 + _dim_txts315)
     _note_profs_all118 = [_v118 for _vs118 in _note_profs118.values() for _v118 in _vs118]
     cyl_comps = data.get("cylindrical_face_comparisons") or []
 
@@ -2774,6 +2792,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             continue
         _pool_len = _pinned_by_axis[_ax_dom] + _axisless_vals
         _pool_len = _pool_len + _note_longueurs118(_desig_ct, _notes_txt118)  # §118 : repli note §112
+        _pool_len = _pool_len + _note_profs118.get(  # §315 : ↧ en texte de cote
+            _norm_thread_nominal(_desig_ct) or "", [])
         if not any(_value_present(_l, _pool_len) for _l in _lens):
             report["findings"].append({
                 "severity": "warning" if downgrade_machined_errors else "error",
@@ -2850,13 +2870,38 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                                 abs(float(_v_c) - _mm_c) <= TOL_MM for _mm_c in _mouths_c):
                             continue
                         _tp_c = _d.get("display_text_parts") or {}
-                        _joined_c = " ".join(str(_tp_c.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below"))
+                        _joined_c = " ".join(str(_tp_c.get(k) or "") for k in ("prefix", "suffix", "callout_above", "callout_below", "text"))  # §315 : partie 0
                         for _m_c in re.finditer(r"(\d+(?:[.,]\d+)?)\s*°", _joined_c):
                             _av_c = float(_m_c.group(1).replace(",", "."))
                             if abs(_av_c - _ang_c) <= 0.6 or abs(_av_c - (180.0 - _ang_c)) <= 0.6:
                                 _angle_coted = True
                                 break
                         if _angle_coted:
+                            break
+            if not _angle_coted:
+                # §315 (terrain run-312, 4161 « C0.5 » signalé des deux
+                # côtés) : notation jambe×angle en texte de cote
+                # (type10 inclus) ou de note — la forme d'appel maison.
+                _ha315 = _cone.get("half_angle_rad")
+                if isinstance(_ha315, (int, float)) and float(_ha315) > 0:
+                    _ang315 = math.degrees(float(_ha315))
+                    for _tx315 in list(_dim_txts315) + list(_notes_txt118):
+                        for _mn315 in re.finditer(
+                                r"(?<![0-9])(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*°",
+                                str(_tx315)):
+                            _lg315 = float(_mn315.group(1).replace(",", "."))
+                            _ag315 = float(_mn315.group(2).replace(",", "."))
+                            if (abs(_lg315 - float(_leg)) <= TOL_MM
+                                    and (abs(_ag315 - _ang315) <= 0.6
+                                         or abs(_ag315 - (180.0 - _ang315)) <= 0.6)):
+                                _angle_coted = True
+                                break
+                        if _angle_coted:
+                            break
+                        _cpat315 = (r"C\s*" + re.escape(_fmt_g(_leg)).replace(
+                            r"\.", "[.,]") + r"(?![0-9])")
+                        if re.search(_cpat315, str(_tx315)):
+                            _angle_coted = True
                             break
             if not _angle_coted:
                 report["findings"].append({
@@ -3392,6 +3437,64 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                     ) or any(abs(_rad - _v) <= TOL_MM for _v in _hoist_radius_mm):
                         _bolt_ok = True
                         break
+                if not _bolt_ok:
+                    # §315 (terrain run-312, 4111 : pitch Ø59,1/120°
+                    # de centre décalé du centre de la boîte englobante —
+                    # « position en Y manquante » sur les DEUX plans) :
+                    # centre du motif lui-même — extrémités équiradiales
+                    # adossées à une cote Ø/R du plan.
+                    _mpts315 = []
+                    for _cc315 in group:
+                        _o315 = _cc315.get("origin_mm") or []
+                        if len(_o315) == 3:
+                            _mpts315.append((float(_o315[_perp[0]]),
+                                             float(_o315[_perp[1]])))
+                    _ctr315 = None
+                    if len(_mpts315) == 2:
+                        _ctr315 = ((_mpts315[0][0] + _mpts315[1][0]) / 2.0,
+                                   (_mpts315[0][1] + _mpts315[1][1]) / 2.0)
+                    elif len(_mpts315) >= 3:
+                        _tri315 = False
+                        for _ia315 in range(len(_mpts315)):
+                            for _ib315 in range(_ia315 + 1, len(_mpts315)):
+                                for _ic315 in range(_ib315 + 1, len(_mpts315)):
+                                    _p1315 = _mpts315[_ia315]
+                                    _p2315 = _mpts315[_ib315]
+                                    _p3315 = _mpts315[_ic315]
+                                    _d315 = 2.0 * (
+                                        _p1315[0] * (_p2315[1] - _p3315[1])
+                                        + _p2315[0] * (_p3315[1] - _p1315[1])
+                                        + _p3315[0] * (_p1315[1] - _p2315[1]))
+                                    if abs(_d315) < 1e-9:
+                                        continue
+                                    _s1315 = _p1315[0] ** 2 + _p1315[1] ** 2
+                                    _s2315 = _p2315[0] ** 2 + _p2315[1] ** 2
+                                    _s3315 = _p3315[0] ** 2 + _p3315[1] ** 2
+                                    _ctr315 = (
+                                        (_s1315 * (_p2315[1] - _p3315[1])
+                                         + _s2315 * (_p3315[1] - _p1315[1])
+                                         + _s3315 * (_p1315[1] - _p2315[1])) / _d315,
+                                        (_s1315 * (_p3315[0] - _p2315[0])
+                                         + _s2315 * (_p1315[0] - _p3315[0])
+                                         + _s3315 * (_p2315[0] - _p1315[0])) / _d315)
+                                    _tri315 = True
+                                    break
+                                if _tri315:
+                                    break
+                            if _tri315:
+                                break
+                    if _ctr315 is not None and _mpts315:
+                        _rads315 = [math.hypot(_x315 - _ctr315[0],
+                                               _y315 - _ctr315[1])
+                                    for _x315, _y315 in _mpts315]
+                        if (min(_rads315) > TOL_MM
+                                and max(_rads315) - min(_rads315) <= 2.0 * TOL_MM):
+                            _r315 = sum(_rads315) / len(_rads315)
+                            if any(abs(2.0 * _r315 - _v) <= TOL_MM
+                                   for _v in _hoist_diam_mm) or any(
+                                    abs(_r315 - _v) <= TOL_MM
+                                    for _v in _hoist_radius_mm):
+                                _bolt_ok = True
             # Arc / circular-pattern definition (Q2a): the plan positions
             # these features by an angle cote (dimension code 3) around a
             # circle centred on the bbox centre — every end sits at the same
@@ -4376,7 +4479,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     # (§314 : _dim_value_mm refuse les angles — plus de passage x1000).
     _angles54: list[float] = []
     for _d54 in dims:
-        if _d54.get("dimension_type_code") == 3:
+        if _d54.get("dimension_type_code") in (3, 10):  # §315 : + chanfrein (angle système = supplément)
             _v54a = _d54.get("system_value")
             if isinstance(_v54a, (int, float)):
                 _angles54.append(float(_v54a) * 180.0 / math.pi)
@@ -4584,7 +4687,9 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 or abs(_rv54 - _legb54) <= TOL_MM
                 for _rv54 in _pln_refs54.get(_plidx54, ())
             )
-            _angle54 = any(abs(_av54 - _ang54) <= 0.6 for _av54 in _angles54)
+            _angle54 = any(abs(_av54 - _ang54) <= 0.6
+                           or abs(_av54 - (180.0 - _ang54)) <= 0.6
+                           for _av54 in _angles54)  # §315 : supplément chanfrein
             _not54 = False
             # §81 : notation cherchée sur TOUTES les cotes de valeur
             # jambe (les rattachements face sont souvent absents des
@@ -4606,7 +4711,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                 _tp54 = _dd54.get("display_text_parts") or {}
                 _jt54 = " ".join(str(_tp54.get(_k54) or "")
                                  for _k54 in ("prefix", "suffix",
-                                              "callout_above", "callout_below"))
+                                              "callout_above", "callout_below",
+                                              "text"))  # §315 : partie 0
                 _ev54 = _dd54.get("display_text_part_evidence") or {}
                 if isinstance(_ev54, dict):
                     for _evv54 in _ev54.values():
@@ -4621,8 +4727,38 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         break
                 if _not54:
                     break
-            _couv54 = _jambe54 and (
-                _lin54_present(_legb54, _b54) or _angle54 or _not54)
+            # §315 (terrain run-312, 4192/4195/4198 : la cote chanfrein
+            # type10 créée porte jambe×angle dans son texte — partie 0
+            # désormais lue) : jambe ET angle lus dans ce texte = coté.
+            _t10couv54 = False
+            for _dd54 in _cands54:
+                if _dd54.get("dimension_type_code") != 10:
+                    continue
+                _sv54 = _dd54.get("system_value")
+                if not isinstance(_sv54, (int, float)):
+                    continue
+                _a54deg = float(_sv54) * 180.0 / math.pi
+                if (abs(_a54deg - _ang54) > 0.6
+                        and abs(_a54deg - (180.0 - _ang54)) > 0.6):
+                    continue
+                _tp54 = _dd54.get("display_text_parts") or {}
+                _jt54 = " ".join(str(_tp54.get(_k54) or "")
+                                 for _k54 in ("prefix", "suffix",
+                                              "callout_above", "callout_below",
+                                              "text"))
+                _ev54 = _dd54.get("display_text_part_evidence") or {}
+                if isinstance(_ev54, dict):
+                    for _evv54 in _ev54.values():
+                        if isinstance(_evv54, dict) and isinstance(_evv54.get("text"), str):
+                            _jt54 += " " + _evv54["text"]
+                _leg_txt54 = any(
+                    abs(float(_mn54.group(1).replace(",", ".")) - _lega54) <= TOL_MM
+                    for _mn54 in re.finditer(r"(?<![0-9])(\d+(?:[.,]\d+)?)", _jt54))
+                if _leg_txt54:
+                    _t10couv54 = True
+                    break
+            _couv54 = _t10couv54 or (_jambe54 and (
+                _lin54_present(_legb54, _b54) or _angle54 or _not54))
             if not _couv54:
                 if _jambe54:
                     _msg54 = (
