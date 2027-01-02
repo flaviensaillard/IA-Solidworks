@@ -4018,7 +4018,11 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         and abs(_ctn - _face_nom_q5) <= 0.05
                         and _value_present(float(_ct["blind_depth_mm"]), linear_only_values_mm)
                         and any(
-                            abs((_dv4 := _dim_value_mm(_d4)) - float(d_mm)) <= 0.02
+                            # §316 (crash terrain : la garde §314 rend
+                            # None pour les angles/chanfreins — ce
+                            # consommateur ne testait pas le None)
+                            (_dv4 := _dim_value_mm(_d4)) is not None
+                            and abs(_dv4 - float(d_mm)) <= 0.02
                             and _plan_has_thread_cote(
                                 _thread_designation_from_entry(_ct), _ctn, [_d4])
                             for _d4 in dims

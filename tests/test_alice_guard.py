@@ -343,4 +343,39 @@ assert '"text": 0' in _probe315, "§315 : partie texte 0 non lue par le probe"
 print("H7 OK §315 : centre de motif, ↧ en texte de cote, chanfrein en "
       "note, partie texte 0 lue")
 
+# §316 (crash terrain réel, traceback utilisateur) : la garde §314
+# rend None pour une cote chanfrein/angulaire — le consommateur Q5
+# des profondeurs filetées faisait None - float. La cote type10 est
+# EN TÊTE de liste : l'ancien code plantait sur la 1re itération.
+_donnees316 = {
+    "dimensions": [
+        {"system_value": 0.7853981633974483, "dimension_type_code": 10,
+         "display_text_parts": {}},
+        {"system_value": 0.008, "dimension_type_code": 2,
+         "display_text_parts": {}},
+    ],
+    "notes": [],
+    "model_geometry_evidence": {
+        "cylindrical_faces": [{
+            "diameter_mm": 3.3,
+            "source_feature_name": "Trou taraudé M4",
+            "source_feature_type": "CosmeticThread",
+            "axis": [0.0, 0.0, 1.0], "origin_mm": [10.0, 10.0, 0.0],
+            "face_box_size_mm": [3.3, 3.3, 12.0]}],
+        "planar_faces": [], "toroidal_faces": [], "conical_faces": [],
+        "model_cosmetic_threads": [
+            {"designation_raw": "M4x0.7", "blind_depth_mm": 8.0}],
+        "bounding_box": {"min_mm": [0.0, 0.0, 0.0],
+                         "max_mm": [20.0, 20.0, 20.0],
+                         "size_xyz_mm": [20.0, 20.0, 20.0]},
+    },
+    "gdt_evidence": {"datums": [], "gtols": [], "drawing_tables": [],
+                     "sheet_format_notes": []},
+}
+_rep316 = _ad.analyze_drawing(_donnees316)  # ne doit pas lever
+assert any(f.get("rule") == "MACHINING_DEPTH_MISSING"
+           for f in _rep316["findings"]), _rep316["findings"]
+print("H8 OK §316 : cote chanfrein dans le pool Q5 — aucun crash, "
+      "profondeur toujours signalée")
+
 print("OK alice_guard")
