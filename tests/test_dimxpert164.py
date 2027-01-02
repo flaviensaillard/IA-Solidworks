@@ -4326,9 +4326,10 @@ _trous51 = [
      "cbore_diameter_mm": None, "cbore_depth_mm": None},
 ]
 _sigs51 = dx._callouts_depuis_trous(_trous51)
-assert [s2["kind"] for s2 in _sigs51] == ["taraudage", "tuyauterie", "fraise", "lamage"], _sigs51
+assert [s2["kind"] for s2 in _sigs51] == ["taraudage", "tuyauterie", "fraise", "lamage", "perçage"], _sigs51
 assert _sigs51[0]["cible_mm"] == 5.0 and _sigs51[1]["cible_mm"] == 11.0 \
-    and _sigs51[2]["cible_mm"] == 9.4 and _sigs51[3]["cible_mm"] == 8.0, _sigs51
+    and _sigs51[2]["cible_mm"] == 9.4 and _sigs51[3]["cible_mm"] == 8.0 \
+    and _sigs51[4]["cible_mm"] == 6.0, _sigs51  # §314 : perçage simple Ø6 (Perçage8), doublon Perçage3 écarté
 assert _sigs51[0]["noms_simples"] == {"Filetage de perçage1", "Filetage de perçage2",
                                       "Perçage1", "Perçage2"}, _sigs51[0]
 assert _sigs51[0]["valeurs"] == [5.0, 6.0], _sigs51[0]
@@ -6042,3 +6043,32 @@ assert '_fmt286 != "PNG"' in _src313_app, \
     "§313 : PNG doit rester décochée par défaut"
 print("AR99 OK §313 : export PNG opt-in (print capture 300 DPI "
       "réglé+restauré), IHDR lu, défaut PDF/DXF/STEP inchangé")
+
+# §314 AR100 (terrain run-312) : perçages HoleWzd simples signaturés
+# (4155 : callouts RD1/RD2 Ø6/Ø9 supprimés « hors signatures » ->
+# plan vidé à 2 cotes), déduplication RD inter-vues par numéro+valeur
+# (3506 : RD1 Ø15 gardé dans 2 vues), mémo chanfrein déjà posé
+# (4112 : « 1 × 45° » natif posé 5× dans la même coupe), repli bord
+# §310 lointain journalisé (3511 : aucun essai bord au journal).
+_sigs314 = dx._callouts_depuis_trous([
+    {"source_feature": "Diamètre du perçage Ø6.0 (6)4", "diameter_mm": 6.0,
+     "designation": None, "nominal_mm": None, "cosmetic_name": None,
+     "cosmetic_diameter_mm": None, "csink_diameter_mm": None,
+     "cbore_diameter_mm": None},
+    {"source_feature": "Diamètre du perçage Ø9.0 (9)1", "diameter_mm": 9.0,
+     "designation": None, "nominal_mm": None, "cosmetic_name": None,
+     "cosmetic_diameter_mm": None, "csink_diameter_mm": None,
+     "cbore_diameter_mm": None},
+])
+assert [s["kind"] for s in _sigs314] == ["perçage", "perçage"], _sigs314
+assert _sigs314[0]["cible_mm"] == 6.0 and _sigs314[0]["valeurs"] == [6.0], _sigs314
+assert _sigs314[1]["cible_mm"] == 9.0 and _sigs314[1]["valeurs"] == [9.0], _sigs314
+_src314 = open("dimxpert.py", encoding="utf-8").read()
+assert "#{round(float(_val248g), 2)}" in _src314, "§314 : clé RD numéro+valeur absente"
+assert "_rd_snap258" in _src314, "§314 : admission RD par numéro absente"
+assert "_poses308.add(_sig308)" in _src314, "§314 : mémo chanfrein posé absent"
+assert "identique déjà posé" in _src314, "§314 : saut chanfrein déjà posé absent"
+assert "_lointain310" in _src314 and "géométrie récoltée dans cette vue" in _src314, \
+    "§314 : repli bord lointain / journal de géométrie absents"
+print("AR100 OK §314 : perçages simples signaturés, RD dédupliqué "
+      "inter-vues, chanfrein posé mémorisé, bord §310 lointain journalisé")

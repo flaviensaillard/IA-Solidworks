@@ -1290,6 +1290,15 @@ def _callouts_depuis_trous(holes, threads=None):
                         or dia_h or float(nom_thr)
                     kind, cible = "tuyauterie", float(cible)
                     valeurs = sorted({float(cible), float(nom_thr)})
+        if kind is None and dia_h:
+            # §314 (terrain run-312, 4155 : perçages HoleWzd simples
+            # Ø6.0/Ø9.0 lus par l'arbre mais sans signature -> leurs
+            # callouts RD1/RD2 supprimés « hors signatures » (§257),
+            # plan vidé à 2 cotes) : un fait trou HoleWzd simple a
+            # pour cible son Ø de perçage ; le callout importé de
+            # valeur égale (±0,06 §257) est alors conservé.
+            kind, cible = "perçage", float(dia_h)
+            valeurs = [float(dia_h)]
         if kind is None or not cible:
             continue
         cle = (kind, round(cible, 3),
@@ -1306,7 +1315,23 @@ def _callouts_depuis_trous(holes, threads=None):
         for _nm in (h.get("cosmetic_name"), h.get("source_feature")):
             if _nm:
                 ent["noms_simples"].add(str(_nm))
-    return [sigs[c] for c in ordre]
+    _sigs_out314 = [sigs[c] for c in ordre]
+    # §314 : un perçage simple du MÊME trou qu'une signature
+    # taraudage/tuyauterie/lamage/fraise est redondant (mêmes
+    # sources) — la signature forte fait foi, on écarte le perçage.
+    _sources_fortes314 = {
+        str(_src314)
+        for _s314 in _sigs_out314 if _s314["kind"] != "perçage"
+        for _src314 in _s314.get("sources") or []
+    }
+    if _sources_fortes314:
+        _sigs_out314 = [
+            _s314 for _s314 in _sigs_out314
+            if _s314["kind"] != "perçage"
+            or any(str(_x314) not in _sources_fortes314
+                   for _x314 in _s314.get("sources") or [])
+        ]
+    return _sigs_out314
 
 
 def faits_arbre(arbre):
@@ -4219,7 +4244,7 @@ def _essaie_attaches302_conique(model, spec, face, vues, geoms, journal, label):
                         _px, _py = a[0] + _t * vx, a[1] + _t * vy
                         return (((_px - pt[0]) ** 2 + (_py - pt[1]) ** 2) ** 0.5,
                                 (_px, _py))
-                    _cands310 = []
+                    _toutes310 = []
                     for _L310 in _g308.get("lignes") or []:
                         _ends310 = _L310.get("ends") or []
                         if len(_ends310) < 2 or _L310.get("ent") is None:
@@ -4229,9 +4254,22 @@ def _essaie_attaches302_conique(model, spec, face, vues, geoms, journal, label):
                         if _sa is None or _sb is None:
                             continue
                         _d310, _pp310 = _dist_seg310(_pts308[0], _sa[:2], _sb[:2])
-                        if _d310 <= 0.05:
-                            _cands310.append((_d310, _pp310, _L310))
-                    _cands310.sort(key=lambda _c: _c[0])
+                        _toutes310.append((_d310, _pp310, _L310))
+                    _toutes310.sort(key=lambda _c: _c[0])
+                    _cands310 = [_c for _c in _toutes310 if _c[0] <= 0.05]
+                    _lointain310 = False
+                    if not _cands310 and _toutes310:
+                        # §314 (terrain run-312, 3511 1,5 × 60° : aucun
+                        # essai bord journalisé — point d'attache à
+                        # plus de 50 mm de la génératrice) : repli aux
+                        # 3 lignes les plus proches ; la vérification
+                        # système stricte (§308) écarte toute fausse cote.
+                        _cands310 = _toutes310[:3]
+                        _lointain310 = True
+                    if not _cands310:
+                        refus.append(f"{vue.get('nom')}[§310 bord]: aucune "
+                                     f"ligne récoltée exploitable près de "
+                                     f"{_pts308[0]!r}")
                     for _d310, _pp310, _L310 in _cands310[:3]:
                         for _ordre310 in ("pick+ligne", "ligne+pick"):
                             _activate_view(model, vue.get("nom"))
@@ -4251,14 +4289,20 @@ def _essaie_attaches302_conique(model, spec, face, vues, geoms, journal, label):
                             res, _brut308, _err308 = _cree308(_pp310)
                             if res is None:
                                 refus.append(
-                                    f"{vue.get('nom')}[§310 bord {_ordre310}]: "
+                                    f"{vue.get('nom')}[§310 bord {_ordre310}"
+                                    f"{' lointain' if _lointain310 else ''}]: "
                                     f"AddSpecificDimension sans cote "
                                     f"(pt={_pp310}, d={_d310:.4f}, "
                                     f"brut={_decrit(_brut308)}, "
                                     f"err={_byref_val(_err308, 'int')!r})")
                                 continue
-                            if _verifie308(vue, res, f"bord §310 {_ordre310}"):
+                            _lbl310 = f"bord §310 {_ordre310}" \
+                                + (" lointain" if _lointain310 else "")
+                            if _verifie308(vue, res, _lbl310):
                                 return (True, vue, refus)
+                else:
+                    refus.append(f"{vue.get('nom')}[§310 bord]: pas de "
+                                 f"géométrie récoltée dans cette vue")
     return (False, None, refus)
 
 
@@ -7892,8 +7936,18 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         for res in _seq(_call(_vobj, "GetDisplayDimensions")):
             _nom248 = _dim_name(res) or "?"
             _seg248 = _nom248.split("@")
-            _base248 = _nom248 if _seg248[0].startswith("RD") else \
-                ("@".join(_seg248[:2]) if len(_seg248) > 1 else _nom248)
+            _val248g = _dim_value(res)
+            if _seg248[0].startswith("RD"):
+                # §314 (terrain run-312, 3506 : RD1@plan2 ET RD1@plan3
+                # Ø15 gardés tous deux) : le nom RD embarque la VUE —
+                # regroupement par numéro + valeur pour dédupliquer
+                # entre vues (deux trous distincts = valeurs
+                # distinctes = groupes distincts).
+                _base248 = (f"{_seg248[0]}#{round(float(_val248g), 2)}"
+                            if isinstance(_val248g, (int, float))
+                            else _seg248[0])
+            else:
+                _base248 = "@".join(_seg248[:2]) if len(_seg248) > 1 else _nom248
             _feat248 = _seg248[1] if len(_seg248) > 1 else ""
             _groupe248.setdefault(_base248, []).append(
                 (vue, res, _nom248, _dim_value(res), _val(res, "Type2"),
@@ -8019,6 +8073,11 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
     _srcs_bc272 = {str(_b.get("source_feature") or "")  # §272/§273 : specs émis seulement
                    for _b in ((faits or {}).get("break_corners") or [])
                    if _nombre(_b.get("distance_mm"))}
+    # §314 : numéros RD déjà importés (quel que soit leur nom de vue)
+    # — admis §258 par numéro, la déduplication se fait ensuite sur
+    # les groupes numéro+valeur ci-dessus (§248).
+    _rd_snap258 = {str(_m258).split("@")[0] for _m258 in _marquees258
+                   if str(_m258).startswith("RD")}
     _gardees248 = 0
     _suppr248 = 0
     for _base248, _copies248 in _groupe248.items():
@@ -8027,7 +8086,9 @@ def _import_modele_247(doc_plan, vues, journal, faits, geoms=None, interieurs=No
         # §257 : angles type3 admis (esquisse cotée, répétition) —
         # l'angle de chanfrein reste écarté par sa branche dédiée.
         _hors_ref251 = _copies248[0][4] not in (2, 3, 5, 6)
-        _hors_snap257 = _base248 not in _marquees258 and _copies248[0][4] != 3
+        _hors_snap257 = _base248 not in _marquees258 \
+            and _base248.split("#")[0] not in _rd_snap258 \
+            and _copies248[0][4] != 3
         _est_call257 = _base248 in _callout_bases257
         _call_sans_sig257 = _base248 in _callout_sans_sig257
         # §250 : les chanfreins importés (jambe type2 + angle
@@ -9022,6 +9083,7 @@ def _main_run(argv=None):
     # foi en normal ; créations RD ci-dessous en repli si vide.
     vue_par_filetage = {}
     _echoues308 = {}  # §308/§309 : signatures chanfrein déjà en échec complet
+    _poses308 = set()  # §314 : signatures chanfrein déjà posées (même spec)
     dernier_save = time.monotonic()
     # §233 (terrain §232 : profondeur jamais prise en coupe) : les
     # cotes segment (profondeur/longueur) se posent AVANT les
@@ -9055,6 +9117,15 @@ def _main_run(argv=None):
                                f"{_label_of(spec)} identique déjà en échec : "
                                f"répétition sautée")
                 continue
+            if _sig308 in _poses308:
+                # §314 (terrain run-312, 4112 : « 1 × 45° » natif posé
+                # 5× dans la même coupe B-B) : la même spec réussie
+                # ne se repose pas — doublon de plan sans objet.
+                _total247 = max(0, _total247 - 1)
+                journal.append(f"[dimxpert maison] §314 chanfrein "
+                               f"{_label_of(spec)} identique déjà posé : "
+                               f"répétition sautée")
+                continue
         kind = str(spec.get("kind") or "")
         face = face_of(spec)
         try:
@@ -9076,6 +9147,8 @@ def _main_run(argv=None):
         if not ok and _sig308 is not None:  # §308/§309 : échec complet mémorisé
             _echoues308[_sig308] = _echoues308.get(_sig308, 0) + 1
         if ok and vue_ok is not None:
+            if _sig308 is not None:  # §314 : même chanfrein déjà posé
+                _poses308.add(_sig308)
             posees += 1
             if kind == "thread":
                 vue_par_filetage[round(float(spec.get("nominal_mm") or -1), 3)] = vue_ok

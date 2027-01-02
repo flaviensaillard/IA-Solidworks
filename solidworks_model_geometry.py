@@ -511,6 +511,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
     gtols: list[dict[str, Any]] = []
     sheet_format_notes: list[dict[str, str]] = []
     sheet_templates: list[dict[str, str]] = []
+    drawing_tables: list[dict[str, Any]] = []  # §314 : tableaux (gabarits)
 
     view_list: list[Any] = []
     try:
@@ -697,6 +698,58 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
                     pass
                 gtols.append({"view": view_name, "annotation_name": aname, "target_desc": target_desc, "target_surface_type": target_surface_type, "parts": parts})
 
+        # §314 (terrain run-312 : tableaux de gabarit REPERE/POSITION
+        # X/POSITION Y/TAILLE — l'analyseur doit les lire pour ne pas
+        # crier aux Ø/positions « manquants ») : lecture défensive,
+        # échec = tableau absent des preuves, jamais d'exception.
+        try:
+            _tab314 = None
+            for _tm314 in ("GetFirstTableAnnotation3", "GetFirstTableAnnotation"):
+                _tab314 = _com_value(view_obj, _tm314)
+                if _tab314 is not None:
+                    break
+            _vu314 = 0
+            while _tab314 is not None and _vu314 < 50:
+                _vu314 += 1
+                _tabo314 = _cast(typed, _tab314, "ITableAnnotation") or _tab314
+                _cells314 = []
+                _ncol314 = _com_value(_tabo314, "ColumnCount")
+                _nrow314 = _com_value(_tabo314, "RowCount")
+                if not isinstance(_ncol314, (int, float)):
+                    _ncol314 = _com_value(_tabo314, "GetColumnCount")
+                if not isinstance(_nrow314, (int, float)):
+                    _nrow314 = _com_value(_tabo314, "GetRowCount")
+                try:
+                    _ncol314 = int(_ncol314 or 0)
+                    _nrow314 = int(_nrow314 or 0)
+                except (TypeError, ValueError):
+                    _ncol314 = _nrow314 = 0
+                for _r314 in range(min(_nrow314, 200)):
+                    for _c314 in range(min(_ncol314, 50)):
+                        _cell314 = None
+                        for _cm314 in ("GetCellText", "GetText", "GetCellContents"):
+                            try:
+                                _fn314 = getattr(_tabo314, _cm314, None)
+                                _cell314 = _fn314(_c314, _r314) if callable(_fn314) else None
+                            except Exception:
+                                _cell314 = None
+                            if _cell314:
+                                break
+                        if _cell314:
+                            _cells314.append(str(_cell314))
+                if _cells314:
+                    drawing_tables.append({
+                        "view": view_name,
+                        "text": " ".join(_cells314),
+                    })
+                _tab314 = None
+                for _nm314 in ("GetNext", "GetNext3"):
+                    _tab314 = _com_value(_tabo314, _nm314)
+                    if _tab314 is not None:
+                        break
+        except Exception as exc:
+            warnings.append(f"§314 tables lecture échouée sur '{view_name}': {exc}")
+
     return {
         "schema_version": "1.0.2",
         "views_scanned": seen_views,
@@ -708,6 +761,7 @@ def extract_gdt_evidence(drawing_document: Any, *, typed: Any = None) -> dict[st
         "sheet_format_note_count": len(sheet_format_notes),
         "sheet_format_notes": sheet_format_notes,
         "sheet_templates": sheet_templates,
+        "drawing_tables": drawing_tables,  # §314
         "warnings": warnings,
     }
 

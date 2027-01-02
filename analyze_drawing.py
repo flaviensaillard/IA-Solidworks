@@ -232,7 +232,16 @@ def _dim_value_mm(dim: dict[str, Any]) -> float | None:
     val = dim.get("system_value")
     if val is None or not isinstance(val, (int, float)):
         return None
-    # Skip angular dimensions (dimension_type_code 1 or angular_shorter_side_length present)
+    # §314 (terrain run-312 : « cote 2356.19 mm » = 135° et « 785.40 »
+    # = 45° lus comme des mm, DUPLICATE_DIM fantômes sur les plans
+    # Alice) : les cotes angulaires (type d'affichage 3) et chanfrein
+    # (10, valeur système = angle en radians) ne sont jamais des
+    # longueurs ; l'angle de modèle (code 1) et le champ
+    # angular_shorter_side_length relèvent du même refus.
+    if dim.get("dimension_type_code") in (3, 10):
+        return None
+    if dim.get("model_dimension_type_code") == 1:
+        return None
     if dim.get("angular_shorter_side_length") is not None:
         return None
     return float(val) * 1000.0
@@ -1637,8 +1646,13 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                     })
                 if "CONC" in sym:
                     raw_diam = str(parts.get("raw_text") or "")
+                    # §314 : raw_text vide = extraction muette (symbole
+                    # illisible), pas un Ø absent — on ne crie que sur
+                    # une preuve non vide (terrain run-312 : 9 faux
+                    # avertissements sur les plans manuels).
                     if (
-                        not _is_thread_target
+                        raw_diam.strip()
+                        and not _is_thread_target
                         and not _cote_diam_shown
                         and "DIAM" not in raw_diam.upper()
                         and "Ø" not in raw_diam
@@ -1653,7 +1667,12 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                             ),
                         })
             elif sym and "POSI" in sym:
-                if len(gt_datums) < 2:
+                # §314 (terrain run-312 : 18 faux positifs sur les
+                # plans MANUELS de l'utilisateur — cadres à datum
+                # unique A + cotes de base Ø) : une localisation à un
+                # seul datum est complète dès qu'elle en a un ; seul
+                # le cadre SANS référence est fautif.
+                if len(gt_datums) < 1:
                     suggested = [d for d in ("A", "B", "C") if d not in gt_datums]
                     findings.append({
                         "severity": "error",
@@ -1667,7 +1686,8 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
                 if _stype_eff == "cylindrical":
                     raw_diam = str(parts.get("raw_text") or "")
                     if (
-                        not _is_thread_target
+                        raw_diam.strip()  # §314 : preuve vide = pas d'alerte
+                        and not _is_thread_target
                         and "DIAM" not in raw_diam.upper()
                         and "Ø" not in raw_diam
                         and "⌀" not in raw_diam
@@ -1683,7 +1703,8 @@ def _analyze_gtols_and_datums(data: dict[str, Any]) -> tuple[dict[str, Any], lis
             elif sym and "CONC" in sym:
                 raw_diam = str(parts.get("raw_text") or "")
                 if (
-                    not _is_thread_target
+                    raw_diam.strip()  # §314 : preuve vide = pas d'alerte
+                    and not _is_thread_target
                     and not _cote_diam_shown
                     and "DIAM" not in raw_diam.upper()
                     and "Ø" not in raw_diam
@@ -1752,6 +1773,28 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
     dims = data.get("dimensions") or []
     notes = data.get("notes") or []
     _notes_txt118 = _notes_textes118(notes)  # §118 : appels en notes reconnus
+    # §314 (terrain run-312, gabarits 3511/3521 manuels : Ø17/Ø8 et
+    # positions X/Y portés par un TABLEAU REPERE/POSITION X/POSITION Y/
+    # TAILLE, jamais en cotes — l'analyseur criait « Ø manquant » et
+    # « position X et Y manquante » sur les plans de référence) :
+    # textes des tableaux extraits (§314 extracteur) + notes.
+    _table_txt314 = " ".join(
+        str(_t314.get("text") or "")
+        for _t314 in ((data.get("gdt_evidence") or {}).get("drawing_tables") or [])
+    ) + " " + " ".join(_notes_txt118)
+
+    def _table_diam_covers314(_diam314: float) -> bool:
+        return any(
+            abs(float(_m314.group(1).replace(",", ".")) - float(_diam314)) <= 0.06
+            for _m314 in re.finditer(
+                r"[Ø⌀]\s*([0-9]+(?:[.,][0-9]+)?)", _table_txt314)
+        )
+
+    def _table_pos_covers314(_diam314: float) -> bool:
+        _up314 = _table_txt314.upper()
+        return ("POSITION X" in _up314 and "POSITION Y" in _up314
+                and _table_diam_covers314(_diam314))
+
     _note_profs118 = _note_thread_profs118(_notes_txt118)
     _note_profs_all118 = [_v118 for _vs118 in _note_profs118.values() for _v118 in _vs118]
     cyl_comps = data.get("cylindrical_face_comparisons") or []
@@ -2505,7 +2548,7 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
             if _is_outer_bend83:
                 continue  # surface extérieure de pli : aucun Ø à coter (§83)
             _bend_inner83 = True  # surface intérieure : rayon de pli (R)
-        if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm):
+        if not _value_present(diam, diam_or_rad_values_mm) and not _value_present(diam / 2.0, diam_or_rad_values_mm) and not _table_diam_covers314(diam):  # §314 : Ø porté par un tableau/note = coté
             # Tap minor/drill diameter is implied by the thread designation
             # the plan carries (4133/4143: feature 'Tap1/Tap2' Ø4.134 = M5
             # minor diameter, plan shows 'M5') — explicit feature-name
@@ -3638,7 +3681,8 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
                         or "pli" in _n77 or "bend" in _n77)
             _pli_only77 = bool(_it["group"]) and all(
                 _face_pli77(_f77) for _f77 in _it["group"])
-            if _missing_axes and not _pli_only77:
+            if _missing_axes and not _pli_only77 \
+                    and not _table_pos_covers314(float(_it["d_mm"])):  # §314 : positions en tableau (gabarits)
                 # X/Y/Z reporting style (user ruling): label + local frame,
                 # never the missing cote values.
                 _fname_it = ""
@@ -4328,14 +4372,14 @@ def analyze_drawing(data: dict[str, Any]) -> dict[str, Any]:
         list(linear_only_by_axis[i]) + list(axisless_linear_values_mm)
         for i in range(3)
     ]
-    # Cotes angulaires (code 3) : valeur en radians, lue x1000 par
-    # _dim_value_mm comme les cotes linéaires.
+    # Cotes angulaires (code 3) : valeur en radians, lue directement
+    # (§314 : _dim_value_mm refuse les angles — plus de passage x1000).
     _angles54: list[float] = []
     for _d54 in dims:
         if _d54.get("dimension_type_code") == 3:
-            _v54a = _dim_value_mm(_d54)
+            _v54a = _d54.get("system_value")
             if isinstance(_v54a, (int, float)):
-                _angles54.append(float(_v54a) / 1000.0 * 180.0 / math.pi)
+                _angles54.append(float(_v54a) * 180.0 / math.pi)
     # Faces planes référencées par des cotes (adjacent_faces non
     # cylindriques) : index dans planar_faces -> valeurs des cotes.
     _pln_refs54: dict[int, list[float]] = {}

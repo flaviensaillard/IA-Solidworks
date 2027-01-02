@@ -3283,4 +3283,26 @@ UnicodeEncodeError: 'charmap' codec can't encode character '\u2205'
 
 **Rejeu** : AR99 (fausse application : pose capture=1/DPI=300 puis restauration exacte ; `_formats_export286` PNG ; destination `.png` ; IHDR synthétique lu/rejeté ; export PNG seul via `_exporte_plan277` forgé, aucun autre format tenté, préférences restaurées ; verrous UI). Suite 5 fichiers + tournage 6/6 verte.
 
-**À contrôler au terrain** : cocher PNG dans Alice → journal « PNG §313 : capture 0 -> 1 … DPI 96 -> 300 (relecture) » (les valeurs « avant » sont celles de ta machine), puis « PNG : OK -> …png (… ; WxH px) » — pour un A4 à 300 DPI, ≈ 3508×2480 px ; un A3 ≈ 4961×3508. Si la relecture DPI reste inchangée, les slots seront à revoir (diag complet au journal).
+**À contrôler au terrain** : cocher PNG dans Alice → journal « PNG §313 : capture 0 -> 1 … DPI 96 -> 300 (relecture) » (les valeurs « avant » sont celles de ta machine), puis « PNG : OK -> …png (… ; WxH px) » — pour un A4 à 300 DPI, ≈ 3508×2480 px ; un A3 ≈ 4961×3508.
+
+## §314 — Campagne run-312 comparée aux cotations manuelles : fandango des valeurs d'angle, perçages simples, doublons RD, tableaux (2026-12-21)
+
+**Matière** : paires `run-312/par-alice/` (PNG + journal 14 572 lignes + analyse) vs `run-312/cotation-par-moi/` (PNG + analyse), 54 pièces. **Verdicts terrain §310/§311** : zéro crash ; suppression des vues temporaires §268E **116/116** ; attaches coniques §308 posées **61** ; sommeils §311 actifs. Comptes `terminé` ≥ §309 partout (4123 : 32/33 contre 20/22, 4111 18/19, etc.).
+
+**Défauts prouvés au journal, corrigés en §314 (pose, `dimxpert.py`)** :
+1. **Perçages HoleWzd simples sans signature** (4155 : Ø6.0/Ø9.0 lus par l'arbre, callouts RD1/RD2 supprimés « hors signatures » §257 → plan vidé à 2 cotes alors que « terminé : 2/2 ») : `_callouts_depuis_trous` émet une signature « perçage » (cible = Ø de perçage), écartée si le même trou a déjà une signature forte (taraudage/tuyauterie/lamage/fraise, AR51 ajusté).
+2. **Doublon RD inter-vues** (3506 : RD1 Ø15 gardé dans plan2 ET plan3) : le nom RD embarque la vue, le regroupement §248 ne fusionnait jamais → clé de groupe = numéro RD + valeur arrondie ; admission §258 par numéro (`_rd_snap258`).
+3. **Chanfrein reposé** (4112 : « 1 × 45° » natif posé 5× dans la même coupe B-B) : mémo des signatures chanfrein **déjà posées** (`_poses308`), miroir du mémo d'échec §308 — répétition sautée et journalisée.
+4. **Bord §310 muet** (3511, 1,5 × 60° : aucun essai « bord » au journal, point d'attache à > 50 mm) : si aucun candidat ≤ 50 mm, repli aux 3 lignes les plus proches (« §310 bord … lointain », la vérification système stricte §308 écarte les fausses cotes) ; absence de géométrie journalisée au lieu d'un silence.
+
+**Analyseur (`analyze_drawing.py`) — les « 2356,19 » étaient des angles** : `_dim_value_mm` multipliait les radians par 1000 (135° → « 2356.19 mm », 45° → « 785.40 ») → DUPLICATE_DIM fantômes sur les plans Alice. Garde : types d'affichage 3 (angle) et 10 (chanfrein) et code modèle 1 refusés ; `_angles54` relit `system_value` directement. GTol : localisation à **1 datum** acceptée (18 faux positifs sur tes plans manuels — tes cadres portent A + cotes de base) ; avertissement Ø de zone seulement sur preuve non vide (`raw_text` vide = extraction muette). **Tableaux** : Ø ou positions portés par un tableau/note = cotés (`_table_diam_covers314`/`_table_pos_covers314`, gabarits 3511/3521 : ton tableau REPERE/POSITION X/POSITION Y/TAILLE ne produit plus « Ø17 manquant » ni « position X et Y manquante ») ; lecture des tableaux ajoutée à `extract_gdt_evidence` (`solidworks_model_geometry.py`, défensive, échec = preuve absente).
+
+**Rejeu** : AR100 (signatures perçage Ø6/Ø9, sources §314 verrouillées en source), H6 (`_dim_value_mm`, POSI 1 datum, Ø zone, couverture tableau avec témoin négatif) ; AR51 ajusté à la 5e signature perçage. Suite complète verte (5 fichiers), tournage 6/6 **inchangé** (aucune finding du golden modifiée).
+
+**Différés documentés (pas d'angle mort caché)** :
+- `HOLE_POSITION_MISSING` hors tableaux (43 Alice / 17 manuel en run-312) : l'appariement par frames min/max/centre/origine + chaînes reste à auditer pièce par pièce (3511/3521 manuels = tableaux, couverts §314 ; les autres cas exigent une lecture PNG dédiée).
+- `BBOX_DIM_MISSING` sur plans Alice (17) : les hors-tout importés sont souvent écartés par la purge (esquisse hors vue d'attache §255 / non marqués §258) — à trancher avec la même lecture PNG.
+- 4155 positions (34/17) : jamais importées (annotations du modèle absentes de l'import marqué) — rien à garder ; les Ø reviennent par le correctif 1.
+- Tableaux : noms de méthodes COM non vérifiables hors SolidWorks — si « drawing_tables » reste vide au terrain, le journal d'extraction aura le warning §314 qui le prouve.
+
+**À contrôler au terrain** : 4155 doit garder ses callouts Ø (« §247 import gardé RD… » ×2, plan complet) ; 3506 un seul RD1 Ø15 ; 4112 un seul « 1 × 45° » posé (les répétitions en « §314 … déjà posé ») ; 3511 « §310 bord … lointain » tenté ou refus explicite ; à la relecture, plus aucun « 2356.19 mm », et les plans gabarit sans « Ø17 manquant ». Si la relecture DPI reste inchangée, les slots seront à revoir (diag complet au journal).

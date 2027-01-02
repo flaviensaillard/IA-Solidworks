@@ -209,4 +209,70 @@ _ok, _pb, _sus = ag.validate_llm_reply(_lignes_reelles[0], _rapport_reel)
 assert not _ok and any("finding non couvert" in p for p in _pb), (_pb, _sus)
 print("H5 OK rapport réel pièce test 2 : lignes acceptées, omission rejetée")
 
+# §314 (terrain run-312) : angles jamais lus comme des mm (« cote
+# 2356.19 mm » = 135°), localisation à 1 datum acceptée (cadres des
+# plans manuels), Ø de zone jamais crié sur preuve vide, Ø/positions
+# portés par un tableau = cotés (gabarits 3511/3521).
+assert _ad._dim_value_mm({"system_value": 2.356194490192345,
+                          "dimension_type_code": 3}) is None
+assert _ad._dim_value_mm({"system_value": 2.356194490192345,
+                          "dimension_type_code": 10}) is None
+assert _ad._dim_value_mm({"system_value": 0.7853981633974483,
+                          "model_dimension_type_code": 1}) is None
+assert abs(_ad._dim_value_mm({"system_value": 0.06,
+                              "dimension_type_code": 2}) - 60.0) < 1e-9
+assert abs(_ad._dim_value_mm({"system_value": 0.06}) - 60.0) < 1e-9
+
+
+def _gtol314(_sym, _datums, _raw):
+    _parts = {"frame_symbol_1": _sym, "tol_1": "0.05", "raw_text": _raw}
+    for _i, _d in enumerate(_datums, 1):
+        _parts[f"datum_{_i}"] = _d
+    return {"view": "V", "target_desc": "Ø10.00 mm",
+            "target_surface_type": "cylindrical", "parts": _parts}
+
+
+_, _f314 = _ad._analyze_gtols_and_datums({
+    "gdt_evidence": {"datums": [{"label": "A"}], "gtols": [
+        _gtol314("POSI", ["A"], "")]}})
+assert not any(f["rule"] == "GTOL_POSITION_INCOMPLETE_DATUMS"
+               for f in _f314), _f314
+assert not any(f["rule"] == "GTOL_MISSING_DIAMETER_ZONE"
+               for f in _f314), _f314
+_, _f314 = _ad._analyze_gtols_and_datums({
+    "gdt_evidence": {"datums": [], "gtols": [
+        _gtol314("POSI", [], "")]}})
+assert any(f["rule"] == "GTOL_POSITION_INCOMPLETE_DATUMS"
+           for f in _f314), _f314
+_, _f314 = _ad._analyze_gtols_and_datums({
+    "gdt_evidence": {"datums": [{"label": "A"}], "gtols": [
+        _gtol314("POSI", ["A"], "0.05")]}})
+assert any(f["rule"] == "GTOL_MISSING_DIAMETER_ZONE"
+           for f in _f314), _f314
+
+_donnees314 = {
+    "dimensions": [], "notes": [],
+    "model_geometry_evidence": {
+        "cylindrical_faces": [
+            {"diameter_mm": 17.0, "source_feature_name": "Perçage17",
+             "source_feature_type": "HoleWzd", "origin_mm": [10.0, 20.0, 0.0],
+             "axis": [0.0, 0.0, 1.0]}],
+        "planar_faces": [], "toroidal_faces": [], "conical_faces": [],
+        "model_cosmetic_threads": [],
+    },
+    "gdt_evidence": {"datums": [], "gtols": [], "drawing_tables": [
+        {"view": "V1", "text": "REPERE POSITION X POSITION Y TAILLE "
+                               "A1 98,26 34,08 Ø17 A TRAVERS TOUT"}],
+        "sheet_format_notes": []},
+}
+_rep314 = _ad.analyze_drawing(_donnees314)
+assert not any(f.get("rule") == "CYLINDER_DIAMETER_MISSING"
+               for f in _rep314["findings"]), _rep314["findings"]
+_donnees314["gdt_evidence"]["drawing_tables"] = []
+_rep314 = _ad.analyze_drawing(_donnees314)
+assert any(f.get("rule") == "CYLINDER_DIAMETER_MISSING"
+           for f in _rep314["findings"]), _rep314["findings"]
+print("H6 OK §314 : angles ≠ mm, POSI 1 datum, Ø zone sur preuve vide "
+      "tu, Ø en tableau = coté")
+
 print("OK alice_guard")
