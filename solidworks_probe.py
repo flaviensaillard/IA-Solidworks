@@ -99,6 +99,7 @@ _SW_OBJECT_UNSUPPORTED = 2
 # is valid for SetText only. Preserve the four readable fragments without
 # reconstructing a complete display string.
 _TEXT_PARTS = {
+    "text": 0,  # §315 : valeur formatée complète (« 0,62×45° » des chanfreins)
     "prefix": 1,
     "suffix": 2,
     "callout_above": 3,
@@ -6121,19 +6122,22 @@ def _view_line_evidence(
     evidence["hidden_edges"] = _hidden_edge_evidence(
         view, model_extension=model_extension, typed=typed
     )
+    # Centerlines/center marks are ALWAYS collected (cheap annotation
+    # reads): the analyzer needs them on every extraction to detect a
+    # missing axis line on revolved parts (« pièce test 2-4 »).
+    evidence["centerlines"] = _annotation_collection_evidence(
+        view,
+        collection_method="GetCenterLines",
+        item_interface="ICenterLine",
+        typed=typed,
+    )
+    evidence["center_marks"] = _annotation_collection_evidence(
+        view,
+        collection_method="GetCenterMarks",
+        item_interface="ICenterMark",
+        typed=typed,
+    )
     if not edge_comparison_only:
-        evidence["centerlines"] = _annotation_collection_evidence(
-            view,
-            collection_method="GetCenterLines",
-            item_interface="ICenterLine",
-            typed=typed,
-        )
-        evidence["center_marks"] = _annotation_collection_evidence(
-            view,
-            collection_method="GetCenterMarks",
-            item_interface="ICenterMark",
-            typed=typed,
-        )
         evidence["view_sketch_lines"] = _flat_view_geometry_evidence(
             view,
             kind="line",
@@ -6505,6 +6509,32 @@ def extract_probe(
                     edge_comparison_only=view_edge_visibility_only,
                 )
                 view_line_records.append(view_line_record)
+            elif view_kind == "model_view":
+                # Minimal record: centerline evidence is cheap and always
+                # required by the analyzer (trait d'axe des pièces de
+                # révolution), even when full view-line diagnostics
+                # (polylines/edges) were not requested.
+                view_line_record = {
+                    "sheet": sheet_name,
+                    "view": view_name,
+                    "model_scope": model_scope,
+                    "configuration": configuration,
+                    "referenced_model_kind": referenced_model_kind,
+                    "minimal_centerline_record": True,
+                    "centerlines": _annotation_collection_evidence(
+                        view,
+                        collection_method="GetCenterLines",
+                        item_interface="ICenterLine",
+                        typed=typed,
+                    ),
+                    "center_marks": _annotation_collection_evidence(
+                        view,
+                        collection_method="GetCenterMarks",
+                        item_interface="ICenterMark",
+                        typed=typed,
+                    ),
+                }
+                view_line_records.append(view_line_record)
 
             if view_line_record is not None:
                 view_to_sheet_transform = view_line_record.get("view_to_sheet_transform")
@@ -6870,6 +6900,122 @@ def extract_probe(
                             entity_record["fingerprint_fallback_note"] = str(exc)
                     if entity_fingerprint is not None:
                         entity_record["reference_fingerprint_sha256"] = entity_fingerprint
+                    if type_code in (1, "1") and raw_entity is not None:
+                        # Endpoints of the attached model edge (model space,
+                        # mm): lets the analyzer chain cotes that share a
+                        # physical point (user ruling: « une chaîne part
+                        # d'un point et revient à ce même point »).
+                        try:
+                            _edge_for_pts = typed(raw_entity, "IEdge")
+                            _sv = _safe_method(_edge_for_pts, "GetStartVertex")
+                            _ev = _safe_method(_edge_for_pts, "GetEndVertex")
+                            _pts_mm = []
+                            for _vtx in (_sv, _ev):
+                                _pt = (
+                                    _safe_method(typed(_vtx, "IVertex"), "GetPoint")
+                                    if _vtx is not None
+                                    else None
+                                )
+                                if _pt is not None:
+                                    _pts_mm.append(
+                                        [round(float(_x) * 1000.0, 6) for _x in _pt]
+                                    )
+                            if len(_pts_mm) == 2:
+                                entity_record["start_mm"] = _pts_mm[0]
+                                entity_record["end_mm"] = _pts_mm[1]
+                                entity_record["endpoint_evidence"] = {
+                                    "method": "IEdge.GetStartVertex/GetEndVertex -> IVertex.GetPoint",
+                                    "unit": "mm",
+                                }
+                        except Exception as _exc:
+                            entity_record["endpoint_error"] = (
+                                f"{type(_exc).__name__}: {str(_exc)[:160]}"
+                            )
+                    elif type_code in (
+                        _SW_SEL_SKETCH_SEGS,
+                        _SW_SEL_EXT_SKETCH_SEGS,
+                    ) and raw_entity is not None:
+                        # Endpoints of an attached sketch segment (centerlines
+                        # included): ISketchSegment.GetStartPoint2/GetEndPoint2
+                        # are SKETCH-frame points, so transform them to model
+                        # space with the inverse ModelToSketchTransform before
+                        # exposing them as start_mm/end_mm (analyzer chains
+                        # cotes by shared physical points).
+                        try:
+                            _seg = typed(raw_entity, "ISketchSegment")
+                            _pts_m: list[tuple[float, float, float]] = []
+                            for _raw_pt in (
+                                _safe_method(_seg, "GetStartPoint2"),
+                                _safe_method(_seg, "GetEndPoint2"),
+                            ):
+                                _pt, _pt_err = _point_coordinates(_raw_pt, typed)
+                                if _pt is not None and _pt_err is None:
+                                    _pts_m.append(_pt)
+                            if len(_pts_m) == 2:
+                                entity_record["sketch_start_mm"] = [
+                                    round(float(_x) * 1000.0, 6) for _x in _pts_m[0]
+                                ]
+                                entity_record["sketch_end_mm"] = [
+                                    round(float(_x) * 1000.0, 6) for _x in _pts_m[1]
+                                ]
+                                _sketch = _safe_method(_seg, "GetSketch")
+                                _xform = None
+                                if _sketch is not None:
+                                    _xform = _safe_attribute(
+                                        typed(_sketch, "ISketch"),
+                                        "ModelToSketchTransform",
+                                    )
+                                    if callable(_xform):
+                                        try:
+                                            _xform = _xform()
+                                        except Exception:
+                                            _xform = None
+                                _inverse = (
+                                    _safe_method(
+                                        typed(_xform, "IMathTransform"), "Inverse"
+                                    )
+                                    if _xform is not None
+                                    else None
+                                )
+                                _model_pts_mm: list[list[float]] = []
+                                _transform_error: str | None = None
+                                if _inverse is None:
+                                    _transform_error = (
+                                        "ModelToSketchTransform inverse unavailable"
+                                    )
+                                else:
+                                    for _pt_m in _pts_m:
+                                        _tp, _terr = _transform_point_coordinates(
+                                            _pt_m, _inverse, math_utility, typed
+                                        )
+                                        if _tp is None:
+                                            _transform_error = _terr
+                                            break
+                                        _model_pts_mm.append(
+                                            [
+                                                round(float(_x) * 1000.0, 6)
+                                                for _x in _tp
+                                            ]
+                                        )
+                                if len(_model_pts_mm) == 2:
+                                    entity_record["start_mm"] = _model_pts_mm[0]
+                                    entity_record["end_mm"] = _model_pts_mm[1]
+                                    entity_record["endpoint_evidence"] = {
+                                        "method": (
+                                            "ISketchSegment.GetStartPoint2/GetEndPoint2 "
+                                            "(sketch frame) -> inverse "
+                                            "ModelToSketchTransform (model frame)"
+                                        ),
+                                        "unit": "mm",
+                                    }
+                                elif _transform_error:
+                                    entity_record[
+                                        "endpoint_transform_error"
+                                    ] = str(_transform_error)[:180]
+                        except Exception as _exc:
+                            entity_record["endpoint_error"] = (
+                                f"{type(_exc).__name__}: {str(_exc)[:160]}"
+                            )
 
                     if raw_entity is None:
                         dimension_warnings.append(f"Entité attachée {entity_index} est nulle (détachée ou non prise en charge).")

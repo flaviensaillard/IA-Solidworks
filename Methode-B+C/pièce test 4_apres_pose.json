@@ -1,0 +1,290 @@
+{
+  "drawing_file_name": "pièce test 4.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 73,
+    "linear_or_diametric_value_count": 78,
+    "diametric_value_count": 20,
+    "note_count": 3,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 595,
+    "unattached_dimension_ids": [
+      "Feuille1/Vue de mise en plan1/D2#18",
+      "Feuille1/Vue de mise en plan1/D2#19",
+      "Feuille1/Vue de mise en plan1/D2#20",
+      "Feuille1/Vue de mise en plan1/D2#21",
+      "Feuille1/Vue de mise en plan3/D3",
+      "Feuille1/Vue de mise en plan3/D2",
+      "Feuille1/Vue de mise en plan3/D1",
+      "Feuille1/Vue de mise en plan3/D2#40",
+      "Feuille1/Vue de mise en plan3/D1#41"
+    ],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 4",
+    "bounding_box_sorted_desc_mm": [
+      100.0,
+      100.0,
+      50.0
+    ],
+    "bounding_box_missing_mm": [],
+    "cylindrical_face_count": 24,
+    "coaxial_axis_group_count": 22,
+    "unique_cylinder_diameters_mm": [
+      4.5,
+      6.0,
+      8.0,
+      30.0,
+      100.0
+    ],
+    "missing_cylinder_diameters_mm": [],
+    "planar_face_count": 26,
+    "coplanar_plane_group_count": 20,
+    "sketch_relation_summary": {
+      "sgPERPENDICULAR": 4,
+      "sgSYMMETRIC": 2,
+      "sgCOINCIDENT": 2,
+      "sgCODE_28": 1,
+      "sgOFFSET": 3,
+      "sgDISTANCE": 5
+    }
+  },
+  "findings": [
+    {
+      "severity": "info",
+      "rule": "COAXIAL_GROUPING_APPLIED",
+      "message": "24 faces cylindriques regroupées en 22 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux)."
+    },
+    {
+      "severity": "info",
+      "rule": "COPLANAR_GROUPING_APPLIED",
+      "message": "26 faces planes regroupées en 20 plans coplanaires (une seule cote de hauteur couvre le groupe)."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 40;30;10."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 41;30;11."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée sur Z, cotes en trop : 50;30;20."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 30;2;28."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 40;30;10."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 41;30;11."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée sur Z, cotes en trop : 50;30;20."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 30;2;28."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 30;10;10;10."
+    },
+    {
+      "severity": "error",
+      "rule": "HOLE_POSITION_MISSING",
+      "message": "Pour le taraudage il manque la position en X et en Y."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 26.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).",
+      "a_conserver": "RD21",
+      "a_supprimer": [
+        "RD7"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 98.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).",
+      "a_conserver": "RD23",
+      "a_supprimer": [
+        "RD10"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 100.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).",
+      "a_conserver": "RD24",
+      "a_supprimer": [
+        "RD11"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 2.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD1",
+      "a_supprimer": [
+        "RD1"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 10.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD2",
+      "a_supprimer": [
+        "RD2"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 30.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD3",
+      "a_supprimer": [
+        "RD4"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 40.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD4",
+      "a_supprimer": [
+        "RD5"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 41.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD5",
+      "a_supprimer": [
+        "RD6"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 50.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD6",
+      "a_supprimer": [
+        "RD7"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 26.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD21",
+      "a_supprimer": [
+        "RD9"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 94.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD9",
+      "a_supprimer": [
+        "RD11"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 98.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD23",
+      "a_supprimer": [
+        "RD12"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 100.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD24",
+      "a_supprimer": [
+        "RD13"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 26.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan5' (sans parenthèses de référence).",
+      "a_conserver": "RD21",
+      "a_supprimer": [
+        "RD2"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 94.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan5' (sans parenthèses de référence).",
+      "a_conserver": "RD9",
+      "a_supprimer": [
+        "RD4"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 98.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan5' (sans parenthèses de référence).",
+      "a_conserver": "RD23",
+      "a_supprimer": [
+        "RD5"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 100.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan5' (sans parenthèses de référence).",
+      "a_conserver": "RD24",
+      "a_supprimer": [
+        "RD6"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "Le diamètre 4.50 mm est coté en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan5' (même cylindre, sans parenthèses de référence).",
+      "a_conserver": "Diamètre du perçage jusqu'au prochain",
+      "a_supprimer": [
+        "RD1"
+      ]
+    }
+  ],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}

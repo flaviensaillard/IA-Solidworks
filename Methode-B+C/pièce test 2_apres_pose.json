@@ -1,0 +1,81 @@
+{
+  "drawing_file_name": "pièce test 2.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 38,
+    "linear_or_diametric_value_count": 38,
+    "diametric_value_count": 2,
+    "note_count": 2,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 120,
+    "unattached_dimension_ids": [
+      "Feuille1/Vue de mise en plan2/D2",
+      "Feuille1/Vue en coupe A-A/D1#32",
+      "Feuille1/Vue en coupe A-A/D2#34",
+      "Feuille1/Vue en coupe A-A/D1#35"
+    ],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 2",
+    "bounding_box_sorted_desc_mm": [
+      20.0,
+      15.0,
+      15.0
+    ],
+    "bounding_box_missing_mm": [],
+    "cylindrical_face_count": 5,
+    "coaxial_axis_group_count": 1,
+    "unique_cylinder_diameters_mm": [
+      3.3,
+      4.4,
+      6.0,
+      10.0,
+      15.0
+    ],
+    "missing_cylinder_diameters_mm": [],
+    "planar_face_count": 5,
+    "coplanar_plane_group_count": 5,
+    "sketch_relation_summary": {
+      "sgPERPENDICULAR": 1,
+      "sgOFFSET": 5,
+      "sgDIAMETER": 6,
+      "sgCODE_41": 3,
+      "sgDISTANCE": 5
+    }
+  },
+  "findings": [
+    {
+      "severity": "error",
+      "rule": "REVOLUTION_AXIS_LINE_MISSING",
+      "message": "Sur la vue 'Vue en coupe A-A', il manque le trait d'axe : la pièce est de révolution, il faut indiquer son axe de révolution."
+    },
+    {
+      "severity": "info",
+      "rule": "COAXIAL_GROUPING_APPLIED",
+      "message": "5 faces cylindriques regroupées en 1 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux)."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "Le diamètre 6.00 mm est coté en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue en coupe A-A' (même cylindre, sans parenthèses de référence).",
+      "a_conserver": "RD2",
+      "a_supprimer": [
+        "D1"
+      ]
+    }
+  ],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}

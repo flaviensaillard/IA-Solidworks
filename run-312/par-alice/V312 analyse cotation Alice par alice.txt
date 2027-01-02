@@ -1,0 +1,504 @@
+=== 24-019-4101.SLDDRW ===
+Il manque la cote du chanfrein C0.5.
+Pour le taraudage M4, il manque la profondeur Z.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== 24-019-4111.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 92.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CHAMFER_DIMENSION_MISSING : Il manque la cote du chanfrein C1 sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø4.20 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø4.2 il manque la profondeur Z et une cote en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø4.5 il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø8 il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M4 il manque la position en Y.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 11.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 8.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 8.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 8.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 24 faces cylindriques regroupées en 14 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 26 faces planes regroupées en 20 plans coplanaires (une seule cote de hauteur couvre le groupe).
+Info — LIKELY_ISO_TAP_DRILL : Cylindre Ø3.300 mm non coté directement : correspond à un avant-trou métrique ISO (M3/M4/M5/M6/M8/M10/M12), non bloquant.
+
+=== 24-019-4112.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 54.00 mm sur Z (épaisseur de la pièce) absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø4.00 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø4 il manque la profondeur Z et une cote en X.
+Avertissement — DUPLICATE_DIM : La cote 2356.19 mm est cotée en double sur la vue 'Feuille1/Vue en coupe B-B' (mêmes références, sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 5.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 7 faces cylindriques regroupées en 3 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 38 faces planes regroupées en 26 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4116.SLDDRW ===
+Pour le perçage Ø4, il manque la profondeur Z et une cote en Y.
+Pour le taraudage M3, il manque la position en Y.
+La longueur du filetage M4 n'est pas cotée sur le plan.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== 24-019-4117.SLDDRW ===
+Pour le perçage Ø4, il manque la position en Y.
+Pour le perçage Ø3, il manque la profondeur Z.
+La cote hors-tout de 25.93 mm sur Y est absente des cotes contrôlées du plan : ajoute-la (vérifie la valeur).
+La cote hors-tout de 76.83 mm est absente en cote directe ; une somme numérique indicative a été trouvée (69.81 + 7.00 mm). Vérifie manuellement si il s'agit d'une chaîne de cotes continues.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== 24-019-4118.SLDDRW ===
+Il manque la cote du diamètre Ø2.90 mm.
+
+Il manque la cote du diamètre Ø3.40 mm.
+
+Pour le perçage Ø2.9, il manque la position en X.
+
+Pour le perçage Ø3.4, il manque la position en X.
+
+La cote hors-tout 38.70 mm sur Y est absente des cotes contrôlées du plan : ajoute-la.
+
+La cote hors-tout 62.30 mm sur X est absente des cotes contrôlées du plan : ajoute-la.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== 24-019-4121.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 74.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 74.00 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø6.00 mm sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø74.00 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.3" il manque la position en X.
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.7" il manque la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø2.5 il manque la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø4.8 il manque la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6 il manque la position en Y.
+Erreur — SLOT_LENGTH_MISSING : Il manque la longueur de l'usinage (49.52 mm entraxe ou 57.52 mm hors-tout).
+Info — COAXIAL_GROUPING_APPLIED : 20 faces cylindriques regroupées en 11 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 53 faces planes regroupées en 37 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4122.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 74.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CHAMFER_DIMENSION_MISSING : Il manque la cote du chanfrein C3.5 sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø32.80 mm sur le plan.
+Erreur — MACHINING_DEPTH_MISSING : Pour le taraudage M4 il manque la profondeur Z.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 15.17 mm sur Z (épaisseur de la pièce) absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 60.78 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour Le perçage Ø3.30 mm : le plan indique 4.70 mm mais le modèle mesure 4.42 mm (écart 0.28 mm); le plan indique 7.00 mm mais le modèle mesure 6.69 mm (écart 0.31 mm).
+Info — COAXIAL_GROUPING_APPLIED : 6 faces cylindriques regroupées en 3 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 14 faces planes regroupées en 11 plans coplanaires (une seule cote de hauteur couvre le groupe).
+Info — LIKELY_ISO_TAP_DRILL : Cylindre Ø3.300 mm non coté directement : correspond à un avant-trou métrique ISO (M3/M4/M5/M6/M8/M10/M12), non bloquant.
+
+=== 24-019-4123.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 94.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 94.00 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø4.50 mm sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø94.00 mm sur le plan.
+Erreur — MACHINING_DEPTH_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.4" il manque la profondeur Z.
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour Le perçage Ø2.50 mm : le plan indique 20.00 mm mais le modèle mesure 20.16 mm (écart 0.16 mm).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour Le perçage Ø6.00 mm : le plan indique 20.00 mm mais le modèle mesure 20.16 mm (écart 0.16 mm).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 6.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan9' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 28 faces cylindriques regroupées en 15 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 51 faces planes regroupées en 34 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4125.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 10, 3, 7 alors que BBOX_POSSIBLE_SUM l'exprime). Liste déterministe des constats :
+
+Erreur — MACHINING_DEPTH_MISSING : Pour le taraudage M4 il manque la profondeur Z.
+Avertissement — BBOX_POSSIBLE_SUM : Cote hors-tout 10.00 mm absente en cote directe ; somme numérique indicative trouvée (7.00 + 3.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+Info — COPLANAR_GROUPING_APPLIED : 13 faces planes regroupées en 12 plans coplanaires (une seule cote de hauteur couvre le groupe).
+Info — LIKELY_ISO_TAP_DRILL : Cylindre Ø3.300 mm non coté directement : correspond à un avant-trou métrique ISO (M3/M4/M5/M6/M8/M10/M12), non bloquant.
+
+=== 24-019-4126.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 55.8 alors que BBOX_DIM_MISSING l'exprime; polarité : le manque n'est pas signalé près de 50.75 alors que BBOX_DIM_MISSING l'exprime; polarité : le manque n'est pas signalé près de 2.5, 22.5, 25 alors que BBOX_POSSIBLE_SUM l'exprime). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M4 il manque la profondeur Z et une cote en X.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 50.75 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 55.80 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — BBOX_POSSIBLE_SUM : Cote hors-tout 25.00 mm absente en cote directe ; somme numérique indicative trouvée (2.50 + 22.50 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+Info — LIKELY_ISO_TAP_DRILL : Cylindre Ø3.300 mm non coté directement : correspond à un avant-trou métrique ISO (M3/M4/M5/M6/M8/M10/M12), non bloquant.
+
+=== 24-019-4127.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== 24-019-4151.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 84.35 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM : Le diamètre 60.00 mm est coté en double sur la vue 'Feuille1/Vue de mise en plan8' (même cylindre, sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 8.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan8' et 'Feuille1/Vue de mise en plan11' (sans parenthèses de référence).
+
+=== 24-019-4152.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 30.86 alors que BBOX_DIM_MISSING l'exprime; polarité : le manque n'est pas signalé près de 30.86 alors que BBOX_DIM_MISSING l'exprime; finding non couvert : HOLE_POSITION_MISSING — Pour l'usinage de la forme "Boss.-Extru.2" il manque la position en X ). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Boss.-Extru.2" il manque la position en X et en Y.
+Erreur — MACHINING_DEPTH_MISSING : Pour le taraudage M2 il manque la profondeur Z.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 30.86 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 30.86 mm sur Z (épaisseur de la pièce) absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — BBOX_POSSIBLE_SUM : Cote hors-tout 36.00 mm absente en cote directe ; somme numérique indicative trouvée (7.00 + 29.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour L'usinage Ø100.00 mm : le plan indique 5.00 mm mais le modèle mesure 4.94 mm (écart 0.06 mm); le plan indique 5.00 mm mais le modèle mesure 4.94 mm (écart 0.06 mm).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour L'usinage Ø20.00 mm : le plan indique 1.00 mm mais le modèle mesure 0.83 mm (écart 0.17 mm); le plan indique 1.00 mm mais le modèle mesure 0.83 mm (écart 0.17 mm).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour L'usinage Ø5.00 mm : le plan indique 1.00 mm mais le modèle mesure 0.83 mm (écart 0.17 mm); le plan indique 1.00 mm mais le modèle mesure 0.83 mm (écart 0.17 mm).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour Le perçage Ø3.30 mm : le plan indique 1.00 mm mais le modèle mesure 0.83 mm (écart 0.17 mm); le plan indique 1.00 mm mais le modèle mesure 0.83 mm (écart 0.17 mm).
+Info — COAXIAL_GROUPING_APPLIED : 11 faces cylindriques regroupées en 8 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — LIKELY_ISO_TAP_DRILL : Cylindre Ø1.600 mm non coté directement : correspond à un avant-trou métrique ISO (M3/M4/M5/M6/M8/M10/M12), non bloquant.
+Info — LIKELY_ISO_TAP_DRILL : Cylindre Ø3.300 mm non coté directement : correspond à un avant-trou métrique ISO (M3/M4/M5/M6/M8/M10/M12), non bloquant.
+
+=== 24-019-4154.SLDDRW ===
+La relecture automatique a été écartée (finding non couvert : HOLE_POSITION_MISSING — Pour l'usinage de la forme "Boss.-Extru.1" il manque la position en Y.; finding non couvert : HOLE_POSITION_MISSING — Pour l'usinage de la forme "Enlèv. mat.-Extru.1" il manque la position). Liste déterministe des constats :
+
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø20.00 mm sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø51.20 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Boss.-Extru.1" il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.1" il manque la position en X.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 17.22 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 6.60 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+
+=== 24-019-4155.SLDDRW ===
+Il manque la cote du diamètre Ø4.50 mm sur le plan.
+Il manque la cote du diamètre Ø6.00 mm sur le plan.
+Il manque la cote du diamètre Ø9.00 mm sur le plan.
+Pour le perçage Ø4.5, il manque la position en Y.
+Pour le perçage Ø6, il manque la position en X.
+Pour le perçage Ø9, il manque la profondeur Z et une cote en Y.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== 24-019-4156.SLDDRW ===
+La relecture automatique a été écartée (polarité inversée pour DIM_VALUE_MISMATCH : le texte affirme un manque ou une fausseté près de 0, 0.13, 0.2, 103, 19.87, 20 que le finding ne dit pas; polarité inversée pour DIM_VALUE_MISMATCH : le texte affirme un manque ou une fausseté près de 0, 0.2, 54 que le finding ne dit pas; polarité inversée pour DIM_VALUE_MISMATCH : le texte affirme un manque ou une fausseté près de 0, 0.2, 43.6 que le finding ne dit pas; polarité inversée pour DIM_VALUE_MISMATCH : le texte affirme un manque ou une fausseté près de 0.19, 21, 21.19, 4.6 que le finding ne dit pas). Liste déterministe des constats :
+
+Erreur — SLOT_WIDTH_MISSING : Il manque la largeur de la rainure « Boss.-Extru.10 » : 4.60 mm (en Y)
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 104.74 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 121.21 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø103.00 mm sur le plan.
+Avertissement — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø4.60 mm sur le plan.
+Avertissement — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø43.60 mm sur le plan.
+Avertissement — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø54.00 mm sur le plan.
+Avertissement — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø7.20 mm sur le plan.
+Avertissement — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø90.00 mm sur le plan.
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour L'usinage Ø103.00 mm : le plan indique 0.20 mm mais le modèle mesure 0.00 mm (écart 0.20 mm); le plan indique 20.00 mm mais le modèle mesure 19.87 mm (écart 0.13 mm).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour L'usinage Ø4.60 mm : le plan indique 21.00 mm mais le modèle mesure 21.19 mm (écart 0.19 mm).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour L'usinage Ø43.60 mm : le plan indique 0.20 mm mais le modèle mesure 0.00 mm (écart 0.20 mm); le plan indique 0.20 mm mais le modèle mesure 0.00 mm (écart 0.20 mm).
+Avertissement — DIM_VALUE_MISMATCH : Incohérence de position pour L'usinage Ø54.00 mm : le plan indique 0.20 mm mais le modèle mesure 0.00 mm (écart 0.20 mm); le plan indique 0.20 mm mais le modèle mesure 0.00 mm (écart 0.20 mm).
+Info — COAXIAL_GROUPING_APPLIED : 28 faces cylindriques regroupées en 21 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — MULTI_CONFIGURATION_DRAWING : Plan multi-configurations détecté (2 configs : Avant usinage 2, Défaut). Les écarts 3D/2D sont passés en 'warning' tant que chaque configuration n'est pas extraite séparément.
+
+=== 24-019-4157.SLDDRW ===
+Il manque la cote du diamètre Ø110.00 mm.
+Il manque la cote du diamètre Ø4.50 mm.
+Il manque la cote du diamètre Ø6.00 mm.
+La position en Y du perçage Ø4.5 manque.
+La position en X du perçage Ø6 manque.
+La position de l'épaulement en X manque : 52.50 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== 24-019-4161.SLDDRW ===
+La relecture automatique a été écartée (finding non couvert : FILLET_DIMENSION_MISSING — Il manque la cote du rayon R1 sur le plan.). Liste déterministe des constats :
+
+Erreur — CHAMFER_DIMENSION_MISSING : Il manque la cote du chanfrein C0.5 sur le plan.
+Erreur — FILLET_DIMENSION_MISSING : Il manque la cote du rayon R1 sur le plan.
+Avertissement — BBOX_POSSIBLE_SUM : Cote hors-tout 5.90 mm absente en cote directe ; somme numérique indicative trouvée (2.90 + 3.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : Le diamètre 40.00 mm est coté en double entre 'Usinage/Vue de mise en plan7' et 'Usinage/Vue en coupe A-A' (même cylindre, sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 9 faces cylindriques regroupées en 7 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 40 faces planes regroupées en 29 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4181.SLDDRW ===
+La relecture automatique a été écartée (finding non couvert : HOLE_POSITION_MISSING — Pour l'usinage de la forme "Enlèv. mat.-Extru.2" il manque la position). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.2" il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø4.5 il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6 il manque la profondeur Z et une cote en X.
+Erreur — SLOT_LENGTH_MISSING : Il manque la longueur de l'usinage (36.00 mm entraxe ou 44.00 mm hors-tout).
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 23.85 mm sur Z (épaisseur de la pièce) absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 8.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan4' et 'Feuille1/Vue de mise en plan8' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 18 faces cylindriques regroupées en 12 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 52 faces planes regroupées en 39 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4182.SLDDRW ===
+La relecture automatique a été écartée (finding non couvert : MACHINING_DEPTH_MISSING — Pour l'usinage de la forme "Enlèv. mat.-Extru.1" il manque la profonde). Liste déterministe des constats :
+
+Erreur — MACHINING_DEPTH_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.1" il manque la profondeur Z.
+Erreur — MACHINING_DEPTH_MISSING : Pour le perçage Ø8 il manque la profondeur Z.
+Erreur — MACHINING_DEPTH_MISSING : Pour le taraudage M4 il manque la profondeur Z.
+Avertissement — BBOX_POSSIBLE_SUM : Cote hors-tout 60.00 mm absente en cote directe ; somme numérique indicative trouvée (25.00 + 35.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+Info — COAXIAL_GROUPING_APPLIED : 5 faces cylindriques regroupées en 1 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — LIKELY_ISO_TAP_DRILL : Cylindre Ø3.300 mm non coté directement : correspond à un avant-trou métrique ISO (M3/M4/M5/M6/M8/M10/M12), non bloquant.
+
+=== 24-019-4183.SLDDRW ===
+La relecture automatique a été écartée (finding non couvert : HOLE_POSITION_MISSING — Pour l'usinage de la forme "Enlèv. mat.-Extru.2" il manque la position; polarité : le manque n'est pas signalé près de 2356.19 alors que DUPLICATE_DIM l'exprime). Liste déterministe des constats :
+
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø4.40 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.2" il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø4.4 il manque la position en Y.
+Avertissement — DUPLICATE_DIM : La cote 2356.19 mm est cotée en double sur la vue 'Feuille1/Vue de mise en plan2' (mêmes références, sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 10 faces cylindriques regroupées en 3 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 39 faces planes regroupées en 24 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4184.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 2356.19 alors que DUPLICATE_DIM l'exprime). Liste déterministe des constats :
+
+Avertissement — DUPLICATE_DIM : La cote 2356.19 mm est cotée en double sur la vue 'Feuille1/Vue de mise en plan1' (mêmes références, sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 2 faces cylindriques regroupées en 1 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+
+=== 24-019-4191.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM : La cote 785.40 mm est cotée en double sur la vue 'Usinage/Vue de mise en plan7' (mêmes références, sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 82 faces planes regroupées en 52 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4192.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — FLAT_CHAMFER_MISSING : Il manque la cote du chanfrein d'angle : 0.62 mm × 45.00° (en Y et Z)
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M5 il manque la position en X.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 4.20 mm est cotée en double entre 'Usinage/Vue de mise en plan14' et 'Usinage/Vue en coupe B-B' (sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 98 faces planes regroupées en 65 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4193.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM : La cote 785.40 mm est cotée en double sur la vue 'Usinage/Vue de mise en plan7' (mêmes références, sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 84 faces planes regroupées en 53 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4194.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM : La cote 785.40 mm est cotée en double sur la vue 'Usinage/Vue de mise en plan7' (mêmes références, sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 106 faces planes regroupées en 62 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4195.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — FLAT_CHAMFER_MISSING : Il manque la cote du chanfrein d'angle : 0.62 mm × 45.00° (en Y et Z)
+Erreur — SHOULDER_POSITION_MISSING : Il manque la position de l'épaulement en Y : 0.12 mm
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM : La cote 785.40 mm est cotée en double sur la vue 'Usinage/Vue de mise en plan7' (mêmes références, sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 87 faces planes regroupées en 58 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4196.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — SHOULDER_POSITION_MISSING : Il manque la position de l'épaulement en Y : 0.12 mm
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM : La cote 785.40 mm est cotée en double sur la vue 'Usinage/Vue de mise en plan7' (mêmes références, sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 87 faces planes regroupées en 58 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4197.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM : La cote 2356.19 mm est cotée en double sur la vue 'Usinage/Vue de mise en plan7' (mêmes références, sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 106 faces planes regroupées en 62 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== 24-019-4198.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 210.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø6.00 mm sur le plan.
+Erreur — FLAT_CHAMFER_MISSING : Il manque la cote du chanfrein d'angle : 0.62 mm × 45.00° (en Y et Z)
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M5 il manque la position en X.
+Avertissement — BBOX_DIM_MISSING : Cote hors-tout 32.12 mm sur Y absente des cotes contrôlées du plan : il faut l'ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 4.20 mm est cotée en double entre 'Usinage/Vue de mise en plan14' et 'Usinage/Vue en coupe D-D' (sans parenthèses de référence).
+Info — COPLANAR_GROUPING_APPLIED : 99 faces planes regroupées en 66 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3501.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 11 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 5 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 15 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 15 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6 il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø8 il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø9 il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M6x1.0 il manque la position en Y.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 11.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 15.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 15.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 5.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 6.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 111 faces cylindriques regroupées en 83 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 66 faces planes regroupées en 29 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3502.SLDDRW ===
+Avertissement — BBOX_POSSIBLE_SUM : Cote hors-tout 25.00 mm absente en cote directe ; somme numérique indicative trouvée (22.00 + 3.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+
+Avertissement — BBOX_POSSIBLE_SUM : Cote hors-tout 88.00 mm absente en cote directe ; somme numérique indicative trouvée (85.00 + 3.00 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-3503.SLDDRW ===
+Pour le perçage Ø9, il manque la position en X et en Y.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-3504.SLDDRW ===
+La relecture automatique a été écartée (finding non couvert : HOLE_POSITION_MISSING — Pour l'usinage de la forme "Répétition linéaire1" il manque la positio). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Répétition linéaire1" il manque la position en X.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø9 il manque la position en X.
+Info — COAXIAL_GROUPING_APPLIED : 10 faces cylindriques regroupées en 7 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 9 faces planes regroupées en 7 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3505.SLDDRW ===
+La relecture automatique a été écartée (finding non couvert : HOLE_POSITION_MISSING — Pour l'usinage de la forme "Répétition linéaire1" il manque la positio). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour l'usinage de la forme "Répétition linéaire1" il manque la position en X.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø9 il manque la position en X.
+Info — COAXIAL_GROUPING_APPLIED : 10 faces cylindriques regroupées en 7 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 9 faces planes regroupées en 7 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3506.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 15 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø9 il manque la position en X et en Y.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 15.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 28 faces cylindriques regroupées en 26 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 32 faces planes regroupées en 21 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3507.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== M-260061-3511.SLDDRW ===
+Il manque la cote du chanfrein C2.598.
+Il manque la cote du diamètre Ø17.00 mm.
+Il manque la position en Y pour le perçage Ø17.
+Il manque la position en X et en Y pour le perçage Ø8.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-3512.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 7 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 12.6 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 12.6 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø8 il manque la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M8x1.0 il manque la position en Y.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 12.60 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan5' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 12.60 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan5' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 7.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan5' (sans parenthèses de référence).
+
+=== M-260061-3521.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 8 alors que HOLE_POSITION_MISSING l'exprime). Liste déterministe des constats :
+
+Erreur — CHAMFER_DIMENSION_MISSING : Il manque la cote du chanfrein C3.464 sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø17.00 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø17 il manque la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø8 il manque la position en X et en Y.
+
+=== M-260061-3522.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 7 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 12.6 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 12.6 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø8 il manque la position en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M8x1.0 il manque la position en X et en Y.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 12.60 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 12.60 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 7.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+
+=== M-260061-3531.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 155.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø6.00 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6 il manque la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6.6 il manque la position en X et en Y.
+Info — COAXIAL_GROUPING_APPLIED : 19 faces cylindriques regroupées en 13 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 11 faces planes regroupées en 6 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3532.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 6.6 alors que HOLE_POSITION_MISSING l'exprime; polarité : le manque n'est pas signalé près de 11 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 11 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime). Liste déterministe des constats :
+
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø6.00 mm sur le plan.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6 il manque la profondeur Z et la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6.6 il manque la position en X et en Y.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 11.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 11.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan1' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 26 faces cylindriques regroupées en 16 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 16 faces planes regroupées en 8 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3533.SLDDRW ===
+La relecture automatique a été écartée (polarité : le manque n'est pas signalé près de 5 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime; polarité : le manque n'est pas signalé près de 5 alors que DUPLICATE_DIM_ACROSS_VIEWS l'exprime). Liste déterministe des constats :
+
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6 il manque la position en X.
+Erreur — HOLE_POSITION_MISSING : Pour le perçage Ø6.6 il manque la position en X et en Y.
+Erreur — HOLE_POSITION_MISSING : Pour le taraudage M6 il manque la position en X.
+Erreur — THREAD_LENGTH_MISSING : La longueur du filetage M6 n'est pas cotée sur le plan.
+Erreur — THREAD_LENGTH_MISSING : La longueur du filetage M6 n'est pas cotée sur le plan.
+Erreur — THREAD_LENGTH_MISSING : La longueur du filetage M6 n'est pas cotée sur le plan.
+Erreur — THREAD_LENGTH_MISSING : La longueur du filetage M6 n'est pas cotée sur le plan.
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 5.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Avertissement — DUPLICATE_DIM_ACROSS_VIEWS : La cote 5.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue de mise en plan3' (sans parenthèses de référence).
+Info — COAXIAL_GROUPING_APPLIED : 24 faces cylindriques regroupées en 12 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — COPLANAR_GROUPING_APPLIED : 14 faces planes regroupées en 7 plans coplanaires (une seule cote de hauteur couvre le groupe).
+
+=== M-260061-3541.SLDDRW ===
+Pour le perçage Ø5, il manque la position en X.
+Pour le taraudage M8, il manque la position en Y.
+Pour le perçage Ø8, il manque la profondeur Z.
+Pour la poche « Congé1 », il manque la position en X : 190.00 mm.
+Pour la poche « Congé1 », il manque la position en Y : 34.00 mm.
+La cote hors-tout de 251.00 mm est absente en cote directe ; vérifiez manuellement si il s'agit d'une chaîne de cotes continues sur la même direction.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== M-260061-3542.SLDDRW ===
+La relecture automatique a été écartée (texte du modèle vide). Liste déterministe des constats :
+
+Erreur — BBOX_DIM_MISSING : Cote hors-tout 113.00 mm sur X absente des cotes contrôlées du plan : il faut l'ajouter sur le plan.
+Erreur — CYLINDER_DIAMETER_MISSING : Il manque la cote du diamètre Ø8.10 mm sur le plan.
+Erreur — MACHINING_DEPTH_MISSING : Pour l'usinage de la forme "Enlèv. mat.-Extru.1" il manque la profondeur Z.
+Erreur — THREAD_LENGTH_MISSING : La longueur du filetage M5 n'est pas cotée sur le plan.
+Info — COAXIAL_GROUPING_APPLIED : 8 faces cylindriques regroupées en 5 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+
+=== M-260061-3551.SLDDRW ===
+Il manque la cote du diamètre Ø6,10 mm.
+Il manque la cote du diamètre Ø9,00 mm.
+La position en X et en Y est manquante pour le perçage Ø6,1.
+La position en Y est manquante pour le perçage Ø9.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 1.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== pièce test 2.SLDDRW ===
+Il manque la cote du taraudage M4 sur le plan.
+
+Pour le taraudage M4, il manque la profondeur Z.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 3.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== pièce test 4.SLDDRW ===
+Pour le perçage Ø4,5, il manque la position en X.
+Pour le taraudage G1/4, il manque la position en Y.
+L'usinage Ø6,00 mm mesure 12,41 mm au lieu des 12,00 mm indiqués (écart de 0,41 mm), et 10,26 mm au lieu des 10,00 mm (écart de 0,26 mm).
+17 faces cylindriques regroupées en 15 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 5.SLDDRW ===
+Avertissement — Cote hors-tout 123.97 mm sur Y absente : ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Avertissement — Cote hors-tout 124.14 mm sur X absente : ajouter sur le plan (valeur non entière : vérifier si pièce inclinée/congé/chanfrein).
+Info — 18 faces cylindriques regroupées en 15 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux).
+Info — 41 faces planes regroupées en 27 plans coplanaires (une seule cote de hauteur couvre le groupe).
+Info — Pièce mécano-soudée détectée : les écarts BBox/cylindres sont passés en 'warning' (règles pièce usinée non bloquantes).
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 6.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !

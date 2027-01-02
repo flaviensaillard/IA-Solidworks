@@ -1,0 +1,34 @@
+=== pièce test 1.SLDDRW ===
+La cote 65.00 mm absente en cote directe pourrait être la somme de 30.00 mm + 35.00 mm. Vérifie manuellement que ces cotes forment une chaîne continue dans la même direction et ne représentent pas deux cotes indépendantes.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 2.SLDDRW ===
+Sur la vue 'Vue de mise en plan2', il manque le trait d'axe pour indiquer l'axe de révolution de la pièce.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 3.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== pièce test 4.SLDDRW ===
+Le perçage Ø6.00 mm indiqué à 25.00 mm sur le plan mesure en réalité 24.75 mm, ce qui représente un écart de 0.25 mm.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 5.SLDDRW ===
+Il manque la cote du diamètre Ø12.00 mm sur le plan. Ajoutez-la s'il vous plaît.
+
+Sur le plan, ajoutez la cote hors-tout de 128.74 mm sur l'axe X.
+
+Sur le plan, ajoutez la cote hors-tout de 127.83 mm sur l'axe Y.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+
+Mon rapport personnel sur ce que voit alice:
+Aucune cote manquante sur la pièce test 1
+sur la pièce test 2 Il ne manque pas de trait d'axe sur la vue de mis en plan, elle est simplement caché par la ligne de coupe
+sur la pièce test 4 Le perçage Ø6.00 mm indiqué à 25.00 mm sur le plan mesure en réalité 24.75 mm est faux, elle se trompe de ligne de rappel, 24.75 c'est si je fait partir verticalement la cote jusqu'au trou, hors dans ce cas, le 25 désigne la rainure.
+sur la pièce test 5 il n'y a aucun diametre Ø12, je ne sais pas où elle le voit
+

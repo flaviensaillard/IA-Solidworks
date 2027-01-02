@@ -1,0 +1,118 @@
+{
+  "drawing_file_name": "pièce test 5.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 93,
+    "linear_or_diametric_value_count": 93,
+    "diametric_value_count": 2,
+    "note_count": 3,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 1121,
+    "unattached_dimension_ids": [
+      "Feuille1/Vue de mise en plan1/D1#16",
+      "Feuille1/Vue de mise en plan1/D4#17",
+      "Feuille1/Vue de mise en plan2/D0",
+      "Feuille1/Vue de mise en plan3/RD15",
+      "Feuille1/Vue de mise en plan3/RD17",
+      "Feuille1/Vue de mise en plan3/D2#76",
+      "Feuille1/Vue de mise en plan4/RD13",
+      "Feuille1/Vue de mise en plan4/D2"
+    ],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 5",
+    "bounding_box_sorted_desc_mm": [
+      128.735574,
+      127.826742,
+      50.0
+    ],
+    "bounding_box_missing_mm": [],
+    "cylindrical_face_count": 16,
+    "coaxial_axis_group_count": 13,
+    "unique_cylinder_diameters_mm": [
+      2.0,
+      6.0,
+      10.0,
+      12.0
+    ],
+    "missing_cylinder_diameters_mm": [],
+    "planar_face_count": 39,
+    "coplanar_plane_group_count": 25,
+    "sketch_relation_summary": {
+      "sgPERPENDICULAR": 5,
+      "sgOFFSET": 3,
+      "sgDIAMETER": 5,
+      "sgDISTANCE": 11,
+      "sgANGLE": 2,
+      "sgSYMMETRIC": 2,
+      "sgRADIUS": 1,
+      "sgHORIZONTAL": 1,
+      "sgCONCENTRIC": 1,
+      "sgCODE_57": 6
+    }
+  },
+  "findings": [
+    {
+      "severity": "info",
+      "rule": "WELDMENT_PART_DETECTED",
+      "message": "Pièce mécano-soudée (construction soudée / liste des pièces soudées) détectée : les écarts BBox/cylindres sont passés en 'warning' (règles pièce usinée non bloquantes)."
+    },
+    {
+      "severity": "warning",
+      "rule": "BBOX_POSSIBLE_SUM",
+      "message": "Cote hors-tout 128.74 mm absente en cote directe ; somme numérique indicative trouvée (4.00 + 124.72 mm). À vérifier manuellement : il doit s'agir d'une chaîne de cotes continues sur la même direction, et non de deux cotes indépendantes."
+    },
+    {
+      "severity": "info",
+      "rule": "BBOX_COVERED_BY_CHAIN",
+      "message": "Cote hors-tout 127.83 mm couverte par une chaîne topologique continue dans 'Feuille1/Vue de mise en plan2' (25.00 + 102.83 mm)."
+    },
+    {
+      "severity": "info",
+      "rule": "COAXIAL_GROUPING_APPLIED",
+      "message": "16 faces cylindriques regroupées en 13 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux)."
+    },
+    {
+      "severity": "info",
+      "rule": "COPLANAR_GROUPING_APPLIED",
+      "message": "39 faces planes regroupées en 25 plans coplanaires (une seule cote de hauteur couvre le groupe)."
+    },
+    {
+      "severity": "error",
+      "rule": "OVERDIMENSIONED_CHAIN",
+      "message": "La pièce est surcotée, cotes en trop : 35;10;10;15."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 50.00 mm est cotée en double entre 'Feuille1/Vue de mise en plan3' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD8",
+      "a_supprimer": [
+        "RD4"
+      ]
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_DIM_ACROSS_VIEWS",
+      "message": "La cote 0.70 mm est cotée en double entre 'Feuille1/Vue de mise en plan2' et 'Feuille1/Vue de mise en plan4' (sans parenthèses de référence).",
+      "a_conserver": "RD26",
+      "a_supprimer": [
+        "RD12"
+      ]
+    }
+  ],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}

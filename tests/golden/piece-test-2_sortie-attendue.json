@@ -1,0 +1,34 @@
+{
+  "findings": [
+    {
+      "rule": "CHAMFER_DIMENSION_MISSING",
+      "severity": "error",
+      "message": "Il manque la cote du chanfrein C0.8 sur le plan."
+    },
+    {
+      "rule": "COAXIAL_GROUPING_APPLIED",
+      "severity": "info",
+      "message": "5 faces cylindriques regroupées en 1 axes coaxiaux (aucun entraxe exigé entre cylindres coaxiaux)."
+    },
+    {
+      "rule": "DOUBLE_DIAMETER_SYMBOL",
+      "severity": "error",
+      "message": "Cote en double Ø (« Ø<MOD-DIAM> ») sur 10.00 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks."
+    },
+    {
+      "rule": "DOUBLE_DIAMETER_SYMBOL",
+      "severity": "error",
+      "message": "Cote en double Ø (« Ø<MOD-DIAM> ») sur 4.40 mm dans « Vue en coupe A-A » : préfixe Ø superflu devant le symbole diamètre de SolidWorks."
+    },
+    {
+      "rule": "MACHINING_DEPTH_MISSING",
+      "severity": "error",
+      "message": "Pour le taraudage M4x0.7 il manque la profondeur Z."
+    },
+    {
+      "rule": "THREAD_LENGTH_MISSING",
+      "severity": "error",
+      "message": "La longueur du filetage M6 n'est pas cotée sur le plan."
+    }
+  ]
+}

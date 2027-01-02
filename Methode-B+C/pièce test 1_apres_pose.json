@@ -1,0 +1,83 @@
+{
+  "drawing_file_name": "pièce test 1.SLDDRW",
+  "solidworks_revision": "31.5.0",
+  "phase_2d_summary": {
+    "dimension_count": 32,
+    "linear_or_diametric_value_count": 32,
+    "diametric_value_count": 1,
+    "note_count": 18,
+    "iso2768_mentions": [],
+    "annotation_feature_link_count": 0,
+    "cylindrical_face_comparison_count": 134,
+    "unattached_dimension_ids": [
+      "Feuille1/Vue en coupe A-A/D1"
+    ],
+    "driven_dimension_ids": [],
+    "reference_dimension_ids": [],
+    "is_multi_configuration": false,
+    "configurations": [
+      "De base<Brut d'usinage>"
+    ]
+  },
+  "phase_3d_checks": {
+    "model_file_name": "pièce test 1",
+    "bounding_box_sorted_desc_mm": [
+      210.0,
+      140.0,
+      65.0
+    ],
+    "bounding_box_missing_mm": [],
+    "cylindrical_face_count": 5,
+    "coaxial_axis_group_count": 5,
+    "unique_cylinder_diameters_mm": [
+      8.0,
+      24.0,
+      30.0
+    ],
+    "missing_cylinder_diameters_mm": [],
+    "planar_face_count": 13,
+    "coplanar_plane_group_count": 12,
+    "sketch_relation_summary": {
+      "sgCONCENTRIC": 1,
+      "sgPERPENDICULAR": 1,
+      "sgDIAMETER": 1,
+      "sgDISTANCE": 7,
+      "sgSYMMETRIC": 1,
+      "sgOFFSET": 1
+    }
+  },
+  "findings": [
+    {
+      "severity": "info",
+      "rule": "WELDMENT_PART_DETECTED",
+      "message": "Pièce mécano-soudée (construction soudée / liste des pièces soudées) détectée : les écarts BBox/cylindres sont passés en 'warning' (règles pièce usinée non bloquantes)."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « UPE 140 » répétée 6 fois dans « Vue de mise en plan1 » : doublons à supprimer (une seule note rattachée à la pièce)."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue de mise en plan4 » : doublons à supprimer (une seule note rattachée à la pièce)."
+    },
+    {
+      "severity": "warning",
+      "rule": "DUPLICATE_NOTE_TEXT",
+      "message": "Note « UPE 140 » répétée 5 fois dans « Vue en coupe A-A » : doublons à supprimer (une seule note rattachée à la pièce)."
+    },
+    {
+      "severity": "info",
+      "rule": "COPLANAR_GROUPING_APPLIED",
+      "message": "13 faces planes regroupées en 12 plans coplanaires (une seule cote de hauteur couvre le groupe)."
+    }
+  ],
+  "gdt_summary": {
+    "datum_tags": [],
+    "gtol_count": 0,
+    "referenced_datums": [],
+    "missing_datum_declarations": [],
+    "unused_datums": []
+  }
+}

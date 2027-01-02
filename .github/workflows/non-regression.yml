@@ -1,0 +1,35 @@
+# Vérification automatique de non-régression (installation §196, différée
+# depuis regles-agent tant que tests/run_regression.py n'existait pas).
+#
+# Les 5 fichiers de tests sont des scripts autonomes, purs Python : ils
+# passent sur Linux sans SolidWorks. Pas de pytest, pas de
+# requirements-ci.txt, et surtout pas pywin32 ni customtkinter (inutiles
+# et non installables/uxables en CI).
+
+name: non-regression
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Non-régression tournage (référence pièce test 2)
+        run: python tests/run_regression.py
+
+      - name: Suites de tests (scripts tests/test_*.py)
+        run: |
+          set -e
+          for f in tests/test_*.py; do
+            echo "== $f"
+            python "$f"
+          done

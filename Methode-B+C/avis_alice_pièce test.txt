@@ -1,0 +1,26 @@
+=== pièce test 1.SLDDRW ===
+Il y a des doublons de notes « UPE 140 » dans plusieurs vues : 6 fois dans la vue de mise en plan1, 5 fois dans la vue de mise en plan4 et 5 fois dans la vue en coupe A-A. Supprime les doublons et raccorde chaque note à la pièce.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 2.SLDDRW ===
+Sur la vue 'Vue en coupe A-A', il manque le trait d'axe pour indiquer l'axe de révolution de la pièce.
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 3.SLDDRW ===
+Aucune erreur détectée, tu peux envoyer en fabrication !
+
+=== pièce test 4.SLDDRW ===
+Il y a une erreur concernant la position du taraudage et deux avertissements à gérer :
+
+- Pour le taraudage, il manque la position en X et en Y.
+- La note « M7x1.0, prof. 10 » est répétée deux fois dans la vue de mise en plan1.
+- Le diamètre 4,50 mm est coté en double entre la vue de mise en plan3 et la vue de mise en plan4. Il faut conserver la mention "Diamètre du perçage jusqu'au prochain" et supprimer la note "RD1".
+
+Sinon, je ne détecte pas d'autres erreurs.
+
+=== pièce test 5.SLDDRW ===
+Il manque la cote hors-tout de 128.74 mm sur l'axe X et la cote hors-tout de 127.83 mm sur l'axe Y sur le plan. Il faut les ajouter (vérifie si la pièce est inclinée, congé ou chanfreinée).
+
+Sinon, je ne détecte pas d'autres erreurs.

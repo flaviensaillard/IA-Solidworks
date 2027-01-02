@@ -1,0 +1,10 @@
+__pycache__/
+raw_json/
+plans_png/
+
+# Packaging exe (ne pas committer les binaires)
+dist/
+build/
+__pycache__/
+# Version générée par alice.spec au build (§130)
+alice_version.txt
